@@ -30,7 +30,7 @@ All of it was written for Soul. No code was taken from other games.
 
 `npm ci && node build.mjs`, then `cmake -S native -B build && cmake --build build --config Release`. The Soul workflow does the same on Windows and makes `Soul-Setup.exe`.
 
-Tests: `node --test tests/server.test.mjs tests/sound.test.mjs`, `tests/games.rules.test.mjs` and `tests/games.server.test.mjs` (the games), `tests/games.page.test.mjs` (two pages playing each other in an installed Chrome or Edge, after `node build.mjs`), `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
+Tests: `node --test tests/server.test.mjs tests/sound.test.mjs`, `tests/games.rules.test.mjs` and `tests/games.server.test.mjs` (the games), `tests/games.page.test.mjs` (two pages playing each other in an installed Chrome or Edge, after `node build.mjs`), `tests/games.sound.test.mjs` (a stand-in DAW playing to a friend during football), `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
 
 ## Installing over an older version, and going back
 
