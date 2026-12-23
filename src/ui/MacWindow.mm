@@ -40,6 +40,7 @@ void letGoAfterResizing()
         __block int checksWithoutButton = 0;
         NSTimer* timer = [NSTimer timerWithTimeInterval: 0.05 repeats: YES block: ^(NSTimer* t)
         {
+            if (FILE* f = fopen ("/tmp/resize.log", "a")) { fprintf (f, "%d%d ", (int) [window inLiveResize], (int) [NSEvent pressedMouseButtons]); fclose (f); }
             if (! [window inLiveResize])
                 return [t invalidate];
             checksWithoutButton = ([NSEvent pressedMouseButtons] & 1) != 0 ? 0 : checksWithoutButton + 1;

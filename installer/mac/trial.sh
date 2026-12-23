@@ -12,15 +12,18 @@ ask() { act; osascript -e "tell application \"System Events\" to tell process \"
 stuck=0
 drag() {
     IFS=', ' read -r x y w h <<< "$(size)"
-    local d=1; [ $((${1##*-} % 2)) = 0 ] && d=-1
+    local d=1; case $1 in window*) d=-1;; esac
     local fx=$((x + w - 3)) fy=$((y + h - 3))
     echo "== $1: $(size), front $(front)"
-    cliclick dd:$fx,$fy w:200 dm:$((fx-30*d)),$((fy-30*d)) w:200 dm:$((fx-60*d)),$((fy-50*d)) w:200 du:$((fx-60*d)),$((fy-50*d))
+    rm -f /tmp/resize.log
+    local hold=; case $1 in window*) hold=w:400;; esac
+    cliclick dd:$fx,$fy w:200 dm:$((fx-30*d)),$((fy-30*d)) w:200 dm:$((fx-60*d)),$((fy-50*d)) w:200 du:$((fx-60*d)),$((fy-50*d)) $hold
+    echo "button now: $(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSEvent.pressedMouseButtons')"
     sleep 1; echo "after: $(size), front $(front), activate: $(act)"
     cliclick m:900,500; sleep 1; echo "after moving away: $(size)"
     if [ -n "$(act)" ]; then
-        echo "STUCK"; sample Root 2 -file "$out/sample-$1.txt" >/dev/null 2>&1
-        stuck=$((stuck+1)); [ $stuck -le 2 ] && sed -n '/Call graph/,/Total number/p' "$out/sample-$1.txt" | head -90 | cut -c1-230
+        echo "STUCK"; echo "seen: $(tail -c 300 /tmp/resize.log)"; sample Root 2 -file "$out/sample-$1.txt" >/dev/null 2>&1
+        stuck=$((stuck+1)); false && sed -n '/Call graph/,/Total number/p' "$out/sample-$1.txt" | head -90 | cut -c1-230
         cliclick c:900,500; sleep 1; echo "after a click: $(size) [$(act)]"
     fi
 }
@@ -32,10 +35,4 @@ ask 'key code 20'; sleep 1
 for n in 1 2; do drag kiln-$n; done
 IFS=', ' read -r x y w h <<< "$(size)"
 cliclick c:$((x+335)),$((y+138)); ask 'keystroke "AUDelay"'; sleep 1; cliclick dc:$((x+335)),$((y+217)); sleep 6
-for n in $(seq 1 16); do drag plugin-$n; done
-IFS=', ' read -r x y w h <<< "$(size)"
-screencapture -x "$out/a.png"
-cliclick c:$((x+594)),$((y+630 + (h-880)*6/10)); sleep 4
-screencapture -x "$out/b.png"
-for n in $(seq 1 16); do drag "window-$n"; done
-screencapture -x "$out/c.png"
+for n in $(seq 1 20); do drag plugin-$n; drag window-$n; done
