@@ -4,7 +4,13 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
+
 project(Root VERSION 0.6.0 LANGUAGES C CXX)
+
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,6 +65,7 @@ set(ROOT_DEFINITIONS
     JUCE_REPORT_APP_USAGE=0
     JUCE_ASIO=1
     JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=1
     JUCE_APPLICATION_NAME_STRING="Root"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
@@ -77,6 +84,7 @@ juce_add_gui_app(Root
     BUNDLE_ID "audio.root.daw"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
+    DOCUMENT_EXTENSIONS root
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Root records from your audio inputs.")
 
@@ -106,6 +114,9 @@ target_sources(Root PRIVATE
     src/ui/Pages.cpp
     src/ui/MainView.cpp)
 
+if(APPLE)
+    target_sources(Root PRIVATE src/ui/MacWindow.mm)
+endif()
 target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
 target_link_libraries(Root PRIVATE
@@ -117,6 +128,12 @@ target_link_libraries(Root PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
+# Logic only takes Audio Units.
+set(ROOT_BRIDGE_FORMATS VST3)
+if(APPLE)
+    list(APPEND ROOT_BRIDGE_FORMATS AU)
+endif()
+
 # The Root Bridge: goes into other DAWs, and carries sound between them and Root.
 juce_add_plugin(RootBridge
     PRODUCT_NAME "Root Bridge"
@@ -124,7 +141,7 @@ juce_add_plugin(RootBridge
     BUNDLE_ID audio.root.bridge
     PLUGIN_MANUFACTURER_CODE Root
     PLUGIN_CODE Rbrg
-    FORMATS VST3
+    FORMATS ${ROOT_BRIDGE_FORMATS}
     VST3_CATEGORIES Fx Tools
     VST3_AUTO_MANIFEST FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)

@@ -7,12 +7,65 @@ on:
       version:
         description: Release to publish, such as v0.1.0. Leave empty to only build and test.
         required: false
+      system:
+        description: What to build for
+        type: choice
+        options: [windows, mac]
+        default: windows
 
 permissions:
   contents: write
 
 jobs:
+  # Only when asked for: a minute on a Mac costs as much as six on Windows.
+  mac:
+    if: inputs.system == 'mac'
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: mac-ccache-${{ github.run_id }}
+          restore-keys: mac-ccache-
+      - name: Configure
+        run: |
+          brew install --quiet ccache ninja
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+            $(for language in C CXX OBJC OBJCXX; do echo -DCMAKE_${language}_COMPILER_LAUNCHER=ccache; done)
+      - name: Build
+        run: |
+          mkdir -p out
+          ninja -C build -k 0 > out/build.log 2>&1 || { grep -E -A6 'error:|FAILED|Undefined symbols' out/build.log | head -150; exit 1; }
+          ccache --show-stats | head -5
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: mac-ccache-${{ github.run_id }}
+      - name: Test the engine
+        run: installer/mac/test.sh build out
+      - name: Package
+        run: |
+          installer/mac/package.sh build
+          mv Root-Mac-Beta.dmg out/
+      - name: Check the download
+        run: installer/mac/check.sh out/Root-Mac-Beta.dmg out
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete draft-mac --yes 2>/dev/null || true
+          gh release create draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
+
   windows:
+    if: github.event_name == 'pull_request' || inputs.system != 'mac'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5

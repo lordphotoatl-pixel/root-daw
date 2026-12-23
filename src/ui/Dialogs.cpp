@@ -262,7 +262,7 @@ private:
         retry.setEnabled (! busy && ! failed.isEmpty());
         const int count = (int) store.getAll().size();
         status.setText (busy ? store.getProgress() + "\n\nEach plugin is tried in a separate copy of Root first, so one that crashes can't take your song with it."
-                             : (count == 0 ? juce::String ("No plugins yet. Root runs VST3 plugins, 64 bit.") : juce::String (count) + (count == 1 ? " plugin is" : " plugins are") + " ready to use, in Kiln under Your plugins.")
+                             : (count == 0 ? juce::String ("No plugins yet. Root runs " ROOT_PLUGIN_KINDS " plugins, 64 bit.") : juce::String (count) + (count == 1 ? " plugin is" : " plugins are") + " ready to use, in Kiln under Your plugins.")
                                  + (failed.isEmpty() ? juce::String() : "\n\nThese didn't work and are left alone: " + failed.joinIntoString (", ")),
                         juce::dontSendNotification);
     }
@@ -294,7 +294,7 @@ public:
         g.drawText ("Root", title.withTrimmedLeft (14), juce::Justification::centredLeft, false);
         g.setFont (font (16.0f));
         g.setColour (Colours::muted);
-        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ", by Dark Tools", area.removeFromTop (26), juce::Justification::centredLeft, false);
+        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ROOT_STAGE ", by Dark Tools", area.removeFromTop (26), juce::Justification::centredLeft, false);
         area.removeFromTop (14);
         g.setColour (Colours::text);
         g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"
@@ -463,7 +463,7 @@ public:
                 {
                     g.setFont (font (14.5f, Weight::medium));
                     g.setColour (Colours::text);
-                    g.drawText (key, x, y, 116, 24, juce::Justification::centredLeft, false);
+                    g.drawText (keys (key), x, y, 116, 24, juce::Justification::centredLeft, false);
                     g.setFont (font (14.5f));
                     g.setColour (Colours::muted);
                     g.drawText (meaning, x + 118, y, 200, 24, juce::Justification::centredLeft, true);

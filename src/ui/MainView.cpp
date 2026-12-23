@@ -464,7 +464,7 @@ void MainView::showProjectMenu()
 {
     const bool canEdit = ! session.isRecording();
     juce::PopupMenu menu, versions;
-    menu.addItem ("Save    Ctrl+S", session.hasUnsavedChanges(), false, [this] { save(); });
+    menu.addItem (keys ("Save    Ctrl+S"), session.hasUnsavedChanges(), false, [this] { save(); });
     menu.addItem ("Save a copy...", canEdit, false, [this]
     {
         askForText (this, "Name the copy", session.getProject().name + " 2", "Save a copy", [safe = SafePointer<MainView> (this)] (const juce::String& name)
@@ -604,7 +604,7 @@ bool MainView::keyStateChanged (bool)
 {
     if (! view.typeToPlay || ! open || ! hasKeyboardFocus (false))
         return false;
-    const bool shortcut = juce::ModifierKeys::currentModifiers.isCtrlDown() || juce::ModifierKeys::currentModifiers.isAltDown();
+    const bool shortcut = juce::ModifierKeys::currentModifiers.isCommandDown() || juce::ModifierKeys::currentModifiers.isAltDown();
     for (int i = 0; kTypingKeys[i] != 0; ++i)
     {
         const int key = kTypingKeys[i];
@@ -634,13 +634,20 @@ void MainView::mouseUp (const juce::MouseEvent&)
 
 bool MainView::keyPressed (const juce::KeyPress& key)
 {
+   #if JUCE_MAC
+    if (auto* window = dynamic_cast<juce::DocumentWindow*> (getTopLevelComponent()); window != nullptr && key.getModifiers() == juce::ModifierKeys::commandModifier)
+    {
+        if (key.getKeyCode() == 'M' || key.getKeyCode() == 'm')    return window->minimiseButtonPressed(), true;
+        if (key.getKeyCode() == 'W' || key.getKeyCode() == 'w')    return window->closeButtonPressed(), true;
+    }
+   #endif
     if (! open || exportPanel != nullptr)
         return false;
 
     const auto is = [&key] (int code, int modifiers = 0) { return key == juce::KeyPress (code, modifiers, 0); };
     constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
 
-    if (view.typeToPlay && ! key.getModifiers().isCtrlDown() && ! key.getModifiers().isAltDown())
+    if (view.typeToPlay && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isAltDown())
     {
         const auto letter = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) key.getKeyCode());
         if (letter == 'z' || letter == 'x')

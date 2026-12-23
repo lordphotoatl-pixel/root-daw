@@ -143,7 +143,7 @@ void TakeList::mouseUp (const juce::MouseEvent& e)
 
 void TakeList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCtrlDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
+    if (e.mods.isCommandDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
     {
         if (c.view.wheelTimeline)
             c.view.wheelTimeline (juce::jmax (0, e.x - left()), e.mods, wheel);

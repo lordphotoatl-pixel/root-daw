@@ -6,6 +6,7 @@
  #include <windows.h>
 #else
  #include <cerrno>
+ #include <climits>
  #include <csignal>
  #include <ctime>
  #include <fcntl.h>
@@ -13,6 +14,9 @@
  #include <sys/mman.h>
  #include <sys/stat.h>
  #include <unistd.h>
+#endif
+#if JUCE_MAC
+ #include <sys/event.h>
 #endif
 
 namespace root
@@ -160,6 +164,81 @@ SharedMemory::~SharedMemory()
         shm_unlink (ownName.toRawUTF8());
 }
 
+#if JUCE_MAC
+
+// A Mac can't wait for a semaphore for a limited time, so the signal is a named pipe there, with a queue that wakes on it.
+static juce::String pipePath (const juce::String& name)
+{
+    char folder[PATH_MAX] {};
+    const auto length = confstr (_CS_DARWIN_USER_TEMP_DIR, folder, sizeof (folder));    // the same one for all this person's programs
+    return (length > 0 && length <= sizeof (folder) ? juce::String::fromUTF8 (folder) : juce::String ("/tmp/")) + name;
+}
+
+std::unique_ptr<SharedSignal> SharedSignal::create (const juce::String& name)
+{
+    const auto path = pipePath (name);
+    if (mkfifo (path.toRawUTF8(), 0600) != 0)
+        return nullptr;
+    auto result = open (name);
+    if (result != nullptr)
+        result->ownName = path;
+    else
+        unlink (path.toRawUTF8());
+    return result;
+}
+
+std::unique_ptr<SharedSignal> SharedSignal::open (const juce::String& name)
+{
+    std::unique_ptr<SharedSignal> result (new SharedSignal());
+    result->pipe = ::open (pipePath (name).toRawUTF8(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    result->queue = kqueue();
+    struct kevent wanted;
+    EV_SET (&wanted, result->pipe, EVFILT_READ, EV_ADD, 0, 0, nullptr);
+    if (result->pipe < 0 || result->queue < 0 || kevent (result->queue, &wanted, 1, nullptr, 0, nullptr) != 0)
+        return nullptr;
+    return result;
+}
+
+SharedSignal::~SharedSignal()
+{
+    if (queue >= 0)
+        close (queue);
+    if (pipe >= 0)
+        close (pipe);
+    if (ownName.isNotEmpty())
+        unlink (ownName.toRawUTF8());
+}
+
+void SharedSignal::set() noexcept
+{
+    const char one = 1;
+    juce::ignoreUnused (write (pipe, &one, 1));   // if it's full, it's been set plenty
+}
+
+bool SharedSignal::wait (double milliseconds) noexcept
+{
+    const auto end = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+    for (;;)
+    {
+        const auto left = juce::jmax (0.0, end - juce::Time::getMillisecondCounterHiRes());
+        timespec time {};
+        time.tv_sec = (time_t) (left / 1000.0);
+        time.tv_nsec = (long) ((left - 1000.0 * (double) time.tv_sec) * 1.0e6);
+        struct kevent event;
+        const int count = kevent (queue, nullptr, 0, &event, 1, &time);
+        if (count > 0)
+        {
+            char all[64];
+            while (read (pipe, all, sizeof (all)) == (ssize_t) sizeof (all)) {}
+            return true;
+        }
+        if (count == 0 || errno != EINTR)
+            return false;
+    }
+}
+
+#else
+
 std::unique_ptr<SharedSignal> SharedSignal::create (const juce::String& name)
 {
     std::unique_ptr<SharedSignal> result (new SharedSignal());
@@ -194,15 +273,6 @@ void SharedSignal::set() noexcept    { sem_post (static_cast<sem_t*> (handle)); 
 bool SharedSignal::wait (double milliseconds) noexcept
 {
     auto* signal = static_cast<sem_t*> (handle);
-   #if JUCE_MAC
-    for (const auto end = juce::Time::getMillisecondCounterHiRes() + milliseconds; sem_trywait (signal) != 0;)   // no timed wait there
-    {
-        if (juce::Time::getMillisecondCounterHiRes() >= end)
-            return false;
-        usleep (50);
-    }
-    return true;
-   #else
     timespec until {};
     clock_gettime (CLOCK_REALTIME, &until);
     const auto nanoseconds = until.tv_nsec + (long long) (milliseconds * 1.0e6);
@@ -211,9 +281,9 @@ bool SharedSignal::wait (double milliseconds) noexcept
     int result = 0;
     while ((result = sem_timedwait (signal, &until)) != 0 && errno == EINTR) {}
     return result == 0;
-   #endif
 }
 
+#endif
 #endif
 
 } // namespace root

@@ -318,7 +318,7 @@ public:
         menu.addSubMenu ("Meters look", makeMeterMenu (c));
         menu.addSeparator();
         menu.addItem ("Add a VCA fader", ! c.session.isRecording(), false, [this] { c.session.edit ([] (Project& p) { p.addVca(); }); });
-        menu.addItem ("Add a group    Ctrl+G", ! c.session.isRecording(), false, [this] { c.view.select (addGroup (c), 0); });
+        menu.addItem (keys ("Add a group    Ctrl+G"), ! c.session.isRecording(), false, [this] { c.view.select (addGroup (c), 0); });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
     }
 

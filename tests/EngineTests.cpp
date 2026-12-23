@@ -335,6 +335,7 @@ int main (int argc, char** argv)
         juce::MessageManager::getInstance()->runDispatchLoop();
         return 0;
     }
+    root::PluginStore::get().findAudioUnits = false;   // the plugins that happen to be on a Mac, except where they're the test
     setBridgeName ("-tests-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));   // not the one a real Root would use
     const auto folder = juce::File::createTempFile ("root-tests");
     folder.createDirectory();
@@ -376,6 +377,9 @@ int main (int argc, char** argv)
         { "real time",           [&] { testRealTime (folder); } },
         { "plugins",             [&] { testPlugins (folder); } },
         { "separate plugins",    [&] { testSeparatePlugins (folder); } },
+       #if JUCE_MAC
+        { "audio units",         [&] { testAudioUnits (folder); } },
+       #endif
         { "mono plugins",        [&] { testMonoPlugins (folder); } },
         { "shells",              [&] { testShells (folder); } },
         { "bridge",              [&] { testBridge (folder); } },

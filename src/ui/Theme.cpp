@@ -8,6 +8,8 @@
  #include <windows.h>
  #include <dwmapi.h>
  #pragma comment (lib, "dwmapi.lib")
+#elif JUCE_MAC
+ #include "MacWindow.h"
 #endif
 
 namespace root
@@ -34,6 +36,17 @@ void darkenTitleBar ([[maybe_unused]] juce::Component& window)
     const BOOL dark = TRUE;
     if (auto* handle = window.getWindowHandle())
         DwmSetWindowAttribute ((HWND) handle, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof (dark));   // older Windows ignores it
+   #elif JUCE_MAC
+    mac::darkenTitleBar (window);
+   #endif
+}
+
+juce::String keys (const juce::String& text)
+{
+   #if JUCE_MAC
+    return text.replace ("Ctrl+Y", "Cmd+Shift+Z").replace ("Ctrl+", "Cmd+").replace ("Alt while", "Option while");
+   #else
+    return text;
    #endif
 }
 

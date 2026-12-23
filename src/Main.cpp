@@ -7,6 +7,10 @@
  #define NOMINMAX
  #include <windows.h>
  #include <dwmapi.h>
+#elif JUCE_MAC
+ #include "ui/MacWindow.h"
+ #include <csignal>
+ #include <unistd.h>
 #endif
 
 namespace root
@@ -23,14 +27,24 @@ public:
         setTitleBarHeight (0);
         setDropShadowEnabled (true);
         view = new MainView (devices, settings);
-        view->setSize (1480, 880);
+        const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        const auto room = display != nullptr ? display->userArea : juce::Rectangle<int> (1480, 880);
+        view->setSize (juce::jlimit (1160, 1480, room.getWidth()), juce::jlimit (700, 880, room.getHeight()));
         setContentOwned (view, true);
         setResizable (true, false);
         setResizeLimits (1160, 700, 10000, 10000);
         centreWithSize (getWidth(), getHeight());
         if (! restoreWindowStateFromString (settings.getValue ("window")))
             setFullScreen (false);
+        if (! juce::Desktop::getInstance().supportsBorderlessNonClientResize())   // then the system doesn't ask findControlAtPoint
+        {
+            edges = std::make_unique<juce::ResizableBorderComponent> (this, getConstrainer());
+            edges->setBorderThickness (juce::BorderSize<int> (6));
+            edges->setAlwaysOnTop (true);
+            view->addAndMakeVisible (*edges);
+        }
         setVisible (true);
+        resized();
        #if JUCE_WINDOWS
         const int round = 2;    // DWMWCP_ROUND: Windows 11 rounds the corners, and older ones ignore it
         if (auto* handle = getWindowHandle())
@@ -45,6 +59,29 @@ public:
 
     juce::BorderSize<int> getBorderThickness() const override           { return {}; }
     juce::BorderSize<int> getContentComponentBorder() const override    { return {}; }
+
+    int getDesktopWindowStyleFlags() const override
+    {
+        int flags = DocumentWindow::getDesktopWindowStyleFlags();
+       #if JUCE_MAC
+        // The dots are Root's own, but a Mac only minimises and fills the screen with windows that say they can.
+        flags |= juce::ComponentPeer::windowHasMinimiseButton | juce::ComponentPeer::windowHasMaximiseButton;
+       #endif
+        return flags;
+    }
+
+    void resized() override
+    {
+        DocumentWindow::resized();
+        if (edges != nullptr)
+        {
+            edges->setBounds (getLocalBounds());
+            edges->setVisible (! isFullScreen());
+        }
+       #if JUCE_MAC
+        mac::roundCorners (*this, isFullScreen() ? 0.0f : 12.0f);
+       #endif
+    }
 
     void closeButtonPressed() override
     {
@@ -83,6 +120,7 @@ public:
 
 private:
     juce::PropertiesFile& settings;
+    std::unique_ptr<juce::ResizableBorderComponent> edges;
 };
 
 class RootApplication : public juce::JUCEApplication
@@ -101,6 +139,13 @@ public:
        #if JUCE_WINDOWS
         if (isLookingAtPlugin() || isHostingPlugin())
             SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here
+       #elif JUCE_MAC
+        if (isLookingAtPlugin() || isHostingPlugin())
+        {
+            juce::Process::setDockIconVisible (false);
+            for (const int crash : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP })
+                std::signal (crash, [] (int) { _exit (1); });   // no messages about what goes wrong here
+        }
        #endif
         if (isHostingPlugin())
         {
@@ -141,7 +186,7 @@ public:
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
         const auto path = commandLine.trim().unquoted();
-        if (path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root"))
+        if (window != nullptr && path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root"))
             window->view->openProject (juce::File (path));
     }
 

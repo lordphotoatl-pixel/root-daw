@@ -250,7 +250,7 @@ public:
             mode = Mode::erase;
             return erase (e);
         }
-        const bool more = e.mods.isCtrlDown() || e.mods.isShiftDown();
+        const bool more = e.mods.isCommandDown() || e.mods.isShiftDown();
         if (hit.note < 0 && more)
         {
             mode = Mode::marquee;
@@ -787,7 +787,7 @@ void NoteEditor::timerCallback()
 
 void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCtrlDown())
+    if (e.mods.isCommandDown())
     {
         const int x = juce::jmax (0, e.getEventRelativeTo (roll.get()).x - kKeys);
         const double anchor = roll->scroll + x / roll->pixelsPerBeat;

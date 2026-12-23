@@ -1,0 +1,36 @@
+#!/bin/bash
+# Makes Root-Mac-Beta.dmg from a finished build: installer/mac/package.sh <build folder>
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+build=$(cd "$1" && pwd)
+disk=$(mktemp -d)/Root
+mkdir "$disk"
+
+copy() { ditto "$(find "$build" -type d -name "$1" -path '*_artefacts*' -print -quit)" "$disk/$1"; }
+copy "Root.app"
+copy "Root Bridge.vst3"
+copy "Root Bridge.component"
+# Not signed with an Apple developer account. Apple chips still want a signature of some kind.
+for item in "Root.app" "Root Bridge.vst3" "Root Bridge.component"; do
+    codesign --force --deep --sign - "$disk/$item"
+    codesign --verify --deep --strict "$disk/$item"
+done
+
+cp "$here/installer/mac/READ-ME-FIRST.txt" "$here/LICENSE" "$disk/"
+mv "$disk/LICENSE" "$disk/LICENSE.txt"
+cp "$here/assets/fonts/OFL.txt" "$disk/Inter font licence.txt"
+# The guide is written for Windows. Its shortcuts and its first page differ on a Mac.
+sed -e '/^Run Root-Setup.exe/,/^Choose "More info"/c\
+The Mac version is a beta. READ-ME-FIRST.txt has how to install it.' \
+    -e '/^ *ASIO gives the shortest delay/d' \
+    -e 's/Ctrl+Z \/ Y   Undo \/ redo/Cmd+Z        Undo (with Shift: redo)/' \
+    -e 's/Ctrl+wheel     /Cmd+wheel      /; s/Ctrl+\([^ ]*\( \/ [A-Z]\)*\)  /Cmd+\1   /g; s/Ctrl+/Cmd+/g; s/Hold Alt/Hold Option/' \
+    -e 's/VST3 plugins on your computer/VST3 and Audio Unit plugins on your Mac/' \
+    "$here/GUIDE.txt" > "$disk/GUIDE.txt"
+if grep -nE 'Ctrl|ASIO|\.exe|Windows' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi
+
+ln -s /Applications "$disk/Applications"
+ln -s /Library/Audio/Plug-Ins/VST3 "$disk/VST3 folder"
+ln -s /Library/Audio/Plug-Ins/Components "$disk/Components folder"
+rm -f Root-Mac-Beta.dmg
+hdiutil create -volname "Root Beta" -srcfolder "$disk" -format UDZO -ov -quiet Root-Mac-Beta.dmg

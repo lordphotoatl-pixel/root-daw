@@ -44,7 +44,7 @@ private:
     Context c;
     juce::Label title;
     IconButton more { Icon::menu, "Save a copy, go back to an earlier version, shortcuts" };
-    IconButton undo { Icon::undo, "Undo (Ctrl+Z)" }, redo { Icon::redo, "Redo (Ctrl+Y)" }, save { Icon::save, "Save (Ctrl+S)" };
+    IconButton undo { Icon::undo, keys ("Undo (Ctrl+Z)") }, redo { Icon::redo, keys ("Redo (Ctrl+Y)") }, save { Icon::save, keys ("Save (Ctrl+S)") };
     IconButton side { Icon::browser, "Show or hide the side bar" }, dock { Icon::mixer, "Show or hide the mixer and notes" };
     IconButton settings { Icon::settings, "Audio devices, plugins and about Root" };
     juce::Rectangle<int> deviceArea;

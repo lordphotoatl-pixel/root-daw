@@ -39,6 +39,7 @@ public:
 private:
     SharedSignal() = default;
     void* handle = nullptr;
+    int pipe = -1, queue = -1;    // on a Mac
     juce::String ownName;
 };
 

@@ -148,11 +148,13 @@ public:
 
     /** Looks for plugins that are new or have changed. */
     void scan (bool tryFailedAgain);
+    /** Whether to look for Audio Units as well. They only exist on a Mac. */
+    std::atomic<bool> findAudioUnits { true };
     void stopScan();
     bool isScanning() const                           { return isThreadRunning(); }
     juce::String getProgress() const                  { const juce::ScopedLock l (lock); return progress; }
 
-    static constexpr const char* kPrefix = "vst3:";
+    static constexpr const char* kPrefix = "vst3:";    // for Audio Units too. What follows it says which kind it is
     static constexpr const char* kScanArgument = "--scan-plugin";
     /** What the separate copy does: looks at one file and writes down what it finds. */
     static bool scanOne (const juce::StringArray& arguments);
@@ -162,7 +164,8 @@ private:
     ~PluginStore() override;
     void run() override;
     struct Found { juce::int64 changed = 0; bool good = false; std::shared_ptr<juce::XmlElement> details; };
-    Found look (const juce::File& file, const juce::String& where);
+    /** path is a file, or what the system calls an Audio Unit. */
+    Found look (const juce::String& path, const juce::String& name, const juce::String& where);
     void rebuild();
     void save() const;
 

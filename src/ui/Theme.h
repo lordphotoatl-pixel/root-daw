@@ -21,7 +21,18 @@ juce::Font font (float height, Weight weight = Weight::regular);
 /** Draws digits in equal-width cells, so a running counter doesn't wobble. */
 void drawCounter (juce::Graphics&, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour);
 
-/** Makes the title bar Windows draws dark, whatever colours Windows itself is set to. */
+#if JUCE_MAC
+ #define ROOT_STAGE " beta for Mac"
+ #define ROOT_PLUGIN_KINDS "VST3 and Audio Unit"
+#else
+ #define ROOT_STAGE
+ #define ROOT_PLUGIN_KINDS "VST3"
+#endif
+
+/** Shortcuts in the words of this computer: what's Ctrl on Windows is Cmd on a Mac. */
+juce::String keys (const juce::String& text);
+
+/** Makes the title bar the system draws dark, whatever colours the system itself is set to. */
 void darkenTitleBar (juce::Component& window);
 
 /** The dark sheet that dialogs are made of, with the open program's light on it. */
