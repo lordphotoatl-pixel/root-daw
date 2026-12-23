@@ -58,7 +58,8 @@ private:
         if (finished)
         {
             stopTimer();
-            onDone (result);   // deletes this
+            const auto done = std::move (onDone);   // done deletes this panel, so it mustn't live inside it
+            done (std::move (result));
         }
     }
 
@@ -77,6 +78,7 @@ private:
 MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devices (d), settings (s)
 {
     setWantsKeyboardFocus (true);
+    addMouseListener (this, true);   // see mouseUp
     addAndMakeVisible (launcher);
     for (auto* child : std::initializer_list<juce::Component*> { &transport, &browser, &timeline, &mixer, &columnBar, &rowBar })
         addChildComponent (child);
@@ -324,6 +326,13 @@ void MainView::globalFocusChanged (juce::Component* focused)
                 safe->grabKeyboardFocus();
         });
     }
+}
+
+void MainView::mouseUp (const juce::MouseEvent&)
+{
+    // Clicking anywhere but a text box keeps the shortcuts working.
+    if (transport.isVisible() && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
+        grabKeyboardFocus();
 }
 
 bool MainView::keyPressed (const juce::KeyPress& key)

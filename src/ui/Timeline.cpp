@@ -511,7 +511,7 @@ private:
         const auto body = juce::Rectangle<float>::leftTopRightBottom (left, (float) y + 2.0f, juce::jmax (left + 2.0f, right - 1.0f), (float) y + kTrackHeight - 3.0f);
         const bool selected = clip.id == owner.c.view.selectedClip;
         const bool missing = owner.c.session.isMissing (clip.file);
-        const auto colour = missing ? Colours::record : juce::Colour (track.colour).withMultipliedSaturation (track.mute ? 0.15f : 1.0f);
+        const auto colour = missing ? Colours::record : juce::Colour (track.colour).withMultipliedSaturation (track.mute ? 0.2f : 1.0f).withMultipliedBrightness (track.mute ? 0.5f : 1.0f);
 
         g.setColour (colour.withMultipliedBrightness (selected ? 0.48f : 0.34f));
         g.fillRoundedRectangle (body, 3.0f);

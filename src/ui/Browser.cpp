@@ -32,7 +32,13 @@ Browser::~Browser()
 void Browser::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     if (shownProject == c.session.getProjectFile())
+    {
+        // Pick up new takes and imports.
+        const auto changed = c.session.getAudioFolder().getLastModificationTime();
+        if (places.getSelectedItemIndex() == 0 && std::exchange (audioFolderChanged, changed) != changed)
+            contents.refresh();
         return;
+    }
     shownProject = c.session.getProjectFile();
     if (! c.session.isOpen())
         return;

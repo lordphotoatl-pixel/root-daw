@@ -37,6 +37,7 @@ private:
     juce::DirectoryContentsList contents { &filter, scanner };
     juce::FileTreeComponent tree { contents };
     juce::File shownProject;
+    juce::Time audioFolderChanged;
 };
 
 } // namespace root

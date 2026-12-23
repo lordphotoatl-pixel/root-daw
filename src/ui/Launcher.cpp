@@ -95,7 +95,11 @@ void Launcher::refresh()
             continue;
         auto* button = recents.add (new juce::TextButton (file.getFileNameWithoutExtension()));
         button->setTooltip (path);
-        button->onClick = [this, file] { onOpen (file); };
+        // Later, because opening a project rebuilds these buttons.
+        button->onClick = [safe = juce::Component::SafePointer<Launcher> (this), file]
+        {
+            juce::MessageManager::callAsync ([safe, file] { if (safe != nullptr) safe->onOpen (file); });
+        };
         addAndMakeVisible (button);
     }
     recentTitle.setVisible (! recents.isEmpty());
