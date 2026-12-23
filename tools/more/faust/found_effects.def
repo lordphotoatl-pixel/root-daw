@@ -1,0 +1,112 @@
+@module kiln
+@by Faust libraries
+# fl_moogvcf | Rungs 24 | Ladder filter | A four-pole ladder that starts to sing as Resonance goes up.
+process = two(ve.moog_vcf_2bn({Resonance 0.6 0 0.95},{Cutoff 1200 40 12000 Hz}));
+# fl_moogladder | Rungs Zero | Ladder filter | A zero-delay ladder that keeps its shape right up to the top.
+process = two(ve.moogLadder({Cutoff 0.55 0.02 0.9},{Resonance 5 0.7 20}));
+# fl_ladder4 | Rungs Soft | Ladder filter | A ladder with soft clipping in every rung.
+process = two(ve.lowpassLadder4({Cutoff 1500 40 12000 Hz},{Resonance 0.5 0 1}));
+# fl_halfladder | Half Rungs | Ladder filter | Two rungs instead of four: brighter, with a rounder peak.
+process = two(ve.moogHalfLadder({Cutoff 0.5 0.02 0.9},{Resonance 5 0.7 20}));
+# fl_diode | Diode Rungs | Ladder filter | Diodes in place of transistors. Rubbery, and rude when pushed.
+process = two(*(lin({Drive 6 0 30 dB})) : ve.diodeLadder({Cutoff 0.6 0.02 0.95},{Resonance 8 0.7 20}));
+# fl_k35lp | MonoTooth Low | Resonant filter | A snarling low-pass from small seventies synths.
+process = two(ve.korg35LPF({Cutoff 0.5 0.02 0.95},{Resonance 5 0.7 9.5}));
+# fl_k35hp | MonoTooth High | Resonant filter | The high-pass to go with it: thins and whistles.
+process = two(ve.korg35HPF({Cutoff 0.45 0.02 0.95},{Resonance 5 0.7 9.5}));
+# fl_obnotch | StateSwing Notch | Resonant filter | Cuts one band out and leaves the rest alone.
+process = two(ve.oberheimBSF({Cutoff 0.5 0.02 0.95},{Resonance 1 0.5 10}));
+# fl_obband | StateSwing Band | Resonant filter | Leaves one band and cuts out the rest.
+process = two(ve.oberheimBPF({Cutoff 0.5 0.02 0.95},{Resonance 3 0.5 10}));
+# fl_obhigh | StateSwing High | Resonant filter | Creamy high-pass with a gentle peak.
+process = two(ve.oberheimHPF({Cutoff 0.4 0.02 0.95},{Resonance 3 0.5 10}));
+# fl_oblow | StateSwing Low | Resonant filter | Creamy low-pass with a gentle peak.
+process = two(ve.oberheimLPF({Cutoff 0.5 0.02 0.95},{Resonance 3 0.5 10}));
+# fl_skband | TwinCap Band | Resonant filter | Two capacitors and one op-amp, tuned to a band.
+process = two(ve.sallenKey2ndOrderBPF({Cutoff 0.5 0.02 0.95},{Resonance 4 0.5 10}));
+# fl_match_low | True Low | Clean filter | A low-pass that doesn't cramp near the top of hearing.
+process = two(ve.lowpass2Matched({Cutoff 3000 30 20000 Hz},{Resonance 1.5 0.5 10}));
+# fl_match_high | True High | Clean filter | A high-pass that stays true all the way up.
+process = two(ve.highpass2Matched({Cutoff 300 20 16000 Hz},{Resonance 1.5 0.5 10}));
+# fl_crybaby | Cocked Wah | Wah filter | A wah pedal left half open, as a tone of its own.
+process = two(ve.crybaby({Pedal 0.6 0 1}));
+# fl_wah4 | Quad Wah | Wah filter | A fourth-order wah with a narrow, vocal peak.
+process = two(ve.wah4({Pedal 900 200 2000 Hz}));
+# fl_autowah | Finger Wah | Wah filter | Opens by itself when you play harder.
+process = two(ve.autowah({Sensitivity 0.8 0 1}));
+# fl_vocoder | Robot Choir | Vocoder | Your sound shapes a synth that holds one note.
+process = _,_ :> *(0.5) : ve.vocoder(int(24),0.002,{Release 0.05 0.01 0.5 s},1,os.sawtooth({Note 110 40 440 Hz})*0.8+no.noise*0.05) <: _,_;
+# fl_cubic | Cubic Bloom | Distortion | A gentle cubic curve with an offset for warmth.
+process = two(ef.cubicnl({Drive 0.5 0 1},{Offset 0.15 0 0.5}) : dc);
+# fl_wavefold | Foldwing | Wavefolder | Peaks fold back on themselves instead of clipping.
+process = two(*(lin({Drive 6 0 30 dB})) : ef.wavefold({Width 0.4 0 1}));
+# fl_speakerbp | Transistor Radio | Lo-fi | Band-limited like a pocket radio.
+process = two(ef.speakerbp({Low 300 60 1000 Hz},{High 3400 1200 9000 Hz}));
+# fl_dimension | Fourth Wall | Widener | Short delays spread the sides without a wobble.
+process = ef.xferDimensionExpander({Size 0.5 0 1},{Amount 0.6 0 1});
+# fl_transpose | Straight Shift | Pitch shifter | Plain pitch shifting with two fading heads.
+process = two(ef.transpose({Window 1500 200 6000},{Fade 400 20 2000},{Shift 7 -24 24 st}) : mix2one) with { mix2one = _; };
+# fl_reverse | Backmask | Reverse delay | Plays the last moment backwards, again and again.
+process = two(mix({Mix 0.7 0 1},ef.reverseEchoN(1,{Length 12000 2000 32000 #})));
+# fl_doppler | Passing Siren | Pitch and level | As if the sound drove past you, over and over.
+process = _,_ :> *(0.5) <: pass(0),pass(0.25) with { p(o) = snp({Rate 0.3 0.05 4 Hz},o*2*ma.PI)*{Distance 0.5 0 1}; pass(o) = dl(0.02*(1+p(o))) * (1-0.6*abs(p(o))); };
+# fl_softquad | Quadratic Ceiling | Soft clipper | Rounds the top of every peak, and nothing below it.
+process = two(*(lin({Drive 8 0 24 dB})) : ef.softclipQuadratic : *(lin({Output -3 -18 6 dB})));
+# fl_p90 | Orange Four | Phaser | Four stages, one knob: the classic slow swirl.
+process = two(ve.mxrPhase90({Speed 0.6 0.05 8 Hz}));
+# fl_flanger | Jet Lane | Flanger | A stereo flanger with an inverted option.
+process = pf.flanger_stereo(4096,{Delay 100 10 600},{Offset 120 10 600},{Speed 0.4 0.05 5 Hz},{Depth 1 0 1},{Feedback 0.4 -0.95 0.95},{Invert: Off|On});
+# fl_phaser2 | Notchline | Phaser | Up to four notches, moving through a range you set.
+process = pf.phaser2_stereo(4,{Width 1000 10 5000},{Lowest 100 20 2000 Hz},{Ratio 1.5 1.1 4},{Highest 1200 200 8000 Hz},{Speed 0.5 0.05 8 Hz},{Depth 1 0 1},{Feedback 0.5 -0.95 0.95},{Invert: Off|On});
+# fl_jcrev | Chapel 1972 | Reverb | Three all-passes and four combs, from the first days of digital reverb.
+process = _,_ <: *(1-m),*(1-m),(+:*(0.5):re.jcrev:_,_,!,!:*(m),*(m)) :> _,_ with { m = {Mix 0.4 0 1}; };
+# fl_satrev | Satellite Hall | Reverb | A grainy early digital reverb with a metallic tail.
+process = _,_ <: *(1-m),*(1-m),((+:*(0.1)) : re.satrev : *(m),*(m)) :> _,_ with { m = {Mix 0.4 0 1}; };
+# fl_zita | FeedLine Eight | Reverb | Eight lines feeding each other. Smooth, long and even.
+process = mix2({Mix 0.35 0 1},re.zita_rev1_stereo({Predelay 20 0 100},{Crossover 200 50 1000 Hz},{Damping 6000 1500 16000 Hz},{Low decay 3 0.5 12 s},{Mid decay 2 0.5 12 s},48000));
+# fl_freeverb | Free Hall | Reverb | The public-domain reverb heard on thousands of records.
+process = mix2({Mix 0.35 0 1},(*(0.03),*(0.03) : re.stereo_freeverb({Size 0.84 0.5 0.98},0.5,{Damping 0.3 0 1},23) : *(3),*(3)));
+# fl_dattorro | Tank Plate | Plate reverb | A plate made of two loops that never stop crossing.
+process = mix2({Mix 0.4 0 1},re.dattorro_rev(200,{Bandwidth 0.9 0.2 1},0.75,0.625,{Decay 0.6 0.1 0.97},0.7,0.5,{Damping 0.2 0 0.9}));
+# fl_jpverb | Weather Hall | Reverb | A huge moving space, with its own tone and swirl.
+process = mix2({Mix 0.4 0 1},re.jpverb({Decay 2.5 0.3 20 s},{Damping 0.2 0 0.99},{Size 1.5 0.5 3},{Diffusion 0.7 0 0.9},{Swirl 0.2 0 1},{Swirl speed 1.5 0.1 5 Hz},{Low 1 0 1},{Mid 1 0 1},{High 0.8 0 1},500,4000));
+# fl_greyhole | Grey Well | Reverb | A diffuse echo that falls down a hole.
+process = mix2({Mix 0.45 0 1},re.greyhole({Delay 0.25 0.02 1.2 s},{Damping 0.2 0 0.95},{Size 1.2 0.5 3},{Diffusion 0.6 0 0.9},{Feedback 0.6 0 0.95},{Swirl 0.2 0 1},{Swirl speed 1 0.1 5 Hz}));
+# fl_kbrom | Keyboard Hall | Reverb | A small ring of delays, like the reverb inside a nineties keyboard.
+process = mix2({Mix 0.4 0 1},re.kb_rom_rev1({Decay 0.6 0.1 0.95},{Damping 5000 800 14000 Hz}));
+# fl_spring | Tin Springs | Spring reverb | Boing. Springs in a tin box, with drip.
+process = two(mix({Mix 0.4 0 1},re.springreverb({Dwell 0.5 0 1},{Blend 0.5 0 1},{Tone 0.5 0 1},{Tension 0.5 0 1},3)));
+# fl_super | Nebula Lift | Reverb | Delay and reverb grown together into slow clouds.
+process = re.valhallaSupermassive(0,{Mix 0.45 0 1},{Delay 0.3 0.02 1 s},{Warp 0.5 0 1},{Feedback 0.6 0 0.95},{Density 0.7 0 1},{Width 1 0 1},{Low cut 60 20 1000 Hz},{High cut 9000 1000 18000 Hz},{Speed 0.3 0.02 5 Hz},{Depth 0.4 0 1});
+# fl_comp_ff | Forward Hold | Compressor | Looks ahead of itself: fast, exact and transparent.
+process = co.FFcompressor_N_chan(ratio2s,{Threshold -24 -50 0 dB},{Attack 0.008 0.0005 0.1 s},{Release 0.12 0.02 1 s},{Knee 6 0 24 dB},0,1,meter,2) : *(g),*(g) with { ratio2s = co.ratio2strength({Ratio 4 1 20}); g = lin({Makeup 6 0 24 dB}); meter = _<:(_,_):!,_; };
+# fl_comp_fb | Backward Hold | Compressor | Listens to its own output, the way old hardware did.
+process = co.FBcompressor_N_chan(co.ratio2strength({Ratio 4 1 20}),{Threshold -24 -50 0 dB},{Attack 0.01 0.0005 0.1 s},{Release 0.15 0.02 1 s},{Knee 6 0 24 dB},0,1,_,2) : *(g),*(g) with { g = lin({Makeup 6 0 24 dB}); };
+# fl_1176 | FourToOne | Limiter | One button, no questions: the four-to-one setting of a famous limiter.
+process = *(g),*(g) : co.limiter_1176_R4_stereo with { g = lin({Input 14 0 36 dB}); };
+# fl_expander | Quiet Quieter | Expander | Turns down what's already quiet, by as much as you like.
+process = co.expander_N_chan({Strength 2 0 8},{Threshold -30 -60 0 dB},-60,{Attack 0.005 0.0005 0.1 s},{Hold 0.05 0 0.5},{Release 0.15 0.02 1 s},6,0,1,_,1024,2);
+# fl_tapestop | Power Cut | Tape stop | Flip the switch and the tape grinds to a halt.
+process = ef.tapeStop(2,2,65536,441,1,1,{Time 24000 4800 60000 #},{Stop: Off|On*});
+# fl_exciter | Harmonic Lamp | Exciter | Makes new top end out of what's already there.
+file: examples/psychoacoustic/harmonicExciter.dsp
+# fl_quantchords | Chord Net | Resonator | Everything played lands on the notes of a chord.
+file: examples/quantizing/quantizedChords.dsp
+# fl_tapiir | Six Taps | Multi-tap delay | Six delay lines that can all feed each other.
+file: examples/delayEcho/tapiir.dsp
+# fl_ja | Iron Core | Transformer | Magnetism worked out sample by sample, for thick low mids.
+process = two(hy.ja_processor({Saturation 280000 100000 500000},{Shape 10000 2000 60000},0.00001,{Memory 0.4 0.1 0.9},0.1,{Drive 0 -12 24 dB},{Output 0 -24 12 dB})) with { hy = library("hysteresis.lib"); };
+# fl_aa_tan | Smooth Limit | Saturation | Tanh drive with the digital edge worked out of it.
+process = two(*(lin({Drive 14 0 36 dB})) : aa.tanh1 : *(lin({Output -4 -24 6 dB}))) with { aa = library("aanl.lib"); };
+# fl_aa_fold | Sine Pleat | Wavefolder | Bends the sound around a sine as it gets louder.
+process = two(*(lin({Drive 10 0 30 dB})) : aa.sineFold1({Fold at 0.5 0.1 1},{Knee 0.5 0 1}) : *(lin({Output -4 -24 6 dB}))) with { aa = library("aanl.lib"); };
+# fl_aa_tri | Triangle Pleat | Wavefolder | Sharp folds, cleaned of the usual digital fizz.
+process = two(*(lin({Drive 10 0 30 dB})) : aa.triangleFold1({Fold at 0.5 0.1 1},{Knee 0.2 0 1}) : *(lin({Output -6 -24 6 dB}))) with { aa = library("aanl.lib"); };
+# fl_aa_hyp | Hyper Curve | Saturation | A slow curve that never quite reaches its limit.
+process = two(*(lin({Drive 16 0 36 dB})) : aa.hyperbolic : *(lin({Output -2 -24 6 dB}))) with { aa = library("aanl.lib"); };
+# fl_aa_asinh | Endless Curve | Saturation | Squeezes loud parts without ever clipping them.
+process = two(*(lin({Drive 18 0 40 dB})) : aa.asinh1 : *(lin({Output -10 -30 6 dB}))) with { aa = library("aanl.lib"); };
+# fl_mesh | Drumskin Verb | Physical reverb | Your sound shakes a small square of drum skin.
+process = _,_ :> *(0.5) <: *(1-m), (mesh:*(m)) :> _ <: _,_ with { m = {Mix 0.5 0 1}; n = 4; d = {Ring 0.992 0.9 0.9995}; mesh(x) = (par(i,4*n,_) , (x<:par(i,4*n,_)) : ro.interleave(4*n,2) : par(i,4*n,+) : ef.mesh_square(n))~par(i,4*n,*(d)) :> *(0.12); };
+# fl_blower | Air Slot | Granular | Chops the sound into grains and scatters them.
+process = _,_ :> *(0.5) <: *(1-m),(gr*m) :> _ <: _,_ with { m = {Mix 0.6 0 1}; size = {Size 0.08 0.01 0.4 s}; gr = sum(i,4,g(i)); g(i,x) = x : dll(0.02+0.9*{Scatter 0.4 0 1}*(no.noise*0.5+0.5:ba.sAndH(ph<ph@1))) : *(sin(ma.PI*ph)^2) : *(0.7) with { ph = os.phasor(1,1/size) + i/4 : ma.frac; }; };

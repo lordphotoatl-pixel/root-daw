@@ -1,0 +1,63 @@
+@module kiln
+@by Root
+@section dynamics
+# y_opto | Slow Lamp | Optical compressor | A lamp and a light cell. Lets go fast at first, then slowly.
+process = _,_ : *(i),*(i) <: _,_,(abs,abs:max:(_<:si.onePoleSwitching(0.01,0.06),si.onePoleSwitching(0.06,{Memory 1.2 0.2 4 s}):>*(0.5)) : ba.linear2db : \(e).(max(0,e+{Hold 28 6 50 dB})*-0.66) : lin) : \(x,y,g).(x*g*o,y*g*o) with { i=1; o=lin({Makeup 6 0 24 dB}); };
+# y_varimu | Bias Hold | Tube compressor | The harder it's pushed, the harder it squeezes, and it warms up too.
+process = _,_ <: _,_,(abs,abs:max:si.onePoleSwitching(0.015,{Release 0.3 0.05 2 s})) : \(x,y,e).(sa(x*g(e)),sa(y*g(e))) with { g(e)=1/(1+pow(e*{Squeeze 6 0 30},1.4)); sa(x)=ma.tanh(x*2.4*{Warmth 0.6 0.1 2})/(2.4*{Warmth 0.6 0.1 2})*lin({Makeup 6 0 24 dB}); };
+# y_diodebr | Bridge Hold | Diode compressor | Grabs hard and gives back grit in the low mids.
+process = comp({Threshold -26 -50 0 dB},{Ratio 5 1.5 20},0.003,{Release 0.1 0.03 1 s}) : two(_ <: _,(\(x).(x*x*x*-0.3)*{Grit 0.6 0 3}) :> *(lin({Makeup 8 0 24 dB})));
+# y_allin | All Buttons | Smash compressor | Every button in at once. Explodes the room mics.
+process = _,_ <: _,_,(abs,abs:max:si.onePoleSwitching(0.0002,{Release 0.06 0.02 0.5 s}):ba.linear2db:\(e).(0-max(0,e+{Input 36 10 60 dB})*(1.05-0.12*sin(e))):lin) : \(x,y,g).(ma.tanh(x*g*o),ma.tanh(y*g*o)) with { o=lin({Output 24 0 40 dB}); };
+# y_upward | Rising Tide | Upward compressor | Lifts what's quiet and doesn't touch what's loud.
+process = _,_ <: _,_,(abs,abs:max:si.onePoleSwitching(0.01,{Speed 0.15 0.02 1 s}):max(0.0005):ba.linear2db:\(e).(min({Most 18 0 36 dB},max(0,({Below -24 -50 -6 dB}-e)*{Amount 0.6 0 1}))*(e>-60)):si.smooth(0.999):lin) : \(x,y,g).(x*g,y*g);
+# y_multi3 | Three Hands | Multiband compressor | Lows, mids and highs each held by their own hand.
+process = _,_ : par(k,2,fi.crossover3LR4({Low split 180 60 600 Hz},{High split 3000 1000 9000 Hz})) : ro.interleave(3,2) : c(0),c(1),c(2) :> *(o),*(o) with { o=lin({Makeup 5 0 24 dB}); t={Threshold -28 -50 0 dB}; c(i)=comp(t-i*4,{Ratio 3 1 12},0.02/(1+i*3),0.25/(1+i)); };
+# y_deharsh | Glare Shade | Dynamic EQ | Turns down a harsh spot, and only while it's harsh.
+process = two(_ <: _,(fi.resonbp(f,3,1) <: _,fol(0.002,0.08) : \(b,e).(b*min(1,max(0,e*{Sensitivity 12 0 60}-0.2))*{Depth 0.8 0 1})) :> _ : _) : two(_) with { f={Frequency 3200 800 12000 Hz}; };
+# y_transient2 | Knock and Tail | Transient shaper | Attack up or down, tail up or down.
+process = _,_ <: _,_,(+:*(0.5)<:fol(0.0005,0.05),fol(0.02,0.05),fol(0.02,0.4):\(f,s,l).(lin(max(-18,min(18,ba.linear2db((f+0.001)/(s+0.001))*{Knock 1 -2 3}+ba.linear2db((l+0.001)/(s+0.001))*{Tail 0 -2 3})))):si.smooth(0.95)) : \(x,y,g).(x*g,y*g);
+# y_gatehold | Doorman | Noise gate | Opens for the loud ones, waits a moment, then closes softly.
+process = _,_ <: _,_,(abs,abs:max:fol(0.0005,{Hold 0.08 0.005 0.6 s}): \(e).(e>{Threshold 0.03 0.001 0.4}):si.onePoleSwitching(0.0008,{Close 0.06 0.005 0.8 s}):*(1-r):+(r)) : \(x,y,g).(x*g,y*g) with { r=lin({Floor -60 -80 0 dB}); };
+# y_pumper | Quarter Pump | Rhythmic ducker | Ducks on every beat with no kick needed.
+process = two(*(1-{Depth 0.8 0 1}*pow(1-os.lf_sawpos({Beats 2 0.5 8 Hz}),{Curve 2.5 0.5 8}))) ;
+# y_leveler | Long Arm | Leveler | A slow, patient hand on the fader.
+process = _,_ <: _,_,(abs,abs:max:si.onePoleSwitching(0.4,{Patience 2 0.3 8 s}):max(0.003):\(e).(min(lin({Most 15 0 30 dB}),{Aim 0.2 0.03 0.6}/e)):si.smooth(0.9998)) : \(x,y,g).(x*g,y*g);
+# y_clip3 | Three Corners | Clipper | Hard, soft or somewhere between, right where you set it.
+process = two(*(lin({Input 6 0 24 dB})) : \(x).(ma.signum(x)*ba.if(abs(x)<c*(1-k),abs(x),c*(1-k)+c*(k+0.0001)*ma.tanh((abs(x)-c*(1-k))/(c*(k+0.0001)))))) with { c=lin({Ceiling -3 -24 0 dB}); k={Softness 0.4 0 1}; };
+# y_msc | Centre Stage | Mid-side compressor | Squeezes the middle and leaves the sides alone.
+process = _,_ <: (+:*(0.5)),(-:*(0.5)) : (_ <: _,(fol(0.008,{Release 0.15 0.03 1 s}):ba.linear2db:\(e).(max(0,e-{Threshold -26 -50 0 dB})*(1/{Ratio 4 1 20}-1)):lin) : *:*(lin({Middle 5 -6 18 dB}))),*(lin({Sides 2 -12 12 dB})) <: +,-;
+# y_keyed | Woven Gate | Self-keyed gate | The highs open the gate for the lows.
+process = two(_ <: _,(fi.highpass(2,{Listen 3000 300 9000 Hz}):fol(0.0005,{Hold 0.07 0.01 0.6 s}):*({Sensitivity 20 1 100}):min(1):si.smooth(0.98)) : *);
+# y_limit2 | Glass Ceiling | Look-ahead limiter | Sees peaks coming and steps aside. Nothing gets past.
+process = _,_ : *(g),*(g) <: _@128,_@128,(abs,abs:max:ba.slidingMax(128,128):max(c):c/_:si.onePoleSwitching({Release 0.08 0.01 0.6 s},0.0004)) : \(x,y,k).(max(0-c,min(c,x*k)),max(0-c,min(c,y*k))) with { g=lin({Input 6 0 24 dB}); c=lin({Ceiling -1 -12 0 dB}); };
+@section eq
+# e_pultec | Boost and Cut | Passive EQ | Boosts and cuts the same lows at once. It shouldn't work, but it does.
+process = two(fi.lowshelf(1,{Low boost 5 0 14 dB},f) : fi.lowshelf(1,0-{Low cut 3 0 14 dB},f*2.4) : fi.peak_eq({High boost 3 0 14 dB},{High at 8000 2500 16000 Hz},{Width 5000 1000 12000 Hz}) : fi.highshelf(1,0-{Top cut 0 0 14 dB},12000)) with { f={Low at 60 20 150 Hz}; };
+# e_induct | Coil Three | Inductor EQ | Three fixed bands with iron in them. Smooth even when pushed.
+process = two(fi.lowshelf(2,{Low 3 -15 15 dB},ba.selectn(4,{Low at: 35|60|110*|220},35,60,110,220)) : fi.peak_eq({Mid 2 -15 15 dB},{Mid at 1600 350 7200 Hz},1400) : fi.highshelf(1,{High 3 -15 15 dB},12000) : *(0.9) : (\(x).(x-0.12*x*x*x)) : *(1.1));
+# e_tenband | Ten Sliders | Graphic EQ | Ten bands an octave apart, as on the back of a hi-fi.
+process = two(seq(i,10,b(i))) with { b(i)=fi.peak_eq(ba.take(i+1,({Hz 31 4 -12 12 dB},{Hz 62 3 -12 12 dB},{Hz 125 0 -12 12 dB},{Hz 250 -2 -12 12 dB},{Hz 500 -3 -12 12 dB},{Hz 1k -1 -12 12 dB},{Hz 2k 1 -12 12 dB},{Hz 4k 2 -12 12 dB},{Hz 8k 3 -12 12 dB},{Hz 16k 4 -12 12 dB})),31.25*pow(2,i)*0.99:min(17000),31.25*pow(2,i)*0.7); };
+# e_dynlow | Weight Watch | Dynamic EQ | Adds bass when it's missing and takes it away when it isn't.
+process = two(_ <: _,(fi.lowpass(2,f) <: _,fol(0.02,0.25) : \(b,e).(b*({Boost 1.2 0 3}*max(0,1-e*{Limit 5 1 20})))) :> _) with { f={Frequency 110 40 300 Hz}; };
+# e_match | Radio Curve | Tone curve | Bends anything towards how finished records sound.
+process = two(_ <: *(1-a),(fi.highpass(2,32) : fi.lowshelf(1,3,95) : fi.peak_eq(-3.5,310,260) : fi.peak_eq(1.6,3200,2600) : fi.highshelf(1,4,9500) : *(a)) :> _) with { a={Amount 1 0 1.5}; };
+# e_resfind | Ring Finder | Parametric EQ | One very narrow band. Sweep it to find what's ringing, then cut.
+process = two(fi.peak_eq({Gain -12 -30 18 dB},f,f/{Sharpness 14 1 60})) with { f={Frequency 900 40 14000 Hz}; };
+# e_air2 | Upper Window | Air EQ | A shelf so high you feel it more than hear it.
+process = two(_ <: _,(fi.highpass(1,{Above 11000 5000 18000 Hz}):*({Air 1.2 0 4})) :> _);
+# e_bassmono | Floorboards | Bass EQ | Tightens under forty, lifts at sixty, cleans the mud above.
+process = two(fi.highpass(3,{Tighten 34 15 80 Hz}) : fi.peak_eq({Lift 4 0 12 dB},{Lift at 62 40 120 Hz},40) : fi.peak_eq(0-{Clean 4 0 12 dB},{Mud 260 150 500 Hz},180));
+@section stereo
+# w_phasewide | Open Arms | Widener | Turns the phase of each side differently. Safe in mono.
+process = _,_ <: (+:*(0.5)),(-:*(0.5)) : (_ <: _,(seq(i,6,fi.tf1(0.6-0.1*i,1,0.6-0.1*i):fi.allpass_comb(512,31+i*37,0.5)):*({Width 0.7 0 1.5}))),_ : \(m,d,s).(m+s+d,m-s-d);
+# w_bandwide | Wide Above | Frequency widener | Mono at the bottom, wider and wider towards the top.
+process = _,_ <: (+:*(0.5)),(-:*(0.5)) : _,(_ <: (fi.highpass(1,{Mono below 150 30 600 Hz})),(fi.highpass(1,{Wide above 2500 600 9000 Hz}):*({Extra 1.2 0 3})) :> _) <: +,-;
+# w_ambience | Hidden Room | Ambience extractor | Pulls the room out of a recording and lets you turn it up.
+process = _,_ <: *(1-f*0.5),*(1-f*0.5),((-) <: fi.allpass_comb(2048,701,0.6),(fi.allpass_comb(2048,557,0.6):*(-1)) : *(r),*(r)) :> _,_ with { r={Room 1.2 0 3}; f={Front down 0 0 1}; };
+# w_combst | Split Comb | Pseudo stereo | Makes one microphone sound like two.
+process = _,_ :> *(0.5) <: (_ <: _,(dl({Gap 0.011 0.002 0.03 s})*d) :> _),(_ <: _,(dl({Gap 0.011 0.002 0.03 s})*(0-d)) :> _) with { d={Spread 0.8 0 1}; };
+# w_rotate | Turn the Room | Stereo rotation | Turns the whole picture, without making either side quieter.
+process = _,_ <: (*(cos(a)),*(0-sin(a)):>_),(*(sin(a)),*(cos(a)):>_) with { a=({Turn 30 -90 90 deg}+{Sway 0 0 90 deg}*sn({Speed 0.3 0.02 5 Hz}))*ma.PI/180; };
+# w_binaural | Paper Head | Head model | Puts the sound at one place around your head, for headphones.
+process = _,_ :> *(0.5) <: ear(a),ear(0-a) with { a={Angle 50 -180 180 deg}*ma.PI/180; s=sin(a); ear(t)=dl(0.00033*(1-sin(t))) : fi.lowpass(1,2500+15000*u(sin(t))) : *(0.55+0.45*sin(t)) : fi.peak_eq(4*cos(a),4200,2500); };

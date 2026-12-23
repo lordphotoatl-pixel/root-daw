@@ -1,0 +1,70 @@
+@module kiln
+@by Root
+@section reverb
+# r_glasshouse | Glasshouse | Reverb | A bright space of eight lines, with a shimmer of movement in the panes.
+process = mix2({Mix 0.35 0 1},fdnm(8,{Decay 2.5 0.3 15 s},{Size 1 0.3 3},{Damping 12000 1500 18000 Hz},{Motion 6 0 30},0.7));
+# r_cellar | Cellar | Reverb | Low, dark and close. Sixteen short lines under a heavy lid.
+process = mix2({Mix 0.35 0 1},fdn(16,{Decay 0.9 0.2 4 s},{Size 0.25 0.1 0.8},{Damping 2200 400 9000 Hz}));
+# r_cathedra | Cathedra | Reverb | Very long and very wide, with the lows kept out of the way.
+process = mix2({Mix 0.4 0 1},(fi.highpass(1,{Low cut 180 20 800 Hz}),fi.highpass(1,180) : dl({Predelay 0.04 0 0.2 s}),dl(0.05) : fdnm(16,{Decay 7 1 30 s},{Size 2 0.8 3.5},{Damping 5000 1000 15000 Hz},10,0.3)));
+# r_shimmer | Halo Verb | Shimmer reverb | The tail climbs an octave every time it comes round.
+process = _,_ <: *(1-m),*(1-m),((ro.interleave(2,2):par(i,2,+) : fdn(8,{Decay 3 0.5 12 s},1.4,{Damping 7000 1500 15000 Hz}))~(two(shift({Interval 12 -12 24 st}) : fi.highpass(1,200) : *({Climb 0.35 0 0.6}))) : *(m),*(m)) :> _,_ with { m = {Mix 0.4 0 1}; };
+# r_abyss | Undertow Verb | Shimmer reverb | The tail sinks instead of climbing, into a slow dark swell.
+process = _,_ <: *(1-m),*(1-m),((ro.interleave(2,2):par(i,2,+) : fdn(8,{Decay 4 0.5 15 s},1.8,{Damping 3500 800 12000 Hz}))~(two(shift(-12) : fi.highpass(1,40) : *({Sink 0.4 0 0.6}))) : *(m),*(m)) :> _,_ with { m = {Mix 0.4 0 1}; };
+# r_gate | Snapshut | Gated reverb | A big room that slams shut when the drum stops.
+process = _,_ <: *(1-m),*(1-m),((_,_ <: fdn(8,3,0.8,9000),(+:fol(0.001,{Hold 0.15 0.03 0.8 s}):gt:si.onePoleSwitching(0.001,{Close 0.03 0.005 0.3 s}))) : h : *(m),*(m)) :> _,_ with { m = {Mix 0.5 0 1}; gt(x) = x > {Threshold 0.05 0.005 0.5}; h(a,b,e) = a*e*1.6,b*e*1.6; };
+# r_reversehall | Inhale Hall | Reverse reverb | A swell that arrives before it should, over and over.
+process = two(mix({Mix 0.5 0 1}, _ <: par(i,24,dll(T*(i+0.5+0.4*ma.frac(i*0.618))/24)*pow((i+1)/24,{Curve 2.5 0.5 6})*(1-2*(i%2))) :> *(0.35) : fi.lowpass(1,{Tone 7000 800 15000 Hz}))) with { T = {Length 0.6 0.1 1.6 s}; };
+# r_tiles | Bathroom Tile | Room reverb | Hard walls a few feet away. Slap and ring.
+process = two(mix({Mix 0.35 0 1},(+(_)~(dl(0.0113):fi.lowpass(1,{Hardness 8000 1500 16000 Hz}):*(g))) <: par(i,7,dl(0.003*(i+1)*(1+0.13*i)*{Size 1 0.4 2.5})*pow(0.85,i)) :> *(0.35) : fi.allpass_fcomb(2048,331,0.7) : fi.allpass_fcomb(2048,113,0.7))) with { g = {Ring 0.7 0 0.95}; };
+# r_spring2 | Coil Tank | Spring reverb | Two springs of all-pass coils, with a chirp on every hit.
+process = _,_ :> *(0.5) <: *(1-m),(sp*m) :> _ <: _,_ with { m={Mix 0.4 0 1}; sp = _ <: coil(0.041,0.62),coil(0.0533,0.58) :> *(0.7) : fi.lowpass(4,{Tone 3800 1200 7000 Hz}); coil(t,a) = (+ : seq(i,30,ap(a)) : dl(t) : fi.highpass(1,90))~*(0-{Decay 0.75 0.2 0.93}); ap(a) = fi.tf1(0-a,1,0-a); };
+# r_plate2 | Steel Sheet | Plate reverb | Dense from the very first moment, as steel is.
+process = mix2({Mix 0.35 0 1},(seq(i,4,two(fi.allpass_fcomb(4096,int(113+i*97),0.7))) : fdn(8,{Decay 1.8 0.3 8 s},0.35,{Damping 6500 1500 16000 Hz}) : two(fi.highpass(1,{Low cut 150 30 600 Hz}))));
+# r_cloudbank | Cloudbank | Diffuse reverb | No echoes and no walls, only ten all-passes blurring into fog.
+process = two(mix({Mix 0.5 0 1},seq(i,10,fi.allpass_fcomb(16384,int((397+i*i*113)*{Size 1 0.3 1.4}),{Blur 0.7 0.2 0.85})) : fi.lowpass(1,{Tone 8000 800 16000 Hz})));
+# r_stairs | Stairwell | Room reverb | Flutter between two concrete walls, going up.
+process = _,_ <: _,_,((ro.interleave(2,2) : +,+ : ro.cross(2) : dl(t),dl(t*1.31) : two(fi.bandpass(1,250,{Tone 5000 1200 12000 Hz})))~(two(*({Flutter 0.75 0 0.93}))) : two(*({Level 0.6 0 1}))) :> _,_ with { t={Height 0.031 0.01 0.08 s}; };
+# r_bloomer | Slow Bloom | Swelling reverb | The room opens up only after you stop playing.
+process = _,_ <: *(1-m*0.3),*(1-m*0.3),(_,_ <: (two(_):fdn(16,{Decay 4 0.5 15 s},1.6,{Damping 7000 1000 15000 Hz})),(+:fol(0.005,{Bloom 0.4 0.05 2 s})) : d) :> _,_ with { m={Mix 0.6 0 1}; d(a,b,e)=a*g,b*g with { g = m/(1+e*{Duck 14 0 40}); }; };
+# r_resroom | Tuned Room | Resonant reverb | A room whose walls hum one chord.
+process = _,_ :> *(0.5) <: *(1-m),(ch*m) :> _ <: _,_ with { m={Mix 0.4 0 1}; f0={Root 110 55 440 Hz}; ch = _ <: par(i,8,(+:fi.lowpass(1,{Tone 5000 800 12000 Hz}))~(dl(1/(f0*r(i)))*{Ring 0.96 0.8 0.995})) :> *(0.09) : fi.allpass_fcomb(4096,877,0.6); r(i)=ba.take(i+1,(1,1.5,2,2.5,3,3.75,4,5)); };
+# r_nonlin | Flat Tail | Nonlinear reverb | Holds one level, then stops dead. Drums love it.
+process = two(mix({Mix 0.45 0 1}, _ <: par(i,32,dl(T*(i+ma.frac(i*0.7548))/32)*(1-2*(ma.frac(i*0.37)>0.5))) :> *(0.22) : fi.bandpass(1,{Low cut 120 30 800 Hz},{High cut 8000 1500 16000 Hz}))) with { T={Length 0.22 0.05 0.49 s}; };
+@section delay
+# d_tape | Ferric Echo | Tape echo | Repeats that wobble, soften and thicken on worn tape.
+process = _,_ :> *(0.5) <: *(1),(e*m) :> _ <: _,_ with { m={Level 0.5 0 1}; t={Time 0.38 0.03 1.5 s}; e = +~(dll(t*(1+0.004*{Wobble 0.3 0 1}*(sn(0.7)+0.4*sn(5.3)))) : fi.bandpass(1,90,{Tone 4500 1000 12000 Hz}) : *(fb*1.4) : sat) : dll(t); fb={Repeats 0.45 0 1}; };
+# d_bucket | Bucket Line | Analogue delay | Dark, short and grainy, like a chain of tiny buckets.
+process = two(_ <: _,(echo({Time 0.28 0.02 0.6 s},{Repeats 0.45 0 0.98},fi.lowpass(3,{Tone 2600 800 6000 Hz}):sat) : fi.lowpass(3,3200) : *({Level 0.5 0 1})) :> _);
+# d_pingpong | Net Volley | Ping-pong delay | One side, then the other, then back.
+process = _,_ <: _,_,(+:*(0.5):*(l) : pp) :> _,_ with { l={Level 0.5 0 1}; t={Time 0.3 0.03 1.3 s}; fb={Repeats 0.5 0 0.95}; pp = ((+ : dll(t) : fi.lowpass(1,{Tone 7000 800 16000 Hz}) <: _,dll(t))~(!,*(fb))) ; };
+# d_duck | Polite Echo | Ducking delay | Echoes that wait until you've finished talking.
+process = two(_ <: _,((_ <: echo({Time 0.35 0.03 1.5 s},{Repeats 0.45 0 0.95},fi.lowpass(1,6000)),(env({Return 0.3 0.05 1.5 s}):*({Duck 12 0 40}):+(1):1/_)) : * : *({Level 0.7 0 1})) :> _);
+# d_multi | Golden Taps | Multi-tap delay | Twelve taps, each a little closer than the last.
+process = _,_ :> *(0.5) <: par(i,2,_ <: _,(par(j,6,dll(T*(1-pow(0.8,(2*j+i+1))))*pow({Fade 0.8 0.3 1.1},j)) :> *({Level 0.5 0 1})) :> _) with { T={Length 1 0.1 2.6 s}; };
+# d_diffuse | Smear Echo | Diffusion delay | Every repeat is blurrier than the one before.
+process = two(_ <: _,(echo({Time 0.4 0.05 1.5 s},{Repeats 0.55 0 0.95},seq(i,4,fi.allpass_fcomb(8192,int(331+211*i),{Smear 0.65 0 0.85})))*{Level 0.5 0 1}) :> _);
+# d_pitchup | Staircase Echo | Pitch delay | Each repeat is a step higher, or lower.
+process = two(_ <: _,(echo({Time 0.3 0.05 1.5 s},{Repeats 0.6 0 0.95},shift({Step 5 -12 12 st}))*{Level 0.5 0 1}) :> _);
+# d_freqshift | Barber Echo | Frequency delay | Repeats slide out of tune by a few hertz each time.
+process = two(_ <: _,(echo({Time 0.25 0.01 1.2 s},{Repeats 0.6 0 0.95},ssb({Slide 12 -200 200 Hz}))*{Level 0.5 0 1}) :> _);
+# d_filter | Sweeping Echo | Filter delay | A resonant filter sweeps through the repeats.
+process = two(_ <: _,(echo({Time 0.33 0.03 1.5 s},{Repeats 0.6 0 0.93},fi.resonbp(600*pow(2,sn({Speed 0.25 0.02 5 Hz})*{Sweep 1.5 0 3}),{Resonance 1.5 0.5 8},1))*{Level 0.8 0 1}) :> _);
+# d_crushed | Pixel Echo | Lo-fi delay | Repeats lose bits as they go.
+process = two(_ <: _,(echo({Time 0.3 0.03 1.5 s},{Repeats 0.55 0 0.93},hold({Rate 9000 1000 24000 Hz}):crush({Bits 8 3 14}))*{Level 0.5 0 1}) :> _);
+# d_swell | Volume Echo | Swell delay | Every note fades in twice, once now and once later.
+process = two(sw <: _,(echo({Time 0.45 0.05 1.5 s},{Repeats 0.4 0 0.93},fi.lowpass(1,5000)):*({Level 0.7 0 1})) :> _) with { sw(x) = x*min(1,(x:fol({Swell 0.3 0.02 1.5 s},0.05))*1.4/((x:fol(0.001,0.1))+0.0005)); };
+# d_resonator | Doorbell Echo | Tuned delay | Very short echoes that ring like a struck pipe.
+process = two(_ <: *(1-m),(echo(1/{Pitch 220 40 2000 Hz},{Ring 0.93 0 0.995},fi.lowpass(1,{Tone 6000 500 15000 Hz}))*m*0.4) :> _) with { m={Mix 0.6 0 1}; };
+# d_slapwide | Alley Slap | Slapback | One quick echo each side, a hair apart.
+process = _,_ <: _,_,(dl({Left 0.092 0.02 0.2 s})*l,dl({Right 0.117 0.02 0.2 s})*l : two(fi.bandpass(1,200,{Tone 5000 1000 12000 Hz}))) :> _,_ with { l={Level 0.55 0 1}; };
+# d_gated | Chopped Echo | Rhythmic delay | The repeats are cut into sixteenths.
+process = two(_ <: _,(echo({Time 0.5 0.05 1.5 s},{Repeats 0.6 0 0.95},_)*(os.lf_squarewavepos({Chop 8 1 24 Hz}):si.smooth(0.995))*{Level 0.8 0 1}) :> _);
+# d_infinite | Held Breath | Freeze delay | Flip Freeze and the last moment goes round for ever.
+process = two(_ <: *(1),((*(1-f)+_)~(dll(t)*(f+(1-f)*{Repeats 0.4 0 0.95})) : dll(t)*{Level 0.6 0 1}) :> _) with { t={Time 0.5 0.05 1.5 s}; f={Freeze: Off|On}:si.smooth(0.999); };
+# d_dub | Yard Echo | Dub delay | Overdriven repeats that build until they howl.
+process = two(_ <: _,(echo({Time 0.42 0.05 1.5 s},{Repeats 0.7 0 1.15},fi.highpass(1,{Low cut 180 30 900 Hz}):fi.lowpass(2,{High cut 2800 500 9000 Hz}):sat)*{Level 0.6 0 1}) :> _);
+# d_haas | Shoulder Tap | Micro delay | A few milliseconds to one side makes it wide.
+process = _,_ : _,(dl({Delay 0.014 0 0.04 s}) : fi.lowpass(1,{Softness 12000 1500 18000 Hz}) : *({Level 0.95 0 1}));
+# d_prime | Scatter Field | Diffusion delay | Eight unrelated echoes that never line up.
+process = _,_ <: _,_,(+:*(0.5) <: par(i,8,(+:dll(ba.take(i+1,(0.113,0.171,0.233,0.311,0.419,0.541,0.677,0.829))*{Size 1 0.2 1.8}))~*({Repeats 0.4 0 0.85})) : par(i,4,(_,_)) :> two(*({Level 0.35 0 1})) : two(fi.lowpass(1,{Tone 7000 800 15000 Hz}))) :> _,_;

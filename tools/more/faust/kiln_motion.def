@@ -1,0 +1,66 @@
+@module kiln
+@by Root
+@section modulation
+# m_ensemble | Velvet Section | Ensemble | Three voices on three slow waves, as in old string machines.
+process = _,_ :> *(0.5) <: *(1-m),*(1-m),(par(i,3,v(i)) <: par(k,2,pan(k))) :> _,_ with { m={Mix 0.6 0 1}; v(i)=dl(0.012+0.003*{Depth 0.6 0 1}*(snp({Speed 0.6 0.1 3 Hz},i*2*ma.PI/3)+0.3*snp(6.1,i*2.1))); pan(k)=_,_,_ : (*(m*(1-k*0.7)),*(m*0.7),*(m*(0.3+k*0.7))) :> *(0.75); };
+# m_hydra | Eightfold | Chorus | Eight detuned copies, spread from side to side.
+process = _,_ :> *(0.5) <: par(k,2,_ <: *(1-m),(par(i,4,dl(0.009+0.004*i+0.0025*{Depth 0.5 0 1}*snp({Speed 0.4 0.05 4 Hz}*(1+0.13*(2*i+k)),i+k*2))) :> *(0.45*m)) :> _) with { m={Mix 0.55 0 1}; };
+# m_throughzero | Zero Cross | Flanger | A tape flanger that passes right through the middle.
+process = two(_ <: dl(0.006),(dl(0.006+0.0055*{Depth 0.8 0 1}*sn({Speed 0.15 0.02 3 Hz}))*(1-2*{Phase: Normal|Inverted})) :> *(0.6));
+# m_barber | Endless Stripe | Barber-pole flanger | Rises for ever and never gets there.
+process = two(_ <: _,(par(i,4,v(i)) :> *(0.5)*{Amount 0.8 0 1}) :> *(0.7)) with { v(i)=(+:dl(0.0004+0.008*(1-p(i))))~*({Feedback 0.4 0 0.85}) : *(sin(ma.PI*p(i))^2); p(i)=ma.frac(os.phasor(1,{Speed 0.15 -2 2})+i/4); };
+# m_phase12 | Twelve Doors | Phaser | Twelve stages open and close in turn.
+process = two(_ <: _,((+:seq(i,12,ap(i)))~*({Feedback 0.4 -0.9 0.9})) :> *(0.6)) with { ap(i)=fi.tf1(0-c,1,0-c) with { w=tan(ma.PI*min(0.45*ma.SR,{Centre 900 150 4000 Hz}*pow(2,{Depth 1.5 0 3}*sn({Speed 0.3 0.03 6 Hz})))/ma.SR); c=(1-w)/(1+w); }; };
+# m_envphase | Reactive Doors | Envelope phaser | The notches follow how hard you play.
+process = two(_ <: _,(_<:_,(fol(0.004,{Release 0.25 0.03 1.5 s})) : ph) :> *(0.6)) with { ph(x,e)=x:seq(i,6,fi.tf1(0-c,1,0-c)) with { w=tan(ma.PI*min(0.45*ma.SR,{Base 200 60 2000 Hz}*(1+e*{Range 25 0 60}))/ma.SR); c=(1-w)/(1+w); }; };
+# m_tremharm | Two Tone Tremble | Harmonic tremolo | Lows and highs take turns, as in brown sixties amps.
+process = two(_ <: (fi.lowpass(1,f):*(1-d*u(sn(r)))),(fi.highpass(1,f):*(1-d*u(0-sn(r)))) :> _) with { f={Split 700 150 3000 Hz}; r={Speed 4.5 0.3 14 Hz}; d={Depth 0.8 0 1}; };
+# m_rotor | Twin Rotor | Rotary speaker | A horn and a drum turning at two speeds, each at its own pace.
+process = _,_ :> *(0.5) : fi.crossover2LR4(800) : (lo<:_,_),(hi<:_,_) with { fast={Speed: Slow|Fast}; rh=(0.8+fast*5.9):si.smooth(0.99995); rl=(0.66+fast*5.0):si.smooth(0.99999); lo=_; hi=_; } : ro.interleave(2,2) : +,+ : par(k,2,dl(0.002+0.0008*snp(6.2*{Doppler 0.6 0 1}*0.15+0.8,k*ma.PI))*(1-0.4*{Throb 0.6 0 1}*u(snp(0.93+5.5*{Rush 0 0 1}*1.02,k*ma.PI))));
+# m_vibrato | Sea Legs | Vibrato | Only the bent sound, none of the straight.
+process = _,_ : par(k,2,dl(0.006+0.0045*{Depth 0.35 0 1}*snp({Speed 5 0.3 12 Hz},k*{Spread 0.3 0 1}*ma.PI)));
+# m_drift | Warped Disc | Random vibrato | Pitch wanders the way a warped record does.
+process = _,_ : two(dl(0.012+0.01*{Drift 0.4 0 1}*(no.lfnoiseN(3,{Speed 1.2 0.1 8 Hz})))) ;
+# m_ringmod | Clockwork Ring | Ring modulator | Multiplies your sound with a sine. Bells and Daleks.
+process = two(mix({Mix 0.6 0 1},ringm({Frequency 320 1 6000 Hz}*pow(2,{Wobble 0 0 2}*sn({Speed 2 0.1 12 Hz})))));
+# m_ssb | Slipstream | Frequency shifter | Moves every frequency by the same amount, so chords fall apart.
+process = _,_ : (ssb({Shift 40 -800 800 Hz}):*(1)),(ssb({Shift right 45 -800 800 Hz})) ;
+# m_ssbfb | Endless Fall | Frequency shifter | A shifter that feeds itself: spirals up or down.
+process = two(mix({Mix 0.6 0 1},(+:ssb({Shift 30 -400 400 Hz}):dl({Gap 0.02 0.001 0.3 s}))~*({Spiral 0.7 0 0.95})));
+# m_autopan2 | Pendulum | Auto pan | Swings from side to side, with a shape you pick.
+process = _,_ : *(sqrt(1-d*u(w))),*(sqrt(1-d*u(0-w))) with { d={Depth 0.8 0 1}; r={Speed 1 0.05 12 Hz}; w=sn(r)*3*{Edge 0.33 0.33 6}:ma.tanh; };
+# m_stutter | Woodpecker | Tremolo | A hard square tremolo with a duty knob.
+process = two(*(1-{Depth 1 0 1}*(1-(os.lf_pulsetrainpos({Speed 8 0.5 30 Hz},{Duty 0.5 0.05 0.95}):si.smooth(0.99)))));
+# m_scatter | Leaf Fall | Random pan | Each grain of sound lands somewhere new.
+process = _,_ :> *(0.6) <: *(sqrt(p)),*(sqrt(1-p)) with { p=0.5+0.5*{Width 1 0 1}*(no.noise:ba.sAndH(os.lf_imptrain({Rate 8 0.5 40 Hz})>0.5):si.smooth(0.997)); };
+# m_combmove | Breathing Pipe | Comb filter | A tuned comb that sways round its note.
+process = two(mix({Mix 0.6 0 1},(+:dl(1/({Pitch 150 40 1500 Hz}*pow(2,{Sway 0.5 0 2}*sn({Speed 0.3 0.02 8 Hz}))))) ~ *({Feedback 0.8 -0.97 0.97}):*(0.5)));
+# m_tapewow | Reel Flutter | Tape motion | Wow, flutter and a soft high end, without the hiss.
+process = _,_ : two(dl(0.02+0.006*{Wow 0.4 0 1}*sn(0.55)+0.0012*{Flutter 0.4 0 1}*(sn(7.3)+0.5*sn(11.9))) : fi.lowpass(2,{Tone 9000 2000 16000 Hz}));
+# m_univibe | Lamp and Cells | Vibe | Four uneven stages around a pulsing lamp.
+process = two(_ <: *(1-0.5*v),(seq(i,4,ap(i)):*(0.5+0*v)) :> _) with { v={Vibrato 0 0 1}; l=pow(u(sn({Speed 1.4 0.2 10 Hz})),{Lamp 1.8 0.5 4}); ap(i)=fi.tf1(0-c,1,0-c) with { w=tan(ma.PI*min(0.45*ma.SR,ba.take(i+1,(90,320,900,2600))*(1+7*{Depth 0.6 0 1}*l))/ma.SR); c=(1-w)/(1+w); }; };
+# m_dopplerfan | Desk Fan | Tremolo and pitch | Sings through a spinning fan.
+process = _,_ : par(k,2,dl(0.001+0.0009*{Pitch 0.5 0 1}*snp(r,k*1.5)) : *(1-{Chop 0.7 0 1}*pow(u(snp(r,k*1.5+1)),3)) : fi.lowpass(1,3000+9000*u(snp(r,k*1.5+1)))) with { r={Speed 11 1 30 Hz}; };
+@section filter
+# f_formant | Vowel Walk | Formant filter | Walks from A to E to I to O to U, by hand or on its own.
+process = two(_ <: par(i,3,fi.resonbp(f(i),q,1)*g(i)) :> *(2.2)) with { v=min(3.999,max(0,{Vowel 1 0 4}+{Walk 0 0 2}*sn({Speed 0.4 0.05 6 Hz}))); q={Sharpness 9 2 25}; f(i)=t(i,int(v))*(1-ma.frac(v))+t(i,int(v)+1)*ma.frac(v); g(i)=ba.take(i+1,(1,0.6,0.35)); t(i,n)=ba.if(n==0,a(i,1),ba.if(n==1,a(i,2),ba.if(n==2,a(i,3),ba.if(n==3,a(i,4),a(i,5))))); a(i,k)=ba.take(i*5+k,(730,530,270,570,300,1090,1840,2290,840,870,2440,2480,3010,2410,2240)); };
+# f_combo | Notch Garden | Notch filter | Six notches, evenly spread, drifting together.
+process = two(seq(i,6,fi.notchw({Width 60 10 600 Hz},min(18000,{Base 200 60 2000 Hz}*pow({Spread 1.7 1.1 3},i)*pow(2,{Drift 0.3 0 2}*sn({Speed 0.1 0.01 4 Hz}))))));
+# f_stepper | Stairway Filter | Stepped filter | The cutoff jumps to a new place on every step.
+process = two(ve.korg35LPF(0.15+0.7*{Range 0.8 0 1}*(no.noise*0.5+0.5:ba.sAndH(os.lf_imptrain({Rate 8 0.5 30 Hz})>0.5):si.smooth(0.995)),{Resonance 5 0.7 9.5}));
+# f_env | Touch Filter | Envelope filter | Opens with every hit and falls shut again.
+process = two(_ <: _,fol({Attack 0.005 0.001 0.2 s},{Release 0.2 0.02 1.5 s}) : g) with { g(x,e)=x:ve.moogLadder(min(0.93,{Cutoff 0.25 0.03 0.9}+e*{Amount 1.8 0 5}),{Resonance 5 0.7 20}); };
+# f_dj | One Knob Filter | DJ filter | Left cuts highs, right cuts lows, middle does nothing.
+process = two(fi.resonlp(20000*pow(200,min(0,k)),q,1) : fi.resonhp(20*pow(300,max(0,k)),q,1)) with { k={Filter -0.4 -1 1}; q={Resonance 1.5 0.7 8}; };
+# f_modal | Struck Glass Filter | Modal filter | Twelve narrow resonances that ring like glass.
+process = two(mix({Mix 0.6 0 1},_ <: par(i,12,pm.modeFilter(min(18000,{Pitch 300 60 2000 Hz}*(1+i*{Spread 1.31 0.3 2.7})),{Ring 0.6 0.02 5 s}/(1+i*0.3),1/(1+0.25*i))) :> *(0.05)));
+# f_lpg | Vactrol Gate | Low-pass gate | Volume and brightness die away together.
+process = two(_ <: _,fol(0.002,{Fall 0.15 0.02 1.5 s}) : g) with { o={Open 6 1 20}; g(x,e)=x*min(1,e*o) : fi.lowpass(2,80+min(1,e*o)^2*{Tone 9000 500 16000 Hz}); };
+# f_phasevocal | Talking Ladder | Dual filter | Two ladders a fifth apart, moving in opposite ways.
+process = two(_ <: ve.moogLadder(c(1),q),ve.moogLadder(c(-1),q) :> *(0.6)) with { q={Resonance 9 0.7 22}; c(s)=max(0.03,min(0.92,{Cutoff 0.4 0.05 0.85}+s*{Apart 0.1 0 0.4}+s*{Move 0.12 0 0.4}*sn({Speed 0.6 0.05 8 Hz}))); };
+# f_tiltsweep | See-saw | Tilt filter | Tips the balance from bass to treble, by hand or in time.
+process = two(fi.lowshelf(1,0-t,800) : fi.highshelf(1,t,800)) with { t={Tilt 0 -12 12 dB}+{Rock 8 0 15 dB}*sn({Speed 0.5 0.05 8 Hz}); };
+# f_brick | Straight Wall | Steep filter | Twelfth-order edges. What's outside is gone.
+process = two(fi.highpass(8,{Low 200 20 5000 Hz}) : fi.lowpass(8,{High 5000 200 19000 Hz}));
+# f_vocalbank | Whisper Comb | Filter bank | Sixteen bands, every second one missing.
+process = two(_ <: par(i,8,fi.resonbp(f(i),{Sharpness 12 3 40},1)) :> *(1.3)) with { f(i)=min(17000,{Base 140 60 600 Hz}*pow({Spread 1.8 1.2 2.2},i)); };

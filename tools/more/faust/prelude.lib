@@ -1,0 +1,57 @@
+import("stdfaust.lib");
+freq = hslider("freq",220,20,12000,0.01);
+gain = hslider("gain",0.8,0,1,0.001);
+gate = button("gate");
+hit = gate : ba.impulsify;                         // one sample, as a note begins
+two(f) = f,f;                                      // the same on both sides
+mono = _,_ :> *(0.5);
+wide(f) = _,_ : ((_,_ <: (+:*(0.5)),(-:*(0.5))) : f) <: (+),(-);
+mix(m,f) = _ <: *(1-m),(f:*(m)) :> _;              // dry and wet, one side
+mix2(m,f) = _,_ <: (*(1-m),*(1-m)),(f:*(m),*(m)) :> _,_;
+lin = ba.db2linear;
+tilt(t) = fi.lowshelf(1,-t,900) : fi.highshelf(1,t,900);
+sat(x) = ma.tanh(x);
+drive(g,f) = *(g) : f : /(sqrt(max(1,g)));
+dc = fi.dcblocker;
+env(t) = abs : si.onePoleSwitching(0.003,t);        // how loud it is just now
+fol(a,r) = abs : si.onePoleSwitching(a,r);
+lf(r) = os.lf_triangle(r);
+sn(r) = os.osc(r);
+snp(r,p) = os.oscp(r,p);
+u(x) = (x+1)/2;                                    // from -1..1 to 0..1
+dl(t) = de.fdelay(ma.SR/2 : int, min(t*ma.SR,ma.SR/2-2)); 
+dll(t) = de.fdelay(131072, min(t*ma.SR,131000));
+sdl(t) = de.sdelay(131072, 1024, min(t*ma.SR,131000));
+adsr(a,d,s,r) = en.adsr(a,d,s,r,gate);
+ar(a,r) = en.ar(a,r,hit);
+perc(d) = hit : si.onePoleSwitching(0,d);
+ping(d) = en.ar(0.001,d,hit);
+// A reverb of n lines (a power of 2) that feed each other. t is how long it lasts, s its size, d where the top is cut.
+fdn(n,t,s,d) = _,_ : (si.bus(2) <: si.bus(n) : par(i,n,ap(i))) : (ro.interleave(n,2) : par(i,n,+) : par(i,n,line(i)) : ro.hadamard(n) : par(i,n,/(sqrt(n))))~si.bus(n) :> _,_
+with {
+  len(i) = 0.0191*s*pow(1.17,i)*(1+0.03*ma.frac(i*0.618));
+  line(i) = de.fdelay(65536,min(65000,len(i)*ma.SR)) : fi.lowpass(1,d) : *(pow(0.001,len(i)/t));
+  ap(i) = fi.allpass_fcomb(4096,int(37+i*53)*ma.SR/48000,0.6);
+};
+// The same, but every line's length sways: m samples at r Hz.
+fdnm(n,t,s,d,m,r) = _,_ : (si.bus(2) <: si.bus(n) : par(i,n,ap(i))) : (ro.interleave(n,2) : par(i,n,+) : par(i,n,line(i)) : ro.hadamard(n) : par(i,n,/(sqrt(n))))~si.bus(n) :> _,_
+with {
+  len(i) = 0.0191*s*pow(1.17,i)*(1+0.03*ma.frac(i*0.618));
+  line(i) = de.fdelay(65536,min(65000,len(i)*ma.SR+m*(1+snp(r*(1+0.07*i),i)))) : fi.lowpass(1,d) : *(pow(0.001,len(i)/t));
+  ap(i) = fi.allpass_fcomb(4096,int(41+i*47)*ma.SR/48000,0.6);
+};
+echo(t,fb,f) = +~(dll(t):f:*(fb)) : dll(t);           // an echo with something in its loop
+shift(s) = ef.transpose(int(0.06*ma.SR),int(0.03*ma.SR),s);
+shiftq(s) = ef.transpose(int(0.025*ma.SR),int(0.012*ma.SR),s);
+ringm(f) = *(os.osc(f));
+ssb(f) = hil : (_,_),(os.oscrs(f),os.oscrc(f)) : ro.interleave(2,2) : *,* : -  // moves every frequency by f Hz
+with {
+  hil = _ <: (ch(0.6923878,0.9360654322959,0.9882295226860,0.9987488452737) : mem),ch(0.4021921162426,0.8561710882420,0.9722909545651,0.9952884791278);
+  ch(a,b,c,d) = seq(i,4,sec(ba.take(i+1,(a,b,c,d))));
+  sec(a) = fi.tf2(a*a,0,-1,0,0-a*a) ;
+};
+crush(b) = *(p) : +(0.5) : floor : /(p) with { p = pow(2,b-1); };
+hold(f) = ba.sAndH(os.lf_imptrain(f) > 0.5);
+fold(x) = 4*(abs(0.25*x+0.25-floor(0.25*x+0.75)+0)-0.25);
+nz(n) = _ <: _,((fol(0.01,0.6) : *(20) : min(1))*(n)) :> _;          // adds noise, but only while something plays
+comp(t,r,a,b) = _,_ <: _,_,(abs,abs : max : si.onePoleSwitching(a,b) : ba.linear2db : \(e).(max(0,e-t)*(1/r-1)) : lin) : \(x,y,g).(x*g,y*g);
