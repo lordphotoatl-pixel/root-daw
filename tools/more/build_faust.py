@@ -43,7 +43,7 @@ def knobs(code):
             seen[label] = knob(len(seen) + 1, k) if k[1] else menu(len(seen) + 1, k[6], k[7])
         return seen[label]
     name = r"([A-Z][\w /+'-]*?)"
-    return re.sub(r"\{" + name + r" (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)( \S+)?\}|\{" + name + r": ([^{}]*\|[^{}]*)\}|\{" + name + r"\}", one, code)
+    return re.sub(r"\{" + name + r" (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)( [^\s{}]+)?\}|\{" + name + r": ([^{}]*\|[^{}]*)\}|\{" + name + r"\}", one, code)
 
 TAKES = {"two": 1, "wide": 1, "mix": 2, "mix2": 2, "echo": 3}
 
@@ -61,8 +61,9 @@ def whole(code):
                 if commas < TAKES[m[1]]:
                     start = i + 1
             i += 1
-        if commas >= TAKES[m[1]]:
-            code = code[:start] + "(" + code[start:i - 1] + ")" + code[i - 1:]
+        if commas >= TAKES[m[1]] - 1:
+            part = "(" + code[start:i - 1] + ")"
+            code = code[:start] + f"({part} : si.bus({2 if m[1] in ('mix2', 'wide') else 1}))" + code[i - 1:]
     return code
 
 machines = []

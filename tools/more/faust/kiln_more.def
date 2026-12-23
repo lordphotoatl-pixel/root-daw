@@ -1,0 +1,33 @@
+@module kiln
+@by Root
+@section spectral
+# v_vocode | Paper Voice | Self vocoder | Listens to the sound in eight bands and speaks it through noise.
+process = _,_ :> *(0.5) <: *(1-m),*(1-m),(par(i,10,b(i)) :> *(m) <: _,_) :> _,_ with { m={Mix 0.8 0 1}; b(i)=fi.resonbp(fq(i),6,1) : fol(0.003,{Blur 0.03 0.005 0.5 s}) : *(((no.noise*(1-t)+os.sawtooth({Pitch 110 40 500 Hz})*t) : fi.resonbp(min(15000,fq(i)*{Shift 1 0.5 2}),6,1))*30); fq(i)=180*pow(1.55,i); t={Tone 0 0 1}; };
+# v_resbank | Glass Comb | Resonator bank | Six tuned glasses ringing along with everything.
+process = two(_ <: *(1-m),(_ <: par(i,6,fi.resonbp({Root 110 40 600 Hz}*ba.take(i+1,(1,1.5,2,3,4,6)),{Ring 90 10 600},1/(1+i*0.3))) :> *(2.5*m)) :> _) with { m={Mix 0.6 0 1}; };
+# v_chordres | Sympathetic | Chord resonator | Strings that aren't played, humming the chord you choose.
+process = two(_ <: _,(*(0.12) <: par(i,4,st(i)) :> *({Strings 0.7 0 2})) :> _) with { st(i)=+~(dll(1/(r*pow(2,iv(i)/12))):fi.lowpass(1,{Tone 5000 500 12000 Hz}):*(pow(0.001,1/(r*{Ring 2 0.2 8 s})))); r={Root 110 55 440 Hz}; iv(0)=0; iv(1)={Third 4 0 11 #}; iv(2)={Fifth 7 0 12 #}; iv(3)={Top 12 0 24 #}; };
+# v_freqshift | Off By Some | Frequency shifter | Moves every partial up by the same number of hertz. Bells go wrong.
+process = mix2({Mix 1 0 1},(ssb({Shift 60 -500 500 Hz}),ssb({Shift}+{Sides 2 0 30 Hz})));
+# v_barber | Endless Pole | Barber pole | Feedback round a tiny frequency shift. It never stops rising.
+process = two(mix({Mix 0.5 0 1},(+~(ssb({Rise 1.2 -8 8 Hz}):dl(0.004*{Size 1 0.1 8}):*({Feedback 0.75 0 0.95}))))) ;
+# v_stereoshift | Two Truths | Frequency shifter | Left goes up a little, right goes down a little.
+process = mix2({Mix 0.7 0 1},(ssb({Amount 3 0.05 80 Hz}),ssb(0-{Amount})));
+# v_bodies | Found Objects | Body resonator | Plays your sound through a box, a pipe, a pan or a sheet of metal.
+process = two(mix({Mix 0.6 0 1},(_ <: par(i,5,fi.resonbp({Size 220 60 900 Hz}*ba.selectn(4,{Object: Box*|Pipe|Pan|Sheet},ba.take(i+1,(1,1.31,1.83,2.4,3.1)),ba.take(i+1,(1,3,5,7,9)),ba.take(i+1,(1,2.76,5.4,8.93,13.3)),ba.take(i+1,(1,1.41,2.27,3.77,5.93))),{Ring 18 2 120},1/(1+i*0.4))) :> *(1.6))));
+# v_formshift | Mouth Shape | Formant shifter | Moves the vowels without moving the note, or close to it.
+process = two(mix({Mix 0.8 0 1},(shiftq({Shape 5 -12 12 st}) : shift(0-{Shape}))));
+# v_harmon | Three Shadows | Harmoniser | Three copies at the intervals you pick.
+process = two(_ <: _,(shift({First 7 -12 12 #})*{First level 0.5 0 1}),(shift({Second 12 -12 12 #})*{Second level 0.4 0 1}),(shift({Third -12 -12 12 #})*{Third level 0.4 0 1}) :> *(0.7));
+# v_detuned | Four Cents | Micro pitch | One side a touch sharp, the other a touch flat.
+process = _,_ <: _,_,(shift({Cents 9 1 50}/100),shift(0-{Cents}/100) : *(m),*(m)) :> *(0.75),*(0.75) with { m={Amount 0.8 0 1}; };
+# v_octaver | Under and Over | Octave machine | One below, one above, and you in the middle.
+process = two(_ <: *({Dry 0.7 0 1}),(shift(-12)*{Below 0.6 0 1}),(shiftq(12)*{Above 0.35 0 1}) :> _);
+# v_tremfreq | Shuddering Partials | Spectral tremolo | Every band trembles at its own speed.
+process = par(k,2,_ <: par(i,8,fi.resonbp(140*pow(1.9,i),1.4,1)*(1-{Depth 0.9 0 1}*u(snp({Speed 2.5 0.1 14 Hz}*(1+i*{Apart 0.27 0 1}),i+k*{Width 1.5 0 3})))) :> *(0.9));
+# v_specgate | Quiet Bands Out | Spectral gate | Silences the bands with little in them. Sound turns to outline.
+process = two(_ <: par(i,12,(fi.resonbp(90*pow(1.55,i),2.6,1) <: _,fol(0.002,{Hold 0.06 0.005 0.6 s}) : \(x,e).(x*((e>{Threshold 0.03 0.001 0.3}):si.smooth(0.99))))) :> *(0.9));
+# v_smear | Wet Ink | Spectral smear | Thirty all-pass filters pull every click into a chirp.
+process = two(mix({Mix 1 0 1},(seq(i,30,fi.tf1(0-{Pull 0.7 -0.95 0.95},1,0-{Pull})))));
+# v_combvowel | Tin Can Choir | Tuned comb | Two combs a fifth apart that open and close.
+process = two(mix({Mix 0.55 0 1},(_ <: cb(1),cb({Interval 1.5 1.01 3}) :> *(0.4)))) with { cb(r)=+~(dll(1/({Tuning 160 40 900 Hz}*r*(1+{Vibrato 0.004 0 0.05}*sn(4.3)))):fi.lowpass(1,{Tone 5500 600 14000 Hz}):*({Resonance 0.86 0 0.98})); };
