@@ -47,15 +47,24 @@ jobs:
         with:
           path: .ccache
           key: mac-ccache-${{ github.run_id }}
+      - name: Test the engine
+        run: installer/mac/test.sh build out
       - name: Package
         if: ${{ !cancelled() }}
         run: |
           installer/mac/package.sh build
           mv Root-Mac-Beta.dmg out/
-      - name: Trial
+      - name: Check the download
+        if: ${{ !cancelled() }}
+        run: installer/mac/check.sh out/Root-Mac-Beta.dmg build out
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mv out/Root-Mac-Beta.dmg .
-          installer/mac/trial.sh out
+          gh release delete draft-mac --yes 2>/dev/null || true
+          gh release create draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
 
   windows:
     if: github.event_name == 'pull_request' || inputs.system != 'mac'

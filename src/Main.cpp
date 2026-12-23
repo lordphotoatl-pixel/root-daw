@@ -136,9 +136,6 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
-       #if JUCE_MAC
-        mac::letGoAfterResizing();
-       #endif
        #if JUCE_WINDOWS
         if (isLookingAtPlugin() || isHostingPlugin())
             SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here

@@ -71,14 +71,16 @@ song=$(find ~/Documents "$out" -name '*.root' | head -1)
 
 # The edge of the window makes it smaller, and the green dot fills the screen.
 before=$(size)
-cliclick dd:1697,953 w:200 dm:1640,900 w:200 dm:1600,880 w:200 du:1600,880
+cliclick dd:1697,953 w:200 dm:1640,900 w:200 dm:1600,880 w:200 du:1600,880 w:400    # without the last wait, letting go sometimes gets lost
 sleep 1
 echo "Dragging the corner: from $before to $(size)"
 [ "$before" != "$(size)" ] || { echo "The window can't be made smaller"; exit 1; }
 cliclick c:291,106
 sleep 4
 picture mac-full-screen
-echo "Full screen: $(size)"
+full=$(size)
+echo "Full screen: $full"
+[ "$full" = "1920, 1080" ] || { echo "It doesn't fill the screen"; exit 1; }
 cliclick c:66,25
 sleep 4
 echo "Back again: $(size)"
