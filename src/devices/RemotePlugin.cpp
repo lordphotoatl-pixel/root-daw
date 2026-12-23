@@ -1,7 +1,4 @@
 #include "RemotePlugin.h"
-#include <execinfo.h>
-#include <unistd.h>
-#include <csignal>
 
 namespace root
 {
@@ -27,7 +24,6 @@ juce::String askName (const juce::String& id)       { return "root-ask-" + id; }
 juce::String answerName (const juce::String& id)    { return "root-answer-" + id; }
 juce::String pipeName (const juce::String& id)      { return "root-pipe-" + id; }
 
-FILE* tmpLog = stderr;
 constexpr int kStuck = 10000, kLongestStart = 60000;
 
 } // namespace
@@ -360,23 +356,12 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
         memory  = SharedMemory::open (memoryName (id), sizeof (PluginExchange));
         fromRoot = SharedSignal::open (askName (id));
         toRoot   = SharedSignal::open (answerName (id));
-        if (id.isEmpty() || memory == nullptr || fromRoot == nullptr || toRoot == nullptr)
-        {
-            FILE* f = fopen (("/tmp/host-" + juce::String (juce::Time::getHighResolutionTicks()) + ".log").toRawUTF8(), "w");
-            fprintf (f, "null id=%s mem=%d a=%d b=%d errno=%d size=%d\n", id.toRawUTF8(), memory != nullptr, fromRoot != nullptr, toRoot != nullptr, errno, (int) sizeof (PluginExchange));
-            fclose (f);
-        }
         if (id.isEmpty() || memory == nullptr || fromRoot == nullptr || toRoot == nullptr || ! connectToPipe (pipeName (id), -1))
             juce::Process::terminate();
-        if (true) { FILE* f = fopen (("/tmp/host-" + juce::String (juce::Time::getHighResolutionTicks()) + ".log").toRawUTF8(), "w"); setvbuf (f, nullptr, _IONBF, 0); tmpLog = f; }
-        atexit ([] { fprintf (tmpLog, "exit\n"); void* all[64]; backtrace_symbols_fd (all, backtrace (all, 64), fileno (tmpLog)); });
-        for (const int crash : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP, SIGPIPE, SIGTERM })
-            std::signal (crash, [] (int which) { fprintf (tmpLog, "signal %d\n", which); void* all[64]; backtrace_symbols_fd (all, backtrace (all, 64), fileno (tmpLog)); _exit (1); });
-        fprintf (tmpLog, "opened id=%s mem=%d a=%d b=%d\n", id.toRawUTF8(), memory != nullptr, fromRoot != nullptr, toRoot != nullptr);
         exchange = static_cast<PluginExchange*> (memory->data());
         juce::addDefaultFormatsToManager (formats);
         startThread();
-        fprintf (tmpLog, "said hello %d\n", (int) sendMessage (compose (Say::hello)));
+        sendMessage (compose (Say::hello));
     }
 
     ~Host() override
@@ -392,10 +377,9 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
     }
 
     void connectionMade() override {}
-    void connectionLost() override { fprintf (tmpLog, "connection lost\n"); }
+    void connectionLost() override {}
     void messageReceived (const juce::MemoryBlock& message) override
     {
-        fprintf (tmpLog, "received %d\n", (int) message.getSize());
         juce::MessageManager::callAsync ([this, message] { handle (message); });
     }
 
@@ -403,7 +387,6 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
     {
         juce::MemoryInputStream stream (message, false);
         const auto what = (Say) stream.readByte();
-        fprintf (tmpLog, "message %d\n", (int) what);
         if (what == Say::setup)
         {
             juce::PluginDescription description;
@@ -422,7 +405,6 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
             sound.context.rate = rate;
             if (! sound.startRealtimeThread (juce::Thread::RealtimeOptions{}.withPriority (9).withApproximateAudioProcessingTime (128, rate)))
                 sound.startThread (juce::Thread::Priority::highest);
-            fprintf (tmpLog, "ready\n");
             exchange->ready = true;
             startTimerHz (30);
         }
@@ -490,7 +472,6 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
             if (threadShouldExit())
                 return;
         }
-        fprintf (tmpLog, "ends: closing %d root %d\n", (int) exchange->closing, (int) root->isRunning());
         juce::MessageManager::callAsync ([this]
         {
             stopTimer();

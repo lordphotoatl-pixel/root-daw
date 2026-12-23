@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs the download the way a person would, and tries it: installer/mac/check.sh <dmg> <folder for the pictures>
+# Installs the download the way a person would, and tries it: installer/mac/check.sh <dmg> <build folder> <folder for the pictures>
 set -euo pipefail
-dmg=$1 out=$2
+dmg=$1 build=$2 out=$3
 disk=$(hdiutil attach -nobrowse -readonly "$dmg" | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
 ls -la "$disk"
 ditto "$disk/Root.app" /Applications/Root.app
@@ -21,32 +21,65 @@ ask() { osascript -e 'tell application "Root" to activate' ; osascript -e "tell 
 picture() { screencapture -x "$out/$1.png"; }
 running() { pgrep -xq Root || { echo "Root closed by itself"; cat ~/Library/Logs/DiagnosticReports/Root* 2>/dev/null | head -80; exit 1; }; }
 # The machine's screen starts out smaller than Root's window.
-brew install --quiet displayplacer || true
+brew install --quiet displayplacer cliclick
 screen=$(displayplacer list | sed -n 's/^Persistent screen id: //p' | head -1)
 displayplacer "id:$screen res:1920x1080" || displayplacer list | grep 'res:' | tail -20 || true
 open /Applications/Root.app
 sleep 12
 running
 picture mac-first-start    # it asks for the microphone, with its window open behind
-osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' || echo "Couldn't press Allow"
-sleep 5
+allow() {
+    for _ in 1 2 3; do
+        osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>/dev/null || break
+        sleep 2
+    done
+}
+size() { ask 'get size of window 1'; }
+allow
+sleep 3
 running
 picture mac-start
-ask "get {name, position, size} of windows"
 
-echo '{}' > "$out/song.root"
-open "$out/song.root"    # double-clicking a song opens it in Root
-sleep 5
+# A new song, and every page of it.
+cliclick c:721,433
+ask 'keystroke "Beta"'
+cliclick c:589,564
+sleep 3
+allow
+sleep 2
 running
 picture mac-song
-ask "get {name, position, size} of windows"
-for key in 3 4 5; do ask "keystroke \"$key\""; sleep 2; picture "mac-page-$key"; done
-running
+for key in 1 2 3 4 5; do ask "keystroke \"$key\""; sleep 2; picture "mac-page-$key"; done
+ask 'keystroke "s" using command down'
+sleep 1
+song=$(find ~/Documents "$out" -name '*.root' | head -1)
+[ -n "$song" ] || { echo "The new song wasn't made"; exit 1; }
+
+# The edge of the window makes it smaller, and the green dot fills the screen.
+before=$(size)
+cliclick dd:1697,953 w:200 dm:1640,900 w:200 dm:1600,880 w:200 du:1600,880
+sleep 1
+echo "Dragging the corner: from $before to $(size)"
+[ "$before" != "$(size)" ] || { echo "The window can't be made smaller"; exit 1; }
+cliclick c:291,106
+sleep 4
+picture mac-full-screen
+echo "Full screen: $(size)"
+cliclick c:66,25
+sleep 4
+echo "Back again: $(size)"
 ask 'keystroke "m" using command down'
 sleep 2
-echo "Minimised: $(ask 'get value of attribute "AXMinimized" of windows')"
+[ "$(ask 'get value of attribute "AXMinimized" of window 1')" = true ] || echo "Cmd+M didn't minimise it"
 ask 'keystroke "q" using command down'
 sleep 4
-picture mac-quit
-if pgrep -xq Root; then echo "Root is still running after Cmd+Q"; fi
-rm "$out/song.root"
+if pgrep -xq Root; then echo "Root is still running after Cmd+Q"; picture mac-quit; exit 1; fi
+
+open "$song"    # double-clicking a song opens it in Root
+sleep 8
+running
+picture mac-opened
+killall Root
+
+# Plugins, run by the app itself rather than by the tests.
+ROOT_APP=/Applications/Root.app/Contents/MacOS/Root "$(find "$build" -name RootTests -type f -perm +111 -print -quit)" "audio units"

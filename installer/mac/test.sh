@@ -5,7 +5,6 @@ export tests out=$2
 tests=$(find "$1" -type f -name RootTests -perm +111 -print -quit)
 alone="real time|thread handover|recording|late playing"    # these are about time, so nothing else may run beside them
 names=$(sed -nE 's/^ *\{ "([a-z ]+)", +\[&\].*/\1/p' tests/EngineTests.cpp)
-if [ -n "${ONLY:-}" ]; then names=$(echo "$names" | grep -xE "$ONLY"); fi
 run() {
     local log="$out/test-${1// /-}${2:-}.log"
     if ${2:+arch -$2} "$tests" "$1" > "$log" 2>&1; then echo "passed: $1 ${2:-}, $(tail -1 "$log")"

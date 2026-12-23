@@ -333,7 +333,7 @@ int main (int argc, char** argv)
     {
         const root::PluginHostProcess host (arguments);
         juce::MessageManager::getInstance()->runDispatchLoop();
-        if (FILE* f = fopen ("/tmp/host-loop.log", "a")) { fprintf (f, "the loop came back\n"); fclose (f); }
+        // On a Mac that comes straight back in a program that isn't an app, and a plugin's process has to stay.
         while (juce::MessageManager::getInstance()->runDispatchLoopUntil (1000)) {}
         return 0;
     }

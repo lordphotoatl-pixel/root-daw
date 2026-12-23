@@ -521,7 +521,11 @@ void PluginStore::run()
         if (format->getName() == "VST3")
             files.addArray (format->searchPathsForPlugins (path, true, false));
         else if (format->getName() == "AudioUnit" && findAudioUnits)
+        {
             files.addArray ((units = format)->searchPathsForPlugins ({}, true, false));
+            for (const auto* network : { "aufx,nsnd,appl", "aunt,nrcv,appl", "augn,nrcv,appl" })    // Apple's own two that send sound over a network:
+                files.strings.removeIf ([network] (const auto& id) { return id.contains (network); });    // opening them makes macOS ask about the network
+        }
 
     auto next = found;   // only this thread touches the list while it runs, and it's swapped in at the end
     for (auto item = next.begin(); item != next.end();)
