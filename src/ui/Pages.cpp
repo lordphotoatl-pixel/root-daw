@@ -338,7 +338,7 @@ void EchoPage::resized()
 {
     slabs.clear();
     auto area = getLocalBounds();
-    auto bottom = area.removeFromBottom (juce::jlimit (320, 390, area.getHeight() * 47 / 100));
+    auto bottom = area.removeFromBottom (juce::jlimit (266, 390, area.getHeight() * 47 / 100));
     area.removeFromBottom (kGap);
     space.setBounds (addPanel (area.removeFromRight (juce::jlimit (330, 460, area.getWidth() * 34 / 100))));
     area.removeFromRight (kGap);
@@ -403,7 +403,7 @@ void StompPage::resized()
     auto bottom = area.removeFromBottom (juce::jlimit (260, 370, area.getHeight() * 45 / 100));
     area.removeFromBottom (kGap);
     board.setBounds (addPanel (area, 8));
-    amp.setBounds (addPanel (bottom.removeFromLeft (juce::jlimit (380, 560, bottom.getWidth() * 40 / 100))));
+    amp.setBounds (addPanel (bottom.removeFromLeft (juce::jlimit (290, 560, bottom.getWidth() * (bottom.getWidth() < 900 ? 46 : 40) / 100))));
     bottom.removeFromLeft (kGap);
     play.setBounds (addPanel (bottom));
     if (onLayout)

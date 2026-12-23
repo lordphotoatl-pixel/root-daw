@@ -80,6 +80,7 @@ private:
     std::vector<glass::Slab> slabs;
     bool open = false, sideShown = true, wasRecording = false, coarse = false;
     juce::uint32 lastLayout = 0;
+    juce::Rectangle<int> lastSize;
     /** Draws the sharp picture once the window stops changing size. */
     struct Settle : juce::Timer { std::function<void()> then; void timerCallback() override { stopTimer(); then(); } } settle;
 

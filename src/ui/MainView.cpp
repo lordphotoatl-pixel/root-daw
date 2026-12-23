@@ -698,9 +698,11 @@ void MainView::repaintGlass (bool live)
     else
         put (launcher, launcher.getSlabs());
 
-    // A few changes close together mean something is being dragged: rough pictures until it stops.
+    // Changes of size close together mean the window is being dragged: rough pictures until it stops.
     const auto now = juce::Time::getMillisecondCounter();
-    coarse = live || (now - std::exchange (lastLayout, now) < 180 && isShowing());
+    const bool sameSize = std::exchange (lastSize, getLocalBounds()) == getLocalBounds();
+    if (! sameSize || live)
+        coarse = live || (now - std::exchange (lastLayout, now) < 180 && isShowing());
     if (coarse)
         settle.startTimer (160);
     repaint();

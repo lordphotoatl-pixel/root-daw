@@ -788,7 +788,7 @@ void PlayView::paint (juce::Graphics& g)
         g.drawText ("Pick a track to play.", heading, juce::Justification::centredRight, true);
         return;
     }
-    if (surface->usesOctave())
+    if (surface->usesOctave() && octaveArea.getWidth() > 60)
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
@@ -813,15 +813,16 @@ void PlayView::resized()
     bar.removeFromLeft (4);
     scale.setBounds (bar.removeFromLeft (112));
     higher.setBounds (bar.removeFromRight (28));
-    octaveArea = bar.removeFromRight (76);
+    octaveArea = bar.removeFromRight (bar.getWidth() >= 110 ? 76 : bar.getWidth() >= 32 ? 4 : 0);
     lower.setBounds (bar.removeFromRight (28));
 
     if (! (shownDevice == "stomp.drums" && shownKind == "pads"))
     {
         // In a row when it's wide enough to read them.
         auto row = area.removeFromTop (juce::jlimit (32, 44, area.getHeight() / 6)).reduced (0, 2);
-        style.setBounds (row.removeFromLeft (112).withSizeKeepingCentre (112, 28));
-        row.removeFromLeft (6);
+        style.setBounds (row.getWidth() < 470 ? juce::Rectangle<int>() : row.removeFromLeft (112).withSizeKeepingCentre (112, 28));
+        if (style.getWidth() > 0)
+            row.removeFromLeft (6);
         const int count = surface != nullptr && surface->keepsChord() ? 8 : 7;
         for (int i = 0; i < 8; ++i)
             chords[(size_t) i]->setBounds (juce::Rectangle<int>::leftTopRightBottom (row.getX() + row.getWidth() * juce::jmin (i, count - 1) / count, row.getY(), row.getX() + row.getWidth() * juce::jmin (i + 1, count) / count, row.getBottom()).reduced (2, 0));
