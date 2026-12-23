@@ -61,3 +61,21 @@ uni(n,d) = par(i,n,os.sawtooth(freq*pow(2,d*(2*i/max(1,n-1)-1)/12+0.0007*i))) :>
 modes(n,r,a,t) = _ <: par(i,n,pm.modeFilter(min(ma.SR*0.45,freq*r(i)),t(i)*(freq*r(i)<ma.SR*0.45)+0.0001,a(i))) :> _;    // struck things that ring
 strike(h) = perc(0.0004+0.003*(1-h)) * (1+no.noise*0.6);
 ks(f,d,b,x) = x : (+~(de.fdelay4(8192,max(3,ma.SR/f-2.5-0.5*(1-b)*2)):(_<:*(0.5+0.5*b),(_':*(0.5-0.5*b)):>_):*(pow(0.001,1/(f*d)))));
+// Pedals and amplifiers
+ped(f) = _,_ :> *(0.5) : f <: _,_;                                  // pedals are mono
+tb(b,x) = ma.tanh(x+b)-ma.tanh(b);                                  // a valve, leaning by b
+di(k,x) = ma.signum(x)*(1-exp(0-k*abs(x)))/(1-exp(0-k));            // diodes: k small is soft, big is hard
+dia(k,q,x) = ba.if(x>0,di(k,x),di(k,x/q)*q);                        // more of them on one side
+cl(x) = max(-1,min(1,x));
+hp1(f) = fi.highpass(1,f); lp1(f) = fi.lowpass(1,f);
+bump(g,f,w) = fi.peak_eq(g,f,w);
+stage(g,b,h,l) = *(g) : tb(b) : hp1(h) : lp1(l);
+sag(a) = _ <: _,fol(0.004,0.14) : \(x,e).(x/(1+a*e));
+tone1(t,f) = _ <: (lp1(f):*(1-t)),(hp1(f*2.2):*(t)) :> *(1.7);       // one knob from dull to sharp, with a scoop between
+cab(r,q,p,pf,t) = fi.highpass(2,r*0.75) : bump(q,r*1.25,r) : bump(-3,pf*0.18,pf*0.15) : bump(p,pf,pf*0.6) : fi.lowpass(4,t);
+pair(d,a) = _ <: _,(de.fdelay(256,d*ma.SR)*a) :> /(1+a);            // a second speaker, or a second microphone
+ngate(t) = _ <: _,(fol(0.001,0.08) : \(e).(min(1,e/t)) : \(g).(g*g) : si.smooth(0.98)) : *;
+phx(n,r,d,f,p) = _ <: _,(+~(*(f)) : seq(i,n,fi.tf1(0-c,1,0-c))) :> *(0.6) with { c=0.96-0.75*d*u(snp(r,p)); };
+ph(n,r,d,f) = phx(n,r,d,f,0);
+bow(f,p,v) = (v*0.25+no.noise*v*0.02) : (+~(\(y).(b(v*0.25-y)+y : de.fdelay4(8192,ma.SR/f-3) : fi.lowpass(1,5500) : *(0.985)))) : dc : *(1.8)
+with { b(d) = d*min(1,pow(abs(d*(5-4*p))+0.75,-4)); };

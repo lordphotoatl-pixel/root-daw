@@ -1,0 +1,93 @@
+@module stomp
+@by Root
+@surface pedal
+@section drive
+# s_green | Moss Drive | Overdrive | Middle first, everything else second. Makes amps sing.
+process = ped((_ <: _,(hp1(700):*(lin({Drive 24 0 48 dB})):di(2):*(0.7)) :> _) : lp1(700+{Tone 2600 300 7000 Hz}) : out(-4));
+# s_moss2 | Moss Drive Bass | Overdrive | The same idea with the bottom left in.
+process = ped(_ <: (fi.lowpass(2,180)*{Low 1 0 2}),(hp1(180):*(lin({Drive 22 0 48 dB})):di(1.5):lp1({Tone 3200 500 9000 Hz}):*(0.7)) :> out(-3));
+# s_gold | Honey Horn | Overdrive | Clean and dirty at once, so your picking stays yours.
+process = ped(_ <: (*(1-0.6*{Dirt 0.5 0 1})),(hp1(300):*(1+60*{Dirt}^2):di(6):lp1(3200):*(0.55*{Dirt}+0.05)) :> fi.highshelf(1,{Treble 0 -12 12 dB},1600) : out(-1));
+# s_blues | Back Porch | Overdrive | Just breaking up. Dig in and it answers.
+process = ped(hp1(90) : *(lin({Drive 16 0 40 dB})) : tb(0.25) : dc : fi.lowshelf(1,-2,250) : lp1({Tone 4000 700 10000 Hz}) : *(1.3) : di(1) : out(-6));
+# s_rodent | Attic Dweller | Distortion | A slow op-amp and a filter that works backwards.
+process = ped(hp1(60) : *(lin({Dirt 34 0 60 dB})) : lp1(8000-{Dirt}*100) : cl : *(0.99) : di(8) : lp1(14000*pow(0.03,{Filter 0.45 0 1})) : out(-6));
+# s_orange | Traffic Cone | Distortion | Square, bright and a bit nasal. The first one everybody buys.
+process = ped(hp1(110) : *(2) : tb(0.4) : dc : *(lin({Dist 28 0 54 dB})) : cl : tone1({Tone 0.55 0 1},420) : out(-6));
+# s_metalone | Zone of Iron | Metal distortion | Scooped or honking, with a middle that you can move anywhere.
+process = ped(hp1(150) : bump(8,1000,900) : *(lin({Gain 38 0 60 dB})) : di(5) : fi.lowshelf(1,{Low 5 -15 15 dB},100) : bump({Mid -8 -15 15 dB},{Mid at 700 200 5000 Hz},500) : fi.highshelf(1,{High 2 -15 15 dB},4000) : fi.lowpass(2,7500) : out(-9));
+# s_swede | Buzzing Chainsaw | Metal distortion | All four knobs up. That's the sound.
+process = ped(hp1(90) : *(lin({Dist 44 10 60 dB})) : di(9) : bump({Low 12 -12 18 dB},105,90) : bump({High 14 -12 20 dB},1100,900) : bump({High}*0.6,2700,1800) : lp1(6500) : out(-16));
+# s_doom | Slow Mountain | Distortion | Low octave, thick gain, no hurry.
+process = ped(lp1(5000) : (_ <: _,(shift(-12):*({Sub 0.4 0 1.2})) :> _) : *(lin({Gain 32 0 54 dB})) : tb(0.1) : *(2) : di(3) : lp1({Tone 1900 300 7000 Hz}) : out(-8));
+# s_plexibox | Cranked in a Box | Amp in a pedal | A big stack at midnight, without waking anybody.
+process = ped(hp1(140) : stage(lin({Gain 20 0 44 dB}),0.2,60,9000) : stage(3,-0.15,80,8000) : tn.jtm45({Treble 0.6 0 1},{Middle 0.7 0 1},{Bass 0.4 0 1}) : *(4) : di(1.5) : fi.lowpass(2,5200) : out(-4)) with { tn=library("tonestacks.lib"); };
+# s_tweedbox | Wheat Field | Amp in a pedal | A small old amp turned past where it's happy.
+process = ped(stage(lin({Gain 18 0 42 dB}),0.35,45,7000) : sag({Sag 2 0 8}) : *(2.4) : tb(0.2) : dc : bump(3,500,500) : lp1({Tone 3500 700 9000 Hz}) : out(-4));
+# s_foxy | Chime Boost | Amp in a pedal | Top end like a drawer of spoons, breaking up sweetly.
+process = ped(fi.highshelf(1,{Cut 8 0 18 dB},1500) : *(lin({Gain 14 0 40 dB})) : tb(0.3) : dc : *(1.6) : di(1.2) : fi.lowshelf(1,-3,180) : fi.lowpass(2,{Ceiling 7500 2500 14000 Hz}) : out(-5));
+# s_transp | Clear Water | Overdrive | You, but more so.
+process = ped(_ <: *(0.5),(*(lin({Gain 14 0 36 dB})):di(1):*(0.6)) :> fi.lowshelf(1,{Bass 0 -12 12 dB},200) : fi.highshelf(1,{Treble 0 -12 12 dB},2500) : out(-1));
+# s_twostage | Double Decker | Stacked drive | Two pedals in one box, the first pushing the second.
+process = ped(_ <: (hp1(400)*0.6),*(0.4) :> *(lin({First 14 0 36 dB})) : di(1.5) : lp1(5000) : *(lin({Second 12 0 36 dB})) : tb(0.2) : dc : lp1({Tone 4200 600 10000 Hz}) : out(-6)) ;
+# s_mosfet | Slow Gate | Overdrive | Squares off gently, like the output of a good solid amp.
+process = ped(hp1(80) : *(lin({Gain 20 0 48 dB})) : (\(x).(x/pow(1+pow(abs(x),{Knee 2.5 1 8}),1/{Knee}))) : lp1({Tone 4500 600 12000 Hz}) : out(-5));
+# s_asym | One Sided Story | Overdrive | Clips the top half long before the bottom.
+process = ped(hp1(150) : *(lin({Drive 24 0 48 dB})) : dia(3,{Lean 3 1 8}) : dc : lp1({Tone 3800 500 10000 Hz}) : out(-9));
+# s_dyn | Touchy Subject | Dynamic drive | Clean when you play softly, filthy when you don't.
+process = ped(_ <: _,(fol(0.002,{Release 0.12 0.02 0.8 s}):*({Touch 9 0 30})) : (\(x,e).(ma.tanh(x*(1+e*e*8))/(1+e*0.8))) : lp1({Tone 5000 700 12000 Hz}) : out(2));
+# s_starve | Dying Battery | Starved drive | Runs on less voltage than it needs. Splutters out.
+process = ped(*(lin({Gain 26 0 48 dB})) : sag(6*{Starve 0.6 0 1}) : (\(x).(ma.signum(x)*max(0,abs(x)-0.5*{Starve}))) : di(3) : lp1({Tone 3600 500 10000 Hz}) : out(-3));
+# s_bassgrit | Gravel Lane | Bass drive | Lows go straight through. The rest gets dragged down a road.
+process = ped(fi.crossover2LR4({Split 220 80 900 Hz}) : (_*{Low 1 0 2}),(*(lin({Gravel 30 0 54 dB})):di(4):bump(5,900,700):fi.lowpass(2,{Top 4200 1200 9000 Hz}):*({Grit 0.4 0 1.2})) :> out(0));
+# s_bassdi | Direct Box Growl | Bass drive | Two filters, one wild and one tame, side by side.
+process = ped(_ <: _*{Clean 0.6 0 1},(hp1({Listen 500 120 2000 Hz}):*(lin({Drive 34 0 56 dB})):tb(0.3):dc:tone1({Bite 0.6 0 1},900):*(0.6)) :> bump(-4,450,350) : out(-1));
+# s_djent | Tight Fist | Metal drive | Everything loose is cut off before the gain. Chug.
+process = ped(ngate({Gate 0.02 0.001 0.15}) : fi.highpass(2,{Tight 260 60 700 Hz}) : bump(6,1500,1000) : *(lin({Gain 36 0 58 dB})) : di(3) : bump(4,120,70) : bump(5,{Bite 2800 1200 6000 Hz},1400) : fi.lowpass(3,7000) : out(-9));
+# s_lofidrive | Phone Booth | Lo-fi drive | Tiny speaker, big feelings.
+process = ped(fi.bandpass(2,{Low end 450 120 1200 Hz},{Top end 2600 1400 6000 Hz}) : *(lin({Drive 24 0 48 dB})) : di(4) : bump(6,1600,600) : out(-5));
+# s_boostclean | Plain Boost | Boost | Twenty decibels and nothing else. Often enough.
+process = ped(*(lin({Boost 9 0 20 dB})) : fi.lowshelf(1,{Tilt -2 -9 9 dB},400) : (\(x).(x/pow(1+pow(abs(x*0.6),6),1/6))));
+# s_treblebooster | Range Finder | Boost | Lifts only the top and leans on the amp. Late-sixties magic.
+process = ped(fi.highpass(1,{Range 1800 200 4000 Hz}) : *(lin({Boost 24 0 36 dB})) : tb(0.35) : dc : out(-6));
+# s_midboost | Elbow | Boost | Pushes the middle out where a solo needs it.
+process = ped(bump({Boost 12 0 20 dB},{Centre 900 250 3000 Hz},{Width 700 150 2500 Hz}) : (\(x).(x/(1+abs(x)*0.4))) : out(-2));
+# s_harmperc | Chattering Wire | Drive | Odd and even harmonics on their own knobs, with a percussive edge.
+process = ped(hp1(100) : *(lin({Drive 16 0 40 dB})) <: _,(\(x).(ma.tanh(x*x)*{Even 0.7 0 1.5})),(\(x).(ma.tanh(x*x*x)*{Odd 0.6 0 1.5})) :> dc : *(0.6) : cl : out(-6));
+# s_fuzzdrive | Neither Nor | Fuzz drive | Halfway between fuzz and overdrive.
+process = ped(hp1(60) : *(lin({Gain 32 0 54 dB})) <: (di(1.2)*(1-f)),((>(0.0):*(2):-(1):si.smooth(0.35))*f*0.7) :> dc : lp1({Tone 3000 400 9000 Hz}) : out(-8)) with { f={Fuzz 0.4 0 1}; };
+# s_tapeecho_pre | Tape Preamp Push | Boost | Just the front end of an old echo unit. People buy the whole thing for this.
+process = ped(hp1(45) : *(lin({Push 14 0 36 dB})) : tb(0.15) : dc : bump(2.5,3000,2500) : lp1(8500) : *(1.2) : di(0.7) : fi.lowshelf(1,{Body 2 -6 9 dB},220) : out(-5));
+# s_console | Hot Desk | Direct drive | Plugged straight into a mixing desk, with the needle bent.
+process = ped(*(lin({Channel 36 6 60 dB})) : cl : hp1(80) : *(lin({Bus 6 0 24 dB})) : cl : bump(4,2200,1800) : fi.lowpass(2,{Top 6500 2000 14000 Hz}) : out(-12));
+# s_scream | Hoarse Voice | Distortion | Two peaks in the midrange make it shout words.
+process = ped(hp1(250) : *(lin({Gain 32 0 54 dB})) : di(4) : bump(12,{Throat 750 300 1500 Hz},220) : bump(10,{Teeth 2300 1300 5000 Hz},500) : fi.lowpass(2,6000) : out(-15));
+@section fuzz
+# u_round | Grinning Face | Fuzz | Two transistors. Cleans up when you turn down.
+process = ped(hp1(40) : *(lin({Fuzz 36 0 56 dB})) : lp1(6000) : max(-0.35+0.3*{Bias 0.5 0 1}) : min(1) : dc : *(1.4) : cl : lp1(5200) : out(-6));
+# u_muff | Velvet Pi | Fuzz | Sustain for days, with the middle taken out.
+process = ped(hp1(70) : *(lin({Sustain 34 0 54 dB})) : di(4) : lp1(1700+1500) : *(6) : di(4) : tone1({Tone 0.45 0 1},500) : out(-6));
+# u_muffmid | Velvet Tongue | Fuzz | The same wall of sound with its middle put back.
+process = ped(hp1(90) : *(lin({Sustain 32 0 54 dB})) : di(3) : lp1(3600) : *(5) : di(5) : bump({Middle 7 -12 15 dB},{Middle at 800 300 2000 Hz},600) : lp1({Tone 3400 600 9000 Hz}) : out(-9));
+# u_octave | Blue Voodoo | Octave fuzz | Neck pickup, twelfth fret, and there's the octave.
+process = ped(hp1(150) : *(lin({Fuzz 30 0 54 dB})) : di(2) <: _*(1-o),(abs:dc)*2*o :> *(3) : di(5) : bump(-6,900,700) : lp1({Tone 4500 700 10000 Hz}) : out(-8)) with { o={Octave 0.8 0 1}; };
+# u_gate | Velcro | Gated fuzz | Tears itself off at the end of each note.
+process = ped(hp1(50) : *(lin({Fuzz 40 10 60 dB})) <: _,(fol(0.001,0.05) : \(e).(e>({Stab 0.25 0.01 0.95}*40))) : (\(x,g).(cl(x-0.3)*(g:si.smooth(0.9)))) : dc : lp1({Tone 4800 700 11000 Hz}) : out(-7));
+# u_super | Wasp Jar | Octave fuzz | Full of angry insects. Scooped and shrieking.
+process = ped(hp1(120) : *(lin({Expander 38 0 58 dB})) : (_ <: _,abs :> *(0.5)) : dc : di(7) <: _,(bump(-18,1000,800):*(1.6)) : select2({Tone: Full|Scooped*}) : out(-8));
+# u_silicon | Cold Glass Fuzz | Fuzz | Harder and brighter than the germanium kind.
+process = ped(hp1(90) : *(lin({Fuzz 42 0 60 dB})) : cl : *({Hard 1 0.5 3}*2) : di(9) : hp1({Low cut 60 20 600 Hz}) : lp1({Tone 7000 900 14000 Hz}) : out(-8));
+# u_synth | Square Meal | Synth fuzz | Turns every note into a square wave, with an octave under it.
+process = ped(fi.lowpass(2,{Track 900 200 3000 Hz}) <: (>(0.0)),fol(0.002,0.12) : (\(q,e).((q*2-1)*(1-s)+(q:tog)*s : *(min(1,e*20)))) : fi.lowpass(2,{Tone 2600 200 10000 Hz}) : out(-9)) with { s={Sub 0.4 0 1}; tog(x)=((x>x') : (\(t).(abs(_-t))~_))*2-1; };
+# u_bassfuzz | Wool Blanket | Bass fuzz | A fuzz with its feet on the ground.
+process = ped(_ <: (fi.lowpass(2,150):*({Clean low 1 0 2})),(hp1(60):*(lin({Fuzz 34 0 56 dB})):di(6):lp1({Tone 1800 300 7000 Hz}):*({Wool 0.5 0 1.2})) :> out(-3));
+# u_tonebend | Crooked Smile | Fuzz | Three transistors and an attitude: snarling mids.
+process = ped(hp1(180) : *(lin({Attack 38 0 58 dB})) : max(-0.8) : min(0.5) : dc : *(3) : max(-0.5) : min(0.9) : dc : bump(5,1300,900) : lp1({Tone 5500 900 12000 Hz}) : out(-7));
+# u_oscfuzz | Self Starter | Oscillating fuzz | Starts squealing by itself when you stop playing.
+process = ped(*(lin({Fuzz 34 0 56 dB})) : (+~(dl(1/{Squeal 620 80 3000 Hz}):*({Feedback 0.9 0 1.4}):fi.resonbp({Squeal},2,1))) : di(4) : *(0.9) : ngate(0.0001) : lp1({Tone 5000 700 11000 Hz}) : out(-8));
+# u_bitfuzz | Broken Calculator | Digital fuzz | Rounds everything to the nearest wrong number.
+process = ped(*(lin({Fuzz 24 0 48 dB})) : cl : *({Steps 3 1 16}) : rint : /({Steps}) : ba.sAndH(os.lf_imptrain({Rate 9000 700 30000 Hz})>0.5) : lp1(7500) : out(-7));
+# u_waveshape | Folding Chair | Folding fuzz | Notes fold over and over as they get louder.
+process = ped(*(lin({Folds 20 0 40 dB})) : +({Skew 0.2 -1 1}) : fold : dc : lp1({Tone 4500 600 12000 Hz}) : out(-2));
+# u_shimfuzz | Fuzz Cathedral | Fuzz reverb | A fuzz with a building round it.
+process = ped(*(lin({Fuzz 30 0 54 dB})) : di(4) : lp1({Tone 3200 500 9000 Hz}) : *(0.25)) : (_,_ <: _,_,(fdn(8,{Hall 3 0.4 12 s},1.6,3500):*(w),*(w))) :> *(lin({Volume -3 -30 12 dB})),*(lin({Volume})) with { w={Distance 0.5 0 1.5}; };

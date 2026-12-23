@@ -36,6 +36,7 @@ def menu(n, label, choices):
 def knobs(code):
     """Writes out the knobs. {Name ...} again, or just {Name}, is the same knob."""
     seen = {}
+    code = re.sub(r"\bout\((-?[\d.]+)\)", r"*(lin({Volume 0 -30 12 dB}+(\1)))", code)      # a pedal's last knob
     def one(k):
         label = k[1] or k[6] or k[8]
         if label not in seen:
@@ -45,12 +46,12 @@ def knobs(code):
     name = r"([A-Z][\w /+'-]*?)"
     return re.sub(r"\{" + name + r" (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)( [^\s{}]+)?\}|\{" + name + r": ([^{}]*\|[^{}]*)\}|\{" + name + r"\}", one, code)
 
-TAKES = {"two": 1, "wide": 1, "mix": 2, "mix2": 2, "echo": 3}
+TAKES = {"two": 1, "ped": 1, "wide": 1, "mix": 2, "mix2": 2, "echo": 3}
 
 def whole(code):
     """In Faust a comma puts things side by side and also parts arguments. The last argument of these gets the rest, commas and all."""
     at = 0
-    while m := re.compile(r"\b(two|wide|mix2?|echo)\(").search(code, at):
+    while m := re.compile(r"\b(two|ped|wide|mix2?|echo)\(").search(code, at):
         at = m.end()
         depth, commas, start, i = 1, 0, m.end(), m.end()
         while depth:

@@ -1,0 +1,81 @@
+@module stomp
+@by Root
+@surface pedal
+@section modulation
+# m_ce | Blue Ripple | Chorus | One slow voice against the dry sound. Two knobs, no menu.
+process = _,_ :> *(0.5) <: _,(dl(0.0045+0.0022*{Depth 0.6 0 1}*lf({Rate 0.9 0.1 8 Hz})):lp1(6500)) <: +,- : *(0.7),*(0.7);
+# m_dim | Four Buttons | Chorus | Width that doesn't wobble. Pick a button.
+process = _,_ :> *(0.5) <: _,_,v(1),v(-1) : (\(a,b,x,y).((a+x-0.5*y)*0.7,(b+y-0.5*x)*0.7)) with { m={Button: One|Two*|Three|Four}; v(s)=hp1(200) : dl(0.007+s*lf(ba.selectn(4,m,0.25,0.5,0.5,0.8))*ba.selectn(4,m,0.0011,0.0011,0.002,0.003)); };
+# m_tri | Three Blind Swans | Chorus | Three delay lines chasing each other. Eighties clean guitar in a tin.
+process = _,_ :> *(0.5) <: (_ <: _,v(0),v(1):>_),(_ <: _,v(1),v(2):>_) : *(0.5),*(0.5) with { v(i)=dl(0.009+0.003*{Depth 0.6 0 1}*(snp({Slow 0.4 0.05 2 Hz},i*2.09)+0.18*snp({Fast 5.5 2 9 Hz},i*2.09))) : lp1(8500); };
+# m_basschor | Low Tide Chorus | Bass chorus | Only moves what's above the split, so the bottom stays put.
+process = _,_ :> *(0.5) : fi.crossover2LR4({Split 220 80 800 Hz}) : (\(l,h).(l+h*0.7+(h:v(1)),l+h*0.7+(h:v(-1)))) with { v(s)=dl(0.006+s*0.0025*{Depth 0.6 0 1}*sn({Rate 0.6 0.05 6 Hz})):*(0.7); };
+# m_vib | Seasick Pilot | Vibrato | All wobble, no dry. Latches on slowly.
+process = two(dl(0.006+0.0055*{Depth 0.35 0 1}*sn({Rate 5 0.5 12 Hz})) : lp1(9000));
+# m_vibe | Four Bulbs | Uni-vibe | A light bulb in a box and four mismatched stages. Throbs.
+process = ped(_ <: _*{Mode: Vibrato|Chorus*},(seq(i,4,ap(ba.take(i+1,(65,230,900,4200))*(0.35+3*pow(u(sn({Speed 1.6 0.2 10 Hz})),1.7)*{Intensity 0.8 0 1})))) :> *(0.75) : tb(0.1)) with { ap(f)=fi.tf1(0-c,1,0-c) with { c=(1-tan(ma.PI*min(0.45,f/ma.SR)))/(1+tan(ma.PI*min(0.45,f/ma.SR))); }; };
+# m_ph45 | Two Stage Turn | Phaser | Two stages: a gentle turn of the head.
+process = ped(ph(2,{Speed 0.5 0.05 8 Hz},{Depth 0.8 0 1},0));
+# m_ph90 | One Orange Knob | Phaser | Four stages and one knob that matters.
+process = ped(ph(4,{Speed 0.6 0.05 10 Hz},{Depth 0.9 0 1},{Edge 0.25 0 0.9}));
+# m_ph6 | Six Doors | Phaser | Six stages with feedback. It chews.
+process = ped(ph(6,{Speed 0.3 0.02 8 Hz},{Depth 0.9 0 1},{Feedback 0.6 0 0.92}));
+# m_ph12 | Twelve Steps Down | Phaser | Twelve stages, stereo, very deep space.
+process = _,_ : par(k,2,phx(12,{Speed 0.15 0.01 5 Hz},{Depth 0.9 0 1},{Feedback 0.4 0 0.9},k*{Spread 1.5 0 3.14}));
+# m_stepph | Marching Phaser | Step phaser | Jumps from place to place in time.
+process = ped(_ <: _,seq(i,6,fi.tf1(0-c,1,0-c)) :> *(0.7)) with { c=0.95-0.9*{Depth 0.8 0 1}*u(no.lfnoise0({Steps 6 0.5 20 Hz}):si.smooth(0.995)); };
+# m_fl_jet | Runway | Flanger | A plane taking off over your amp.
+process = two(+~(dl(0.0004+0.006*{Depth 0.7 0 1}*u(lf({Speed 0.12 0.02 5 Hz}))):*({Feedback 0.7 -0.95 0.95})) <: _,dl(0.0003+0.006*{Depth}*u(lf({Speed}))) :> *(0.45));
+# m_fl_zero | Two Tape Machines | Through-zero flanger | One tape catches up with the other and passes it.
+process = two(_ <: dl(0.004),(dl(0.004+0.0039*{Depth 1 0 1}*sn({Speed 0.15 0.02 4 Hz}))*s) :> *(0.6)) with { s=2*{Phase: Hollow*|Solid}-1; };
+# m_fl_manual | Hand on the Reel | Flanger | No motor. You move it.
+process = two(+~(dl({Position 0.0025 0.0002 0.012 s}:si.smoo):*({Feedback 0.75 -0.95 0.95})) <: _,dl({Position}:si.smoo) :> *(0.45));
+# m_trembias | Bias Shiver | Tremolo | Wobbles the valve itself, so it warms as it dips.
+process = two(*(g*2) : tb(0.3*(1-g)) : dc : *(0.7)) with { g=1-{Depth 0.7 0 1}*u(sn({Speed 5 0.5 12 Hz})); };
+# m_brownstudy | Brown Study | Harmonic tremolo | Lows and highs take turns.
+process = two(_ <: (lp1({Split 700 200 2500 Hz})*(1-d*u(s))),(hp1({Split})*(1-d*u(0-s))) :> *(1.3)) with { s=sn({Speed 4 0.3 12 Hz}); d={Depth 0.9 0 1}; };
+# m_tremopto | Blinking Lamp | Tremolo | A lamp and a light cell: quick up, slow down.
+process = two(*(1-{Depth 0.8 0 1}*((os.lf_sawpos({Speed 5 0.5 14 Hz})<0.4) : si.onePoleSwitching(0.01,{Glow 0.06 0.01 0.4 s}))));
+# m_tremstutter | On Off On | Tremolo | A switch, not a wave.
+process = two(*(1-{Depth 1 0 1}*(1-((os.lf_sawpos({Speed 7 0.5 24 Hz})<{Duty 0.5 0.1 0.9}):si.smooth(0.99)))));
+# m_trempan | Side to Side | Auto pan | Walks from the left speaker to the right.
+process = _,_ :> *(0.5) <: *(sqrt(0.001+u(s))),*(sqrt(0.001+u(0-s))) with { s={Width 0.9 0 1}*sn({Speed 1.5 0.05 12 Hz}); };
+# m_rotary | Spinning Cupboard | Rotary speaker | Horn and drum turn at their own speeds and take a while to change.
+process = _,_ :> *(0.5) : *(1+{Drive 1 0 6}) : ma.tanh : fi.crossover2LR4(800) <: mic(0),mic({Mics 1.6 0 3.14}) with { f={Speed: Slow*|Fast}; hr=0.8+5.9*f : si.smooth(ba.tau2pole(0.9)); dr=0.7+5*f : si.smooth(ba.tau2pole(2.2)); mic(p)=(\(l,h).((l:*(1+0.25*snp(dr,p)))+(h:dl(0.001+0.0003*snp(hr,p)):*(0.7+0.45*snp(hr,p+0.6)):lp1(5000+2500*snp(hr,p)))))*0.8; };
+# m_ringp | Tin Robot | Ring modulator | For when you want nobody to know it's a guitar.
+process = two(mix({Mix 0.6 0 1},*(sn({Pitch 220 5 3000 Hz}*(1+{Sway 0 0 0.5}*sn({Speed 0.7 0.05 12 Hz}))))));
+# m_slicer | Bread Knife | Slicer | Cuts chords into eight slices with a shape you set.
+process = two(*(ba.selectn(8,int(os.lf_sawpos({Speed 1 0.1 4 Hz})*8),1,{Two 0 0 1},{Three 1 0 1},{Four 0.3 0 1},1,{Six 0 0 1},{Seven 1 0 1},{Eight 0.6 0 1}) : si.smooth(0.995)));
+# m_autoswell | Violin Hands | Auto swell | Hides the pick. Every note fades in.
+process = two(_ <: _,(fol(0.001,0.06):\(e).(e>{Sensitivity 0.03 0.002 0.2}):si.onePoleSwitching({Swell 0.35 0.03 3 s},0.03)) : *);
+# m_warble | Cassette Walk | Warble | Someone's walking with the tape machine under their arm.
+process = two(dl(0.012+0.006*{Wow 0.4 0 1}*(no.lfnoiseN(2,1.7)+0.4*sn(0.9))+0.0006*{Flutter 0.4 0 1}*(sn(9.3)+no.lfnoiseN(2,17))) : fi.lowpass(2,{Tone 5000 1200 12000 Hz}) : tb(0.1));
+# m_shimchor | Star Water | Shimmer chorus | A chorus whose voices are an octave up.
+process = _,_ :> *(0.5) <: v(1),v(-1) with { v(s)=_ <: _,(shift(12):dl(0.01+s*0.004*sn({Rate 0.5 0.05 5 Hz})):lp1(5000):*({Stars 0.35 0 1})),(dl(0.012-s*0.004*sn({Rate})):*({Water 0.6 0 1})) :> *(0.75); };
+@section filter
+# w_wah | Rocking Foot | Wah | The foot pedal, on a knob. Automate it.
+process = ped(fi.resonbp(380*pow(6,{Pedal 0.4 0 1}:si.smoo),{Focus 4 1 12},1)*2.2 : tb(0.1));
+# w_autowah | Quack Box | Auto-wah | Opens when you dig in. Funk in one stomp.
+process = ped(_ <: _,(fol(0.003,{Fall 0.14 0.02 1 s}):*({Sensitivity 6 0 25}):min(1)) : (\(x,e).(x:fi.resonbp({From 300 120 1200 Hz}*pow({Range 8 1 20},e),{Focus 5 1 14},1))) : *(2.2));
+# w_downwah | Upside Down Duck | Auto-wah | Starts open, falls shut.
+process = ped(_ <: _,(fol(0.003,{Rise 0.2 0.02 1.5 s}):*({Sensitivity 6 0 25}):min(1)) : (\(x,e).(x:fi.resonlp({From 4500 1500 10000 Hz}*pow(0.05,e),{Focus 4 0.8 12},1))));
+# w_lfowah | Breathing Foot | Rhythmic wah | A foot that never gets tired.
+process = ped(_ <: _*{Dry 0.1 0 1},(fi.resonbp(400*pow(5.5,u(sn({Speed 2 0.1 12 Hz}))*{Depth 1 0 1}),{Focus 5 1 14},1)*2) :> _);
+# w_cocked | Stuck Halfway | Fixed wah | The pedal parked in one place, as a tone control.
+process = ped(_ <: _*(1-m),(fi.resonbp({Parked at 950 300 2600 Hz},3.5,1)*2*m) :> _) with { m={Amount 0.8 0 1}; };
+# w_envlp | Rubber Neck | Envelope filter | Fat low-pass that follows your fingers. Bass loves it.
+process = ped(_ <: _,(fol(0.004,{Fall 0.18 0.02 1 s}):*({Sensitivity 5 0 25}):min(1)) : (\(x,e).(x:ve.moogLadder(0.12+0.6*e*{Range 0.9 0 1.2}:min(0.9),{Focus 5 0.7 15}))));
+# w_talkbox | Plastic Tube | Talk box | Says "wow" or "yeah" when you play.
+process = ped(*(3) : tb(0.2) : dc <: _,(fol(0.005,{Say time 0.2 0.03 1 s}):*({Sensitivity 3 0 12}):min(1)) : (\(x,e).(x <: fi.resonbp(300+500*e,6,1),fi.resonbp(2200-1100*e*{Word 1 -0.5 1.5},9,0.7),fi.resonbp(2900,8,0.3) :> *(1.6))));
+# w_seqfilter | Tone Steps | Step filter | Eight notes of filter, over and over.
+process = two(fi.resonlp(180*pow(40,ba.selectn(8,int(os.lf_sawpos({Speed 1 0.1 4 Hz})*8),{One 0.8 0 1},{Two 0.3 0 1},0.55,{Four 0.9 0 1},0.2,{Six 0.7 0 1},0.4,{Eight 1 0 1}):si.smooth(0.998)),{Focus 5 0.7 14},1));
+# w_randfilter | Dice Wah | Random filter | Every beat, a different vowel.
+process = two(fi.resonbp(300*pow(9,u(no.lfnoise0({Speed 7 0.5 20 Hz}):si.smooth(0.997))),{Focus 5 1 14},1)*2);
+# w_tilt | See-saw | Tone pedal | One knob: darker that way, brighter this way.
+process = ped(tilt({Tilt 3 -12 12 dB}) : bump({Heart 2 -12 12 dB},750,600) : out(0));
+# w_notch | Hollow Leg | Notch pedal | Two notches you place by hand. Instant out-of-phase.
+process = ped(bump(-30,{First 480 100 2000 Hz},{First}*0.7) : bump(-30,{Second 1900 700 7000 Hz},{Second}*0.5) : out(3));
+# w_acoustic | Pretend Wood | Acoustic simulator | Takes an electric guitar and gives it a body.
+process = ped(hp1(80) : bump(-7,850,900) : (_ <: _,(par(i,4,fi.resonbp(ba.take(i+1,(101,197,389,560)),9,0.3)):>*({Body 1 0 3})) :> _) : fi.highshelf(1,{Sparkle 9 0 18 dB},3200) : out(-2));
+# w_pickup | Pickup Swap | Pickup simulator | Bridge to neck, thin to fat, without a soldering iron.
+process = ped(_ <: _,dl(0.0002+0.0022*{Position 0.3 0 1}) : - : *(0.8) : fi.resonlp({Peak 3800 1200 9000 Hz},{Windings 2 0.7 6},1) : fi.lowshelf(1,8,300) : out(-4));

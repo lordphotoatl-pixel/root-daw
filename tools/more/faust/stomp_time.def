@@ -1,0 +1,95 @@
+@module stomp
+@by Root
+@surface pedal
+@section delay
+# t_bbd | Bucket Line | Analogue delay | A thousand little buckets passing the sound along, each spilling some.
+process = ped(_ <: _,(lp1(3800):echo({Time 0.32 0.03 0.7 s},{Repeats 0.45 0 1.05},(lp1({Tone 2600 700 7000 Hz}):hp1(90):di(0.8):*(0.8)))*{Level 0.6 0 1}) :> _);
+# t_tape | Three Heads | Tape delay | Three playback heads on one loop, and a motor with moods.
+process = ped(_ <: _,(+~(hd({Time 0.36 0.05 1 s}):fi.bandpass(1,120,{Tone 3400 900 8000 Hz}):tb(0.1):*({Repeats 0.45 0 1.05})) <: (hd({Time}*0.333)*{Head one 0.3 0 1}),(hd({Time}*0.667)*{Head two 0.3 0 1}),(hd({Time})*{Head three 0.6 0 1}) :> _) :> _) with { hd(t)=dll(t+0.0012*{Wear 0.4 0 1}*(sn(0.9)+0.5*no.lfnoiseN(2,6))); };
+# t_oil | Oil Can | Oil can delay | A drum of oil that remembers badly. Swims.
+process = ped(_ <: _,(echo({Time 0.21 0.05 0.5 s}*(1+0.02*{Swim 0.6 0 1}*sn(1.4)),{Repeats 0.55 0 0.98},(fi.bandpass(2,200,{Tone 1500 500 4000 Hz}):*(1.5):ma.tanh))*{Level 0.7 0 1}) :> _);
+# t_digi | Clean Copy | Digital delay | What you played, later. No opinion.
+process = two(_ <: _,(echo({Time 0.375 0.02 2 s},{Repeats 0.35 0 0.98},_)*{Level 0.45 0 1}) :> _);
+# t_pingp | Table Tennis | Ping-pong delay | Left, right, left, right.
+process = _,_ <: _,_,(+:*(0.5):pp:*(l),*(l)) :> _,_ with { t={Time 0.3 0.04 1 s}; f={Repeats 0.55 0 0.97}; l={Level 0.6 0 1}; pp=(+~(dll(2*t):lp1({Tone 6000 800 14000 Hz}):*(f))) <: dll(t),(dll(2*t):*(f)); };
+# t_dotted | Dotted Eighths | Rhythm delay | Two delays in a rhythm. Play eighth notes, sound like four people.
+process = _,_ <: _,_,(_:ec(1.5)),(_:ec({Second 2 0.5 4})) :> _,_ with { b={Beat 0.25 0.08 0.6 s}; ec(r)=echo(b*r,{Repeats 0.35 0 0.95},lp1({Tone 4500 700 12000 Hz}))*{Level 0.55 0 1}; };
+# t_reverse | Yesterday's Words | Reverse delay | Each phrase comes back the wrong way round.
+process = ped(_ <: _*{Dry 0.7 0 1},((+~(lp1(5000):*({Repeats 0.3 0 0.9})) <: par(i,2,dll(2*L*p(i))*pow(sin(ma.PI*p(i)),0.6)) :> _)*{Level 0.8 0 1}) :> _) with { L={Phrase 0.5 0.1 1.3 s}; p(i)=ma.frac(os.lf_sawpos(1/L)+i/2); };
+# t_mod | Lagoon Echo | Modulated delay | Repeats that drift out of tune, like light on a ceiling.
+process = _,_ <: _,_,(e(1)*{Level 0.55 0 1}),(e(-1)*{Level}) :> _,_ with { e(s)=echo({Time 0.42 0.05 1.4 s}+s*0.003*{Ripple 0.5 0 1}*sn({Speed 0.6 0.05 6 Hz}),{Repeats 0.45 0 0.97},lp1(5200)); };
+# t_filterdly | Closing Door | Filter delay | Every repeat goes further down the hall and round the corner.
+process = ped(_ <: _,(echo({Time 0.35 0.04 1.2 s},{Repeats 0.7 0 0.97},(fi.resonlp({Corner 1400 200 9000 Hz},{Focus 2 0.7 8},1):di(0.5):*(0.6)))*{Level 0.7 0 1}) :> _);
+# t_oct | Ladder Echo | Pitch delay | Every repeat climbs an interval.
+process = ped(_ <: _,(echo({Time 0.35 0.06 1.2 s},{Repeats 0.55 0 0.9},(shift({Climb 7 -12 12 #}):lp1(6000)))*{Level 0.6 0 1}) :> _);
+# t_dirt | Smoking Repeats | Dirty delay | The repeats go through a fuzz each time round.
+process = ped(_ <: _,(echo({Time 0.38 0.04 1.2 s},{Repeats 0.5 0 0.95},(hp1(200):*(lin({Burn 20 0 40 dB})):di(3):lp1(2600):*(0.6)))*{Level 0.5 0 1}) :> _);
+# t_slap | Hallway Slap | Slapback | One quick repeat off the end of a corridor.
+process = ped(_ <: _,(dl({Time 0.115 0.03 0.25 s}):fi.bandpass(1,140,{Tone 3200 900 9000 Hz}):tb(0.1):*({Slap 0.65 0 1})) :> _);
+# t_infinite | Hold That | Freeze delay | Turn Hold up and the last few moments stay for ever.
+process = ped(_ <: _,((*(1-h):(+~(dll({Loop 0.7 0.1 2.5 s}):*(0.4+0.6*h))))*{Level 0.7 0 1}) :> _) with { h={Hold 0 0 1}>0.5:si.smooth(0.999); };
+# t_multitap | Falling Stones | Multi-tap delay | Eight repeats in a pattern that spreads out or bunches up.
+process = _,_ <: _,_,(+:*(0.5) <: par(k,2,par(i,4,dll({Length 0.8 0.1 2.5 s}*pow((2*i+k+1)/8,{Bunching 1 0.3 3}))*pow({Fade 0.8 0.3 1},2*i+k)) :> *({Level 0.6 0 1}))) :> _,_;
+# t_trem | Pulsing Echo | Tremolo delay | Only the repeats shake.
+process = two(_ <: _,(echo({Time 0.4 0.05 1.3 s},{Repeats 0.5 0 0.95},lp1(5000))*(1-{Depth 0.9 0 1}*u(sn({Speed 6 0.5 16 Hz})))*{Level 0.7 0 1}) :> _);
+# t_duck | Polite Echo | Ducking delay | Waits until you've finished your sentence.
+process = ped(_ <: _,(fol(0.005,{Patience 0.25 0.03 1.5 s}):*({Manners 8 0 30}):\(e).(1/(1+e))),(echo({Time 0.4 0.05 1.3 s},{Repeats 0.5 0 0.95},lp1(5500))) : \(d,g,w).(d+w*g*{Level 0.9 0 1.5}));
+# t_lofi8 | Eight Bit Echo | Lo-fi delay | Early digital: gritty, narrow and oddly beautiful.
+process = ped(_ <: _,(hold({Rate 9000 2000 24000 Hz}):echo({Time 0.34 0.04 1 s},{Repeats 0.5 0 0.97},(crush({Bits 8 4 12}):lp1(5000)))*{Level 0.6 0 1}) :> _);
+@section reverb
+# r_springs | Two Springs | Spring reverb | Drip, splash and boing. Kick the amp for thunder.
+process = ped(_ <: _,(hp1(150):lp1(4500):tb(0.1):(_ <: sp(0.033,0.68),sp(0.041,0.61) :> _)*{Level 0.5 0 1.2}) :> _) with { sp(t,c)=+~(dl(t):seq(i,24,fi.tf1(0.55*c,1,0.55*c)):lp1({Tone 3200 900 7000 Hz}):*(0-{Dwell 0.72 0 0.93})) : seq(i,30,fi.tf1(0.6*c,1,0.6*c)); };
+# r_room | Rehearsal Room | Room reverb | Carpets on the walls, neighbours upstairs.
+process = _,_ <: _,_,(fdn(8,{Decay 0.5 0.1 2 s},0.6,{Tone 3500 900 10000 Hz}):*({Level 0.4 0 1.2}),*({Level})) :> _,_;
+# r_hall | Late Bus Home | Hall reverb | A big empty hall and your last chord.
+process = _,_ <: _,_,(fdn(16,{Decay 3 0.5 12 s},1.7,{Tone 4200 900 12000 Hz}):*({Level 0.4 0 1.2}),*({Level})) :> _,_;
+# r_plate | Hanging Steel | Plate reverb | Dense at once, bright, a bit rude on snares.
+process = _,_ <: _,_,(two(hp1({Low cut 180 30 900 Hz}):seq(i,4,fi.allpass_comb(1024,int(113+i*97),0.7))):fdn(16,{Decay 1.8 0.3 7 s},0.45,{Tone 8000 1500 15000 Hz}):*({Level 0.35 0 1}),*({Level})) :> _,_;
+# r_shim | Stained Glass | Shimmer reverb | An octave of light above everything you play.
+process = _,_ <: _,_,((si.bus(4):>_,_:fdn(8,{Decay 3 0.6 10 s},1.5,5500))~(two(shift({Interval 12 -12 12 #}):lp1(5000):*({Shimmer 0.45 0 0.8}))):*({Level 0.4 0 1}),*({Level})) :> _,_;
+# r_swell | Rolling Fog | Swell reverb | No attack at all, only weather.
+process = _,_ <: *({Dry 0.3 0 1}),*({Dry}),(two(_ <: _,(fol(0.003,0.1):\(e).(e>0.02):si.onePoleSwitching({Swell 0.6 0.05 3 s},0.05)) : *):fdnm(16,{Decay 5 0.8 14 s},2,3800,0.0012,0.4):*({Level 0.8 0 1.5}),*({Level})) :> _,_;
+# r_gated | Slammed Gate | Gated reverb | Drum sound of the decade, on your guitar.
+process = _,_ <: _,_,(two(par(i,1,_):seq(i,3,fi.allpass_comb(2048,int(347+i*271),0.6))):fdn(8,6,0.8,7000)),(+:fol(0.001,{Gate 0.22 0.05 0.8 s}):\(e).((e>0.02):si.smooth(0.99))) : \(a,b,x,y,g).(a+x*g*{Level 0.5 0 1.2},b+y*g*{Level});
+# r_dark | Mine Shaft | Dark reverb | Long, black and moving slowly.
+process = _,_ <: _,_,(fdnm(16,{Decay 7 1 18 s},2.6,{Tone 1400 300 6000 Hz},0.002,{Crawl 0.25 0.03 2 Hz}):*({Level 0.6 0 1.5}),*({Level})) :> _,_;
+# r_octdown | Undercroft | Octave-down reverb | A cellar an octave below the church.
+process = _,_ <: _,_,(two(shift(-12)*{Below 0.7 0 1}+0*_ : lp1(4000)):fdn(16,{Decay 4 0.6 12 s},2,3000):*({Level 0.6 0 1.4}),*({Level})) :> _,_;
+# r_tremverb | Shaking Cathedral | Tremolo reverb | The room shakes and you stand still.
+process = _,_ <: _,_,(fdn(8,{Decay 2.6 0.4 9 s},1.4,5000):two(*({Level 0.7 0 1.5}*(1-{Depth 0.9 0 1}*u(sn({Speed 5.5 0.3 14 Hz})))))) :> _,_;
+@section dynamics
+# c_squash2 | Red Squeeze | Compressor | Country in a box: squash, then chime.
+process = ped(_ <: _,(fol(0.002,{Release 0.18 0.03 0.8 s}):\(e).(1/pow(0.02+e,{Sustain 0.55 0 0.95})*0.25)) : * : fi.highshelf(1,2,3000) : di(0.3) : out(0));
+# c_opto2 | Night Watch | Optical compressor | Smooth and forgetful. You only notice when it's off.
+process = ped(_ <: _,(fol(0.02,0.35):ba.linear2db:\(e).(max(0,e+{Peak 28 5 48 dB})*-0.65):lin) : * : out(6));
+# c_bass | Steady Hands | Bass compressor | Two bands, so a low note doesn't duck the slap.
+process = ped(fi.crossover2LR4(260) : cm(0.02,0.25),cm(0.003,0.1) :> out(5)) with { cm(a,r)=_ <: _,(fol(a,r):ba.linear2db:\(e).(max(0,e+{Threshold 26 5 48 dB})*(1/{Ratio 4 1 12}-1)):lin) : *; };
+# c_blend | Both Ways | Parallel compressor | Crushed and untouched, side by side.
+process = ped(_ <: *(1-m),((_ <: _,(fol(0.001,{Release 0.09 0.02 0.6 s}):\(e).(0.35/(0.015+e))) : *)*m) :> out(0)) with { m={Blend 0.5 0 1}; };
+# c_gate2 | Hush | Noise gate | Kills the buzz between riffs, leaves the notes alone.
+process = ped(_ <: _,(fol(0.0005,{Hold 0.1 0.01 0.8 s}):\(e).(min(1,pow(e/{Threshold 0.015 0.001 0.2},{Hardness 3 1 8}))):si.smooth(0.985)) : *);
+# c_swellgate | Bow Arm | Slow gear | Removes the pick, note by note, faster or slower.
+process = ped(_ <: _,(_ <: fol(0.001,0.03),fol(0.08,0.2) : \(f,s).(f>(s*{Sensitivity 1.6 1.05 4}+0.004)):\(h).(1-h):si.onePoleSwitching({Attack 0.4 0.03 2 s},0.004)) : * : out(2));
+# c_limit | Brick Under Foot | Limiter | Nothing louder than this. Good before a loud room.
+process = two(*(lin({Input 8 0 24 dB})) <: _,(fol(0.0003,{Release 0.1 0.01 0.8 s}):\(e).(min(1,{Ceiling 0.6 0.1 1}/max(0.0001,e)))) : * : max(-1) : min(1));
+@section pitch
+# o_down | Cellar Door | Octave pedal | One octave under you, thick and square.
+process = ped(_ <: _*{Dry 0.8 0 1},(fi.lowpass(2,{Track 450 150 1500 Hz}):tog:lp1({Tone 700 150 4000 Hz}))*{Octave 0.8 0 1.5} :> _) with { tog(x)=((sq>sq'):(\(t).(abs(_-t))~_):*(2):-(1):lp1(900))*(x:fol(0.002,0.06))*1.8 with { sq=x>0; }; };
+# o_twodown | Basement Stairs | Octave pedal | One down and two down, tracked and filtered.
+process = ped(_ <: _*{Dry 0.8 0 1},(shift(-12)*{One down 0.6 0 1}),(shift(-24):*({Two down 0.4 0 1}):lp1(1200)) :> _);
+# o_up | Skylight | Octave pedal | A ringing octave up, no tracking needed.
+process = ped(_ <: _*{Dry 0.4 0 1},(hp1(200):abs:dc:*(2.4*{Up 0.8 0 1.5}):lp1({Tone 4500 800 12000 Hz})) :> _);
+# o_twelve | Twelve on Six | Twelve-string | Doubles every string, the low ones an octave up.
+process = _,_ :> *(0.5) <: (_ <: _,(shiftq(12.03):lp1(6500):*({Octaves 0.45 0 1})),(shift(0.07):*({Doubles 0.5 0 1})) :> *(0.7)),(_ <: _,(shiftq(11.98):lp1(6500):*({Octaves})),(shift(-0.06):*({Doubles})) :> *(0.7));
+# o_harm3 | Third Man | Harmony pedal | A second guitarist who always plays a set interval above.
+process = ped(_ <: _,(shift({Interval 4 -12 12 #}):dl(0.008):*({Harmony 0.7 0 1})) :> *(0.8));
+# o_whammy | Bent Pedal | Pitch bend | Heel to toe, from here to there. Automate the pedal.
+process = ped(shiftq({Pedal 0.5 0 1}*{Reach 12 -24 24 #}:si.smooth(0.999)));
+# o_bassify | Guitar on the Floor | Bass simulator | Makes a guitar pass for a bass, at least in a dark room.
+process = ped(shift(-12) : fi.lowpass(2,{Tone 900 250 4000 Hz}) : bump({Thump 6 0 14 dB},90,80) : tb(0.1) : out(4));
+# o_dropd | Lower Tuning | Drop tuner | Retunes the whole guitar without touching a peg.
+process = ped(shiftq({Semitones -2 -12 0 #}) : fi.highshelf(1,2,4000));
+# o_organ | Church on a Pedalboard | Organ simulator | Your chords, played on a small organ with a spinning speaker.
+process = ped((_ <: _,(fol(0.002,0.25):\(e).(0.3/(0.03+e))) : *) <: (shift(-12)*{Low pipe 0.5 0 1}),_*0.7,(shiftq(12)*{High pipe 0.5 0 1}),(shiftq(19):*({Quint 0.2 0 1})) :> fi.lowpass(2,3200) : *(0.6*(1+0.25*sn({Rotor 6.3 0.6 8 Hz}))) : dl(0.002+0.0006*sn({Rotor})));
+# o_synthg | Wire to Voltage | Guitar synth | Follows how loud you play and turns it into a filter sweep on a square.
+process = ped(fi.lowpass(2,1200) <: ((>(0.0)):*(2):-(1)),(fol(0.004,{Fall 0.2 0.02 1.5 s})) : (\(q,e).(q*min(1,e*12):ve.moogLadder(min(0.88,0.1+e*{Sweep 2 0 6}),{Edge 6 0.7 16}))) : out(-4));
