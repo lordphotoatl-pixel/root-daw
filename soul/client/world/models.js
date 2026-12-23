@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { surface, plain, glow, glass, picture, random } from './textures.js';
+import { arcadeModels } from './arcade.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
 export function wrap(geometry, metres = 1) {
@@ -430,7 +431,7 @@ function guitarOnStand(kit, colour, isBass) {
 
 /** Builds one thing. Gives its group and what the room needs to know about it. */
 export function build(item, accent) {
-  const kit = new Kit(), info = models[item.k](kit, { accent, c: item.c, t: item.t });
+  const kit = new Kit(), info = (models[item.k] ?? arcadeModels[item.k])(kit, { accent, c: item.c, t: item.t });
   kit.group.position.set(item.x, 0, item.z);
   kit.group.rotation.y = item.r;
   return { group: kit.group, info };

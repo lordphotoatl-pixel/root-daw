@@ -27,6 +27,16 @@ GOOD TO KNOW
 - Low on power? "Plan", above the studio, shows it from above without 3D.
 - Windows may warn you about the installer, because it isn't signed.
 
+GAMES
+- Go to the Soul Arcade from Home, or through its door in the Soul Club. Walk up to a table and press E, or click "Games".
+  "Games" works in your own studio too, at tables only the people there can see.
+- Poker (2 to 6), blackjack (up to 5), football (up to 6, four a side), Pong, Codebreaker and Minefield. Computer players
+  can fill empty places in poker, football and Pong.
+- Football: WASD or the arrows run, Shift sprints, J shoots, K passes or tackles. Space is still push to talk.
+- Poker and blackjack use play chips. You start with 1,000 and can top up to 1,000 for free once a day. They can't be
+  bought, sold, sent to anyone or cashed out.
+- If your connection drops, your seat is kept for 45 seconds.
+
 REMOVING SOUL
 Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Dark Tools\Soul, and projects you opened
 stay in Documents\Soul, until you delete them.

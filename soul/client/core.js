@@ -128,6 +128,16 @@ export class Core {
     apart(m) { this.mesh.close(m.id); this.loadFriends(); },
     friend(m) { this.set({ friends: this.state.friends.map(f => f.id === m.id ? { ...f, online: false, studio: undefined, studioName: undefined, status: undefined, ...m } : f) }); },
     friends() { this.loadFriends(); },
+    /** The games. What moves many times a second goes round the rest of the page. */
+    play(m) {
+      if (m.what === 'frame') return this.emit('frame', m);
+      const games = { tables: [], chips: null, record: {}, table: null, ...this.state.games };
+      if (m.chips) games.chips = m.chips;
+      if (m.what === 'tables') { games.tables = m.tables; if (m.record) games.record = m.record; if (m.at !== undefined && games.table?.id !== m.at) games.table = null; }
+      if (m.what === 'table') games.table = { ...m, ends: m.view.until ? m.view.until - m.now + Date.now() : null };
+      if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
+      return this.set({ games });
+    },
     error(m) { if (m.of === 'enter') { this.wants = null; if (!this.state.room) this.emit('entered', null); } this.tell(m.error, 'bad'); },
   };
   withPeople(change) { if (this.state.room) { this.set({ room: { ...this.state.room, people: change(this.state.room.people) } }); this.tellApp(); } }
@@ -142,7 +152,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = null;
+    this.lastMove = null; this.set({ games: null });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   stopAll() {
@@ -256,6 +266,7 @@ export class Core {
 
     enter({ studio }) { this.wants = studio; this.mixer.wake().catch(() => {}); if (this.state.online) this.say({ t: 'enter', studio }); },
     leave() { this.say({ t: 'leave' }); this.leaveRoom(); this.refresh().catch(() => {}); },
+    play(m) { this.say({ ...m, t: 'play' }); },
     move(at) { this.lastMove = at; this.mixer.listener(at); this.say({ t: 'move', ...at }); },
     chat({ text, to }) { this.say({ t: 'chat', text, to }); },
     status({ status }) { this.set({ status }); this.say({ t: 'status', status }); const quiet = status === 'Do not disturb'; this.mixer.setQuiet(quiet); if (quiet) this.can.talk.call(this, { on: false }); },
@@ -452,6 +463,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'knock', 'asked', 'entered', 'lines']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'knock', 'asked', 'entered', 'lines', 'frame']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

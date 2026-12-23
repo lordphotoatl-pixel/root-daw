@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { buildStudio, buildClub, buildBeats, buildLounge } from './rooms.js';
+import { buildStudio, buildClub, buildBeats, buildLounge, buildArcade } from './rooms.js';
 import { Avatar, lookFor } from './avatar.js';
 import { Character, DETAIL } from '../characters/character.js';
 import { idleScreen } from './models.js';
@@ -77,7 +77,7 @@ export class World {
   enter(kind, layout, spawn = true) {
     const videos = this.video;
     this.room?.dispose();
-    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : buildStudio(layout, { editing: !!this.editing });
+    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
     this.scene.add(this.room.group);
     this.lightRoom();
@@ -150,7 +150,7 @@ export class World {
     this.off = new AbortController();
     const on = (target, name, run, more) => target.addEventListener(name, run, { signal: this.off.signal, ...more });
     on(window, 'keydown', e => {
-      if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+      if (this.paused || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
       const key = e.code;
       if (/^(Key[WASD]|Arrow|Shift)/.test(key)) { this.keys.add(key); this.path = null; if (key.startsWith('Arrow')) e.preventDefault(); }
       if (key === 'KeyC') this.first = !this.first;

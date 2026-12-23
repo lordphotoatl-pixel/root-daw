@@ -53,7 +53,7 @@ export function createGames({ store, settings = {}, route, limit, refuse, tell, 
   }
 
   const play = {
-    list(user, room) { tell(user, { t: 'play', what: 'tables', tables: list(room), chips: chips.of(user), record: chips.record(user) }); const t = seated.get(user) ?? watching.get(user); if (t) show(t, user); },
+    list(user, room) { tell(user, { t: 'play', what: 'tables', tables: list(room), chips: chips.of(user), record: chips.record(user), at: (seated.get(user) ?? watching.get(user))?.id ?? null }); const t = seated.get(user) ?? watching.get(user); if (t) show(t, user); },
     sit,
     stand: user => stand(user),
     watch(user, room, m) { const t = tables.get(String(m.table)); if (!t || t.room !== room) refuse(404, 'That table is gone.'); if (seated.get(user) === t) return show(t, user); stand(user, true); t.watchers.add(user); watching.set(user, t); tellList(room); return show(t, user); },

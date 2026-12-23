@@ -1,8 +1,9 @@
 // What the middle of the window shows.
 import { h, icon, size, ago, clock } from './dom.js';
 import { newest, face, RANK } from './app.js';
+import { gamesPanel } from './games.js';
 
-const tile = (app, s) => h('button', { class: 'tile', key: s.id, style: `background-image:url(${s.kind === 'studio' ? `studio-${s.light ?? 'overcast'}` : s.kind}.jpg)`, onClick: () => s.role || s.privacy === 'public' ? app.enter(s.id) : app.run('knock', { studio: s.id }) }, s.here > 0 && h('i', null, h('u', { class: 'dot on' }), `${s.here} here`), h('span', null, h('b', { class: 'cut' }, s.name), h('small', null, s.kind === 'studio' ? s.role === 'owner' ? { private: 'Only people you invite', unlisted: 'People can knock', public: 'Open to everyone' }[s.privacy] : s.role === 'visitor' ? `Hosted by ${s.owner}` : `You’re ${s.role} here` : { club: 'Meet people, hear their music', beats: 'Play beats to whoever’s around', lounge: 'Sit down and listen together' }[s.kind])));
+const tile = (app, s) => h('button', { class: 'tile', key: s.id, style: `background-image:url(${s.kind === 'studio' ? `studio-${s.light ?? 'overcast'}` : s.kind}.jpg)`, onClick: () => s.role || s.privacy === 'public' ? app.enter(s.id) : app.run('knock', { studio: s.id }) }, s.here > 0 && h('i', null, h('u', { class: 'dot on' }), `${s.here} here`), h('span', null, h('b', { class: 'cut' }, s.name), h('small', null, s.kind === 'studio' ? s.role === 'owner' ? { private: 'Only people you invite', unlisted: 'People can knock', public: 'Open to everyone' }[s.privacy] : s.role === 'visitor' ? `Hosted by ${s.owner}` : `You’re ${s.role} here` : { club: 'Meet people, hear their music', beats: 'Play beats to whoever’s around', lounge: 'Sit down and listen together', arcade: 'Cards, football and small games' }[s.kind])));
 function home(app) {
   const { state } = app, own = state.studios.find(s => s.role === 'owner');
   const card = (i, name, more, act) => h('button', { class: 'card', key: name, onClick: act }, icon(i, 26), h('b', null, name), h('small', null, more));
@@ -30,12 +31,14 @@ export function worldPage(app) {
     screen && ui.watch === false && h('button', { class: 'button small over', style: 'top:12px;right:12px', key: 'watch', onClick: () => { ui.watch = true; app.change(); } }, icon('screen', 15), `Watch ${screen.name}’s screen`),
     record.on && record.counting > 0 && h('div', { class: 'counting', key: 'count' }, record.counting),
     app.said.length > 0 && h('div', { class: 'over said', key: 'said' }, app.said.map(m => h('p', { key: m.at + m.from }, h('b', null, m.name, m.to ? ' (to you): ' : ': '), m.text))),
-    ui.near && !ui.editing && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', '  (E)'),
+    ui.near && !ui.editing && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.game ? `Play ${ui.near.words}` : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', '  (E)'),
     !ui.editing && h('div', { class: 'over dock', key: 'dock' },
       h('button', { class: mic.on ? 'ready' : '', 'aria-pressed': mic.on ? 'true' : 'false', onClick: () => app.run('mic', { on: !mic.on }) }, icon(mic.on ? 'mic' : 'micoff'), mic.on ? 'Mic is on' : 'Mic is off'),
       open ? h('button', { key: 'open', class: mic.talking ? 'on' : '', disabled: !mic.on, onClick: () => app.run('talk', { on: !mic.talking }) }, icon('wave'), mic.talking ? 'Live' : 'Muted') : h('button', { key: 'hold', class: mic.talking ? 'on' : '', disabled: !mic.on, ...hold }, icon('wave'), mic.talking ? 'Talking' : 'Hold to talk'),
       h('button', { onClick: () => { w?.use(); app.change(); } }, icon('couch'), seated ? 'Stand up' : 'Sit'), h('button', { onClick: () => w?.emote(3) }, icon('wave2'), 'Wave'), h('button', { onClick: () => w?.emote(4) }, icon('dance'), 'Dance'),
-      h('button', { class: ui.tab === 'chat' && ui.right ? 'ready' : '', onClick: () => { ui.tab = 'chat'; ui.right = true; if (innerWidth <= 760) ui.panel = true; app.change(); } }, icon('chat'), 'Chat')))];
+      h('button', { class: state.games?.table ? 'ready' : '', onClick: () => app.openGames() }, icon('star'), state.games?.table ? 'Your game' : 'Games'),
+      h('button', { class: ui.tab === 'chat' && ui.right ? 'ready' : '', onClick: () => { ui.tab = 'chat'; ui.right = true; if (innerWidth <= 760) ui.panel = true; app.change(); } }, icon('chat'), 'Chat')),
+    ui.games && !ui.editing && gamesPanel(app))];
 }
 
 // Everything on the desk -----------------------------------------------------------------------------------------------
