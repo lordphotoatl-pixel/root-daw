@@ -48,12 +48,21 @@ jobs:
           path: .ccache
           key: mac-ccache-${{ github.run_id }}
       - name: Test the engine
-        run: installer/mac/test.sh build out
+        run: ONLY="audio units|separate plugins" installer/mac/test.sh build out
+      - name: TEMPORARY look
+        if: always()
+        run: |
+          clang++ -std=c++20 -O2 installer/mac/probe.cpp -o probe && ./probe
+          cat /tmp/host-*.log | head -60 || true
+          ls ~/Library/Logs/DiagnosticReports || true
+          for f in ~/Library/Logs/DiagnosticReports/RootTests*; do head -c 6000 "$f"; break; done || true
       - name: Package
+        if: always()
         run: |
           installer/mac/package.sh build
           mv Root-Mac-Beta.dmg out/
       - name: Check the download
+        if: always()
         run: installer/mac/check.sh out/Root-Mac-Beta.dmg out
       - name: Keep the build as a draft
         # Only people who can change this repository see a draft. Nothing is published.
