@@ -14,6 +14,8 @@ struct RecordPass
         int trackId = 0;
         juce::File file;
         int input = 0, channels = 1;
+        bool fromMix = false;                        // records the finished mix instead of an input
+        int latency = 0;                             // how much later than it was played this arrives, in samples
         std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
     };
 
@@ -46,7 +48,7 @@ struct RecordPass
     std::atomic<juce::int64> startSample { -1 };     // where on the timeline recording began
     std::atomic<juce::int64> samplesWritten { 0 };
     juce::int64 loopFrom = 0, loopTo = 0;            // recording goes round this if it starts before the end. 0, 0: no loop
-    int latency = 0;                                 // samples between Root playing a sound and hearing it back
+    int heardLate = 0;                               // samples the Mix Bus's inserts hold everything back by
 };
 
 /** Everything the audio thread needs, built on the message thread and never changed afterwards. */
@@ -87,13 +89,23 @@ public:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
 
     double getSampleRate() const             { return sampleRate; }
-    int    getLatencySamples() const         { return latency; }
+    int    getLatencySamples() const         { return latency; }          // the interface's, in and out
+    int    getOutputLatency() const          { return outputLatency; }
+
+    /** Sends one click out of a slot of the outside and listens on another. Ask for the result until it isn't kPinging. */
+    void startPing (int outSlot, int inSlot);
+    int  getPingResult() const               { return pingResult; }       // samples, or -1 if nothing came back
+    static constexpr int kPinging = -2;
+    /** The first of the two channels of the interface that the Mix Bus plays on. */
+    std::atomic<int> mainOutput { 0 };
 
     std::atomic<double> bpm { 120.0 };
     std::atomic<int>    beatsPerBar { 4 }, beatUnit { 4 };
     std::atomic<bool>   metronome { false }, loopOn { false };
     std::atomic<juce::int64> loopStart { 0 }, loopEnd { 0 };
-    std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f };
+    std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f },
+                        masterBeforeL { 0.0f }, masterBeforeR { 0.0f };    // after the Mix Bus's inserts, ahead of its fader
+    RmsMeter masterRms;
     Loudness loudness;                               // of what's playing, since the last time it started
 
     static double samplesPerBeat (double rate, double tempo, int unit)
@@ -115,8 +127,11 @@ public:
 
 private:
     void adoptPendingState() noexcept;
-    void addClicks (juce::int64 position, int numSamples) noexcept;
-    void record (RecordPass&, const float* const* inputs, int numInputs, int offset, int numSamples) noexcept;
+    void makeClicks (juce::int64 position, int numSamples) noexcept;
+    void addClicks (int late, int numSamples) noexcept;
+    void ping (int numSamples) noexcept;
+    void record (RecordPass&, int numSamples) noexcept;
+    void recordMix (RecordPass&, int numSamples) noexcept;
 
     std::atomic<double> sampleRate { 48000.0 };
     std::atomic<int>    latency { 0 }, outputLatency { 0 };
@@ -148,6 +163,22 @@ private:
     float clickLevel = 0.0f, clickDecay = 0.999f;
     MixRenderer mixer;
     std::array<double, MixRenderer::kMaxBlock> mixL {}, mixR {};
+    Outside outside;
+    std::array<const float*, Outside::kSlots> slotsIn {};
+    bool needsRunIn = false;
+    int runInLeft = 0;
+
+    // The metronome goes past the Mix Bus, so it has to wait as long as the music does in there.
+    static constexpr int kClickLine = 1 << 18;
+    std::array<float, MixRenderer::kMaxBlock> clicks {};
+    std::vector<float> clickLine = std::vector<float> ((size_t) kClickLine);
+    int clickAt = 0;
+    juce::int64 clicksUntil = 0;                     // samples for which something may still be on its way
+
+    std::atomic<int> pingWanted { -1 }, pingResult { -1 };
+    int pingOut = 0, pingIn = 0, pingAt = -1, pingBest = -1;
+    bool pingListening = false;
+    float pingNoise = 0.0f, pingPeak = 0.0f;
 };
 
 } // namespace root

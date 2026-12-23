@@ -1,5 +1,6 @@
-#include "Session.h"
+#include "Export.h"
 #include "devices/Plugins.h"
+#include "devices/RootMachines.h"
 #include <cmath>
 
 namespace root
@@ -7,22 +8,26 @@ namespace root
 
 static juce::int64 toSamples (double seconds, double rate)    { return (juce::int64) std::llround (seconds * rate); }
 
-static void applySettings (const Track& track, TrackChannel& channel)
+static void applySettings (const Project& project, const Track& track, TrackChannel& channel)
 {
+    const auto* vca = project.findVca (track.vca);
     channel.gain        = juce::Decibels::decibelsToGain (track.gainDb, -99.0f);
     channel.pan         = track.pan;
-    channel.mute        = track.mute;
-    channel.solo        = track.solo;
+    channel.vcaGain     = project.getVcaGain (track);
+    channel.mute        = track.mute || (vca != nullptr && vca->mute);
+    channel.solo        = track.solo || (vca != nullptr && vca->solo);
+    channel.soloSafe    = track.soloSafe;
     channel.armed       = track.armed;
     channel.monitor     = track.monitor;
     channel.input       = track.input;
     channel.stereoInput = track.stereoInput;
 }
 
-std::shared_ptr<TrackChannel> makeChannel (const Track& track)
+std::shared_ptr<TrackChannel> makeChannel (const Project& project, const Track& track, double rate)
 {
     auto channel = std::make_shared<TrackChannel>();
-    applySettings (track, *channel);
+    channel->rms.prepare (rate);
+    applySettings (project, track, *channel);
     if (track.isGroup)
         channel->bus = std::make_unique<TrackChannel::Bus>();
     return channel;
@@ -91,13 +96,15 @@ RenderMaster buildMaster (const Project& project, double rate, const RenderParts
 
 RenderMix buildMix (const Project& project, const AudioPool& pool, double rate)
 {
-    const RenderParts parts { makeChannel, [rate] (const DeviceState& state) { return makeDevice (state, rate, true); },
+    const RenderParts parts { [&] (const Track& track) { return makeChannel (project, track, rate); }, [rate] (const DeviceState& state) { return makeDevice (state, rate, true); },
                               [] (int, int) { return std::make_shared<RouteState>(); } };
-    return { buildTracks (project, pool, rate, parts), buildMaster (project, rate, parts),
+    auto master = buildMaster (project, rate, parts);
+    auto tracks = buildTracks (project, pool, rate, parts, master);
+    return { std::move (tracks), std::move (master),
              juce::Decibels::decibelsToGain (project.masterDb, -99.0f), project.bpm, project.beatsPerBar, project.beatUnit };
 }
 
-std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate, const RenderParts& parts)
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate, const RenderParts& parts, RenderMaster& master)
 {
     std::vector<RenderTrack> result;
     const auto order = project.getMixOrder();
@@ -115,7 +122,7 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
         const auto addRoute = [&] (int target, float gain, bool beforeFader)
         {
             RenderRoute route;
-            route.target = target != 0 ? placeOf[target] : -1;
+            route.target = DirectOut::is (target) ? RenderRoute::kOutside - Outside::slotOf (DirectOut::channelOf (target)) : target != 0 ? placeOf[target] : RenderRoute::kMaster;
             route.state = parts.routeFor (track.id, target);
             route.state->gain = gain;
             route.state->beforeFader = beforeFader;
@@ -203,13 +210,42 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
         result.push_back (std::move (renderTrack));
     }
 
-    // Where one way out can take longer than another, the shorter one has to be able to wait.
+    // Sidechains: one more way out of the track that's listened to, which only the device hears.
+    const auto listen = [&] (const std::vector<DeviceState>& chain, int target, std::vector<DeviceNodePtr>& nodes, std::vector<std::shared_ptr<RouteState>>& keys)
+    {
+        int place = 0;
+        for (const auto& device : chain)
+        {
+            if (findDevice (device.type) == nullptr)
+                continue;
+            if (const auto source = placeOf.find (device.sidechain); device.sidechain != 0 && source != placeOf.end())
+            {
+                RenderRoute route;
+                route.target = target;
+                route.insert = place;
+                route.state = parts.routeFor (device.sidechain, device.id);
+                route.state->beforeFader = true;   // turning a track down in the mix doesn't change what it sets off
+                keys.resize (nodes.size());
+                result[(size_t) source->second].routes.push_back (std::move (route));
+            }
+            ++place;
+        }
+    };
+    for (size_t i = 0; i < result.size(); ++i)
+        listen (project.findTrack (order[i])->devices, (int) i, result[i].devices, result[i].keys);
+    listen (project.masterDevices, RenderRoute::kMaster, master.devices, master.keys);
+
+    // Where one way out can take longer than another, the shorter one has to be able to wait. Switching things off
+    // changes who waits for whom, so there's room for the longest wait there could be.
+    const auto fullLatency = [] (const std::vector<DeviceNodePtr>& nodes) { int total = 0; for (const auto& node : nodes) total += node->fullLatency(); return total; };
     std::vector<int> lead (result.size(), 0);
     for (size_t i = result.size(); i-- > 0;)
     {
         for (const auto& route : result[i].routes)
             lead[i] = juce::jmax (lead[i], route.target >= 0 ? lead[(size_t) route.target] : 0);
-        const auto size = lead[i] > 0 ? (size_t) juce::nextPowerOfTwo (lead[i] + 1) : 0;
+        const bool pastMaster = std::any_of (result[i].routes.begin(), result[i].routes.end(), [] (const auto& route) { return route.target < 0 && (route.insert >= 0 || route.target <= RenderRoute::kOutside); });
+        const int wait = lead[i] + (pastMaster ? fullLatency (master.devices) : 0);
+        const auto size = wait > 0 && result[i].routes.size() > 1 ? (size_t) juce::nextPowerOfTwo (wait + 1) : 0;
         for (auto& route : result[i].routes)
             if (route.state->lateL.size() < size)
             {
@@ -221,9 +257,13 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
                 fresh->lateR.assign (size, 0.0f);
                 route.state = std::move (fresh);
             }
-        for (const auto& device : result[i].devices)
-            lead[i] += device->fullLatency();
+        lead[i] += fullLatency (result[i].devices);
     }
+    // Some of those states were made afresh, so the listeners are told last.
+    for (const auto& track : result)
+        for (const auto& route : track.routes)
+            if (route.insert >= 0)
+                (route.target >= 0 ? result[(size_t) route.target].keys : master.keys)[(size_t) route.insert] = route.state;
     return result;
 }
 
@@ -291,11 +331,17 @@ void Session::resetFor (Project newProject, const juce::File& file)
     sendChangeMessage();
 }
 
-juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name)
+juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name, const juce::File& fromTemplate)
 {
     const auto safeName = juce::File::createLegalFileName (name.trim());
     if (safeName.isEmpty())
         return juce::Result::fail ("Give the project a name first.");
+
+    Project fresh;
+    if (fromTemplate == juce::File())
+        fresh.addTrack();
+    else if (const auto read = Project::fromJson (fromTemplate.loadFileAsString(), fromTemplate.getParentDirectory(), fresh); read.failed())
+        return juce::Result::fail ("That template can't be used. " + read.getErrorMessage());
 
     const auto folder = parentFolder.getChildFile (safeName);
     if (folder.exists())
@@ -304,11 +350,29 @@ juce::Result Session::createProject (const juce::File& parentFolder, const juce:
     if (const auto made = folder.getChildFile ("Audio").createDirectory(); made.failed())
         return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
 
-    Project fresh;
     fresh.name = name.trim();
-    fresh.addTrack();
     resetFor (std::move (fresh), folder.getChildFile (safeName + ".root"));
     return save();
+}
+
+static bool writeSafely (const juce::File& file, const juce::String& text);
+
+juce::Result Session::saveTemplate (const juce::File& file)
+{
+    capturePlugins();
+    auto bare = project;
+    bare.markers.clear();
+    bare.masterAutomation.clear();
+    bare.loopOn = false;
+    for (auto& track : bare.tracks)
+    {
+        track.clips.clear();
+        track.takes.clear();
+        track.automation.clear();
+        track.mute = track.solo = false;
+    }
+    return writeSafely (file, bare.toJson (file.getParentDirectory())) ? juce::Result::ok()
+                                                                       : juce::Result::fail ("The template couldn't be saved there.");
 }
 
 /** Clips for recordings that were still running when Root closed. Their files are complete to within a second. */
@@ -482,7 +546,7 @@ void Session::writeRecovery()
                     note->setProperty ("track", (int) i);
                     note->setProperty ("file", take.file.getRelativePathFrom (projectFile.getParentDirectory()).replaceCharacter ('\\', '/'));
                     note->setProperty ("start", (double) activePass->startSample / engine.getSampleRate());
-                    note->setProperty ("offset", (double) activePass->latency / engine.getSampleRate());
+                    note->setProperty ("offset", (double) take.latency / engine.getSampleRate());
                     interrupted.add (juce::var (note));
                 }
 
@@ -538,9 +602,10 @@ void Session::rebuild()
     {
         auto& channel = channels[track.id];
         if (channel == nullptr)
-            channel = makeChannel (track);
+            channel = makeChannel (project, track, rate);
         else
-            applySettings (track, *channel);
+            applySettings (project, track, *channel);
+        channel->rms.prepare (rate);
         channel->keys = track.id == keysTrack || (track.armed && track.hasInstrument());
         return kept[track.id] = channel;
     };
@@ -552,17 +617,192 @@ void Session::rebuild()
         auto route = routes[{ from, to }];
         return keptRoutes[{ from, to }] = route != nullptr ? route : std::make_shared<RouteState>();
     };
-    state->tracks = buildTracks (project, pool, rate, parts);
+    state->master = buildMaster (project, rate, parts);
+    state->tracks = buildTracks (project, pool, rate, parts, state->master);
     channels = std::move (kept);
     const auto order = project.getMixOrder();
     for (size_t i = 0; i < order.size(); ++i)   // some may have been replaced by ones that can wait
         for (const auto& route : state->tracks[i].routes)
-            keptRoutes[{ order[i], route.target >= 0 ? order[(size_t) route.target] : 0 }] = route.state;
+        {
+            int to = route.target >= 0 ? order[(size_t) route.target] : 0;
+            if (route.target <= RenderRoute::kOutside)
+            {
+                const int slot = RenderRoute::kOutside - route.target;
+                to = DirectOut::to (slot < Outside::kInterface ? slot : Outside::kBridge + slot - Outside::kInterface);
+            }
+            if (route.insert < 0)
+                keptRoutes[{ order[i], to }] = route.state;
+        }
+    const auto keepKeys = [&] (const std::vector<DeviceState>& chain, const std::vector<std::shared_ptr<RouteState>>& keys)
+    {
+        size_t place = 0;
+        for (const auto& device : chain)
+            if (findDevice (device.type) != nullptr)
+                if (const auto at = place++; at < keys.size() && keys[at] != nullptr)
+                    keptRoutes[{ device.sidechain, device.id }] = keys[at];
+    };
+    for (size_t i = 0; i < order.size(); ++i)
+        keepKeys (project.findTrack (order[i])->devices, state->tracks[i].keys);
+    keepKeys (project.masterDevices, state->master.keys);
     routes = std::move (keptRoutes);
-    state->master = buildMaster (project, rate, parts);
     devices = std::move (keptDevices);
+    suspendSlowDevices();
     state->recording = activePass;
     engine.setState (std::move (state));
+}
+
+/** What can be heard of the armed and monitored tracks mustn't take long to get there. */
+void Session::suspendSlowDevices()
+{
+    std::set<int> live;
+    std::vector<int> toFollow;
+    const auto reach = [&] (int id) { if (id > 0 && live.insert (id).second) toFollow.push_back (id); };
+    for (const auto& track : project.tracks)
+        if (lowLatency && (track.armed || track.monitor))
+            reach (track.id);
+    while (! toFollow.empty())
+    {
+        const auto* track = project.findTrack (toFollow.back());
+        toFollow.pop_back();
+        if (track == nullptr)
+            continue;
+        reach (track->output);
+        for (const auto& send : track->sends)
+            reach (send.target);
+    }
+    const auto apply = [&] (const std::vector<DeviceState>& chain, bool isLive)
+    {
+        for (const auto& state : chain)
+            if (const auto node = getDevice (state.id))
+                node->suspended = isLive && node->fullLatency() > lowLatencyLimit;
+    };
+    for (const auto& track : project.tracks)
+        apply (track.devices, live.count (track.id) > 0);
+    apply (project.masterDevices, ! live.empty());
+}
+
+void Session::setLowLatencyMode (bool on)
+{
+    lowLatency = on;
+    rebuild();
+    sendChangeMessage();
+}
+
+void Session::setLowLatencyLimit (int samples)
+{
+    lowLatencyLimit = juce::jmax (0, samples);
+    rebuild();
+    sendChangeMessage();
+}
+
+AudioGraph Session::getTimedGraph() const
+{
+    return project.makeGraph ([this] (const DeviceState& device) { return getDeviceLatency (device.id); });
+}
+
+Session::Latency Session::getLatency (int trackId) const
+{
+    Latency result;
+    result.rate = engine.getSampleRate();
+    result.output = engine.getOutputLatency();
+    result.input = engine.getLatencySamples() - result.output;
+    const auto plan = getTimedGraph().compile();
+    result.inserts = plan.latency;
+    for (size_t i = 0; i < plan.order.size(); ++i)
+        if (plan.order[i] == trackId)
+            result.inserts += juce::jmax (0, plan.timing[i].lead);
+    return result;
+}
+
+void Session::measureInsert (int deviceId, std::function<void (int)> done)
+{
+    const auto* state = project.findDeviceState (deviceId);
+    int out = 0, in = 0;
+    if (state == nullptr || measuring != 0 || ! getInsertChannels (*state, out, in))
+    {
+        if (done)
+            done (-1);
+        return;
+    }
+    measuring = deviceId;
+    measured = std::move (done);
+    engine.startPing (Outside::slotOf (out), Outside::slotOf (in));
+}
+
+void Session::followMeasurement()
+{
+    if (measuring == 0)
+        return;
+    const int samples = engine.getPingResult();
+    if (samples == Engine::kPinging)
+        return;
+    const int id = std::exchange (measuring, 0);
+    const auto done = std::exchange (measured, {});
+    if (samples >= 0 && project.findDeviceState (id) != nullptr)
+        edit ([&] (Project& p) { setInsertDelay (*p.findDeviceState (id), samples); });
+    if (done)
+        done (samples);
+}
+
+//==============================================================================
+void Session::print (int trackId, double start, double end)
+{
+    const bool wholeMix = trackId == Project::kMaster;
+    const auto* source = project.findTrack (trackId);
+    if (! isOpen() || end <= start || (source == nullptr && ! wholeMix))
+        return;
+    capturePlugins();
+    const auto name = (wholeMix ? project.name + " mix" : source->name) + " print";
+    const double rate = engine.getSampleRate();
+    auto mix = std::make_shared<RenderMix> (buildMix (wholeMix ? project : isolateTrack (project, trackId), pool, rate));
+    ExportSettings settings;
+    settings.file = getAudioFolder().getNonexistentChildFile (juce::File::createLegalFileName (name), ".wav");
+    settings.start = start;
+    settings.end = end;
+    settings.bitsPerSample = 32;    // nothing is lost, however loud it is
+
+    ++jobsInFlight;
+    sendChangeMessage();
+    juce::WeakReference<Session> weak (this);
+    loader.addJob ([this, weak, asked = generation, mix, settings, rate, name, wholeMix, trackId]
+    {
+        const auto outcome = settings.file.getParentDirectory().createDirectory().wasOk()
+                               ? exportMix (std::move (*mix), rate, settings, [] (double) { return true; }).result
+                               : juce::Result::fail ("Root can't write to the project's Audio folder.");
+        juce::String error = outcome.getErrorMessage();
+        const auto data = outcome.wasOk() ? pool.loadFile (settings.file, rate, error) : nullptr;
+        juce::MessageManager::callAsync ([weak, asked, data, error, settings, name, wholeMix, trackId, rate]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+            if (data == nullptr)
+                self->say (error);
+            else if (asked == self->generation)
+            {
+                if (std::abs (rate - self->engine.getSampleRate()) < 0.01)
+                    self->pool.put (data);
+                self->edit ([&] (Project& p)
+                {
+                    const auto* from = p.findTrack (trackId);
+                    const auto colour = from != nullptr ? from->colour : 0xffb8b8b8;
+                    auto& track = p.addTrack (name);
+                    track.colour = colour;
+                    track.mute = wholeMix;
+                    track.stereoInput = true;
+                    Clip clip;
+                    clip.name = name;
+                    clip.file = data->file;
+                    clip.start = settings.start;
+                    clip.length = data->getLengthSeconds();
+                    p.placeClip (track, std::move (clip));
+                });
+                self->loadProjectAudio();
+            }
+            self->sendChangeMessage();
+        });
+    });
 }
 
 void Session::setKeysTrack (int trackId)
@@ -1047,7 +1287,10 @@ juce::Result Session::startRecording (int countInBars)
         return juce::Result::fail ("Root is still finishing the last take.");
 
     auto pass = std::make_shared<RecordPass>();
-    pass->latency = engine.getLatencySamples();
+    int heardLate = 0;                       // the Mix Bus's inserts: that much later, everything is heard and played to
+    for (const auto& device : project.masterDevices)
+        heardLate += getDeviceLatency (device.id);
+    pass->heardLate = heardLate;
     if (project.loopOn && project.loopEnd - project.loopStart >= 0.5)
     {
         pass->loopFrom = toSamples (project.loopStart, engine.getSampleRate());
@@ -1073,7 +1316,9 @@ juce::Result Session::startRecording (int countInBars)
         RecordPass::Take take;
         take.trackId  = track.id;
         take.input    = track.input;
-        take.channels = track.stereoInput ? 2 : 1;
+        take.fromMix  = track.input == Track::kMixInput;
+        take.channels = track.stereoInput || take.fromMix ? 2 : 1;
+        take.latency  = (take.fromMix ? 0 : engine.getLatencySamples()) + heardLate;
         for (int number = 1; number == 1 || take.file.existsAsFile(); ++number)
             take.file = folder.getChildFile (juce::File::createLegalFileName (track.name) + " take " + juce::String (number) + ".wav");
 
@@ -1085,7 +1330,8 @@ juce::Result Session::startRecording (int countInBars)
         auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
                                                        .withSampleRate (engine.getSampleRate())
                                                        .withNumChannels (take.channels)
-                                                       .withBitsPerSample (24));
+                                                       .withBitsPerSample (recordFloat ? 32 : 24)
+                                                       .withSampleFormat (recordFloat ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint : juce::AudioFormatWriterOptions::SampleFormat::integral));
         if (writer == nullptr)
             return juce::Result::fail ("Root can't record at this sample rate.");
 
@@ -1132,12 +1378,13 @@ void Session::finishRecording()
     const auto pass = std::exchange (finishingPass, nullptr);
     const double rate = engine.getSampleRate();
     const auto start = pass->startSample.load();
-    std::vector<std::pair<int, AudioDataPtr>> recorded;
+    struct Recorded { int trackId; AudioDataPtr data; int latency; };
+    std::vector<Recorded> recorded;
 
     for (auto& take : pass->takes)
     {
         take.writer.reset();   // writes whatever is still buffered and closes the file
-        if (start < 0 || pass->samplesWritten <= pass->latency)
+        if (start < 0 || pass->samplesWritten <= take.latency)
         {
             take.file.deleteFile();   // stopped before anything was recorded
             continue;
@@ -1146,7 +1393,7 @@ void Session::finishRecording()
         if (auto data = pool.loadFile (take.file, rate, error))
         {
             pool.put (data);
-            recorded.emplace_back (take.trackId, data);
+            recorded.push_back ({ take.trackId, data, take.latency });
         }
         else
             say (error);
@@ -1209,14 +1456,14 @@ void Session::finishRecording()
                 for (size_t i = 0; i < takes.size() && i <= best; ++i)    // so what a cut-short one lacks is there from the time before
                     p.useTake (track.id, takes[i].id, takes[i].start, takes[i].end());
             };
-            for (const auto& [trackId, data] : recorded)
+            for (const auto& [trackId, data, latency] : recorded)
             {
                 auto* track = p.findTrack (trackId);
                 if (track == nullptr)
                     continue;
                 // Sound arrives late by the device's round trip. Skip that much, so the take lines up.
                 std::vector<Clip> takes;
-                const auto total = data->buffer.getNumSamples() - (juce::int64) pass->latency;
+                const auto total = data->buffer.getNumSamples() - (juce::int64) latency;
                 const int rounds = pass->roundAt (total - 1) + 1;
                 for (int i = 0; i < rounds; ++i)
                 {
@@ -1228,7 +1475,7 @@ void Session::finishRecording()
                     clip.name   = data->file.getFileNameWithoutExtension() + (rounds > 1 ? "." + juce::String (i + 1) : juce::String());
                     clip.file   = data->file;
                     clip.start  = (double) round.start / rate;
-                    clip.offset = (double) (pass->latency + round.from) / rate;
+                    clip.offset = (double) (latency + round.from) / rate;
                     clip.length = (double) length / rate;
                     takes.push_back (std::move (clip));
                 }
@@ -1302,15 +1549,18 @@ void Session::timerCallback()
     finishRecording();
     followTouch();
     followPlugins();
+    followMeasurement();
 
     const bool rolling = activePass != nullptr && activePass->startSample >= 0;
     if (std::exchange (recordingNoted, rolling) != rolling
          || (dirty && revision != recoveredRevision && juce::Time::getMillisecondCounter() - lastRecovery >= (juce::uint32) backupSeconds * 1000))
         writeRecovery();
 
-    masterLevels = { engine.masterPeakL.exchange (0.0f), engine.masterPeakR.exchange (0.0f), 0.0f };
+    masterLevels = { engine.masterPeakL.exchange (0.0f), engine.masterPeakR.exchange (0.0f), 0.0f,
+                     engine.masterBeforeL.exchange (0.0f), engine.masterBeforeR.exchange (0.0f), engine.masterRms.left(), engine.masterRms.right() };
     for (auto& [id, channel] : channels)
-        levels[id] = { channel->peakL.exchange (0.0f), channel->peakR.exchange (0.0f), channel->peakIn.exchange (0.0f) };
+        levels[id] = { channel->peakL.exchange (0.0f), channel->peakR.exchange (0.0f), channel->peakIn.exchange (0.0f),
+                       channel->beforeL.exchange (0.0f), channel->beforeR.exchange (0.0f), channel->rms.left(), channel->rms.right() };
 
     double start = 0.0;
     if (getRecordingStart (start))

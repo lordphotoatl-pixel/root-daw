@@ -4,6 +4,7 @@
 #include "KilnMachines.h"
 #include "NoteMachines.h"
 #include "Plugins.h"
+#include "RootMachines.h"
 #include "StompMachines.h"
 
 namespace root
@@ -21,6 +22,7 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addEchoMachines (list);
         addStompPedals (list);
         addStompInstruments (list);
+        addRootMachines (list);
         return list;
     }();
     return all;
@@ -53,7 +55,7 @@ DeviceState makeDeviceState (const DeviceInfo& info)
 
 //==============================================================================
 DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate, bool offline)
-    : type (info.id), kind (info.kind), missing (info.missing), rate (sampleRate),
+    : type (info.id), kind (info.kind), missing (info.missing), goesOutside (info.goesOutside), rate (sampleRate),
       processor (info.plugin ? PluginStore::get().create (info, sampleRate, offline) : info.create (sampleRate)),
       numValues (info.plugin ? 0 : (int) info.params.size()), whole (processor->takesWholeBlocks())
 {
@@ -70,6 +72,7 @@ void DeviceNode::apply (const DeviceState& state)
         steps[i] = state.steps[i];
     trim = juce::Decibels::decibelsToGain (state.trimDb);
     bypass = state.bypass;
+    processor->settingsChanged (state.values);
     if (whole)
         static_cast<PluginProcessor&> (*processor).setState (state.pluginState);
 }
@@ -89,7 +92,7 @@ void DeviceNode::smoothValues (int numSamples) noexcept
 
 void DeviceNode::process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept
 {
-    const bool wanted = ! bypass.load (std::memory_order_relaxed);
+    const bool wanted = isOn();
     if (! started)
     {
         started = true;
@@ -128,6 +131,7 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
 
     const float fade = (float) (1.0 / (0.01 * rate));
     const double startBeat = context.beat;
+    const auto key = context;
     float loudest = 0.0f;
     int nextNote = 0;
 
@@ -150,6 +154,9 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         std::copy_n (r, count, dryR.data());
 
         context.beat = startBeat + done / rate * context.bpm / 60.0;
+        context.keyL = key.keyL != nullptr ? key.keyL + done : nullptr;
+        context.keyR = key.keyR != nullptr ? key.keyR + done : nullptr;
+        context.outsideOffset = key.outsideOffset + done;
         if (kind == DeviceKind::instrument)
         {
             std::fill_n (l, count, 0.0f);

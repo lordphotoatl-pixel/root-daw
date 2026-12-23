@@ -159,49 +159,97 @@ int Project::duplicateTrack (int trackId)
     return id;
 }
 
+Vca& Project::addVca (const juce::String& vcaName)
+{
+    vcas.push_back ({ nextId++, vcaName.isNotEmpty() ? vcaName : "VCA " + juce::String (vcas.size() + 1) });
+    return vcas.back();
+}
+
+Vca* Project::findVca (int vcaId)
+{
+    const auto found = std::find_if (vcas.begin(), vcas.end(), [vcaId] (const Vca& v) { return v.id == vcaId; });
+    return found != vcas.end() ? &*found : nullptr;
+}
+
+const Vca* Project::findVca (int vcaId) const    { return const_cast<Project*> (this)->findVca (vcaId); }
+
+float Project::getVcaGain (const Track& track) const
+{
+    const auto* vca = findVca (track.vca);
+    return vca != nullptr ? Control::gainOf (vca->gainDb) : 1.0f;
+}
+
+//==============================================================================
+AudioGraph Project::makeGraph (const std::function<int (const DeviceState&)>& latencyOf) const
+{
+    AudioGraph graph;
+    const auto latencies = [&] (const std::vector<DeviceState>& chain)
+    {
+        std::vector<int> list;
+        for (const auto& device : chain)
+            list.push_back (latencyOf ? latencyOf (device) : 0);
+        return list;
+    };
+    for (const auto& track : tracks)
+        graph.addChannel (track.id, latencies (track.devices));
+    graph.setMixBusInserts (latencies (masterDevices));
+    const auto listen = [&] (const std::vector<DeviceState>& chain, int to)
+    {
+        for (size_t i = 0; i < chain.size(); ++i)
+            if (chain[i].sidechain != 0)
+                graph.connect ({ chain[i].sidechain, to, (int) i });
+    };
+    for (const auto& track : tracks)
+    {
+        if (track.output >= 0)
+            graph.connect ({ track.id, track.output });
+        for (const auto& send : track.sends)
+            if (send.target > 0)
+                graph.connect ({ track.id, send.target });
+        listen (track.devices, track.id);
+    }
+    listen (masterDevices, AudioGraph::kMixBus);
+    return graph;
+}
+
 bool Project::canRoute (int from, int to) const
 {
+    if (to == 0 || DirectOut::is (to))
+        return findTrack (from) != nullptr;
     const auto* target = findTrack (to);
-    if (target == nullptr || ! target->isGroup || from == to)
+    return target != nullptr && target->isGroup && makeGraph().canConnect (from, to);
+}
+
+bool Project::canListen (int trackId, int to) const
+{
+    return to == kMaster ? findTrack (trackId) != nullptr : makeGraph().canConnect (trackId, to);
+}
+
+int Project::findOwner (int deviceId) const
+{
+    const auto holds = [deviceId] (const std::vector<DeviceState>& chain) { return std::any_of (chain.begin(), chain.end(), [deviceId] (const DeviceState& d) { return d.id == deviceId; }); };
+    for (const auto& track : tracks)
+        if (holds (track.devices))
+            return track.id;
+    return holds (masterDevices) ? kMaster : 0;
+}
+
+bool Project::setSidechain (int deviceId, int trackId)
+{
+    auto* device = findDeviceState (deviceId);
+    if (device == nullptr)
         return false;
-    // Follow everything the target plays into. If that leads back, the sound would chase its own tail.
-    std::vector<int> ahead { to };
-    for (size_t i = 0; i < ahead.size() && i < 10000; ++i)
-        if (const auto* track = findTrack (ahead[i]))
-        {
-            if (track->id == from)
-                return false;
-            const auto visit = [&] (int next)
-            {
-                if (next != 0 && std::find (ahead.begin(), ahead.end(), next) == ahead.end())
-                    ahead.push_back (next);
-            };
-            visit (track->output);
-            for (const auto& send : track->sends)
-                visit (send.target);
-        }
+    const int before = std::exchange (device->sidechain, 0);   // what it listens to now mustn't stand in the way
+    if (trackId != 0 && ! canListen (trackId, findOwner (deviceId)))
+    {
+        device->sidechain = before;
+        return false;
+    }
+    device->sidechain = trackId;
     return true;
 }
 
-std::vector<int> Project::getMixOrder() const
-{
-    std::vector<int> order;
-    std::vector<bool> placed (tracks.size(), false);
-    for (bool moved = true; std::exchange (moved, false);)
-        for (size_t i = 0; i < tracks.size(); ++i)
-        {
-            if (placed[i])
-                continue;
-            bool waiting = false;
-            for (size_t k = 0; k < tracks.size() && tracks[i].isGroup; ++k)
-                waiting = waiting || (! placed[k] && k != i && (tracks[k].output == tracks[i].id || tracks[k].findSend (tracks[i].id) != nullptr));
-            if (waiting)
-                continue;
-            order.push_back (tracks[i].id);
-            placed[i] = moved = true;
-        }
-    return order;
-}
+std::vector<int> Project::getMixOrder() const    { return makeGraph().compile().order; }
 
 //==============================================================================
 void AutoLane::simplify (double from, double to, bool steps)
@@ -351,6 +399,11 @@ juce::String Project::getControlName (int, const Control& control) const
         case Control::Kind::send:
         {
             const auto* group = findTrack (control.id);
+            if (DirectOut::is (control.id))
+            {
+                const int channel = DirectOut::channelOf (control.id), first = channel >= Outside::kBridge ? channel - Outside::kBridge : channel;
+                return (channel >= Outside::kBridge ? "Send to bridge " : "Send to outputs ") + juce::String (first + 1) + "-" + juce::String (first + 2);
+            }
             return "Send to " + (group != nullptr ? group->name : juce::String ("nothing"));
         }
         case Control::Kind::device: break;
@@ -397,10 +450,22 @@ void Project::tidy()
     for (auto& track : tracks)
     {
         const auto isGroup = [&] (int id) { const auto* t = findTrack (id); return t != nullptr && t->isGroup && t != &track; };
-        if (track.output != 0 && ! isGroup (track.output))
+        if (track.output != 0 && ! isGroup (track.output) && ! DirectOut::is (track.output))
             track.output = 0;
-        std::erase_if (track.sends, [&] (const Send& send) { return ! isGroup (send.target); });
+        std::erase_if (track.sends, [&] (const Send& send) { return ! isGroup (send.target) && ! DirectOut::is (send.target); });
+        if (track.vca != 0 && findVca (track.vca) == nullptr)
+            track.vca = 0;
     }
+    // A device can't listen to a track that's gone, or to one that has since been routed through it.
+    std::vector<int> listeners;
+    const auto collect = [&] (const std::vector<DeviceState>& chain) { for (const auto& d : chain) if (d.sidechain != 0) listeners.push_back (d.id); };
+    for (const auto& track : tracks)
+        collect (track.devices);
+    collect (masterDevices);
+    for (const int id : listeners)
+        if (! setSidechain (id, findDeviceState (id)->sidechain))
+            findDeviceState (id)->sidechain = 0;
+
     const auto clear = [this] (const Track* track, const std::vector<DeviceState>& chain, std::vector<AutoLane>& lanes)
     {
         std::erase_if (lanes, [&] (const AutoLane& lane)
@@ -625,6 +690,7 @@ juce::var devicesToVar (const std::vector<DeviceState>& devices)
             d->setProperty ("plugin", device.plugin);
             d->setProperty ("instrument", info->kind == DeviceKind::instrument);
             d->setProperty ("state", device.pluginState);
+            d->setProperty ("separate", device.separate);
         }
         auto* values = new juce::DynamicObject();
         for (size_t i = 0; i < info->params.size() && i < device.values.size(); ++i)
@@ -713,7 +779,10 @@ static juce::var lanesToVar (const Project& project, const std::vector<AutoLane>
         else if (control.kind == Control::Kind::send)
         {
             const auto group = std::find_if (project.tracks.begin(), project.tracks.end(), [&] (const Track& t) { return t.id == control.id; });
-            l->setProperty ("send", (int) (group - project.tracks.begin()));
+            if (DirectOut::is (control.id))
+                l->setProperty ("sendOut", DirectOut::channelOf (control.id));
+            else
+                l->setProperty ("send", (int) (group - project.tracks.begin()));
         }
         else
             l->setProperty ("control", control.kind == Control::Kind::pan ? "pan" : "volume");
@@ -723,6 +792,28 @@ static juce::var lanesToVar (const Project& project, const std::vector<AutoLane>
             points.add (juce::Array<juce::var> { point.time, point.value });
         l->setProperty ("points", points);
         list.add (item);
+    }
+    return list;
+}
+
+/** Which device listens to which track, both by their place. */
+static juce::var sidechainsToVar (const Project& project, const std::vector<DeviceState>& chain)
+{
+    juce::Array<juce::var> list;
+    int place = 0;
+    for (const auto& device : chain)
+    {
+        if (findDevice (device.type) == nullptr)
+            continue;   // it isn't saved either
+        for (size_t i = 0; i < project.tracks.size() && device.sidechain != 0; ++i)
+            if (project.tracks[i].id == device.sidechain)
+            {
+                auto* s = new juce::DynamicObject();
+                s->setProperty ("device", place);
+                s->setProperty ("from", (int) i);
+                list.add (juce::var (s));
+            }
+        ++place;
     }
     return list;
 }
@@ -754,6 +845,10 @@ juce::String Project::toJson (const juce::File& folder) const
         t->setProperty ("pan", track.pan);
         t->setProperty ("mute", track.mute);
         t->setProperty ("solo", track.solo);
+        t->setProperty ("soloSafe", track.soloSafe);
+        for (size_t i = 0; i < vcas.size(); ++i)
+            if (vcas[i].id == track.vca)
+                t->setProperty ("vca", (int) i);
         t->setProperty ("input", track.input);
         t->setProperty ("stereoInput", track.stereoInput);
         // Arm and monitor are left out on purpose: a project never opens ready to record or feed back.
@@ -773,14 +868,21 @@ juce::String Project::toJson (const juce::File& folder) const
             t->setProperty ("group", true);
         if (const int output = placeOf (track.output); output >= 0)
             t->setProperty ("output", output);
+        else if (DirectOut::is (track.output))
+            t->setProperty ("directOut", DirectOut::channelOf (track.output));
+        if (const auto keys = sidechainsToVar (*this, track.devices); keys.size() > 0)
+            t->setProperty ("sidechains", keys);
         if (! track.sends.empty())
         {
             juce::Array<juce::var> sends;
             for (const auto& send : track.sends)
-                if (const int target = placeOf (send.target); target >= 0)
+                if (const int target = placeOf (send.target); target >= 0 || DirectOut::is (send.target))
                 {
                     auto* s = new juce::DynamicObject();
-                    s->setProperty ("to", target);
+                    if (target >= 0)
+                        s->setProperty ("to", target);
+                    else
+                        s->setProperty ("directOut", DirectOut::channelOf (send.target));
                     s->setProperty ("gainDb", send.gainDb);
                     s->setProperty ("beforeFader", send.beforeFader);
                     sends.add (juce::var (s));
@@ -793,6 +895,22 @@ juce::String Project::toJson (const juce::File& folder) const
     }
     top->setProperty ("tracks", trackList);
     top->setProperty ("masterDevices", devicesToVar (masterDevices));
+    if (const auto keys = sidechainsToVar (*this, masterDevices); keys.size() > 0)
+        top->setProperty ("masterSidechains", keys);
+    if (! vcas.empty())
+    {
+        juce::Array<juce::var> list;
+        for (const auto& vca : vcas)
+        {
+            auto* v = new juce::DynamicObject();
+            v->setProperty ("name", vca.name);
+            v->setProperty ("gainDb", vca.gainDb);
+            v->setProperty ("mute", vca.mute);
+            v->setProperty ("solo", vca.solo);
+            list.add (juce::var (v));
+        }
+        top->setProperty ("vcas", list);
+    }
     if (! masterAutomation.empty())
         top->setProperty ("masterAutomation", lanesToVar (*this, masterAutomation, masterDevices));
     if (! markers.empty())
@@ -834,6 +952,7 @@ std::optional<DeviceState> deviceFromVar (const juce::var& d)
     device.trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
     device.bypass = d["bypass"];
     device.pluginState = d["state"].toString();
+    device.separate = ! d.hasProperty ("separate") || (bool) d["separate"];
     return device;
 }
 
@@ -930,6 +1049,8 @@ static void readLanes (Project& project, const juce::var& list, int trackId, con
                 continue;
             control = Control::send (project.tracks[(size_t) place].id);
         }
+        else if (l.hasProperty ("sendOut"))
+            control = Control::send (DirectOut::to ((int) l["sendOut"]));
         else if (l["control"].toString() == "pan" && trackId != Project::kMaster)
             control = Control::pan();
         else if (l["control"].toString() != "volume")
@@ -973,6 +1094,23 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     project.loopEnd     = readNumber (document, "loopEnd", 8.0, 0.0, longest);
     project.masterDb    = (float) readNumber (document, "masterDb", 0.0, -100.0, 12.0);
 
+    for (int i = 0; i < document["vcas"].size(); ++i)
+    {
+        const auto& v = document["vcas"][i];
+        auto& vca = project.addVca (v["name"].toString());
+        vca.gainDb = (float) readNumber (v, "gainDb", 0.0, -100.0, 12.0);
+        vca.mute = v["mute"];
+        vca.solo = v["solo"];
+    }
+
+    const auto readSidechains = [&project] (const juce::var& list, const std::vector<int>& deviceIds)
+    {
+        for (int i = 0; i < list.size(); ++i)
+            if (const int device = list[i]["device"], from = list[i]["from"];
+                juce::isPositiveAndBelow (device, (int) deviceIds.size()) && juce::isPositiveAndBelow (from, (int) project.tracks.size()))
+                project.setSidechain (deviceIds[(size_t) device], project.tracks[(size_t) from].id);
+    };
+
     std::vector<std::vector<int>> chains;
     if (const auto* trackList = document["tracks"].getArray())
     {
@@ -985,7 +1123,10 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
             track.pan    = (float) readNumber (t, "pan", 0.0, -1.0, 1.0);
             track.mute   = t["mute"];
             track.solo   = t["solo"];
-            track.input  = (int) readNumber (t, "input", 0, 0, 255);
+            track.input  = (int) readNumber (t, "input", 0, 0, Track::kMixInput);
+            track.soloSafe = t["soloSafe"];
+            if (const int vca = (int) readNumber (t, "vca", -1, -1, 1.0e6); juce::isPositiveAndBelow (vca, (int) project.vcas.size()))
+                track.vca = project.vcas[(size_t) vca].id;
             track.stereoInput = t["stereoInput"];
 
             track.clips = readClips (project, t["clips"], folder);
@@ -1002,17 +1143,23 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
             const auto idAt = [&] (const juce::var& place) { return place.isInt() && juce::isPositiveAndBelow ((int) place, (int) project.tracks.size()) ? project.tracks[(size_t) (int) place].id : 0; };
             if (const int output = idAt (t["output"]); output != 0 && project.canRoute (track.id, output))
                 track.output = output;
+            else if (const int direct = DirectOut::to ((int) readNumber (t, "directOut", -1, -1, 1.0e6)); DirectOut::is (direct))
+                track.output = direct;
             for (int s = 0; s < t["sends"].size(); ++s)
             {
                 const auto& send = t["sends"][s];
-                if (const int target = idAt (send["to"]); target != 0 && track.findSend (target) == nullptr && project.canRoute (track.id, target))
+                if (const int target = send.hasProperty ("directOut") ? DirectOut::to ((int) readNumber (send, "directOut", -1, -1, 1.0e6)) : idAt (send["to"]); target != 0 && track.findSend (target) == nullptr && project.canRoute (track.id, target))
                     track.sends.push_back ({ target, (float) readNumber (send, "gainDb", -12.0, -100.0, 12.0), send["beforeFader"] });
             }
             readLanes (project, t["automation"], track.id, chains[(size_t) i]);
         }
+        for (int i = 0; i < trackList->size(); ++i)
+            readSidechains (trackList->getReference (i)["sidechains"], chains[(size_t) i]);
     }
 
-    readLanes (project, document["masterAutomation"], kMaster, readDevices (project, document["masterDevices"], kMaster));
+    const auto masterIds = readDevices (project, document["masterDevices"], kMaster);
+    readLanes (project, document["masterAutomation"], kMaster, masterIds);
+    readSidechains (document["masterSidechains"], masterIds);
     for (int i = 0; i < document["markers"].size(); ++i)
     {
         const auto& marker = document["markers"][i];
