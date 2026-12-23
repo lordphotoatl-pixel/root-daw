@@ -41,7 +41,23 @@ void MixRenderer::addClip (const RenderClip& clip, juce::int64 position, int num
     }
 }
 
-void MixRenderer::render (const std::vector<RenderTrack>& tracks, juce::int64 position, int numSamples,
+void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, const PlayContext& context, int numSamples,
+                                 double* mixL, double* mixR) noexcept
+{
+    if (devices.empty())
+        return;
+    for (int n = 0; n < numSamples; ++n)
+    {
+        left[(size_t) n]  = (float) mixL[n];
+        right[(size_t) n] = (float) mixR[n];
+    }
+    for (const auto& device : devices)
+        device->process (left.data(), right.data(), numSamples, context);
+    std::copy_n (left.data(),  numSamples, mixL);
+    std::copy_n (right.data(), numSamples, mixR);
+}
+
+void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int numSamples,
                           bool playClips, float rampStart, float rampStep,
                           const float* const* inputs, int numInputs, int inputOffset,
                           double* mixL, double* mixR) noexcept
@@ -98,6 +114,9 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, juce::int64 po
             }
             raiseMeter (channel.peakIn, peak);
         }
+
+        for (const auto& device : track.devices)
+            device->process (left.data(), right.data(), numSamples, context);
 
         // Constant-power pan, unity at centre.
         const bool  silent = channel.mute.load (std::memory_order_relaxed)

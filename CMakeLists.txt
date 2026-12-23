@@ -34,7 +34,9 @@ set(ROOT_ENGINE_SOURCES
     src/engine/Engine.cpp
     src/engine/Project.cpp
     src/engine/Session.cpp
-    src/engine/Export.cpp)
+    src/engine/Export.cpp
+    src/devices/Device.cpp
+    src/devices/KilnMachines.cpp)
 
 set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
@@ -48,6 +50,9 @@ juce_add_binary_data(RootAssets SOURCES
     assets/fonts/Barlow-Regular.ttf
     assets/fonts/Barlow-Medium.ttf
     assets/fonts/Barlow-SemiBold.ttf)
+
+juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
+    assets/data/kiln-effects.json)
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
@@ -71,6 +76,7 @@ target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
 target_link_libraries(Root PRIVATE
     RootAssets
+    RootData
     juce::juce_audio_utils
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
@@ -79,10 +85,11 @@ target_link_libraries(Root PRIVATE
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
+        RootData
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

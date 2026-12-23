@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioData.h"
+#include "devices/Device.h"
 #include <array>
 #include <atomic>
 
@@ -39,6 +40,7 @@ struct RenderTrack
 {
     std::shared_ptr<TrackChannel> channel;
     std::vector<RenderClip> clips;
+    std::vector<DeviceNodePtr> devices;
 };
 
 /** Mixes tracks into a stereo bus. Used by both the live engine and the exporter,
@@ -50,8 +52,16 @@ public:
 
     void prepare (double sampleRate);
 
+    static PlayContext contextAt (juce::int64 position, double rate, double bpm, bool playing)
+    {
+        return { rate, bpm, (double) position / rate * bpm / 60.0, playing };
+    }
+
+    /** Runs the master's devices over a finished mix. */
+    void processMaster (const std::vector<DeviceNodePtr>& devices, const PlayContext&, int numSamples, double* mixL, double* mixR) noexcept;
+
     /** Adds up to kMaxBlock samples to the mix. rampStart/rampStep fade the clips, not the live inputs. */
-    void render (const std::vector<RenderTrack>& tracks, juce::int64 position, int numSamples,
+    void render (const std::vector<RenderTrack>& tracks, const PlayContext&, juce::int64 position, int numSamples,
                  bool playClips, float rampStart, float rampStep,
                  const float* const* inputs, int numInputs, int inputOffset,
                  double* mixL, double* mixR) noexcept;

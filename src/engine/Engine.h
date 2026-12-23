@@ -28,6 +28,7 @@ struct RecordPass
 struct RenderState
 {
     std::vector<RenderTrack> tracks;
+    std::vector<DeviceNodePtr> masterDevices;
     std::shared_ptr<RecordPass> recording;
 };
 

@@ -215,8 +215,10 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
 
         const bool  fadingOut = ! nowPlaying && ramp > 0.0f;
         const float step = rolling ? kStartRamp : -kStopRamp;
-        mixer.render (current->tracks, position + fadeOffset, count, rolling || fadingOut, ramp, step,
+        const auto context = MixRenderer::contextAt (position + fadeOffset, sampleRate, bpm, rolling);
+        mixer.render (current->tracks, context, position + fadeOffset, count, rolling || fadingOut, ramp, step,
                       inputs, numInputs, done, mixL.data(), mixR.data());
+        mixer.processMaster (current->masterDevices, context, count, mixL.data(), mixR.data());
 
         if (counting)
         {

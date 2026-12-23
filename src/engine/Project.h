@@ -1,5 +1,6 @@
 #pragma once
 
+#include "devices/Device.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <vector>
 
@@ -29,12 +30,15 @@ struct Track
     int  input = 0;
     bool stereoInput = false;
     std::vector<Clip> clips;
+    std::vector<DeviceState> devices;   // the sound passes through these in order
 };
 
 /** The whole song, as plain data. Copying it is cheap, which is what makes undo simple. */
 struct Project
 {
     static constexpr double kMinClip = 0.01;
+    static constexpr int kMaxDevices = 12;       // per track
+    static constexpr int kMaster = -1;           // stands for the master wherever a track id is expected
 
     juce::String name { "Untitled" };
     double bpm = 120.0;
@@ -43,12 +47,21 @@ struct Project
     double loopStart = 0.0, loopEnd = 8.0;
     float masterDb = 0.0f;
     std::vector<Track> tracks;
+    std::vector<DeviceState> masterDevices;
     int nextId = 1;
 
     Track* findTrack (int trackId);
     const Track* findTrack (int trackId) const;
     Clip* findClip (int clipId, Track** owner = nullptr);
     const Clip* findClip (int clipId) const;
+
+    /** The device chain of a track, or of the master. Null if the track is gone. */
+    std::vector<DeviceState>* findChain (int trackId);
+    const std::vector<DeviceState>* findChain (int trackId) const;
+    DeviceState* findDeviceState (int deviceId, std::vector<DeviceState>** chain = nullptr);
+    const DeviceState* findDeviceState (int deviceId) const;
+    /** Returns the new device's id, or 0 if the type is unknown or the chain is full. */
+    int addDevice (int trackId, const juce::String& type, int index = 1000);
 
     Track& addTrack (const juce::String& trackName = {});
 

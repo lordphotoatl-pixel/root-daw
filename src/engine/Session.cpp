@@ -25,14 +25,42 @@ std::shared_ptr<TrackChannel> makeChannel (const Track& track)
     return channel;
 }
 
+DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate)
+{
+    const auto* info = findDevice (state.type);
+    if (info == nullptr)
+        return nullptr;
+    auto node = std::make_shared<DeviceNode> (*info, sampleRate);
+    node->apply (state);
+    return node;
+}
+
+static std::vector<DeviceNodePtr> buildDevices (const std::vector<DeviceState>& chain, const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor)
+{
+    std::vector<DeviceNodePtr> nodes;
+    for (const auto& state : chain)
+        if (auto node = deviceFor (state))
+            nodes.push_back (std::move (node));
+    return nodes;
+}
+
+RenderMix buildMix (const Project& project, const AudioPool& pool, double rate)
+{
+    const auto fresh = [rate] (const DeviceState& state) { return makeDevice (state, rate); };
+    return { buildTracks (project, pool, rate, makeChannel, fresh), buildDevices (project.masterDevices, fresh),
+             juce::Decibels::decibelsToGain (project.masterDb, -99.0f), project.bpm };
+}
+
 std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate,
-                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor)
+                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor,
+                                      const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor)
 {
     std::vector<RenderTrack> result;
     for (const auto& track : project.tracks)
     {
         RenderTrack renderTrack;
         renderTrack.channel = channelFor (track);
+        renderTrack.devices = buildDevices (track.devices, deviceFor);
 
         // True where one clip carries straight on from another, as after a split. No fade is needed there.
         const auto continues = [&] (const Clip& first, const Clip& second)
@@ -113,6 +141,7 @@ void Session::resetFor (Project newProject, const juce::File& file)
     undoStack.clear();
     redoStack.clear();
     channels.clear();
+    devices.clear();
     levels.clear();
     liveWaveforms.clear();
     missing.clear();
@@ -183,6 +212,19 @@ void Session::rebuild()
 
     auto state = std::make_unique<RenderState>();
     std::map<int, std::shared_ptr<TrackChannel>> kept;
+    std::map<int, DeviceNodePtr> keptDevices;
+    const auto deviceFor = [&] (const DeviceState& device)
+    {
+        // A device keeps running, tails and all, while it's edited or moved.
+        auto node = devices[device.id];
+        if (node == nullptr || node->type != device.type || std::abs (node->rate - rate) > 0.01)
+            node = makeDevice (device, rate);
+        else
+            node->apply (device);
+        if (node != nullptr)
+            keptDevices[device.id] = node;
+        return node;
+    };
     state->tracks = buildTracks (project, pool, rate, [&] (const Track& track)
     {
         auto& channel = channels[track.id];
@@ -191,8 +233,10 @@ void Session::rebuild()
         else
             applySettings (track, *channel);
         return kept[track.id] = channel;
-    });
+    }, deviceFor);
     channels = std::move (kept);
+    state->masterDevices = buildDevices (project.masterDevices, deviceFor);
+    devices = std::move (keptDevices);
     state->recording = activePass;
     engine.setState (std::move (state));
 }
@@ -557,6 +601,12 @@ Session::Levels Session::getLevels (int trackId) const
 {
     const auto found = levels.find (trackId);
     return found != levels.end() ? found->second : Levels();
+}
+
+float Session::takeDevicePeak (int deviceId)
+{
+    const auto found = devices.find (deviceId);
+    return found != devices.end() ? found->second->peak.exchange (0.0f) : 0.0f;
 }
 
 void Session::timerCallback()

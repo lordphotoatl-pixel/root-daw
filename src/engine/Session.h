@@ -10,8 +10,20 @@ namespace root
 
 /** Builds what the renderer needs from a project. Clips whose audio isn't loaded are skipped. */
 std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate,
-                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor);
+                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor,
+                                      const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor);
 std::shared_ptr<TrackChannel> makeChannel (const Track& track);
+DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate);   // null if the type is unknown
+
+/** The whole mix with channels and devices of its own, for rendering away from the live engine. */
+struct RenderMix
+{
+    std::vector<RenderTrack> tracks;
+    std::vector<DeviceNodePtr> masterDevices;
+    float masterGain = 1.0f;
+    double bpm = 120.0;
+};
+RenderMix buildMix (const Project& project, const AudioPool& pool, double sampleRate);
 
 /** The open project: editing, undo, files and recording. Message thread only.
     Sends a change message whenever the project, or anything about its state, has changed. */
@@ -68,6 +80,8 @@ public:
     //==== Meters, refreshed 30 times a second =================================
     struct Levels { float left = 0.0f, right = 0.0f, input = 0.0f; };
     Levels getLevels (int trackId) const;
+    /** The loudest sample a device has put out since the last call. */
+    float takeDevicePeak (int deviceId);
     Levels getMasterLevels() const           { return masterLevels; }
 
     /** Something the person should know about, such as a file that couldn't be read. */
@@ -97,6 +111,7 @@ private:
     bool dirty = false;
     std::vector<Project> undoStack, redoStack;
     std::map<int, std::shared_ptr<TrackChannel>> channels;
+    std::map<int, DeviceNodePtr> devices;
     std::set<juce::String> missing;
     int generation = 0, jobsInFlight = 0, revision = 0;
 

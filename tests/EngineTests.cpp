@@ -1,33 +1,6 @@
-#include "engine/Export.h"
-#include <cmath>
-#include <iostream>
+#include "Testing.h"
 
 using namespace root;
-
-static int failures = 0, checks = 0;
-
-#define CHECK(condition) \
-    do { ++checks; if (! (condition)) { ++failures; std::cout << "  FAILED line " << __LINE__ << ": " #condition "\n"; } } while (false)
-
-static bool near (double a, double b, double tolerance)    { return std::abs (a - b) <= tolerance; }
-
-static juce::AudioBuffer<float> sine (double frequency, double rate, double seconds, float level = 0.5f, int channels = 1)
-{
-    juce::AudioBuffer<float> buffer (channels, (int) (rate * seconds));
-    for (int ch = 0; ch < channels; ++ch)
-        for (int n = 0; n < buffer.getNumSamples(); ++n)
-            buffer.setSample (ch, n, level * (float) std::sin (juce::MathConstants<double>::twoPi * frequency * n / rate));
-    return buffer;
-}
-
-static void writeWav (const juce::File& file, const juce::AudioBuffer<float>& buffer, double rate)
-{
-    file.deleteFile();
-    std::unique_ptr<juce::OutputStream> stream (file.createOutputStream());
-    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}
-                      .withSampleRate (rate).withNumChannels (buffer.getNumChannels()).withBitsPerSample (24));
-    writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
-}
 
 static void waitForLoading (Session& session)
 {
@@ -39,38 +12,6 @@ static void waitForLoading (Session& session)
     }
     CHECK (! "loading timed out");
 }
-
-/** Runs the engine as an audio device would, optionally wiring its output back to its input after a delay. */
-struct FakeDevice
-{
-    FakeDevice (Engine& e, int block, int loopbackDelay = 0) : engine (e), blockSize (block), delay (loopbackDelay) {}
-
-    juce::AudioBuffer<float> run (int numBlocks)
-    {
-        juce::AudioBuffer<float> result (2, numBlocks * blockSize);
-        for (int b = 0; b < numBlocks; ++b)
-        {
-            juce::AudioBuffer<float> in (2, blockSize), out (2, blockSize);
-            in.clear();
-            for (int n = 0; n < blockSize; ++n)
-            {
-                const auto from = (juce::int64) played.size() - delay + n;
-                if (delay > 0 && from >= 0 && from < (juce::int64) played.size())
-                    in.setSample (0, n, played[(size_t) from]);
-            }
-            engine.process (in.getArrayOfReadPointers(), 2, out.getArrayOfWritePointers(), 2, blockSize);
-            for (int ch = 0; ch < 2; ++ch)
-                result.copyFrom (ch, b * blockSize, out, ch, 0, blockSize);
-            for (int n = 0; n < blockSize; ++n)
-                played.push_back (out.getSample (0, n));
-        }
-        return result;
-    }
-
-    Engine& engine;
-    int blockSize, delay;
-    std::vector<float> played;
-};
 
 //==============================================================================
 static void testResampler()
@@ -191,7 +132,7 @@ static void testPlaybackAndExport (const juce::File& folder)
     // Export gives the same samples as the source, at the fader's level.
     session.edit ([] (Project& p) { p.tracks[0].gainDb = -6.0206f; });
     const auto target = folder.getChildFile ("mix.wav");
-    const auto exported = exportMix (buildTracks (session.getProject(), session.getPool(), rate, makeChannel), 1.0f, rate,
+    const auto exported = exportMix (buildMix (session.getProject(), session.getPool(), rate), rate,
                                      { target, 0.0, session.getProject().getLength(), 24 }, [] (double) { return true; });
     CHECK (exported.result.wasOk() && near (exported.peak, 0.25, 0.001));
     juce::String error;
@@ -202,7 +143,7 @@ static void testPlaybackAndExport (const juce::File& folder)
         worst = juce::jmax (worst, std::abs (mix->buffer.getSample (1, 24000 + n) - 0.5f * tone.getSample (0, n)));
     CHECK (worst < 0.0001f);
 
-    const auto cancelled = exportMix ({}, 1.0f, rate, { target, 0.0, 1.0, 24 }, [] (double) { return false; });
+    const auto cancelled = exportMix ({}, rate, { target, 0.0, 1.0, 24 }, [] (double) { return false; });
     CHECK (cancelled.result.failed() && target.getSize() > 100000);
 
     // Save, reopen, same song.
@@ -361,7 +302,13 @@ static void testThreadHandover (const juce::File& folder)
     engine.play();
     for (int i = 0; i < 3000; ++i)
     {
-        session.edit ([i] (Project& p) { p.addTrack(); if (i % 3 == 0 && p.tracks.size() > 6) p.tracks.resize (2); });
+        session.edit ([i] (Project& p)
+        {
+            p.addDevice (p.addTrack().id, deviceCatalogue()[(size_t) i % deviceCatalogue().size()].id);
+            p.addDevice (Project::kMaster, "kiln." + juce::String (i % 2 ? "gluecomp" : "spacelattice"));
+            if (i % 3 == 0 && p.tracks.size() > 6) p.tracks.resize (2);
+            if (p.masterDevices.size() > 4) p.masterDevices.clear();
+        });
         if (i % 50 == 0)
             session.undo();
         if (i % 97 == 0)
@@ -373,7 +320,7 @@ static void testThreadHandover (const juce::File& folder)
     CHECK (engine.getPlayhead() > 0);
 }
 
-int main()
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceRuntime;
     const auto folder = juce::File::createTempFile ("root-tests");
@@ -385,10 +332,16 @@ int main()
         { "playback and export", [&] { testPlaybackAndExport (folder); } },
         { "recording",           [&] { testRecording (folder); } },
         { "metronome",           [&] { testMetronome(); } },
+        { "catalogue",           [&] { testCatalogue(); } },
+        { "every effect",        [&] { testEveryEffect(); } },
+        { "effect accuracy",     [&] { testEffectAccuracy(); } },
+        { "racks",               [&] { testRacks (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)
     {
+        if (argc > 1 && juce::String (name) != argv[1])   // run just one by naming it
+            continue;
         std::cout << name << std::endl;
         test();
     }

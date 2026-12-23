@@ -41,6 +41,58 @@ const Clip* Project::findClip (int clipId) const
     return const_cast<Project*> (this)->findClip (clipId);
 }
 
+std::vector<DeviceState>* Project::findChain (int trackId)
+{
+    if (trackId == kMaster)
+        return &masterDevices;
+    auto* track = findTrack (trackId);
+    return track != nullptr ? &track->devices : nullptr;
+}
+
+const std::vector<DeviceState>* Project::findChain (int trackId) const
+{
+    return const_cast<Project*> (this)->findChain (trackId);
+}
+
+DeviceState* Project::findDeviceState (int deviceId, std::vector<DeviceState>** owner)
+{
+    const auto search = [&] (std::vector<DeviceState>& chain) -> DeviceState*
+    {
+        for (auto& device : chain)
+            if (device.id == deviceId)
+            {
+                if (owner != nullptr)
+                    *owner = &chain;
+                return &device;
+            }
+        return nullptr;
+    };
+    if (auto* found = search (masterDevices))
+        return found;
+    for (auto& track : tracks)
+        if (auto* found = search (track.devices))
+            return found;
+    return nullptr;
+}
+
+const DeviceState* Project::findDeviceState (int deviceId) const
+{
+    return const_cast<Project*> (this)->findDeviceState (deviceId);
+}
+
+int Project::addDevice (int trackId, const juce::String& type, int index)
+{
+    auto* chain = findChain (trackId);
+    const auto* info = findDevice (type);
+    if (chain == nullptr || info == nullptr || (int) chain->size() >= kMaxDevices)
+        return 0;
+    auto device = makeDeviceState (*info);
+    device.id = nextId++;
+    const int id = device.id;
+    chain->insert (chain->begin() + juce::jlimit (0, (int) chain->size(), index), std::move (device));
+    return id;
+}
+
 Track& Project::addTrack (const juce::String& trackName)
 {
     Track track;
@@ -140,6 +192,34 @@ double Project::getLength() const
 }
 
 //==============================================================================
+static juce::var devicesToVar (const std::vector<DeviceState>& devices)
+{
+    juce::Array<juce::var> list;
+    for (const auto& device : devices)
+    {
+        const auto* info = findDevice (device.type);
+        if (info == nullptr)
+            continue;
+        auto* d = new juce::DynamicObject();
+        d->setProperty ("type", device.type);
+        auto* values = new juce::DynamicObject();
+        for (size_t i = 0; i < info->params.size() && i < device.values.size(); ++i)
+            values->setProperty (info->params[i].id, device.values[i]);
+        d->setProperty ("values", juce::var (values));
+        if (! device.steps.empty())
+        {
+            juce::Array<juce::var> steps;
+            for (const int step : device.steps)
+                steps.add (step);
+            d->setProperty ("steps", steps);
+        }
+        d->setProperty ("trimDb", device.trimDb);
+        d->setProperty ("bypass", device.bypass);
+        list.add (juce::var (d));
+    }
+    return list;
+}
+
 juce::String Project::toJson (const juce::File& folder) const
 {
     auto* top = new juce::DynamicObject();
@@ -186,9 +266,11 @@ juce::String Project::toJson (const juce::File& folder) const
             clipList.add (juce::var (c));
         }
         t->setProperty ("clips", clipList);
+        t->setProperty ("devices", devicesToVar (track.devices));
         trackList.add (juce::var (t));
     }
     top->setProperty ("tracks", trackList);
+    top->setProperty ("masterDevices", devicesToVar (masterDevices));
     return juce::JSON::toString (document);
 }
 
@@ -198,6 +280,24 @@ static double readNumber (const juce::var& object, const char* key, double fallb
     if (! (value.isDouble() || value.isInt() || value.isInt64()) || ! std::isfinite ((double) value))
         return fallback;
     return juce::jlimit (low, high, (double) value);
+}
+
+static void readDevices (Project& project, const juce::var& list, int trackId)
+{
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto& d = list[i];
+        const auto* info = findDevice (d["type"].toString());
+        auto* device = info != nullptr ? project.findDeviceState (project.addDevice (trackId, info->id)) : nullptr;
+        if (device == nullptr)
+            continue;
+        for (size_t p = 0; p < info->params.size(); ++p)
+            device->values[p] = (float) readNumber (d["values"], info->params[p].id.toRawUTF8(), info->params[p].initial, 0.0, 1.0);
+        for (int s = 0; s < juce::jmin ((int) device->steps.size(), d["steps"].size()); ++s)
+            device->steps[(size_t) s] = juce::jlimit (0, info->cycleSteps ? 7 : 1, (int) d["steps"][s]);
+        device->trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
+        device->bypass = d["bypass"];
+    }
 }
 
 juce::Result Project::fromJson (const juce::String& text, const juce::File& folder, Project& result)
@@ -251,8 +351,11 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
                         track.clips.push_back (std::move (clip));
                 }
             }
+            readDevices (project, t["devices"], track.id);
         }
     }
+
+    readDevices (project, document["masterDevices"], kMaster);
 
     result = std::move (project);
     return juce::Result::ok();

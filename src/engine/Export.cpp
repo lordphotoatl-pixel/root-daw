@@ -4,7 +4,7 @@
 namespace root
 {
 
-ExportResult exportMix (std::vector<RenderTrack> tracks, float masterGain, double sampleRate,
+ExportResult exportMix (RenderMix mix, double sampleRate,
                         const ExportSettings& settings, const std::function<bool (double)>& progress)
 {
     ExportResult outcome;
@@ -32,28 +32,42 @@ ExportResult exportMix (std::vector<RenderTrack> tracks, float masterGain, doubl
         if (writer == nullptr)
             return fail ("Root can't export at this sample rate.");
 
+        const juce::ScopedNoDenormals noDenormals;
         MixRenderer mixer;
         mixer.prepare (sampleRate);
         constexpr int block = MixRenderer::kMaxBlock;
         std::array<double, block> mixL {}, mixR {};
         juce::AudioBuffer<float> output (2, block);
 
-        for (auto position = first; position < last; position += block)
+        const auto latest = settings.tail ? last + (juce::int64) (sampleRate * 12.0) : last;
+        int quiet = 0;
+        for (auto position = first; position < latest;)
         {
-            const int count = (int) juce::jmin ((juce::int64) block, last - position);
+            const bool inTail = position >= last;
+            const int count = (int) juce::jmin ((juce::int64) block, (inTail ? latest : last) - position);
             mixL.fill (0.0);
             mixR.fill (0.0);
-            mixer.render (tracks, position, count, true, 1.0f, 0.0f, nullptr, 0, 0, mixL.data(), mixR.data());
+            const auto context = MixRenderer::contextAt (position, sampleRate, mix.bpm, ! inTail);
+            mixer.render (mix.tracks, context, position, count, true, 1.0f, 0.0f, nullptr, 0, 0, mixL.data(), mixR.data());
+            mixer.processMaster (mix.masterDevices, context, count, mixL.data(), mixR.data());
             for (int n = 0; n < count; ++n)
             {
-                output.setSample (0, n, (float) (mixL[(size_t) n] * masterGain));
-                output.setSample (1, n, (float) (mixR[(size_t) n] * masterGain));
+                output.setSample (0, n, (float) (mixL[(size_t) n] * mix.masterGain));
+                output.setSample (1, n, (float) (mixR[(size_t) n] * mix.masterGain));
             }
-            outcome.peak = juce::jmax (outcome.peak, output.getMagnitude (0, count));
+            const float loudest = output.getMagnitude (0, count);
+            outcome.peak = juce::jmax (outcome.peak, loudest);
+            if (inTail)
+            {
+                quiet = loudest < 0.0001f ? quiet + count : 0;   // under -80 dB
+                if (quiet > sampleRate * 0.5)
+                    break;
+            }
             if (! writer->writeFromAudioSampleBuffer (output, 0, count))
                 return fail ("The export stopped because the disk is full or was disconnected.");
-            if (! progress ((double) (position - first) / (double) (last - first)))
+            if (! progress (juce::jmin (1.0, (double) (position - first) / (double) (last - first))))
                 return fail ("Export cancelled.");
+            position += count;
         }
     }
 

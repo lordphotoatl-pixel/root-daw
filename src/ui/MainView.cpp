@@ -45,7 +45,7 @@ private:
 
     void run() override
     {
-        result = exportMix (std::move (tracks), masterGain, rate, settings, [this] (double value)
+        result = exportMix (std::move (mix), rate, settings, [this] (double value)
         {
             progress = value;
             return ! threadShouldExit();
@@ -63,8 +63,7 @@ private:
         }
     }
 
-    std::vector<RenderTrack> tracks;
-    float masterGain;
+    RenderMix mix;
     double rate, progress = 0.0;
     ExportSettings settings;
     std::function<void (ExportResult)> onDone;
@@ -252,9 +251,8 @@ void MainView::startExport (double start, double end)
         session.stopTransport();
         const auto file = result.getResult().withFileExtension ("wav");
         const auto& p = session.getProject();
-        exportPanel = std::make_unique<ExportPanel> (buildTracks (p, session.getPool(), engine.getSampleRate(), makeChannel),
-                                                     juce::Decibels::decibelsToGain (p.masterDb, -99.0f), engine.getSampleRate(),
-                                                     ExportSettings { file, start, end, 24 },
+        exportPanel = std::make_unique<ExportPanel> (buildMix (p, session.getPool(), engine.getSampleRate()), engine.getSampleRate(),
+                                                     ExportSettings { file, start, end, 24, end >= p.getLength() },
                                                      [this, file] (ExportResult outcome)
         {
             const auto text = outcome.result.failed() ? outcome.result.getErrorMessage()
