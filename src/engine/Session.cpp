@@ -38,7 +38,7 @@ DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate, bool offl
     const auto* info = findDevice (state.type);
     if (info == nullptr)
         return nullptr;
-    auto node = std::make_shared<DeviceNode> (*info, sampleRate, offline);
+    auto node = std::make_shared<DeviceNode> (*info, sampleRate, offline, state.separate);
     node->apply (state);
     return node;
 }
@@ -588,7 +588,7 @@ void Session::rebuild()
         // A device keeps running, tails and all, while it's edited or moved.
         auto node = devices[device.id];
         const auto* info = findDevice (device.type);
-        if (node == nullptr || node->type != device.type || std::abs (node->rate - rate) > 0.01 || (info != nullptr && node->missing != info->missing))
+        if (node == nullptr || node->type != device.type || std::abs (node->rate - rate) > 0.01 || (info != nullptr && (node->missing != info->missing || (info->plugin && node->separate != device.separate))))
             node = makeDevice (device, rate);
         else
             node->apply (device);
@@ -985,9 +985,9 @@ bool Session::redo()
 }
 
 //==============================================================================
-static PluginProcessor* pluginOf (const DeviceNodePtr& node)
+static HostedPlugin* pluginOf (const DeviceNodePtr& node)
 {
-    return node != nullptr ? dynamic_cast<PluginProcessor*> (node->getProcessor()) : nullptr;
+    return node != nullptr ? dynamic_cast<HostedPlugin*> (node->getProcessor()) : nullptr;
 }
 
 void Session::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -1001,9 +1001,25 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 void Session::capturePlugins()
 {
     for (const auto& [id, node] : devices)
-        if (auto* plugin = pluginOf (node); plugin != nullptr && plugin->getInstance() != nullptr)
+        if (auto* plugin = pluginOf (node); plugin != nullptr && plugin->isReady())
             if (auto* state = project.findDeviceState (id))
                 state->pluginState = plugin->getState();
+}
+
+bool Session::hasCrashed (int deviceId) const
+{
+    const auto* plugin = pluginOf (getDevice (deviceId));
+    return plugin != nullptr && plugin->hasCrashed();
+}
+
+void Session::restartPlugin (int deviceId)
+{
+    if (pluginOf (getDevice (deviceId)) == nullptr)
+        return;
+    devices.erase (deviceId);
+    pluginLatency.erase (deviceId);
+    rebuild();
+    sendChangeMessage();
 }
 
 /** Picks up what was done in the plugins' own windows. */
@@ -1013,8 +1029,13 @@ void Session::followPlugins()
     for (const auto& [id, node] : std::map<int, DeviceNodePtr> (devices))
     {
         auto* plugin = pluginOf (node);
-        if (plugin == nullptr || plugin->getInstance() == nullptr)
+        if (plugin == nullptr)
             continue;
+        if (const auto problem = plugin->takeProblem(); problem.isNotEmpty())
+        {
+            say (problem);
+            late = true;
+        }
         late = std::exchange (pluginLatency[id], plugin->latency()) != plugin->latency() || late;
 
         int trackId = 0;
@@ -1028,11 +1049,11 @@ void Session::followPlugins()
             const auto control = Control::device (id, move.index);
             const auto* lane = project.findLane (trackId, control);
             const bool writes = (lane != nullptr && lane->isActive()) || (writeAutomation && engine.isPlaying() && ! engine.isCountingIn());
-            if (move.kind == PluginProcessor::Move::begin && writes)
+            if (move.kind == HostedPlugin::Move::begin && writes)
                 beginControl (trackId, control);
-            else if (move.kind == PluginProcessor::Move::change && writes)
+            else if (move.kind == HostedPlugin::Move::change && writes)
                 moveControl (trackId, control, move.value);
-            else if (move.kind == PluginProcessor::Move::end && touch.open && touch.control == control)
+            else if (move.kind == HostedPlugin::Move::end && touch.open && touch.control == control)
                 endControl();
         }
         if (plugin->takeEdited())

@@ -124,6 +124,7 @@ void Engine::prepare (double newRate, int latencySamples, int outputLatencySampl
 
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
+    openBridge();
     const double oldRate = sampleRate;
     const double newRate = device->getCurrentSampleRate();
     prepare (newRate, device->getInputLatencyInSamples() + device->getOutputLatencyInSamples(), device->getOutputLatencyInSamples());
@@ -244,6 +245,40 @@ void Engine::ping (int numSamples) noexcept
 }
 
 //==============================================================================
+void Engine::openBridge()
+{
+    if (bridgeOwner != nullptr)
+        return;
+    bridgeIn.assign ((size_t) (kLongestBridged * Outside::kBridgeChannels), 0.0f);
+    bridgeOut.assign (bridgeIn.size(), 0.0f);
+    bridgeOwner = Bridge::open();
+    bridge = bridgeOwner.get();
+}
+
+void Engine::readBridge (Bridge& b, int numSamples) noexcept
+{
+    for (int lane = 0; lane < Bridge::kLanes; ++lane)
+    {
+        float* left = bridgeIn.data() + 2 * lane * kLongestBridged;
+        const bool alive = bridgeReaders[(size_t) lane].read (b.getRing (Bridge::toRoot, lane), left, left + kLongestBridged, numSamples, sampleRate);
+        slotsIn[(size_t) (Outside::kInterface + 2 * lane)]     = alive ? left : nullptr;
+        slotsIn[(size_t) (Outside::kInterface + 2 * lane + 1)] = alive ? left + kLongestBridged : nullptr;
+    }
+    std::fill (bridgeOut.begin(), bridgeOut.end(), 0.0f);
+}
+
+void Engine::writeBridge (Bridge& b, int numSamples) noexcept
+{
+    for (int lane = 0; lane < Bridge::kLanes; ++lane)
+        if (auto& hold = bridgeHold[(size_t) lane]; hold > 0)
+        {
+            const float* left = bridgeOut.data() + 2 * lane * kLongestBridged;
+            b.write (Bridge::fromRoot, lane, left, left + kLongestBridged, numSamples, sampleRate);
+            hold -= numSamples;
+        }
+}
+
+//==============================================================================
 void Engine::record (RecordPass& pass, int numSamples) noexcept
 {
     if (pass.startSample.load() < 0)
@@ -338,6 +373,9 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
 
     for (int slot = 0; slot < Outside::kInterface; ++slot)
         slotsIn[(size_t) slot] = inputs != nullptr && slot < numInputs ? inputs[slot] : nullptr;
+    auto* bridging = numSamples <= kLongestBridged ? bridge.load() : nullptr;
+    if (bridging != nullptr)
+        readBridge (*bridging, numSamples);
     outside.inputs = slotsIn.data();
     outside.numInputs = Outside::kSlots;
 
@@ -446,6 +484,14 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
             peakR = juce::jmax (peakR, (float) std::abs (mixR[(size_t) n]));
         }
 
+        if (bridging != nullptr)
+            for (int ch = 0; ch < Outside::kBridgeChannels; ++ch)
+                if (const int slot = Outside::kInterface + ch; outside.isUsed (slot))
+                {
+                    std::copy_n (outside.out (slot), count, bridgeOut.data() + ch * kLongestBridged + done);
+                    bridgeHold[(size_t) ch / 2] = (int) sampleRate;
+                }
+
         // Out of the computer: the mix on its pair, and whatever goes straight out on its own.
         if (numOutputs == 1)
         {
@@ -468,6 +514,9 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         }
         done += count;
     }
+
+    if (bridging != nullptr)
+        writeBridge (*bridging, numSamples);
 
     raiseMeter (masterPeakL, peakL);
     raiseMeter (masterPeakR, peakR);

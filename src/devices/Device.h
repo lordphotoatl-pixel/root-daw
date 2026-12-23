@@ -162,7 +162,8 @@ class DeviceNode
 public:
     static constexpr int kMaxValues = 32;
 
-    DeviceNode (const DeviceInfo& info, double sampleRate, bool offline = false);
+    /** With separate, someone else's plugin gets a process of its own. */
+    DeviceNode (const DeviceInfo& info, double sampleRate, bool offline = false, bool separate = false);
     void apply (const DeviceState& state);
     void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
@@ -192,7 +193,7 @@ public:
 
     const juce::String type;
     const DeviceKind kind;
-    const bool missing, goesOutside;
+    const bool missing, goesOutside, separate;
     const double rate;
     std::atomic<float> peak { 0.0f };
 

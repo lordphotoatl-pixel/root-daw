@@ -24,6 +24,7 @@ private:
     Context c;
     std::vector<std::unique_ptr<Window>> windows;
     std::map<int, juce::Point<int>> places;    // where each was last
+    std::set<int> elsewhere;                   // devices whose windows are in processes of their own
 };
 
 } // namespace root

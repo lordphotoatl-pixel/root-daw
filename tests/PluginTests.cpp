@@ -1,5 +1,6 @@
 #include "Testing.h"
 #include "devices/Plugins.h"
+#include "devices/RemotePlugin.h"
 #include "engine/Presets.h"
 
 #if JUCE_WINDOWS
@@ -63,7 +64,8 @@ static void testPluginWindow (juce::AudioPluginInstance& instance)
 }
 #endif
 
-void testPlugins (const juce::File& folder)
+/** A folder with the test plugin in it. */
+static juce::File copyPlugin (const juce::File& folder)
 {
     // JUCE names the plugin inside the bundle. Its folder is the one that ends in .vst3.
     juce::File bundle (ROOT_TEST_PLUGIN);
@@ -72,7 +74,247 @@ void testPlugins (const juce::File& folder)
     CHECK (bundle.hasFileExtension ("vst3"));
     const auto plugins = folder.getChildFile ("Plugins");
     CHECK (bundle.copyDirectoryTo (plugins.getChildFile (bundle.getFileName())));
+    return plugins;
+}
 
+/** Plays and pumps until something's true, for up to ten seconds. */
+static bool waitUntil (Session& session, FakeDevice& audio, const std::function<bool()>& happened)
+{
+    for (int i = 0; i < 1000 && ! happened(); ++i)
+    {
+        audio.run (1);
+        session.pump();
+        juce::Thread::sleep (10);
+    }
+    return happened();
+}
+
+/** Plugins in processes of their own: the same sound, and no harm done when they break. */
+void testSeparatePlugins (const juce::File& parent)
+{
+    const auto folder = parent.getChildFile ("Separate");
+    folder.createDirectory();
+    auto& store = PluginStore::get();
+    store.open (folder.getChildFile ("plugins.xml"));
+    store.setExtraFolders ({ copyPlugin (folder).getFullPathName() });
+    store.scan (false);
+    waitForScan();
+    const DeviceInfo* info = nullptr;
+    for (const auto* one : store.getAll())
+        info = one->name == "Root Test Plugin" ? one : info;
+    CHECK (info != nullptr && info->takesKey);
+    if (info == nullptr)
+        return;
+    const auto type = info->id;
+    const auto knobOf = [&] (const char* label) { int at = 0; while (info->params[(size_t) at].label != label) ++at; return at; };
+    RemotePlugin::patience = 2000.0;
+
+    Engine engine;
+    engine.prepare (kRate, 0);
+    Session session (engine);
+    juce::StringArray messages;
+    session.onMessage = [&] (const juce::String& text) { messages.add (text); };
+    CHECK (session.createProject (folder, "Song").wasOk());
+    FakeDevice audio (engine, 480);
+    int id = 0, track = session.getProject().tracks[0].id;
+    session.edit ([&] (Project& p) { id = p.addDevice (track, type); });
+    CHECK (session.getProject().findDeviceState (id)->separate);
+    const auto plugin = [&] { return dynamic_cast<HostedPlugin*> (session.getDevice (id)->getProcessor()); };
+    CHECK (plugin() != nullptr && plugin()->getInstance() == nullptr && plugin()->isHere());
+    CHECK (waitUntil (session, audio, [&] { return plugin()->isReady() && session.getDeviceLatency (id) == 100; }));
+
+    // Notes go in and sound comes out, and what it's set to is saved and comes back.
+    session.edit ([&] (Project& p) { p.findClip (p.addNoteClip (track, 0.0, 20.0))->notes.push_back ({ 0.0, 40.0, 60, 1.0f }); });
+    engine.play();
+    const auto isAt = [&] (double level) { return waitUntil (session, audio, [&] { return near (session.getMasterLevels().left, level, 0.004); }); };
+    CHECK (isAt (0.25));
+    session.edit ([&] (Project& p) { p.addLane (track, Control::device (id, knobOf ("Gain")))->points = { { 0.0, 0.5f } }; });
+    CHECK (isAt (0.125));
+    session.capturePlugins();
+    const auto half = session.getProject().findDeviceState (id)->pluginState;
+    CHECK (half.isNotEmpty());
+    session.edit ([&] (Project& p) { p.findTrack (track)->automation.clear(); });
+    session.edit ([&] (Project& p) { p.findDeviceState (id)->pluginState = {}; });
+    CHECK (isAt (0.25));
+    session.edit ([&] (Project& p) { p.findDeviceState (id)->pluginState = half; });
+    CHECK (isAt (0.125));
+
+    // It crashes: Root says so and plays on, and it can be started again as it was.
+    const auto breakIt = [&] (float how) { session.edit ([&] (Project& p) { p.addLane (track, Control::device (id, knobOf ("Trouble")))->points = { { 0.0, how } }; }); };
+    CHECK (! session.hasCrashed (id) && messages.isEmpty());
+    breakIt (0.5f);
+    CHECK (waitUntil (session, audio, [&] { return session.hasCrashed (id); }));
+    CHECK (messages.size() == 1 && messages[0].startsWith ("Root Test Plugin stopped working"));
+    CHECK (isAt (0.0) && session.getDeviceLatency (id) == 0 && engine.isPlaying());
+    session.capturePlugins();
+    CHECK (session.getProject().findDeviceState (id)->pluginState == half);
+    CHECK (session.save().wasOk());
+    session.edit ([&] (Project& p) { p.findTrack (track)->automation.clear(); });
+    session.restartPlugin (id);
+    CHECK (waitUntil (session, audio, [&] { return plugin()->isReady() && ! session.hasCrashed (id); }));
+    session.stopTransport();
+    audio.run (4);
+    engine.seek (0);
+    engine.play();
+    CHECK (isAt (0.125));
+
+    // It hangs: a block is waited for once, then left behind.
+    RemotePlugin::patience = 0.0;
+    breakIt (1.0f);
+    audio.run (4);
+    const auto began = juce::Time::getMillisecondCounterHiRes();
+    audio.run (100);
+    CHECK (juce::Time::getMillisecondCounterHiRes() - began < 1000.0);
+    CHECK (! session.hasCrashed (id));
+    RemotePlugin::patience = 2000.0;
+    session.stopTransport();
+
+    // The sidechain reaches it, both ways of running it, and an export sounds the same.
+    juce::String error;
+    AudioPool pool;
+    Project p;
+    const auto source = folder.getChildFile ("half.wav");
+    juce::AudioBuffer<float> steady (1, 48000);
+    for (int n = 0; n < 48000; ++n)
+        steady.setSample (0, n, n < 24000 ? 0.0f : 0.5f);
+    writeWav (source, steady, kRate);
+    CHECK (pool.loadFile (source, kRate, error) != nullptr);
+    pool.put (pool.loadFile (source, kRate, error));
+    Clip clip;
+    clip.file = source;
+    clip.length = 1.0;
+    const int kick = p.addTrack().id, keyed = p.addTrack().id;
+    p.placeClip (*p.findTrack (kick), clip);
+    p.findTrack (kick)->gainDb = -100.0f;
+    const int listener = p.addDevice (keyed, type);
+    CHECK (p.setSidechain (listener, kick));
+    for (const bool separate : { false, true })
+    {
+        p.findDeviceState (listener)->separate = separate;
+        const auto file = folder.getChildFile ("keyed.wav");
+        CHECK (exportMix (buildMix (p, pool, kRate), kRate, { file, 0.0, 1.0 }, [] (double) { return true; }).result.wasOk());
+        const auto heard = pool.loadFile (file, kRate, error);
+        // The plugin says it's 100 late, and lets the sidechain through at once, so that comes out 100 early.
+        CHECK (heard != nullptr && heard->buffer.getMagnitude (0, 23890) < 0.001f && near (heard->buffer.getSample (0, 23910), 0.5, 0.001));
+    }
+
+    store.setExtraFolders ({});
+    store.scan (false);
+    waitForScan();
+}
+
+/** A plugin that only does mono runs as a pair on a stereo track. */
+void testMonoPlugins (const juce::File& parent)
+{
+    const auto folder = parent.getChildFile ("Mono");
+    folder.createDirectory();
+    setMood ("mono");
+    auto& store = PluginStore::get();
+    store.open (folder.getChildFile ("plugins.xml"));
+    store.setExtraFolders ({ copyPlugin (folder).getFullPathName() });
+    store.scan (false);
+    waitForScan();
+    const DeviceInfo* info = nullptr;
+    for (const auto* one : store.getAll())
+        info = one->name == "Root Test Plugin" ? one : info;
+    CHECK (info != nullptr && ! info->takesKey);
+    if (info == nullptr)
+        return;
+    juce::String error;
+    juce::AudioPluginFormatManager formats;
+    juce::addDefaultFormatsToManager (formats);
+    juce::OwnedArray<juce::PluginDescription> types;
+    for (auto* format : formats.getFormats())
+        if (format->getName() == "VST3")
+            for (const auto& path : format->searchPathsForPlugins (juce::FileSearchPath (folder.getChildFile ("Plugins").getFullPathName()), true, false))
+                format->findAllTypesForFile (types, path);
+    CHECK (types.size() == 1);
+    if (types.size() != 1)
+        return;
+    types[0]->isInstrument = false;    // the test plugin calls itself a synth
+    const auto plugin = PluginProcessor::open (formats, *types[0], kRate, true, error);
+    CHECK (plugin != nullptr && plugin->isPair());
+    if (plugin == nullptr)
+        return;
+    std::array<float, 512> left, right;
+    left.fill (0.5f);
+    right.fill (-0.25f);
+    NoteBuffer notes;
+    plugin->automate (0, 0.5f);
+    plugin->processWhole (left.data(), right.data(), 512, notes, {});
+    CHECK (near (left[50], 0.0, 1e-6) && near (left[400], 0.25, 1e-4) && near (right[400], -0.125, 1e-4));
+    const auto state = plugin->getState();
+    plugin->getInstance()->getParameters()[0]->setValueNotifyingHost (1.0f);
+    left.fill (0.5f);
+    right.fill (-0.25f);
+    plugin->processWhole (left.data(), right.data(), 512, notes, {});
+    CHECK (near (left[400], 0.5, 1e-4) && near (right[400], -0.25, 1e-4));
+    CHECK (plugin->getState() != state);    // Root always picks up a change before it puts something else in its place
+    plugin->setState (state);
+    plugin->processWhole (left.data(), right.data(), 512, notes, {});
+    CHECK (near (left[400] * 2.0f, 0.5, 1e-3) && near (right[400] * 2.0f, -0.25, 1e-3));
+    setMood ("");
+}
+
+/** What the tests' own copy does in place of a real scan: a shell of five plugins, two of them broken. */
+int scanPretendShell (const juce::StringArray& arguments)
+{
+    ScanReport report (arguments);
+    if (! report.isValid())
+        return 1;
+    for (const char* name : { "Good one", "Bad one", "Another good one", "Another bad one", "Last one" })
+    {
+        if (report.skips (name))
+            continue;
+        report.trying (name, name);
+        if (juce::String (name).containsIgnoreCase ("bad"))
+            juce::Process::terminate();
+        juce::PluginDescription description;
+        description.name = name;
+        description.pluginFormatName = "VST3";
+        description.fileOrIdentifier = report.getFile();
+        description.uniqueId = juce::String (name).hashCode();
+        juce::XmlElement one ("ONE");
+        one.addChildElement (description.createXml().release());
+        report.found (one);
+    }
+    report.done();
+    return 0;
+}
+
+void testShells (const juce::File& parent)
+{
+    const auto folder = parent.getChildFile ("Shell");
+    folder.createDirectory();
+    auto& store = PluginStore::get();
+    const auto list = folder.getChildFile ("plugins.xml");
+    store.open (list);
+    store.setExtraFolders ({ copyPlugin (folder).getFullPathName() });
+    setMood ("shell");
+    const auto check = [&]
+    {
+        juce::StringArray names;
+        for (const auto* info : store.getAll())
+            names.add (info->name);
+        CHECK (names == juce::StringArray ({ "Another good one", "Good one", "Last one" }));
+        auto failed = store.getFailed();
+        failed.sort (false);
+        CHECK (failed == juce::StringArray ({ "Another bad one", "Bad one" }));
+    };
+    store.scan (false);
+    waitForScan();
+    check();
+    store.open (list);
+    check();
+    setMood ("");
+    store.setExtraFolders ({});
+    store.scan (false);
+    waitForScan();
+}
+
+void testPlugins (const juce::File& folder)
+{
+    const auto plugins = copyPlugin (folder);
     auto& store = PluginStore::get();
     const auto list = folder.getChildFile ("plugins.xml");
     store.open (list);
@@ -142,7 +384,7 @@ void testPlugins (const juce::File& folder)
         Session session (engine);
         CHECK (session.createProject (folder, "Plugin song").wasOk());
         int id = 0;
-        session.edit ([&] (Project& song) { id = song.addDevice (song.tracks[0].id, type); });
+        session.edit ([&] (Project& song) { id = song.addDevice (song.tracks[0].id, type); song.findDeviceState (id)->separate = false; });
         const auto node = session.getDevice (id);
         auto* running = node != nullptr ? dynamic_cast<PluginProcessor*> (node->getProcessor()) : nullptr;
         CHECK (running != nullptr && running->getInstance() != nullptr && running->latency() == 100);

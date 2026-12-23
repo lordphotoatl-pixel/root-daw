@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Bridge.h"
 #include "Loudness.h"
 #include "MixRenderer.h"
 
@@ -92,6 +93,12 @@ public:
     int    getLatencySamples() const         { return latency; }          // the interface's, in and out
     int    getOutputLatency() const          { return outputLatency; }
 
+    /** Shares memory with the Root Bridge plugin in other DAWs, for the channels from Outside::kBridge. Happens by itself with a real
+        audio device. Message thread. */
+    void openBridge();
+    /** Whether another program is sending to a lane, from 0 to 7. */
+    bool isBridgeAlive (int lane) const    { const auto* b = bridge.load(); return b != nullptr && b->getRing (Bridge::toRoot, lane).isAlive(); }
+
     /** Sends one click out of a slot of the outside and listens on another. Ask for the result until it isn't kPinging. */
     void startPing (int outSlot, int inSlot);
     int  getPingResult() const               { return pingResult; }       // samples, or -1 if nothing came back
@@ -165,6 +172,14 @@ private:
     std::array<double, MixRenderer::kMaxBlock> mixL {}, mixR {};
     Outside outside;
     std::array<const float*, Outside::kSlots> slotsIn {};
+    std::unique_ptr<Bridge> bridgeOwner;
+    std::atomic<Bridge*> bridge { nullptr };
+    static constexpr int kLongestBridged = 8192;     // a longer block than this goes without the bridge
+    std::array<BridgeReader, Bridge::kLanes> bridgeReaders;
+    std::vector<float> bridgeIn, bridgeOut;
+    std::array<int, Bridge::kLanes> bridgeHold {};   // samples for which silence still goes out on a lane that was in use
+    void readBridge (Bridge&, int numSamples) noexcept;
+    void writeBridge (Bridge&, int numSamples) noexcept;
     bool needsRunIn = false;
     int runInLeft = 0;
 

@@ -54,9 +54,9 @@ DeviceState makeDeviceState (const DeviceInfo& info)
 }
 
 //==============================================================================
-DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate, bool offline)
-    : type (info.id), kind (info.kind), missing (info.missing), goesOutside (info.goesOutside), rate (sampleRate),
-      processor (info.plugin ? PluginStore::get().create (info, sampleRate, offline) : info.create (sampleRate)),
+DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate, bool offline, bool runSeparately)
+    : type (info.id), kind (info.kind), missing (info.missing), goesOutside (info.goesOutside), separate (runSeparately), rate (sampleRate),
+      processor (info.plugin ? PluginStore::get().create (info, sampleRate, offline, runSeparately) : info.create (sampleRate)),
       numValues (info.plugin ? 0 : (int) info.params.size()), whole (processor->takesWholeBlocks())
 {
     jassert (numValues <= kMaxValues);
@@ -74,7 +74,7 @@ void DeviceNode::apply (const DeviceState& state)
     bypass = state.bypass;
     processor->settingsChanged (state.values);
     if (whole)
-        static_cast<PluginProcessor&> (*processor).setState (state.pluginState);
+        static_cast<HostedPlugin&> (*processor).setState (state.pluginState);
 }
 
 void DeviceNode::smoothValues (int numSamples) noexcept

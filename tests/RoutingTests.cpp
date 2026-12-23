@@ -583,6 +583,7 @@ void testRealTime (const juce::File& folder)
 
         Engine engine;
         engine.prepare (rate, 0);
+        engine.openBridge();
         auto mix = buildMix (p, pool, rate);
         auto state = std::make_unique<RenderState>();
         state->tracks = std::move (mix.tracks);

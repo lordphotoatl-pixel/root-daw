@@ -133,6 +133,10 @@ public:
     }
     /** Brings what other companies' plugins remember into the project. Call before saving or exporting. */
     void capturePlugins();
+    /** A plugin that runs in a process of its own (DeviceState::separate) can stop working while the song plays on without it. */
+    bool hasCrashed (int deviceId) const;
+    /** Starts a plugin afresh, with the settings it last had. */
+    void restartPlugin (int deviceId);
 
     //==== Delays ===============================================================
     /** While tracks are armed or monitored, machines slower than the limit are taken out of the way between them and
