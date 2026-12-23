@@ -1,7 +1,7 @@
 // The session itself: signing in, being somewhere, talking, sending music, recording. It draws nothing.
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
 import { Api } from './api.js';
-import { Mixer } from './sound/mixer.js';
+import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
 import { MusicSender } from './sound/send.js';
 import { Recorder } from './sound/recorder.js';
@@ -181,7 +181,7 @@ export class Core {
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
   }
-  ownVoice() { if (!this.micLevel || !this.state.mic.talking) return 0; this.micLevel.getFloatTimeDomainData(this.micSamples ??= new Float32Array(512)); let sum = 0; for (const s of this.micSamples) sum += s * s; return Math.sqrt(sum / 512); }
+  ownVoice() { return this.micLevel && this.state.mic.talking ? loudest(this.micLevel) : 0; }
 
   // The app on this computer -------------------------------------------------------------------------------------
   wireBridge() {
@@ -274,7 +274,7 @@ export class Core {
         this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { ...(micDevice ? { deviceId: { exact: micDevice } } : {}), echoCancellation: true, noiseSuppression: cleanMic, autoGainControl: cleanMic } }).catch(error => { this.set({ mic: { ...this.state.mic, on: false, talking: false } }); this.mesh.setMic(null); this.tellMedia(); throw new Error(error.name === 'NotAllowedError' ? 'Soul isn’t allowed to use the microphone. Allow it in Windows’ or your browser’s privacy settings.' : 'No microphone was found.'); });
         const track = this.micStream.getAudioTracks()[0];
         track.onended = () => { if (this.micStream?.getAudioTracks()[0] === track) { this.can.mic.call(this, { on: false }); this.tell('The microphone was unplugged', 'bad'); } };
-        this.micSource = this.mixer.context.createMediaStreamSource(this.micStream); this.micLevel = this.mixer.context.createAnalyser(); this.micLevel.fftSize = 512; this.micSource.connect(this.micLevel);
+        this.micSource = this.mixer.context.createMediaStreamSource(this.micStream); this.micLevel = this.mixer.context.createAnalyser(); this.micLevel.fftSize = 8192; this.micSource.connect(this.micLevel);
         this.mesh.setMic(track);
         this.listDevices();
       } else this.mesh.setMic(null);

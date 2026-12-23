@@ -5,6 +5,14 @@ import { unpack, fromPlain, KIND } from './packets.js';
 
 const OPUS_LATE = 312;     // Opus gives sound back this many samples after it went in
 
+const heard = new Float32Array(8192);
+/** The loudest moment since a little before the last look, a tenth of a second ago. A glance at just now would miss short sounds. */
+export function loudest(analyser) {
+  analyser.getFloatTimeDomainData(heard); let most = 0;
+  for (let at = 0; at < heard.length; at += 512) { let sum = 0; for (let i = at; i < at + 512; ++i) sum += heard[i] * heard[i]; if (sum > most) most = sum; }
+  return Math.sqrt(most / 512);
+}
+
 export class Mixer {
   /** worklet: where the sound thread's script is. */
   constructor(worklet) { this.worklet = worklet; this.people = new Map(); this.me = { x: 0, z: 0, a: 0, zone: 'main' }; this.spatial = true; this.quiet = false; this.delay = 0.12; this.onReturn = null; this.volumes = { voice: 1, music: 1 }; }
@@ -43,11 +51,11 @@ export class Mixer {
     const stream = new MediaStream([track]), pull = new Audio();
     pull.srcObject = stream; pull.muted = true; pull.play().catch(() => {});       // without a player attached, Chromium leaves a remote track silent
     const from = c.createMediaStreamSource(stream), level = c.createAnalyser(), wall = c.createBiquadFilter(), place = c.createPanner(), gain = c.createGain();
-    level.fftSize = 512;
+    level.fftSize = 8192;
     wall.type = 'lowpass'; wall.frequency.value = 20000; wall.Q.value = 0.3;
     place.panningModel = 'HRTF'; place.distanceModel = 'inverse'; place.refDistance = 1.8; place.rolloffFactor = 1.1;
     from.connect(level); from.connect(gain).connect(wall).connect(place).connect(this.voices); from.connect(this.back);
-    p.voice = { level, wall, place, gain, samples: new Float32Array(512), stop: () => { pull.srcObject = null; for (const n of [from, gain, wall, place]) n.disconnect(); p.voice = null; } };
+    p.voice = { level, wall, place, gain, stop: () => { pull.srcObject = null; for (const n of [from, gain, wall, place]) n.disconnect(); p.voice = null; } };
     this.placeOne(p);
   }
   /** One packet of someone's music. */
@@ -103,7 +111,7 @@ export class Mixer {
     const out = {};
     for (const [id, p] of this.people) {
       let voice = 0;
-      if (p.voice) { p.voice.level.getFloatTimeDomainData(p.voice.samples); for (const s of p.voice.samples) voice += s * s; voice = Math.sqrt(voice / 512); }
+      if (p.voice) voice = loudest(p.voice.level);
       if (p.player && performance.now() - p.player.last > 4000) this.stopMusic(id);
       out[id] = { voice, music: p.player?.level ?? 0, held: p.player?.held ?? 0, gaps: p.player?.gaps ?? 0, song: p.player?.song };
     }

@@ -64,7 +64,8 @@ test('a guest comes in from a plain browser with a link, and the two are connect
 test('nobody is heard until they turn the microphone on and talk', async () => {
   const heard = () => a.evaluate(() => Math.max(0, ...Object.entries(soul.app.levels).filter(([id]) => id !== soul.core.state.me.id).map(([, l]) => l.voice)));
   await wait(500); assert.ok(await heard() < 0.001, 'before the microphone is on');
-  await run(b, 'settings', { cleanMic: false });      // or the test microphone's beeps are cleaned away as noise
+  // Both pages are one browser, so what one plays would be taken out of the other's microphone as an echo, and the test microphone's beeps as noise.
+  await b.evaluate(() => { const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = () => real({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); });
   await run(b, 'mic', { on: true }); await wait(900); assert.ok(await heard() < 0.001, 'with the microphone on but not talking');
   await run(b, 'talk', { on: true }); await until('hearing them', a, () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02));
   // Letting go cuts the microphone off here at once. What was already on its way may still be heard for a moment on a busy computer, and then nothing for longer than the test microphone's beeps are apart.
