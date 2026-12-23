@@ -113,14 +113,6 @@ juce::File findApp()
 std::unique_ptr<PageView> PageView::create (const juce::String& address, const juce::String& folder)
 {
    #if JUCE_WINDOWS
-    // The studio has to be heard before anyone clicks in it, and while its window is behind the DAW.
-    static const bool told = []
-    {
-        const auto* name = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
-        const auto all = juce::SystemStats::getEnvironmentVariable (name, {}) + " --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
-        return _putenv_s (name, all.trim().toRawUTF8()) == 0;
-    }();
-    juce::ignoreUnused (told);
     const auto options = juce::WebBrowserComponent::Options()
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withKeepPageLoadedWhenBrowserIsHidden()

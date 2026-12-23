@@ -39,10 +39,21 @@ jobs:
           npm ci
           node build.mjs
           npm install --no-save playwright@1.63.0
+      - name: Take what the last build left of JUCE
+        uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-${{ github.run_id }}
+          restore-keys: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-
       - name: Configure
         run: cmake -S soul/native -B build -A x64
       - name: Build
         run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
+      - name: Keep it for the next one
+        uses: actions/cache/save@v4
+        with:
+          path: build
+          key: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-${{ github.run_id }}
       - name: Put it together
         run: |
           New-Item -ItemType Directory package/server, package/licences | Out-Null
@@ -89,6 +100,10 @@ jobs:
           "WebView2 before: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
           if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { choco install webview2-runtime -y --no-progress }
           "WebView2 now: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
+          # The tests drive the page in Soul's own window. WebView2 only takes that from here in an app that runs as administrator, as everything does on this computer.
+          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $flags -Force | Out-Null
+          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=WebRtcHideLocalIpsWithMdns' | Out-Null
       - name: Two people working together, one of them in the real app's window
         if: '!cancelled()'
         timeout-minutes: 10
@@ -104,6 +119,7 @@ jobs:
       - name: Check the installer
         if: '!cancelled()'
         run: |
+          Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Recurse -ErrorAction SilentlyContinue
           $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"

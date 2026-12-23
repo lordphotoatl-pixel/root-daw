@@ -1,16 +1,17 @@
 # Release checklist for Soul 0.1.0
 
-As of 2026-12-23. **Not ready to release: it compiles on Windows, but nothing has been tested there yet.** The only Windows run stopped before its tests: the workflow put the files together wrongly, and the test couldn't reach the page in the app's window. The first is corrected, the second isn't understood yet.
+As of 2026-12-23. **Not ready to release.** The second Windows run (commit 4d824cd) built everything, and the plugin passed its tests, but Soul's own window stayed empty: big files broke off on the way to the page. That's corrected and has a test of its own, and has to be confirmed on Windows.
 
-PASS means a test ran and its result was read. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
+PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
 ## Building and installing
 
 | What | Result | How |
 |---|---|---|
 | Plugin and app build on Linux | PASS | `cmake --build` |
-| Plugin and app build on Windows | PASS | workflow run of commit 543e80b |
-| Install, start, uninstall on Windows | NOT TESTED | the same |
+| Plugin and app build on Windows | PASS | the Soul workflow |
+| Install and uninstall on Windows | PASS | the Soul workflow |
+| Soul's own window on Windows | FAIL | it stayed empty. Corrected, not confirmed yet |
 | A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
 | Mac | NOT TESTED | the code allows for it, nobody has built it |
 
@@ -18,15 +19,16 @@ PASS means a test ran and its result was read. "Linux" means it was run on a Lin
 
 | What | Result | How |
 |---|---|---|
-| Sound passes through bit for bit, blocks of 32 to 2048, 44.1/48/96 kHz | PASS (Linux) | `SoulTests` |
-| Bypass and offline bounce send nothing | PASS (Linux) | `SoulTests` |
-| 33 plugins at once; opening and closing the window 8 times | PASS (Linux) | `SoulTests` |
-| pluginval, strictness 10 | PASS (Linux) | pluginval 1.0.4 |
-| Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS (Linux) | `SoulInRoot` |
-| A Root export with Soul on the master is the same file as without | PASS (Linux) | `SoulInRoot` |
-| Inside REAPER | NOT TESTED | `tests/reaper.ps1` is written but has never run |
+| Sound passes through bit for bit, blocks of 32 to 2048, 44.1/48/96 kHz | PASS | `SoulTests` |
+| Bypass and offline bounce send nothing | PASS | `SoulTests` |
+| 33 plugins at once; opening and closing the window 8 times | PASS | `SoulTests` |
+| pluginval, strictness 10 | PASS | pluginval 1.0.4 |
+| Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS | `SoulInRoot` |
+| A Root export with Soul on the master is the same file as without | PASS | `SoulInRoot` |
+| Inside REAPER 7.86 on Windows: found, opened, the right sound, taken off again | PASS | `tests/reaper.ps1`, with REAPER's Dummy Audio |
+| Inside REAPER: the sound's exact place in the song | FAIL | up to 132 samples (3 ms) off at 44.1 kHz. Being looked into |
 | Inside any other DAW | NOT TESTED | |
-| Processor use of one plugin while sending | PASS (Linux) | about 0.02% of one core at 48 kHz, blocks of 512 |
+| Processor use of one plugin while sending | PASS | about 0.02% of one core at 48 kHz, blocks of 512 |
 
 ## Working together
 

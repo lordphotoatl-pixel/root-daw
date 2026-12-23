@@ -5,6 +5,13 @@
 #include <mutex>
 #include <random>
 #include <thread>
+#if JUCE_WINDOWS
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <winsock2.h>
+#else
+ #include <cerrno>
+#endif
 
 namespace soul
 {
@@ -131,16 +138,32 @@ private:
                 return socket->close();
         }
     }
+    /** Reading leaves the socket in a state where it takes only as much as fits just now, so this waits for the page to catch up. */
     bool writeAll (const void* data, size_t size)
     {
+        int patience = 30000;
         for (size_t at = 0; at < size;)
         {
-            const int n = socket->write (static_cast<const char*> (data) + at, (int) juce::jmin (size - at, (size_t) 262144));
-            if (n <= 0)
+            const int n = socket->write (static_cast<const char*> (data) + at, (int) juce::jmin (size - at, (size_t) 65536));
+            if (n > 0)
+            {
+                at += (size_t) n;
+                patience = 30000;
+                continue;
+            }
+            if (n == 0 || ! isFull() || (patience -= 2) < 0 || threadShouldExit() || ended)
                 return false;
-            at += (size_t) n;
+            juce::Thread::sleep (2);
         }
         return true;
+    }
+    static bool isFull()
+    {
+       #if JUCE_WINDOWS
+        return WSAGetLastError() == WSAEWOULDBLOCK;
+       #else
+        return errno == EAGAIN || errno == EWOULDBLOCK;
+       #endif
     }
     /** Reads exactly this much, or gives up. */
     bool readAll (void* data, size_t size, int patience = -1)
@@ -327,7 +350,7 @@ private:
     std::condition_variable wake;
     std::deque<juce::MemoryBlock> frames;
     std::atomic<size_t> waiting { 0 };
-    bool ended = false;
+    std::atomic<bool> ended { false };
     std::atomic<bool> done { false };
 };
 

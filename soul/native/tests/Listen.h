@@ -44,6 +44,8 @@ struct Listener
                     off = shift;
                 }
             }
+            if (pieces % 40 == 1)
+                std::cout << "    at " << piece.seconds << " s: " << off << " samples off; by beats at " << (piece.bpm > 0 ? piece.beats * 60.0 / piece.bpm : 0.0) << " s\n";
             right += best < 0.02 ? 1 : 0;       // half a sample's worth, for DAWs running at other rates
             placed += best < 0.02 && std::abs (off) <= 1 ? 1 : 0;
         }

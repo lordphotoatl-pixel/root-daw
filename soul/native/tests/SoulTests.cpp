@@ -192,6 +192,33 @@ struct ProjectTests : juce::UnitTest
     }
 };
 
+struct ServerTests : juce::UnitTest
+{
+    ServerTests() : UnitTest ("The app's pages") {}
+    void runTest() override
+    {
+        beginTest ("A big file arrives whole, however slowly it's read");
+        juce::MemoryBlock big ((size_t) 20000000);
+        for (size_t i = 0; i < big.getSize(); ++i)
+            big[i] = (char) (i * 31 + (i >> 11));
+        LocalServer server ({ .request = [&] (const LocalServer::Request&) { return LocalServer::Answer { 200, "text/plain", big, {} }; }, .opened = {}, .closed = {}, .text = {}, .bytes = {} });
+        expect (server.start (47910));
+        juce::StreamingSocket page;
+        expect (page.connect ("127.0.0.1", server.getPort(), 3000));
+        const auto ask = "GET " + server.getAddress().fromFirstOccurrenceOf (juce::String (server.getPort()), false, false) + " HTTP/1.1\r\nHost: 127.0.0.1:" + juce::String (server.getPort()) + "\r\n\r\n";
+        page.write (ask.toRawUTF8(), (int) ask.getNumBytesAsUTF8());
+        juce::Thread::sleep (300);
+        juce::MemoryOutputStream all;
+        juce::HeapBlock<char> part (1 << 16);
+        for (int n; (n = page.read (part, 1 << 16, true)) > 0;)
+            all.write (part, (size_t) n);
+        const auto* text = static_cast<const char*> (all.getData());
+        const auto head = juce::String::fromUTF8 (text, (int) juce::jmin (all.getDataSize(), (size_t) 1000)).upToFirstOccurrenceOf ("\r\n\r\n", true, false).getNumBytesAsUTF8();
+        expectEquals ((juce::int64) (all.getDataSize() - head), (juce::int64) big.getSize());
+        expect (all.getDataSize() - head == big.getSize() && std::memcmp (text + head, big.getData(), big.getSize()) == 0);
+    }
+};
+
 struct PluginTests : juce::UnitTest
 {
     PluginTests() : UnitTest ("The plugin in a host") {}
@@ -448,6 +475,7 @@ struct PluginTests : juce::UnitTest
 
 static SharedTests sharedTests;
 static ProjectTests projectTests;
+static ServerTests serverTests;
 static PluginTests pluginTests;
 
 //==============================================================================
