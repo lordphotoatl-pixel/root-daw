@@ -259,7 +259,7 @@ public:
         if (const auto* devices = p.findChain (chainId()))
         {
             const auto count = (int) devices->size();
-            chain.show (count > 0 ? juce::String (count) + (count == 1 ? " machine" : " machines") : "+ Machine", count > 0 ? accent() : Colours::faint);
+            chain.show (count > 0 ? juce::String (count) + (count == 1 ? " machine" : " machines") : "+ Machine", count > 0 ? lookOf (App::root).accent : Colours::faint);
         }
         const auto* automation = p.findAutomation (chainId());
         lines.setToggleState (automation != nullptr && ! automation->empty() && c.view.isShowingAutomation (chainId()), juce::dontSendNotification);

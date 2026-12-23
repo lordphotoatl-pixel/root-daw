@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.6.0 LANGUAGES C CXX)
+project(Root VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -84,6 +84,8 @@ target_sources(Root PRIVATE
     ${ROOT_ENGINE_SOURCES}
     src/Main.cpp
     src/ui/Glass.cpp
+    src/ui/Magnets.cpp
+    src/ui/GlassWindow.cpp
     src/ui/Theme.cpp
     src/ui/Controls.cpp
     src/ui/Dialogs.cpp
@@ -104,6 +106,7 @@ target_sources(Root PRIVATE
     src/ui/Inspector.cpp
     src/ui/Sidebar.cpp
     src/ui/Pages.cpp
+    src/ui/Programs.cpp
     src/ui/MainView.cpp)
 
 target_include_directories(Root PRIVATE src)
@@ -136,7 +139,7 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp src/ui/Magnets.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE

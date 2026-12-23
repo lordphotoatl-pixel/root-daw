@@ -13,6 +13,13 @@ public:
     ~Sidebar() override;
 
     std::function<void (App)> onApp;
+    /** Takes a program out of the window, or puts it back in. */
+    std::function<void (App)> onPop;
+    std::function<void()> onPopAll;
+    /** A program is being dragged out by its name, and then let go. */
+    std::function<void (App, juce::Point<int> mouse)> onPull;
+    std::function<void()> onPullEnd;
+    void setApart (App, bool);
     void show (App);
     Browser& getBrowser()    { return browser; }
     static constexpr int kWidth = 188;
@@ -30,6 +37,7 @@ private:
 
     Context c;
     std::vector<std::unique_ptr<Item>> apps, sounds;
+    std::unique_ptr<Item> popAll;
     Browser browser;
     juce::Rectangle<int> outputArea;
     std::array<float, 2> level { -60.0f, -60.0f }, held { -60.0f, -60.0f };
