@@ -1,4 +1,4 @@
-ROOT 0.2 - THE RECORDING STAGE AND KILN
+ROOT 0.4 - THE RECORDING STAGE, KILN, ECHO AND STOMP
 
 Run Root.exe. Nothing needs installing.
 Windows may warn that the publisher is unknown, because this test version isn't signed.
@@ -21,6 +21,24 @@ Sound runs left to right. Drag a machine by its name to move it. The light turns
 Double-click a knob to reset it. Hold Shift while dragging for fine control.
 Recordings stay dry, so you can change your mind about effects later.
 
+VOCALS (ECHO)
+Open the Echo tab (4). It has three views, next to the tabs.
+Strip: the vocal machines on the track. Echo Channel is a good first one, and Echo Tune corrects
+   the pitch as you sing. Set the song's key in the Pitch view and new machines follow it.
+Pitch: double-click a recorded clip to see every sung note. Drag a note up or down to move it.
+   The sliders set how much of the voice's own movement stays, and its formant (deeper or brighter).
+Takes: everything recorded on the track. Drag across the best part of a take to use it.
+To record several takes, turn the loop on (L) and record. Every round is kept as a take.
+
+GUITARS, KEYS AND DRUMS (STOMP)
+Open the Stomp tab (5).
+Board: the pedals, amps and instruments on the track. Click a footswitch to turn a pedal on or off.
+   To play your own guitar, set the track's input, add pedals and an amp, and turn on Listen.
+   Compass is the tuner.
+Play: play the track's instrument with the mouse. A guitar gets strings, a drum kit gets pads.
+   Click a chord, then drag across the strings on the right to strum it.
+   The chords belong to the song's key, which you set above. Arm the track and record to keep what you play.
+
 NOTES
 Give a track an instrument, then double-click an empty spot on it to write notes.
 In the Notes tab (2): click to add a note, drag its end to lengthen it, right-click to delete it.
@@ -38,7 +56,7 @@ K               Metronome                Ctrl+D       Duplicate the clip
 S               Split at the playhead    Delete       Delete the clip
 F               Fit the song on screen   + / -        Zoom
 Ctrl+wheel      Zoom                     Shift+wheel  Scroll sideways
-1, 2, 3         Mixer, Notes, Kiln
+1 to 5          Mixer, Notes, Kiln, Echo, Stomp
 
 In the piano roll, after clicking in it
 Arrows          Move the notes           Shift+up/down  Move by an octave

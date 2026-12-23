@@ -369,7 +369,7 @@ public:
     }
 
 private:
-    static constexpr float kLevel = 0.5f;
+    static constexpr float kLevel = 0.36f;
     std::array<String, 8> pairs;
     Body wood;
     std::array<Delay, 2> late;
@@ -547,7 +547,7 @@ public:
     }
 
 private:
-    static constexpr float kLevel = 0.35f;
+    static constexpr float kLevel = 0.28f;
     struct Voice { bool active = false, held = false; int pitch = -1; std::uint32_t age = 0; float velocity = 0.0f, amp = 0.0f, tine = 0.0f, attack = 0.0f, from = 0.0f; double hz = 440.0, a = 0.0, b = 0.0; };
     const double rate;
     std::array<Voice, 24> voices {};
@@ -800,7 +800,7 @@ public:
     }
 
 private:
-    static constexpr float kLevel = 0.4f;
+    static constexpr float kLevel = 0.32f;
     struct Voice { bool active = false, held = false, fresh = false; int pitch = -1; std::uint32_t age = 0; float velocity = 0.0f, thud = 0.0f; std::array<float, 4> wanted {}, level {}; std::array<double, 4> phase {}; };
     const double rate;
     const float thudFall = (float) std::exp (-1.0 / (0.004 * rate));

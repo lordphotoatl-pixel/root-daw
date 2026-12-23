@@ -2,7 +2,7 @@
 
 A desktop digital audio workstation for Windows, in C++20 and [JUCE](https://juce.com).
 
-Root is the recording stage: timeline, recording, mixer, projects and export. Three modules dock into it: **Kiln** (instruments and effects, built), **Echo** (vocals) and **Stomp** (guitar, amps and pedals), which come next.
+Root is the recording stage: timeline, recording, mixer, projects and export. Three modules dock into it: **Kiln** (instruments and effects), **Echo** (vocals: tuning, takes, harmonies and space) and **Stomp** (pedals, amps and played instruments).
 
 [GUIDE.txt](GUIDE.txt) explains how to use the app and ships with it.
 
@@ -23,7 +23,8 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/engine/Session` | The open project: undo, importing, recording, saving. Runs on the message thread. |
 | `src/engine/Engine` | The audio callback: transport, metronome, recording, playback. |
 | `src/engine/MixRenderer` | Mixes tracks to stereo. Shared by playback and export, so both sound the same. |
-| `src/devices` | Every machine: `Device` runs one safely, `KilnMachines` builds Kiln's effects, `Instruments` and `WestFold` its synths, `NoteMachines` its arpeggiators and chord tools. |
+| `src/devices` | Every machine: `Device` runs one safely, `KilnMachines` builds Kiln's effects, `Instruments` and `WestFold` its synths, `NoteMachines` its arpeggiators and chord tools, `EchoMachines` the vocal devices, `StompPedals` and `StompInstruments` the rest. `Tubes.h` holds the amp parts: oversampling, tone stack, cabinet. |
+| `src/engine/VoicePitch` | Finds the notes in a recording and re-renders the ones that were moved. |
 | `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. |
 | `src/ui` | The window. |
 
@@ -34,10 +35,10 @@ The audio thread never locks, allocates or touches files. `Session` builds an im
 ## Limits to know about
 
 - Audio is decoded into memory instead of streamed from disk. A stereo minute at 48 kHz takes about 23 MB.
-- Looping is off while recording.
+- With the loop on, recording goes round and keeps every round as a take.
 - Changing tempo moves note clips with the grid. Recorded audio stays where it is, in seconds.
 - Recording notes over a note clip replaces that stretch of it, as recording audio does.
 
 ## Licences
 
-JUCE is available under the AGPLv3 or a commercial licence, and the bundled ASIO headers carry Steinberg's own terms. Settle both before distributing Root. The Barlow font is under the [SIL Open Font License](assets/fonts/OFL.txt).
+JUCE is available under the AGPLv3 or a commercial licence. The plan is to give Root away under the AGPLv3, which means sharing its source with it. The bundled ASIO headers carry Steinberg's own terms, so settle those before distributing Root. The Barlow font is under the [SIL Open Font License](assets/fonts/OFL.txt).

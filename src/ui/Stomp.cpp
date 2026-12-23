@@ -643,12 +643,18 @@ PlayView::PlayView (Context context) : c (context)
     style.setSelectedId (1, juce::dontSendNotification);
     style.setTooltip ("Which chords the buttons play");
     style.onChange = [this] { updateChords(); };
+    key.addItemList (juce::StringArray::fromTokens (kKeyNames, "|", {}), 1);
+    key.setTooltip ("The key of the song. The chords and the marked notes follow it");
+    key.onChange = [this] { c.session.edit ([this] (Project& p) { p.key = key.getSelectedItemIndex(); }); };
+    scale.addItemList (juce::StringArray::fromTokens (kScaleNames, "|", {}), 1);
+    scale.setTooltip ("The scale of the song");
+    scale.onChange = [this] { c.session.edit ([this] (Project& p) { p.scale = scale.getSelectedItemIndex(); }); };
     lower.setTooltip ("An octave lower");
     higher.setTooltip ("An octave higher");
     lower.onClick = [this] { octave = juce::jmax (1, octave - 1); surface->setOctave (octave); repaint(); };
     higher.onClick = [this] { octave = juce::jmin (6, octave + 1); surface->setOctave (octave); repaint(); };
     find.onClick = [this] { onFindInstrument(); };
-    for (auto* child : std::initializer_list<juce::Component*> { &kind, &style, &lower, &higher })
+    for (auto* child : std::initializer_list<juce::Component*> { &kind, &style, &key, &scale, &lower, &higher })
         addAndMakeVisible (child);
     addChildComponent (find);
     for (int i = 0; i < 8; ++i)
@@ -761,6 +767,8 @@ void PlayView::updateChords()
 {
     const auto& p = c.session.getProject();
     const auto all = chordsOfKey (p.key, p.scale, (ChordStyle) juce::jmax (0, style.getSelectedItemIndex()));
+    key.setSelectedItemIndex (p.key, juce::dontSendNotification);
+    scale.setSelectedItemIndex (p.scale, juce::dontSendNotification);
     juce::String names;
     for (int i = 0; i < 7; ++i)
     {
@@ -823,7 +831,11 @@ void PlayView::resized()
 {
     auto area = getLocalBounds();
     auto bar = area.removeFromTop (kBar).reduced (8, 4).withTrimmedLeft (174);
-    kind.setBounds (bar.removeFromLeft (110));
+    kind.setBounds (bar.removeFromLeft (100));
+    bar.removeFromLeft (14);
+    key.setBounds (bar.removeFromLeft (62));
+    bar.removeFromLeft (4);
+    scale.setBounds (bar.removeFromLeft (112));
     bar.removeFromLeft (14);
     lower.setBounds (bar.removeFromLeft (28));
     octaveArea = bar.removeFromLeft (76);

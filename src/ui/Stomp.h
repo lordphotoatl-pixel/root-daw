@@ -30,7 +30,7 @@ private:
     void updateChords();
 
     Context c;
-    juce::ComboBox kind, style;
+    juce::ComboBox kind, style, key, scale;
     juce::TextButton lower { "-" }, higher { "+" }, find { "Find an instrument" };
     std::vector<std::unique_ptr<juce::TextButton>> chords;
     std::unique_ptr<Surface> surface;
