@@ -22,7 +22,7 @@ public:
     explicit Timeline (Context context);
     ~Timeline() override;
 
-    static constexpr int kHeaderWidth = 236, kRulerHeight = 56, kTrackHeight = 88, kLaneHeight = 58, kMasterHeight = 26;
+    static constexpr int kHeaderWidth = 236, kRulerHeight = 56, kTrackHeight = 66, kLaneHeight = 58, kMasterHeight = 26;
 
     void zoom (double factor, int anchorX);
     void zoomToFit();

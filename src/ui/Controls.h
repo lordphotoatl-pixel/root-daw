@@ -29,6 +29,22 @@ void askForText (juce::Component* parent, const juce::String& title, const juce:
 /** Puts a control's own menu on a right-click, and moves it through the session, so it's undone and automated properly. */
 void connectSlider (Context& c, juce::Slider& slider, std::function<int()> trackId, const Control& control);
 
+/** The chosen track's light and name. Click to choose another. */
+class TrackPicker : public juce::Button, private juce::ChangeListener
+{
+public:
+    /** With the master in the list if something there can be put on it. */
+    TrackPicker (Context context, bool withMaster);
+    ~TrackPicker() override;
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override    { repaint(); }
+    void showTracks();
+    Context c;
+    const bool master;
+};
+
 /** A slider that opens a menu instead of moving when it's right-clicked. */
 class MenuSlider : public juce::Slider
 {

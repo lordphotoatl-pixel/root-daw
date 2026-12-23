@@ -100,7 +100,7 @@ void Browser::paint (juce::Graphics& g)
     g.setColour (Colours::faint);
     g.setFont (font (13.0f));
     g.drawFittedText ("Drag audio onto a track, or double-click to add it at the playhead.",
-                      getLocalBounds().removeFromBottom (44).reduced (6, 2), juce::Justification::centredLeft, 2);
+                      getLocalBounds().removeFromBottom (44).reduced (6, 2), juce::Justification::centredLeft, 2, 1.0f);
 }
 
 void Browser::resized()

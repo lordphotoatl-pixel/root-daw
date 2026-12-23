@@ -1,6 +1,6 @@
 #pragma once
 
-#include "View.h"
+#include "Visuals.h"
 
 namespace root
 {
@@ -18,6 +18,8 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool isShowingMix() const    { return isVisible() && spectrum.isVisible(); }
+    std::function<void()> onLayout;
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -29,6 +31,7 @@ private:
     std::vector<std::unique_ptr<ChannelStrip>> strips;
     std::unique_ptr<ChannelStrip> master;
     std::unique_ptr<LoudnessPanel> loudness;
+    SpectrumView spectrum { c };
 };
 
 } // namespace root

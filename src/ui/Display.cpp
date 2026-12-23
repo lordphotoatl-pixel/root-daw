@@ -116,11 +116,12 @@ public:
 
         const bool singing = silence < 8 && last > 0.0f;
         const int note = juce::roundToInt (last), cents = juce::roundToInt ((last - (float) note) * 100.0f);
-        g.setFont (font (20.0f, Weight::semibold));
+        const bool small = area.getHeight() < 80.0f;
+        g.setFont (font (small ? 13.0f : 20.0f, Weight::semibold));
         g.setColour (singing ? juce::Colours::white : style.ink.withAlpha (0.35f));
         const auto corner = area.reduced (8.0f, 5.0f);
         g.drawText (singing ? noteName (note) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")), corner.withHeight (20.0f), juce::Justification::topRight, false);
-        if (singing && ! voices)
+        if (singing && ! voices && ! small)
         {
             g.setFont (font (12.0f));
             g.setColour (style.ink.withAlpha (0.7f));
@@ -167,6 +168,8 @@ public:
         g.setFont (font (11.0f));
         for (const int db : { 3, 6, 12, 24 })
         {
+            if (area.getHeight() < 80.0f && db != 6)
+                continue;
             g.setColour (style.ink.withAlpha (0.09f));
             g.fillRect (0.0f, yFor ((float) -db), area.getWidth(), 1.0f);
             g.setColour (style.ink.withAlpha (0.4f));

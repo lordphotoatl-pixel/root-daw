@@ -614,6 +614,14 @@ PitchEditor::~PitchEditor()
 const Clip* PitchEditor::getClip() const
 {
     const auto* clip = c.session.getProject().findClip (c.view.selectedClip);
+    if (clip != nullptr && ! clip->isNotes)
+        return clip;
+    // Nothing chosen: the first recording on the track.
+    if (const auto* track = c.session.getProject().findTrack (c.view.selectedTrack))
+        for (const auto& candidate : track->clips)
+            if (! candidate.isNotes)
+                if (clip == nullptr || clip->isNotes || candidate.start < clip->start)
+                    clip = &candidate;
     return clip != nullptr && ! clip->isNotes ? clip : nullptr;
 }
 
@@ -729,7 +737,10 @@ void PitchEditor::resized()
 
     vertical.setBounds (area.removeFromRight (11).withTrimmedBottom (11));
     horizontal.setBounds (area.removeFromBottom (11).withTrimmedLeft (kNames));
+    const bool first = sheet->getHeight() == 0;
     sheet->setBounds (area);
+    if (first)
+        sheet->show (getClip());
     sheet->setTop (sheet->top);
     updateScrollBars();
 }

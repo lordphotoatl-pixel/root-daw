@@ -64,9 +64,10 @@ private:
 };
 
 //==============================================================================
-Inspector::Inspector (Context context) : c (context), liquid (context)
+Inspector::Inspector (Context context) : c (context), liquid (context), spectrum (context)
 {
     addAndMakeVisible (liquid);
+    addChildComponent (spectrum);
     name.setFont (font (18.0f, Weight::semibold));
     name.setEditable (false, true, false);
     name.setTooltip ("Double-click to rename");
@@ -172,13 +173,16 @@ void Inspector::addMachine()
             {
                 const auto section = info.kind == DeviceKind::instrument ? juce::String ("Instruments") : info.kind == DeviceKind::notes ? juce::String ("Note machines") : info.section;
                 order.addIfNotAlreadyThere (section);
-                sections[section].addItem (info.name + "    " + info.category, [this, id = info.id]
+                juce::PopupMenu::Item item (info.name);
+                item.shortcutKeyDescription = info.category;
+                item.action = [this, id = info.id]
                 {
                     const int target = c.view.selectedTrack;
                     if (const auto* chain = c.session.getProject().findChain (target); chain != nullptr && (int) chain->size() >= Project::kMaxDevices)
                         return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
                     c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (target, id); });
-                });
+                };
+                sections[section].addItem (std::move (item));
             }
         for (const auto& section : order)
             if (order.size() == 1)
@@ -349,7 +353,9 @@ void Inspector::resized()
     auto bottom = area.removeFromBottom (clipHeight);
     clipTop = clipHeight > 0 ? bottom.getY() : 0;
 
-    liquid.setBounds (area.removeFromTop (juce::jlimit (56, 104, area.getHeight() / 5)));
+    // The drops take what room nothing else needs.
+    const int others = 190 + 25 * (int) sends.size() + 32 * (int) devices.size();
+    liquid.setBounds (area.removeFromTop (juce::jlimit (56, showsMix ? 104 : 230, area.getHeight() - others - (showsMix ? 220 : 10))));
     area.removeFromTop (8);
     if (mute.isVisible())
     {
@@ -393,6 +399,17 @@ void Inspector::resized()
     }
     area.removeFromTop (3);
     add.setBounds (area.removeFromTop (27));
+    // What room is left shows the whole mix.
+    area.removeFromTop (10);
+    if (clipHeight > 0)
+        area.removeFromBottom (8);
+    spectrum.setVisible (showsMix && area.getHeight() >= 100);
+    if (spectrum.isVisible())
+    {
+        area = area.withTop (juce::jmax (area.getY(), area.getBottom() - 210));
+        captions.push_back ({ "The whole mix", area.removeFromTop (20) });
+        spectrum.setBounds (area);
+    }
 
     if (clip != nullptr)
     {

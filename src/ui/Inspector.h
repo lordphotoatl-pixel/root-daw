@@ -17,6 +17,8 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    /** Whether the frequencies of the mix go at the bottom: not when the mixer has them. */
+    void setShowsMix (bool shows)    { if (std::exchange (showsMix, shows) != shows) resized(); }
     static constexpr int kWidth = 248;
 
 private:
@@ -33,6 +35,7 @@ private:
 
     Context c;
     Liquid liquid;
+    SpectrumView spectrum;
     juce::Label name;
     LetterButton arm { "R", "Arm for recording", Colours::record }, mute { "M", "Mute", Colours::mute }, solo { "S", "Solo", Colours::solo };
     LetterButton listen { "Listen", "Hear the input live. Use headphones, or a microphone will feed back", Colours::listen };
@@ -46,6 +49,7 @@ private:
     MenuSlider gain, fadeIn, fadeOut;
     juce::Label gainValue, fadeInValue, fadeOutValue, clipName;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> captions;
+    bool showsMix = true;
     int shownTrack = 0, clipTop = 0;
 };
 

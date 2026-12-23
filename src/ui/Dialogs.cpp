@@ -62,7 +62,7 @@ public:
         for (const auto& row : rows)
             g.drawText (row.name, 20, row.box->getY(), 120, row.box->getHeight(), juce::Justification::centredLeft, false);
         g.setFont (font (14.0f));
-        g.drawFittedText (note, 20, 40 * (int) rows.size() + 18, getWidth() - 40, 36, juce::Justification::topLeft, 2);
+        g.drawFittedText (note, 20, 40 * (int) rows.size() + 18, getWidth() - 40, 36, juce::Justification::topLeft, 2, 1.0f);
     }
 
     void resized() override
@@ -186,7 +186,6 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        paintSheet (g, *this);
         g.setColour (Colours::text);
         g.setFont (font (16.0f, Weight::semibold));
         g.drawText ("Folders with VST3 plugins", 20, 14, 400, 22, juce::Justification::centredLeft, false);
@@ -265,7 +264,6 @@ public:
     void resized() override    { licence.setBounds (20, 222, 400, 24); }
     void paint (juce::Graphics& g) override
     {
-        paintSheet (g, *this);
         auto area = getLocalBounds().reduced (24, 20);
         auto title = area.removeFromTop (54);
         drawLogoTile (g, App::root, title.removeFromLeft (54).toFloat());
@@ -279,26 +277,60 @@ public:
         g.setColour (Colours::text);
         g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"
                           "Root is shared under the GNU Affero General Public License, version 3. You may use it, study it, change it and pass it on under the same terms. It comes with no warranty.",
-                          area.removeFromTop (84), juce::Justification::topLeft, 7);
+                          area.removeFromTop (84), juce::Justification::topLeft, 7, 1.0f);
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
+        g.drawFittedText ("Made with JUCE. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2, 1.0f);
     }
 
 private:
     juce::HyperlinkButton licence { "Read the licence", juce::URL ("https://www.gnu.org/licenses/agpl-3.0.html") };
 };
 
-void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devices, int page)
+/** How Root looks and moves. */
+class LookPage : public juce::Component
 {
-    auto tabs = std::make_unique<juce::TabbedComponent> (juce::TabbedButtonBar::TabsAtTop);
+public:
+    explicit LookPage (juce::PropertiesFile& settings)
+    {
+        lively.setButtonText ("Moving liquid");
+        lively.setToggleState (glass::isLively(), juce::dontSendNotification);
+        lively.onClick = [this, &settings]
+        {
+            glass::setLively (lively.getToggleState());
+            settings.setValue ("lively", glass::isLively());
+        };
+        addAndMakeVisible (lively);
+    }
+    void resized() override    { lively.setBounds (20, 18, 300, 28); }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (Colours::muted);
+        g.setFont (font (14.5f));
+        g.drawFittedText ("The drops in the pictures move with the sound. Turn this off if Root feels slow on this computer. The sound itself is the same either way.",
+                          juce::Rectangle<int> (24, 50, getWidth() - 48, 60), juce::Justification::topLeft, 3, 1.0f);
+    }
+
+private:
+    juce::ToggleButton lively;
+};
+
+void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devices, juce::PropertiesFile& settings, int page)
+{
+    struct Sheet : juce::TabbedComponent
+    {
+        Sheet() : TabbedComponent (juce::TabbedButtonBar::TabsAtTop) {}
+        void paint (juce::Graphics& g) override    { paintSheet (g, *this); }
+    };
+    auto tabs = std::make_unique<Sheet>();
     tabs->setTabBarDepth (34);
     tabs->setOutline (0);
-    tabs->setColour (juce::TabbedComponent::backgroundColourId, lookOf (currentApp()).darkest);
+    tabs->setColour (juce::TabbedComponent::backgroundColourId, juce::Colours::transparentBlack);
     auto* audio = new juce::AudioDeviceSelectorComponent (devices, 0, 64, 1, 2, true, false, false, false);
     tabs->addTab ("Audio", juce::Colours::transparentBlack, audio, true);
     tabs->addTab ("Plugins", juce::Colours::transparentBlack, new PluginPage(), true);
+    tabs->addTab ("Look", juce::Colours::transparentBlack, new LookPage (settings), true);
     tabs->addTab ("About Root", juce::Colours::transparentBlack, new AboutPage(), true);
     tabs->setSize (580, 540);
     tabs->setCurrentTabIndex (page);

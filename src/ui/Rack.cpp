@@ -499,7 +499,8 @@ public:
             band.removeFromLeft (juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (21.0f, Weight::semibold), info.name)) + 14);
             g.setFont (font (14.0f));
             g.setColour (Colours::muted);
-            g.drawText (info.blurb, band.withTrimmedTop (3), juce::Justification::centredLeft, true);
+            if (band.getWidth() > 130)
+                g.drawText (info.blurb, band.withTrimmedTop (3), juce::Justification::centredLeft, true);
         }
 
         if (info.plugin)
@@ -510,7 +511,7 @@ public:
             g.drawText (info.category, area.removeFromTop (20), juce::Justification::centred, true);
             if (info.missing)
                 g.drawFittedText (juce::String ("This plugin isn't on this computer. ") + (info.kind == DeviceKind::instrument ? "It stays silent" : "Sound passes through")
-                                      + ", and its settings are kept.", area, juce::Justification::centred, 4);
+                                      + ", and its settings are kept.", area, juce::Justification::centred, 4, 1.0f);
         }
         paintMeter (g);
     }
@@ -658,7 +659,10 @@ public:
             presets.setBounds (remove.getBounds().translated (-24, 0));
             if (big)
             {
+                // Beside the name, or under it when there is no room.
                 auto row = juce::Rectangle<int> (presets.getX() - 180, grille.getY() + 8, 174, 27);
+                if (grille.getWidth() < 440)
+                    row.setPosition (grille.getX() + 8, grille.getBottom() - 36);
                 after.setBounds (row.removeFromRight (30));
                 before.setBounds (row.removeFromRight (30));
                 row.removeFromRight (6);
@@ -857,7 +861,7 @@ private:
 
     Context c;
     const Size size;
-    const bool pedal = info.look == "pedal", amp = info.look == "amp";
+    const bool pedal = info.look == "pedal" && size == Size::full, amp = info.look == "amp" && size != Size::card;
     const ModuleStyle style;
     juce::Rectangle<int> grille, controls;
     std::vector<std::unique_ptr<Knob>> knobs;
@@ -975,7 +979,7 @@ void Catalogue::paint (juce::Graphics& g)
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.5f));
-        g.drawFittedText (search.isEmpty() ? juce::String ("No plugins yet. Press Plugins below to look for them.") : "Nothing matches \"" + search.getText() + "\".", list.getBounds().removeFromTop (50).reduced (12, 0), juce::Justification::centredLeft, 2);
+        g.drawFittedText (search.isEmpty() ? juce::String ("No plugins yet. Press Plugins below to look for them.") : "Nothing matches \"" + search.getText() + "\".", list.getBounds().removeFromTop (50).reduced (12, 0), juce::Justification::centredLeft, 2, 1.0f);
     }
 }
 
@@ -1081,6 +1085,7 @@ Rack::Rack (Context context, Catalogue& list, bool cards)
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (9);
     addAndMakeVisible (viewport);
+    addAndMakeVisible (picker);
     c.session.addChangeListener (this);
     c.view.addChangeListener (this);
     startTimerHz (30);
@@ -1141,7 +1146,7 @@ void Rack::changeListenerCallback (juce::ChangeBroadcaster*)
                 next.push_back (std::move (*found));
             else if (const auto* info = findDevice (device.type))
             {
-                next.push_back (std::make_unique<DevicePanel> (c, device, *info, showCards ? DevicePanel::Size::card : DevicePanel::Size::full));
+                next.push_back (std::make_unique<DevicePanel> (c, device, *info, showCards || (info->look == "amp" && catalogue.module == "stomp") ? DevicePanel::Size::card : DevicePanel::Size::full));
                 content.addAndMakeVisible (*next.back());
                 keepKeyboardFree (*next.back());
             }
@@ -1236,7 +1241,6 @@ void Rack::timerCallback()
 
 void Rack::paint (juce::Graphics& g)
 {
-    auto heading = getLocalBounds().removeFromTop (kHeading).withTrimmedLeft (10);
     const auto& p = c.session.getProject();
     const auto* track = p.findTrack (c.view.selectedTrack);
     const bool master = c.view.selectedTrack == Project::kMaster;
@@ -1247,13 +1251,6 @@ void Rack::paint (juce::Graphics& g)
         g.drawText ("Pick a track to see its machines.", viewport.getBounds(), juce::Justification::centred, true);
         return;
     }
-    g.setColour (track != nullptr ? juce::Colour (track->colour) : Colours::muted);
-    glass::drawLight (g, heading.removeFromLeft (10).toFloat().getCentre(), 10.0f, track != nullptr ? juce::Colour (track->colour) : Colours::text, 1.0f);
-    heading.removeFromLeft (8);
-    g.setColour (Colours::text);
-    g.setFont (font (15.0f, Weight::semibold));
-    const auto name = track != nullptr ? track->name : juce::String ("Master");
-    g.drawText (name, heading, juce::Justification::centredLeft, true);
     if (panels.empty())
     {
         g.setColour (Colours::muted);
@@ -1325,7 +1322,9 @@ void Rack::itemDropped (const SourceDetails& details)
 void Rack::resized()
 {
     auto area = getLocalBounds();
-    chains.setBounds (area.removeFromTop (kHeading).removeFromRight (96).reduced (4, 4));
+    auto top = area.removeFromTop (kHeading);
+    chains.setBounds (top.removeFromRight (96).reduced (4, 4));
+    picker.setBounds (top.removeFromLeft (juce::jmin (260, top.getWidth())).translated (0, 0));
     viewport.setBounds (area);
 
     const auto layOut = [&] (int height)
@@ -1351,6 +1350,7 @@ Feature::Feature (Context context, std::function<bool (const DeviceInfo&)> which
 {
     for (const auto& [type, label] : offers)
     {
+        jassert (findDevice (type) != nullptr);
         auto button = std::make_unique<juce::TextButton> (label);
         button->onClick = [this, type = type]
         {
@@ -1426,7 +1426,12 @@ void Feature::paint (juce::Graphics& g)
     auto area = getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 30, 420), 44);
     if (! buttons.empty())
         area.translate (0, -28);
-    g.drawFittedText (c.session.getProject().findChain (c.view.selectedTrack) == nullptr ? juce::String ("Pick a track first.") : invitation, area, juce::Justification::centred, 3);
+    juce::AttributedString text;
+    text.setJustification (juce::Justification::centred);
+    text.setWordWrap (juce::AttributedString::byWord);
+    text.setLineSpacing (4.0f);
+    text.append (c.session.getProject().findChain (c.view.selectedTrack) == nullptr ? juce::String ("Pick a track first.") : invitation, font (16.0f), Colours::text.withAlpha (0.8f));
+    text.draw (g, area.toFloat());
 }
 
 void Feature::resized()

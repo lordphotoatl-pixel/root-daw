@@ -121,6 +121,9 @@ public:
         g.setColour (Colours::line);
         g.fillRect (0, h - 1, w, 1);
     }
+    void drawAlertBox (juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>& textArea, juce::TextLayout&) override;
+    void drawFileBrowserRow (juce::Graphics&, int width, int height, const juce::File&, const juce::String& name, juce::Image* icon, const juce::String& size,
+                             const juce::String& time, bool isFolder, bool isSelected, int index, juce::DirectoryContentsDisplayComponent&) override;
     void drawPopupMenuBackgroundWithOptions (juce::Graphics&, int width, int height, const juce::PopupMenu::Options&) override;
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int width, int height, bool vertical, int start, int size, bool over, bool down) override;
     void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;

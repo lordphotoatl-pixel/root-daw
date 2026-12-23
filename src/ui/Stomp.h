@@ -1,6 +1,6 @@
 #pragma once
 
-#include "View.h"
+#include "Controls.h"
 #include <bitset>
 
 namespace root
@@ -29,13 +29,14 @@ private:
     void updateChords();
 
     Context c;
+    TrackPicker picker { c, false };
     juce::ComboBox kind, style, key, scale;
     juce::TextButton lower { "-" }, higher { "+" }, find { "Find an instrument" };
     std::vector<std::unique_ptr<juce::TextButton>> chords;
     std::unique_ptr<Surface> surface;
     juce::String shownKind, shownDevice, chordNames;
     int octave = 4, shownTrack = 0, chosenChord = -1;
-    juce::Rectangle<int> chordArea, octaveArea;
+    juce::Rectangle<int> octaveArea;
 };
 
 /** A keyboard to go along the bottom of a page. */

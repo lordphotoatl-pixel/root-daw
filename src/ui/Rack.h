@@ -1,6 +1,6 @@
 #pragma once
 
-#include "View.h"
+#include "Controls.h"
 
 namespace root
 {
@@ -96,6 +96,7 @@ private:
     juce::Component& content;
     juce::Viewport viewport;
     juce::TextButton chains { "Chains" };
+    TrackPicker picker { c, true };
     std::vector<std::unique_ptr<DevicePanel>> panels;
     int shownTrack = 0, dropIndex = -1;
 };

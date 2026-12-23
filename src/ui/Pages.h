@@ -153,19 +153,25 @@ private:
 };
 
 /** The voice: its pitch, its space, the first sliders to reach for, every take, and all the machines. */
-class EchoPage : public Page
+class EchoPage : public Page, private juce::ChangeListener
 {
 public:
     explicit EchoPage (Context context);
+    ~EchoPage() override;
+    void visibilityChanged() override;
     void showTakes()    { choose (0); }
     void showPitch()    {}
     bool handleKey (const juce::KeyPress&, juce::Component*) override;
     void resized() override;
 
 private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void choose (int view);
+    Context c;
     PitchEditor pitch;
     Feature space;
+    TrackPicker picker;
+    juce::ComboBox clips;
     VoicePanel voice;
     TakeList takes;
     Catalogue catalogue { "echo" };

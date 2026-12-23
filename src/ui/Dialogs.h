@@ -17,7 +17,7 @@ struct ExportPlan
 void showExportOptions (juce::Component& parent, juce::PropertiesFile&, const Project&, std::function<void (ExportPlan)> then);
 
 /** Audio devices, plugins, and what Root is. */
-void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager&, int page);
+void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager&, juce::PropertiesFile& settings, int page);
 
 void showShortcuts (juce::Component& parent);
 

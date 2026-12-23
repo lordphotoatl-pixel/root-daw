@@ -634,7 +634,7 @@ PlayView::PlayView (Context context) : c (context)
     lower.onClick = [this] { octave = juce::jmax (1, octave - 1); surface->setOctave (octave); repaint(); };
     higher.onClick = [this] { octave = juce::jmin (6, octave + 1); surface->setOctave (octave); repaint(); };
     find.onClick = [this] { onFindInstrument(); };
-    for (auto* child : std::initializer_list<juce::Component*> { &kind, &style, &key, &scale, &lower, &higher })
+    for (auto* child : std::initializer_list<juce::Component*> { &picker, &kind, &style, &key, &scale, &lower, &higher })
         addAndMakeVisible (child);
     addChildComponent (find);
     for (int i = 0; i < 8; ++i)
@@ -780,58 +780,53 @@ void PlayView::timerCallback()
 void PlayView::paint (juce::Graphics& g)
 {
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
-    auto heading = getLocalBounds().removeFromTop (kBar).withTrimmedLeft (12);
+    auto heading = getLocalBounds().removeFromTop (kBar).withLeft (picker.getRight() + 8).withTrimmedRight (find.isVisible() ? 170 : 6);
     if (track == nullptr)
     {
         g.setColour (Colours::muted);
         g.setFont (font (15.0f));
-        g.drawText ("Pick a track to play.", heading.withTrimmedLeft (4), juce::Justification::centredLeft, true);
+        g.drawText ("Pick a track to play.", heading, juce::Justification::centredRight, true);
         return;
     }
-    glass::drawLight (g, heading.removeFromLeft (10).toFloat().getCentre(), 10.0f, juce::Colour (track->colour), 1.0f);
-    heading.removeFromLeft (8);
-    g.setColour (Colours::text);
-    g.setFont (font (15.0f, Weight::semibold));
-    g.drawText (track->name, heading.removeFromLeft (150), juce::Justification::centredLeft, true);
     if (surface->usesOctave())
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
         g.drawText ("Octave " + juce::String (octave), octaveArea, juce::Justification::centred, false);
     }
-    auto hint = heading.withLeft (octaveArea.getRight() + 40).withRight (getWidth() - (find.isVisible() ? 176 : 12));
     g.setFont (font (14.0f));
     g.setColour (find.isVisible() ? kAccent : Colours::muted);
-    g.drawText (find.isVisible() ? juce::String ("Nothing on this track plays notes yet.") : surface->getHint(), hint, juce::Justification::centredRight, true);
+    g.drawText (find.isVisible() ? juce::String ("Nothing here plays notes yet") : surface->getHint(), heading, juce::Justification::centredRight, true);
 }
 
 void PlayView::resized()
 {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop (kBar).reduced (8, 4).withTrimmedLeft (174);
-    kind.setBounds (bar.removeFromLeft (100));
-    bar.removeFromLeft (14);
+    auto top = area.removeFromTop (kBar).reduced (0, 3);
+    picker.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 2)));
+    find.setBounds (top.removeFromRight (160));
+    auto bar = area.removeFromTop (kBar).reduced (0, 4);
+    const int spare = juce::jmax (0, bar.getWidth() - 460);
+    kind.setBounds (bar.removeFromLeft (100 + juce::jmin (30, spare / 3)));
+    bar.removeFromLeft (8);
     key.setBounds (bar.removeFromLeft (62));
     bar.removeFromLeft (4);
     scale.setBounds (bar.removeFromLeft (112));
-    bar.removeFromLeft (14);
-    lower.setBounds (bar.removeFromLeft (28));
-    octaveArea = bar.removeFromLeft (76);
-    higher.setBounds (bar.removeFromLeft (28));
-    find.setBounds (bar.removeFromRight (160));
+    higher.setBounds (bar.removeFromRight (28));
+    octaveArea = bar.removeFromRight (76);
+    lower.setBounds (bar.removeFromRight (28));
 
-    area.reduce (4, 0);
-    area.removeFromTop (4);
     if (! (shownDevice == "stomp.drums" && shownKind == "pads"))
     {
-        auto left = area.removeFromLeft (kChordWidth);
-        left.removeFromRight (8);
-        style.setBounds (left.removeFromTop (28));
-        left.removeFromTop (4);
-        const int height = left.getHeight() / 4;
+        // In a row when it's wide enough to read them.
+        auto row = area.removeFromTop (juce::jlimit (32, 44, area.getHeight() / 6)).reduced (0, 2);
+        style.setBounds (row.removeFromLeft (112).withSizeKeepingCentre (112, 28));
+        row.removeFromLeft (6);
+        const int count = surface != nullptr && surface->keepsChord() ? 8 : 7;
         for (int i = 0; i < 8; ++i)
-            chords[(size_t) i]->setBounds (juce::Rectangle<int> (left.getX() + (i % 2) * left.getWidth() / 2, left.getY() + i / 2 * height, left.getWidth() / 2, height).reduced (2));
+            chords[(size_t) i]->setBounds (juce::Rectangle<int>::leftTopRightBottom (row.getX() + row.getWidth() * juce::jmin (i, count - 1) / count, row.getY(), row.getX() + row.getWidth() * juce::jmin (i + 1, count) / count, row.getBottom()).reduced (2, 0));
     }
+    area.removeFromTop (4);
     if (surface != nullptr)
         surface->setBounds (area);
 }

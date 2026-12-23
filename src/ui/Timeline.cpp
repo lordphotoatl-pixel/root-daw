@@ -63,6 +63,7 @@ public:
         if (track == nullptr)
             return;
         name.setText (track->name, juce::dontSendNotification);
+        meter.setColour (juce::Colour (track->colour));
         arm.setToggleState (track->armed, juce::dontSendNotification);
         mute.setToggleState (track->mute, juce::dontSendNotification);
         solo.setToggleState (track->solo, juce::dontSendNotification);
@@ -157,8 +158,8 @@ public:
         if (c.view.selectedTrack == trackId)
             glass::draw (g, getLocalBounds().toFloat().reduced (3.0f, 3.0f), 14.0f, glass::Piece::card, juce::Colours::white, 0.10f);
         const juce::Colour colour (track->colour);
-        glass::drawLight (g, { 14.0f, (float) getHeight() * 0.5f + 16.0f }, 9.0f, colour, track->mute ? 0.15f : 1.0f);
-        g.setColour (colour.brighter (0.3f));
+        glass::drawLight (g, { 16.0f, 20.0f }, 10.0f, colour, track->mute ? 0.15f : 1.0f);
+        g.setColour (Colours::faint);
 
         int number = 1;
         for (const auto& t : p.tracks)
@@ -167,16 +168,16 @@ public:
                 break;
             ++number;
         }
-        g.setFont (font (15.0f, Weight::semibold));
-        g.drawText (juce::String (number), 4, 8, 22, 22, juce::Justification::centred, false);
+        g.setFont (font (12.5f, Weight::medium));
+        g.drawText (juce::String (number), 5, 36, 22, 18, juce::Justification::centred, false);
         if (track->hasInstrument() || track->isGroup)
         {
             g.setColour (Colours::muted);
             g.setFont (font (14.0f));
             const auto feeding = std::count_if (p.tracks.begin(), p.tracks.end(), [this] (const Track& t) { return t.output == trackId || t.findSend (trackId) != nullptr; });
-            g.drawText (! track->isGroup ? juce::String ("Plays from your keyboard")
-                          : feeding == 0 ? juce::String ("Group: nothing plays into it yet")
-                                         : "Group of " + juce::String ((int) feeding) + (feeding == 1 ? " track" : " tracks"), input.getBounds(), juce::Justification::centredLeft, true);
+            g.drawText (! track->isGroup ? juce::String ("Your keyboard")
+                          : feeding == 0 ? juce::String ("Empty group")
+                                         : "Group of " + juce::String ((int) feeding) + (feeding == 1 ? " track" : " tracks"), input.getBounds().withRight (track->isGroup || ! listen.isVisible() ? lines.getX() - 4 : input.getRight()).withTrimmedLeft (6), juce::Justification::centredLeft, true);
         }
         g.setColour (Colours::line);
         g.fillRect (0, getHeight() - 1, getWidth(), 1);
@@ -185,20 +186,23 @@ public:
     void resized() override
     {
         auto area = getLocalBounds().withTrimmedBottom (1).withTrimmedLeft (10).withTrimmedRight (6);
-        meter.setBounds (area.removeFromRight (20).reduced (3, 10));
-        name.setBounds (area.removeFromTop (34).withTrimmedLeft (20).withTrimmedTop (6));
-        auto buttons = area.removeFromTop (22);
-        arm.setBounds (buttons.removeFromLeft (34));
-        for (auto* button : { &mute, &solo })
+        meter.setBounds (area.removeFromRight (20).reduced (3, 8));
+        area.removeFromRight (4);
+        area.removeFromTop (8);
+        auto top = area.removeFromTop (24);
+        for (auto* button : { &solo, &mute, &arm })
         {
-            buttons.removeFromLeft (4);
-            button->setBounds (buttons.removeFromLeft (28));
+            button->setBounds (top.removeFromRight (26).reduced (0, 1));
+            top.removeFromRight (3);
         }
-        buttons.removeFromLeft (4);
-        lines.setBounds (buttons.removeFromRight (30).withTrimmedRight (6));
-        listen.setBounds (buttons.removeFromLeft (56));
-        area.removeFromTop (5);
-        input.setBounds (area.removeFromTop (21).withTrimmedRight (6));
+        name.setBounds (top.withTrimmedLeft (14));
+        area.removeFromTop (4);
+        auto bottom = area.removeFromTop (22).withTrimmedLeft (18);
+        lines.setBounds (bottom.removeFromRight (26));
+        bottom.removeFromRight (3);
+        listen.setBounds (bottom.removeFromRight (55));
+        bottom.removeFromRight (4);
+        input.setBounds (bottom);
     }
 
     const int trackId;

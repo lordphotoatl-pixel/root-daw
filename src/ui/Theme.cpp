@@ -446,7 +446,7 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
     {
         // Filled from where it does nothing, so it's plain which way it has been moved.
         const float middle = (float) y + (float) height * 0.5f;
-        const float rest = slider.isDoubleClickReturnEnabled() ? (float) slider.getPositionOfValue (slider.getDoubleClickReturnValue()) : (float) x;
+        const float rest = slider.isDoubleClickReturnEnabled() ? (float) slider.getPositionOfValue (slider.getDoubleClickReturnValue()) : slider.getProperties().contains ("unused") ? position : (float) x;
         const auto tube = juce::Rectangle<float> ((float) x - 5.0f, middle - 3.5f, (float) width + 10.0f, 7.0f);
         glass::draw (g, tube, 3.5f, glass::Piece::tube);
         const auto colour = slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (alpha);
@@ -504,6 +504,36 @@ void Theme::drawTooltip (juce::Graphics& g, const juce::String& text, int width,
     g.setColour (Colours::text);
     g.setFont (font (13.5f));
     g.drawFittedText (text, 8, 0, width - 16, height, juce::Justification::centredLeft, 3);
+}
+
+void Theme::drawAlertBox (juce::Graphics& g, juce::AlertWindow& window, const juce::Rectangle<int>&, juce::TextLayout& text)
+{
+    paintSheet (g, window);
+    g.setColour (juce::Colours::white.withAlpha (0.3f));
+    g.drawRect (window.getLocalBounds(), 1);
+    text.draw (g, window.getLocalBounds().reduced (28, 26).withTrimmedBottom (window.getNumButtons() > 0 ? 50 : 0).toFloat());
+}
+
+void Theme::drawFileBrowserRow (juce::Graphics& g, int width, int height, const juce::File&, const juce::String& name, juce::Image*, const juce::String&, const juce::String&,
+                                bool isFolder, bool isSelected, int, juce::DirectoryContentsDisplayComponent&)
+{
+    if (isSelected)
+        glass::draw (g, { 0.0f, 0.5f, (float) width - 2.0f, (float) height - 1.0f }, 8.0f, glass::Piece::card, juce::Colours::white, 0.2f);
+    const float middle = (float) height * 0.5f;
+    juce::Path icon;
+    if (isFolder)
+    {
+        icon.addRoundedRectangle (6.0f, middle - 3.5f, 12.0f, 8.0f, 1.5f);
+        icon.addRoundedRectangle (6.0f, middle - 5.5f, 6.0f, 5.0f, 1.0f);
+    }
+    else
+        for (const auto& [x, tall] : { std::pair (6.0f, 3.0f), std::pair (9.0f, 8.0f), std::pair (12.0f, 5.0f), std::pair (15.0f, 10.0f) })
+            icon.addRoundedRectangle (x, middle - tall * 0.5f, 1.6f, tall, 0.8f);
+    g.setColour (accent().withAlpha (isFolder ? 0.6f : 0.9f));
+    g.fillPath (icon);
+    g.setColour (Colours::text);
+    g.setFont (font (14.0f));
+    g.drawText (name, 24, 0, width - 28, height, juce::Justification::centredLeft, true);
 }
 
 void Theme::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)

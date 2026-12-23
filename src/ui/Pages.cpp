@@ -55,6 +55,7 @@ SongPage::SongPage (Context context) : timeline (context), mixer (context), note
         addAndMakeVisible (child);
     addChildComponent (notes);
     tabs.onChosen = [this] (int which) { showDock (which); };
+    mixer.onLayout = [this] { inspector.setShowsMix (! mixer.isShowingMix()); };
     divider.onStart = [this] { heightBefore = dockHeight; };
     divider.onMove = [this] (int distance, bool live)
     {
@@ -99,13 +100,15 @@ void SongPage::place (bool live)
             mixer.setBounds (dock.withTrimmedTop (6));
     }
     timeline.setBounds (addPanel (area, 8));
+    inspector.setShowsMix (! mixer.isShowingMix());
     if (onLayout)
         onLayout (live);
 }
 
 //==============================================================================
 KilnPage::KilnPage (Context context)
-    : feature (context, {}, "Double-click a machine on the left, or drag it to the row below. The one you're working on is shown here."),
+    : feature (context, {}, "Double-click a machine on the left, or drag it to the row below. The one you're working on is shown here. Or start with one of these.",
+               { { "kiln.westfold", "WestFold" }, { "kiln.spinzforge", "SpinzForge" }, { "kiln.oxidetape", "OxideTape" }, { "kiln.fractaverb", "FractaVerb" } }),
       rack (context, catalogue, true), keys (makeKeyStrip (context))
 {
     for (auto* child : std::initializer_list<juce::Component*> { &catalogue, &feature, &rack, keys.get() })
@@ -144,7 +147,6 @@ VoicePanel::VoicePanel (Context context) : c (context)
         slider.setTitle (name);
         const auto* info = findDevice (type);
         const int index = info->findParam (param);
-        slider.setDoubleClickReturnValue (true, info->params[(size_t) index].initial);
         slider.setTooltip (info->name + ": " + info->params[(size_t) index].label + ". Moving it puts the machine on the track if it isn't there yet");
         slider.onDragStart = [this, r = row.get(), index]
         {
@@ -213,6 +215,14 @@ void VoicePanel::refresh()
                 if (device.type == row->type)
                     row->device = device.id;
         row->slider.setEnabled (chain != nullptr);
+        const auto* info = findDevice (row->type);
+        const auto& param = info->params[(size_t) info->findParam (row->param)];
+        const bool bothWays = param.text (0.0f).startsWith ("-") && ! param.text (1.0f).startsWith ("-");
+        row->slider.setDoubleClickReturnValue (row->device != 0 && bothWays, 0.5);
+        if (row->device == 0)
+            row->slider.getProperties().set ("unused", true);
+        else
+            row->slider.getProperties().remove ("unused");
         row->slider.setColour (juce::Slider::trackColourId, row->device != 0 ? Colours::echo : Colours::muted);
     }
     timerCallback();
@@ -236,7 +246,7 @@ void VoicePanel::timerCallback()
             text = info->params[(size_t) index].text ((float) row->slider.getValue());
         }
         else if (! row->slider.isMouseButtonDown())
-            row->slider.setValue (0.0, juce::dontSendNotification);
+            row->slider.setValue (info->params[(size_t) index].initial, juce::dontSendNotification);
         if (std::exchange (row->value, text) != text)
             repaint (row->caption.withRight (getWidth()));
     }
@@ -246,8 +256,7 @@ void VoicePanel::paint (juce::Graphics& g)
 {
     g.setColour (Colours::text);
     g.setFont (font (16.0f, Weight::semibold));
-    const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
-    g.drawText (track != nullptr ? "Voice of " + track->name : juce::String ("Voice"), 2, 0, getWidth() - 4, 24, juce::Justification::centredLeft, true);
+    g.drawText ("Voice", 2, 0, getWidth() - 4, 24, juce::Justification::centredLeft, true);
     for (const auto& row : rows)
     {
         g.setFont (font (13.5f));
@@ -274,14 +283,41 @@ void VoicePanel::resized()
 
 //==============================================================================
 EchoPage::EchoPage (Context context)
-    : pitch (context), space (context, [] (const DeviceInfo& info) { return info.id == "echo.space"; }, "Echoes in time with the song, and a room behind the voice.", { { "echo.space", "Add Echo Space" } }),
-      voice (context), takes (context), rack (context, catalogue, false)
+    : c (context), pitch (context), space (context, [] (const DeviceInfo& info) { return info.id == "echo.space"; }, "Echoes in time with the song, and a room behind the voice.", { { "echo.space", "Add Echo Space" } }),
+      picker (context, false), voice (context), takes (context), rack (context, catalogue, false)
 {
-    for (auto* child : std::initializer_list<juce::Component*> { &pitch, &space, &voice, &takes, &views })
+    for (auto* child : std::initializer_list<juce::Component*> { &picker, &clips, &pitch, &space, &voice, &takes, &views })
         addAndMakeVisible (child);
     addChildComponent (catalogue);
     addChildComponent (rack);
     views.onChosen = [this] (int view) { choose (view); };
+    clips.setTooltip ("Which recording on this track to tune");
+    clips.setTextWhenNoChoicesAvailable ("Nothing recorded here");
+    clips.onChange = [this] { if (const int id = clips.getSelectedId(); id > 0) c.view.select (c.view.selectedTrack, id); };
+    c.session.addChangeListener (this);
+    c.view.addChangeListener (this);
+}
+
+EchoPage::~EchoPage()
+{
+    c.view.removeChangeListener (this);
+    c.session.removeChangeListener (this);
+}
+
+void EchoPage::visibilityChanged()    { changeListenerCallback (nullptr); }
+
+void EchoPage::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    if (! isVisible())
+        return;
+    clips.clear (juce::dontSendNotification);
+    if (const auto* track = c.session.getProject().findTrack (c.view.selectedTrack))
+        for (const auto& clip : track->clips)
+            if (! clip.isNotes)
+                clips.addItem (clip.name + "    " + juce::String (clip.start, 1) + " s", clip.id);
+    clips.setTextWhenNothingSelected (clips.getNumItems() > 0 ? "Pick a recording" : "Nothing recorded here");
+    clips.setSelectedId (pitch.getClipId(), juce::dontSendNotification);
+    clips.setEnabled (clips.getNumItems() > 0);
 }
 
 void EchoPage::choose (int view)
@@ -306,7 +342,11 @@ void EchoPage::resized()
     area.removeFromBottom (kGap);
     space.setBounds (addPanel (area.removeFromRight (juce::jlimit (330, 460, area.getWidth() * 34 / 100))));
     area.removeFromRight (kGap);
-    pitch.setBounds (addPanel (area));
+    auto song = addPanel (area);
+    auto heading = song.removeFromTop (30);
+    clips.setBounds (heading.removeFromRight (juce::jmin (240, heading.getWidth() / 2)).withTrimmedBottom (2));
+    picker.setBounds (heading);
+    pitch.setBounds (song.withTrimmedTop (2));
 
     if (views.getChosen() == 0)
     {

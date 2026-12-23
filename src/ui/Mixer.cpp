@@ -266,9 +266,10 @@ public:
             const auto sendCount = track->sends.size();
             sends.show (sendCount == 0 ? "+ Send" : sendCount == 1 ? "1 send" : juce::String (sendCount) + " sends", sendCount > 0 ? Colours::text : Colours::faint);
             const auto* group = p.findTrack (track->output);
-            output.show ("to " + getOutputName (p, *track), group != nullptr ? juce::Colour (group->colour) : Colours::muted);
+            output.show ("to " + getOutputName (p, *track), group != nullptr ? juce::Colour (group->colour).brighter (0.6f) : Colours::muted);
             arm.setVisible (! track->isGroup);
             pan.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (track->colour));
+            meter.setColour (juce::Colour (track->colour));
             arm.setToggleState (track->armed, juce::dontSendNotification);
             arm.setEnabled (! c.session.isRecording());
             mute.setToggleState (track->mute, juce::dontSendNotification);
@@ -451,6 +452,7 @@ Mixer::Mixer (Context context) : c (context)
     addAndMakeVisible (*master);
     loudness = std::make_unique<LoudnessPanel> (c);
     addAndMakeVisible (*loudness);
+    addChildComponent (spectrum);
     c.session.addChangeListener (this);
     c.view.addChangeListener (this);
     changeListenerCallback (nullptr);
@@ -504,12 +506,19 @@ void Mixer::resized()
     master->setBounds (area.removeFromRight (kMasterWidth));
     loudness->setBounds (area.removeFromRight (kLoudnessWidth));
     area.removeFromRight (2);
-    viewport.setBounds (area);
     const int width = (int) strips.size() * kStripWidth;
+    // The frequencies of the whole mix, where the channels leave room.
+    const int spare = area.getWidth() - width - 12;
+    spectrum.setVisible (spare > 220);
+    if (spectrum.isVisible())
+        spectrum.setBounds (area.removeFromRight (juce::jmin (spare, 560)).reduced (4, 2));
+    viewport.setBounds (area);
     const int height = area.getHeight() - (width > area.getWidth() ? viewport.getScrollBarThickness() : 0);
     content.setSize (juce::jmax (1, width), juce::jmax (1, height));
     for (size_t i = 0; i < strips.size(); ++i)
         strips[i]->setBounds ((int) i * kStripWidth, 0, kStripWidth, height);
+    if (onLayout)
+        onLayout();
 }
 
 } // namespace root

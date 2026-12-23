@@ -443,7 +443,7 @@ void MainView::showSettings (int page)
 {
     if (session.isRecording())
         return showMessage ("Stop recording first.");
-    showSettingsWindow (*this, devices, page);
+    showSettingsWindow (*this, devices, settings, page);
 }
 
 void MainView::showProjectMenu()
@@ -478,14 +478,8 @@ void MainView::showProjectMenu()
     menu.addItem ("Show the project's folder", [this] { session.getProjectFile().revealToUser(); });
     menu.addSeparator();
     menu.addItem ("Keyboard shortcuts    F1", [this] { showShortcuts (*this); });
-    menu.addItem ("Moving liquid", true, glass::isLively(), [this]
-    {
-        glass::setLively (! glass::isLively());
-        settings.setValue ("lively", glass::isLively());
-        repaint();
-    });
     menu.addItem ("Settings", canEdit, false, [this] { showSettings(); });
-    menu.addItem ("About Root", canEdit, false, [this] { showSettings (2); });
+    menu.addItem ("About Root", canEdit, false, [this] { showSettings (3); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (titleBar.getMenuButton()).withDeletionCheck (*this));
 }
 

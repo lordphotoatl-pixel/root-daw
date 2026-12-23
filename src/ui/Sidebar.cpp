@@ -101,7 +101,13 @@ void Sidebar::showSounds (int group, juce::Component& near)
     const bool canEdit = ! c.session.isRecording();
     for (const auto& info : deviceCatalogue())
         if (belongs (info))
-            menu.addItem (info.name + "    " + info.category, canEdit, false, [this, &info] { addSound (info); });
+        {
+            juce::PopupMenu::Item item (info.name);
+            item.shortcutKeyDescription = info.category;
+            item.isEnabled = canEdit;
+            item.action = [this, &info] { addSound (info); };
+            menu.addItem (std::move (item));
+        }
 
     const auto chains = Presets::listChains();
     bool titled = false;
@@ -196,34 +202,29 @@ void Sidebar::paint (juce::Graphics& g)
     g.setColour (Colours::text);
     g.setFont (font (14.0f, Weight::semibold));
     g.drawText ("Output", heading, juce::Justification::centredLeft, false);
-    const auto& loudness = c.session.getLoudness();
-    const auto text = [] (float value, const char* unit) { return value <= -69.9f ? juce::String ("-") : juce::String (value, 1) + unit; };
-    g.setFont (font (13.0f));
-    g.setColour (Colours::muted);
-    g.drawText (text (loudness.getShortTerm(), " LUFS"), heading, juce::Justification::centredRight, false);
-    area.removeFromTop (5);
+    area.removeFromTop (8);
+    auto tubes = area.removeFromLeft (44).withTrimmedLeft (4);
     for (size_t i = 0; i < 2; ++i)
     {
-        const auto tube = area.removeFromTop (9).toFloat();
-        area.removeFromTop (4);
-        glass::draw (g, tube, 4.5f, glass::Piece::tube);
-        const auto inside = tube.reduced (1.5f);
-        const auto place = [&] (float db) { return inside.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-        if (const float width = place (level[i]); width > 2.0f)
-        {
-            const auto colour = level[i] > -1.0f ? Colours::record : accent();
-            g.setGradientFill (juce::ColourGradient (colour.withMultipliedBrightness (0.45f), inside.getX(), 0.0f, colour.brighter (0.5f), inside.getRight(), 0.0f, false));
-            g.fillRoundedRectangle (inside.withWidth (width), 3.0f);
-        }
-        if (held[i] > -59.5f)
-        {
-            g.setColour (Colours::text);
-            g.fillRect (inside.getX() + place (held[i]) - 1.0f, inside.getY(), 1.5f, inside.getHeight());
-        }
+        const auto tube = tubes.removeFromLeft (14).toFloat();
+        tubes.removeFromLeft (6);
+        const auto place = [] (float db) { return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
+        glass::drawTube (g, tube, place (level[i]), place (held[i]), level[i] > -1.0f ? Colours::record : accent());
     }
-    g.setFont (font (12.5f));
-    g.setColour (loudness.getTruePeak() > -1.0f ? Colours::mute : Colours::faint);
-    g.drawText ("Peak " + text (loudness.getTruePeak(), " dB"), area.removeFromTop (17), juce::Justification::centredLeft, false);
+    area.removeFromLeft (12);
+    const auto& loudness = c.session.getLoudness();
+    const auto show = [&] (float value, const char* unit, bool tooMuch)
+    {
+        auto cell = area.removeFromTop (area.getHeight() > 60 ? 44 : 36);
+        g.setColour (tooMuch ? Colours::mute : Colours::text);
+        g.setFont (font (23.0f, Weight::medium));
+        g.drawText (value <= -69.9f ? juce::String ("-") : juce::String (value, 1), cell.removeFromTop (24), juce::Justification::centredLeft, false);
+        g.setColour (Colours::muted);
+        g.setFont (font (12.5f));
+        g.drawText (unit, cell.removeFromTop (15), juce::Justification::centredLeft, false);
+    };
+    show (loudness.getShortTerm(), "LUFS", false);
+    show (loudness.getTruePeak(), "dB true peak", loudness.getTruePeak() > -1.0f);
 }
 
 void Sidebar::resized()
@@ -231,7 +232,7 @@ void Sidebar::resized()
     auto area = getLocalBounds();
     for (auto& item : apps)
         item->setBounds (area.removeFromTop (40));
-    outputArea = area.removeFromBottom (80);
+    outputArea = area.removeFromBottom (124);
     area.removeFromTop (8);
     const bool roomy = area.getHeight() > 420;
     area.removeFromTop (24);
