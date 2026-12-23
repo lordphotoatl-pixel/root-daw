@@ -51,7 +51,11 @@ public:
 
     AudioDataPtr get (const juce::File& file) const;
     void put (const AudioDataPtr& data);
-    void clear()    { loaded.clear(); }
+    void clear()    { loaded.clear(); tuned.clear(); }
+
+    /** The retuned version of a clip's audio, or null if there is none yet. */
+    AudioDataPtr getTuned (int clipId) const    { const auto found = tuned.find (clipId); return found != tuned.end() ? found->second : nullptr; }
+    void setTuned (std::map<int, AudioDataPtr> versions)    { tuned = std::move (versions); }
 
     juce::String getWildcard() const    { return formats.getWildcardForAllFormats(); }
     bool canRead (const juce::File& file) const;
@@ -59,6 +63,7 @@ public:
 private:
     mutable juce::AudioFormatManager formats;
     std::map<juce::String, AudioDataPtr> loaded;
+    std::map<int, AudioDataPtr> tuned;
 };
 
 } // namespace root

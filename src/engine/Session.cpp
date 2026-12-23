@@ -86,7 +86,9 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
                 }
                 continue;
             }
-            auto data = pool.get (clip.file);
+            auto data = clip.isTuned() ? pool.getTuned (clip.id) : nullptr;
+            if (data == nullptr || data->file != clip.file)
+                data = pool.get (clip.file);
             if (data == nullptr || std::abs (data->sampleRate - rate) > 0.01)
                 continue;
 
@@ -107,6 +109,22 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
             const bool cutEnd = out.offset + out.length < data->buffer.getNumSamples() - 1;
             if (cutStart && ! joinsPrevious)  out.fadeIn  = juce::jmax (out.fadeIn, declick);
             if (cutEnd && ! joinsNext)        out.fadeOut = juce::jmax (out.fadeOut, declick);
+            // Where two different recordings meet, they cross over for 10 ms instead of dipping to silence.
+            if (! renderTrack.clips.empty() && clip.fadeIn <= 0.0 && ! joinsPrevious && i > 0 && track.clips[i - 1].fadeOut <= 0.0
+                 && std::abs (track.clips[i - 1].end() - clip.start) < 1.0e-6 && ! track.clips[i - 1].isNotes)
+            {
+                auto& last = renderTrack.clips.back();
+                const auto half = juce::jmin (toSamples (0.005, rate), out.offset, last.data->buffer.getNumSamples() - last.offset - last.length, juce::jmin (last.length, out.length) / 2);
+                if (half > 0)
+                {
+                    last.length += half;
+                    last.fadeOut = half * 2;
+                    out.start -= half;
+                    out.offset -= half;
+                    out.length += half;
+                    out.fadeIn = half * 2;
+                }
+            }
             renderTrack.clips.push_back (std::move (out));
         }
         std::sort (renderTrack.notes.begin(), renderTrack.notes.end(), [] (const RenderNote& a, const RenderNote& b)
@@ -126,6 +144,9 @@ Session::Session (Engine& e) : engine (e)
         if (auto* self = weak.get())
         {
             self->pool.clear();
+            self->tuned.clear();
+            self->voices.clear();
+            ++self->voiceGeneration;
             self->loadProjectAudio();
             self->rebuild();
             self->sendChangeMessage();
@@ -149,6 +170,7 @@ Session::~Session()
 void Session::resetFor (Project newProject, const juce::File& file)
 {
     ++generation;
+    ++voiceGeneration;
     engine.stop();
     engine.seek (0);
     project = std::move (newProject);
@@ -160,6 +182,8 @@ void Session::resetFor (Project newProject, const juce::File& file)
     levels.clear();
     liveWaveforms.clear();
     missing.clear();
+    tuned.clear();
+    voices.clear();
     pool.clear();
     dirty = false;
     loadProjectAudio();
@@ -217,6 +241,7 @@ juce::Result Session::save()
 void Session::rebuild()
 {
     const double rate = engine.getSampleRate();
+    tuneVoices();
     engine.bpm         = project.bpm;
     engine.beatsPerBar = project.beatsPerBar;
     engine.beatUnit    = project.beatUnit;
@@ -347,13 +372,106 @@ bool Session::redo()
 }
 
 //==============================================================================
+VoiceTracePtr Session::getVoice (const juce::File& file)
+{
+    const auto path = file.getFullPathName();
+    if (const auto found = voices.find (path); found != voices.end())
+        return found->second;
+    const auto audio = pool.get (file);
+    if (audio == nullptr)
+        return {};
+
+    voices[path] = nullptr;
+    ++jobsInFlight;
+    juce::WeakReference<Session> weak (this);
+    loader.addJob ([weak, asked = voiceGeneration, audio, path]
+    {
+        const auto trace = traceVoice (*audio);
+        juce::MessageManager::callAsync ([weak, asked, path, trace]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+            if (asked != self->voiceGeneration)
+                return;
+            self->voices[path] = trace;
+            self->rebuild();   // clips may be waiting for this to be tuned
+            self->sendChangeMessage();
+        });
+    });
+    return {};
+}
+
+/** Starts working out the sound of every clip whose tuning has changed. Until it's ready the last version plays. */
+void Session::tuneVoices()
+{
+    std::map<int, AudioDataPtr> ready;
+    std::map<int, Tuned> kept;
+    for (const auto& track : project.tracks)
+        for (const auto& clip : track.clips)
+        {
+            if (! clip.isTuned())
+                continue;
+            auto entry = std::move (tuned[clip.id]);
+            if (entry.file != clip.file)
+                entry = { {}, {}, clip.file, entry.busy };
+            if (entry.sound == nullptr || entry.notes != clip.tuning)
+                for (const auto* others : { &tuned, &kept })   // the other half of a split clip sounds the same
+                    for (const auto& [id, other] : *others)
+                        if (other.sound != nullptr && other.file == clip.file && other.notes == clip.tuning)
+                        {
+                            entry.sound = other.sound;
+                            entry.notes = other.notes;
+                        }
+
+            const auto audio = pool.get (clip.file);
+            if ((entry.sound == nullptr || entry.notes != clip.tuning) && ! entry.busy && audio != nullptr)
+                if (const auto trace = getVoice (clip.file))
+                {
+                    entry.busy = true;
+                    ++jobsInFlight;
+                    juce::WeakReference<Session> weak (this);
+                    loader.addJob ([weak, asked = voiceGeneration, id = clip.id, audio, trace, notes = clip.tuning, before = entry.sound, notesBefore = entry.notes]
+                    {
+                        const auto sound = tuneVoice (*audio, *trace, notes, before, notesBefore);
+                        juce::MessageManager::callAsync ([weak, asked, id, sound, notes]
+                        {
+                            auto* self = weak.get();
+                            if (self == nullptr)
+                                return;
+                            --self->jobsInFlight;
+                            if (asked == self->voiceGeneration)
+                                if (const auto found = self->tuned.find (id); found != self->tuned.end())
+                                {
+                                    found->second.busy = false;
+                                    if (found->second.file == sound->file)
+                                    {
+                                        found->second.sound = sound;
+                                        found->second.notes = notes;
+                                    }
+                                    self->rebuild();   // starts again if it has changed since
+                                }
+                            self->sendChangeMessage();
+                        });
+                    });
+                }
+            if (entry.sound != nullptr)
+                ready[clip.id] = entry.sound;
+            kept[clip.id] = std::move (entry);
+        }
+    tuned = std::move (kept);
+    pool.setTuned (std::move (ready));
+}
+
 void Session::loadProjectAudio()
 {
     std::set<juce::String> wanted;
     for (const auto& track : project.tracks)
-        for (const auto& clip : track.clips)
-            if (! clip.isNotes && pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
-                wanted.insert (clip.file.getFullPathName());
+        for (const auto* list : { &track.clips, &track.takes })
+            for (const auto& clip : *list)
+                if (! clip.isNotes && pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
+                    wanted.insert (clip.file.getFullPathName());
 
     if (wanted.empty())
         return;
@@ -491,6 +609,11 @@ juce::Result Session::startRecording (int countInBars)
 
     auto pass = std::make_shared<RecordPass>();
     pass->latency = engine.getLatencySamples();
+    if (project.loopOn && project.loopEnd - project.loopStart >= 0.5)
+    {
+        pass->loopFrom = toSamples (project.loopStart, engine.getSampleRate());
+        pass->loopTo = toSamples (project.loopEnd, engine.getSampleRate());
+    }
 
     const auto folder = getAudioFolder();
     if (folder.createDirectory().failed())
@@ -536,6 +659,7 @@ juce::Result Session::startRecording (int countInBars)
         return juce::Result::fail ("Arm a track first: press R on the track you want to record.");
 
     liveWaveforms.clear();
+    liveRound = 0;
     activePass = std::move (pass);
     rebuild();
     if (! engine.isPlaying())
@@ -631,25 +755,74 @@ void Session::finishRecording()
     {
         edit ([&] (Project& p)
         {
+            // Every time round is a take. The last one that got at least halfway goes on the track.
+            const auto keep = [&] (Track& track, std::vector<Clip> takes)
+            {
+                size_t best = 0;
+                for (size_t i = 0; i < takes.size(); ++i)
+                {
+                    takes[i].id = p.nextId++;
+                    if (i == 0 || takes[i].length >= 0.5 * (double) (pass->loopTo - pass->loopFrom) / rate)
+                        best = i;
+                    track.takes.push_back (takes[i]);
+                }
+                for (const size_t i : { (size_t) 0, best })    // the first holds the run-up to the loop
+                    if (i < takes.size() && (i == best || takes[0].start < takes[best].start))
+                        p.useTake (track.id, takes[i].id, takes[i].start, takes[i].end());
+            };
             for (const auto& [trackId, data] : recorded)
             {
                 auto* track = p.findTrack (trackId);
                 if (track == nullptr)
                     continue;
                 // Sound arrives late by the device's round trip. Skip that much, so the take lines up.
-                Clip clip;
-                clip.name   = data->file.getFileNameWithoutExtension();
-                clip.file   = data->file;
-                clip.start  = (double) start / rate;
-                clip.offset = pass->latency / rate;
-                clip.length = data->getLengthSeconds() - clip.offset;
-                p.placeClip (*track, std::move (clip));
+                std::vector<Clip> takes;
+                const auto total = data->buffer.getNumSamples() - (juce::int64) pass->latency;
+                const int rounds = pass->roundAt (total - 1) + 1;
+                for (int i = 0; i < rounds; ++i)
+                {
+                    const auto round = pass->goesRound() ? pass->getRound (i) : RecordPass::Round { start, 0, total };
+                    const auto length = juce::jmin (round.length, total - round.from);
+                    if (i > 0 && (double) length < 0.25 * rate)
+                        break;   // Stop came just after the loop went round
+                    Clip clip;
+                    clip.name   = data->file.getFileNameWithoutExtension() + (rounds > 1 ? "." + juce::String (i + 1) : juce::String());
+                    clip.file   = data->file;
+                    clip.start  = (double) round.start / rate;
+                    clip.offset = (double) (pass->latency + round.from) / rate;
+                    clip.length = (double) length / rate;
+                    takes.push_back (std::move (clip));
+                }
+                keep (*track, std::move (takes));
             }
-            for (auto& [trackId, clip] : played)
+            for (auto& [trackId, whole] : played)
                 if (auto* track = p.findTrack (trackId))
                 {
-                    clip.name = track->name;
-                    p.placeClip (*track, std::move (clip));
+                    std::vector<Clip> takes;
+                    const int rounds = pass->roundAt (pass->samplesWritten - 1) + 1;
+                    for (int i = 0; i < rounds; ++i)
+                    {
+                        const auto round = pass->goesRound() ? pass->getRound (i) : RecordPass::Round { start, 0, pass->samplesWritten };
+                        const auto length = juce::jmin (round.length, pass->samplesWritten - round.from);
+                        const double from = (double) round.from / rate / beat, to = (double) (round.from + length) / rate / beat, early = i > 0 ? 0.1 / beat : 0.0;
+                        Clip clip;
+                        clip.isNotes = true;
+                        clip.name = track->name + " take " + juce::String (track->takes.size() + takes.size() + 1);
+                        clip.start = (double) round.start / rate;
+                        clip.length = (double) length / rate;
+                        for (auto note : whole.notes)
+                            if (note.start >= from - early && note.start < to - (i + 1 < rounds ? 0.1 / beat : 0.0))
+                            {
+                                // Played a touch before the loop came round: that was meant for the downbeat.
+                                const double end = juce::jmin (note.start + note.length, to);
+                                note.start = juce::jmax (0.0, note.start - from);
+                                note.length = juce::jmax (0.02, end - from - note.start);
+                                clip.notes.push_back (note);
+                            }
+                        if (! clip.notes.empty())
+                            takes.push_back (std::move (clip));
+                    }
+                    keep (*track, std::move (takes));
                 }
         });
     }
@@ -662,7 +835,7 @@ bool Session::getRecordingStart (double& seconds) const
 {
     if (activePass == nullptr || activePass->startSample < 0)
         return false;
-    seconds = (double) activePass->startSample / engine.getSampleRate();
+    seconds = (double) (activePass->goesRound() ? activePass->getRound (activePass->roundAt (activePass->samplesWritten)).start : activePass->startSample.load()) / engine.getSampleRate();
     return true;
 }
 
@@ -696,7 +869,11 @@ void Session::timerCallback()
     double start = 0.0;
     if (getRecordingStart (start))
     {
-        const auto count = (size_t) ((double) activePass->samplesWritten / engine.getSampleRate() / kLiveInterval);
+        const juce::int64 written = activePass->samplesWritten;
+        const int round = activePass->roundAt (written);
+        if (std::exchange (liveRound, round) != round)
+            liveWaveforms.clear();
+        const auto count = (size_t) ((double) (written - (round > 0 ? activePass->getRound (round).from : 0)) / engine.getSampleRate() / kLiveInterval);
         for (const auto& take : activePass->takes)
         {
             auto& wave = liveWaveforms[take.trackId];

@@ -25,12 +25,26 @@ struct RecordPass
         std::atomic<int> count { 0 };
     };
 
+    /** One time round: where it sits on the timeline, and where it is in what was recorded. In samples. */
+    struct Round { juce::int64 start = 0, from = 0, length = 0; };
+    bool goesRound() const    { return loopTo > loopFrom && startSample >= 0 && startSample < loopTo; }
+    Round getRound (int index) const
+    {
+        const juce::int64 first = loopTo - startSample, each = loopTo - loopFrom;
+        return index == 0 ? Round { startSample, 0, first } : Round { loopFrom, first + (index - 1) * each, each };
+    }
+    int roundAt (juce::int64 samples) const
+    {
+        return ! goesRound() || samples < loopTo - startSample ? 0 : 1 + (int) ((samples - (loopTo - startSample)) / (loopTo - loopFrom));
+    }
+
     std::vector<Take> takes;
     std::vector<std::unique_ptr<NoteTake>> noteTakes;
     std::atomic<bool> active { true };
     std::atomic<bool> lostAudio { false };           // the disk could not keep up
     std::atomic<juce::int64> startSample { -1 };     // where on the timeline recording began
     std::atomic<juce::int64> samplesWritten { 0 };
+    juce::int64 loopFrom = 0, loopTo = 0;            // recording goes round this if it starts before the end. 0, 0: no loop
     int latency = 0;                                 // samples between Root playing a sound and hearing it back
 };
 

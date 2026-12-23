@@ -15,6 +15,19 @@ struct Note
     float velocity = 0.8f;
 };
 
+/** One sung note in a recording. Times are in seconds from the start of the file. */
+struct TunedNote
+{
+    double start = 0.0, length = 0.0;
+    float sung = 60.0f, target = 60.0f;    // where the voice was, and where it should be
+    float wobble = 1.0f;                   // how much of the singer's own movement stays: 0 is dead straight
+    float formant = 0.0f;                  // the size of the mouth, in semitones
+
+    double end() const                     { return start + length; }
+    bool isChanged() const                 { return std::abs (target - sung) > 1.0e-4f || std::abs (wobble - 1.0f) > 1.0e-4f || std::abs (formant) > 1.0e-4f; }
+    bool operator== (const TunedNote&) const = default;
+};
+
 /** A piece of an audio file, or a run of notes, on the timeline. All times are in seconds. */
 struct Clip
 {
@@ -27,7 +40,10 @@ struct Clip
     bool   isNotes = false;                           // then there is no file
     std::vector<Note> notes {};                       // timed from where the clip's start would be with no offset
 
+    std::vector<TunedNote> tuning {};                 // every sung note in the file, once one has been changed
+
     double end() const    { return start + length; }
+    bool isTuned() const  { return std::any_of (tuning.begin(), tuning.end(), [] (const auto& note) { return note.isChanged(); }); }
 };
 
 struct Track
@@ -41,6 +57,7 @@ struct Track
     int  input = 0;
     bool stereoInput = false;
     std::vector<Clip> clips;
+    std::vector<Clip> takes;            // everything recorded here, oldest first, to pick the best parts from
     std::vector<DeviceState> devices;   // the sound passes through these in order
 };
 
@@ -81,6 +98,9 @@ struct Project
     bool removeClip (int clipId);
     /** Splits a clip in two. Returns the id of the right-hand part, or 0 if the time isn't inside the clip. */
     int splitClip (int clipId, double time);
+
+    /** Puts part of a take on the track itself, over whatever is there. Returns the new clip's id, or 0. */
+    int useTake (int trackId, int takeId, double from, double to);
 
     /** Changes the tempo. Notes keep their place in the bar. Recorded audio stays where it is in seconds. */
     void setTempo (double newBpm);

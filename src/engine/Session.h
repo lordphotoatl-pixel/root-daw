@@ -2,6 +2,7 @@
 
 #include "Engine.h"
 #include "Project.h"
+#include "VoicePitch.h"
 #include <map>
 #include <set>
 
@@ -68,13 +69,32 @@ public:
     bool isLoading() const                                  { return jobsInFlight > 0; }
     const AudioPool& getPool() const                        { return pool; }
 
+    //==== Singing =============================================================
+    /** The pitch of a recording and the notes in it. Null while Root is still listening to it: ask again after a change message. */
+    VoiceTracePtr getVoice (const juce::File& file);
+    /** The sound of a clip as it plays, with its notes tuned. */
+    AudioDataPtr getSound (const Clip& clip) const
+    {
+        const auto sound = clip.isTuned() ? pool.getTuned (clip.id) : nullptr;
+        return sound != nullptr ? sound : pool.get (clip.file);
+    }
+
+    //==== Devices =============================================================
+    /** What a device's display shows. The meaning of the number depends on the device. */
+    float getShown (int deviceId, size_t index) const
+    {
+        const auto found = devices.find (deviceId);
+        return found != devices.end() ? found->second->getShown (index) : 0.0f;
+    }
+
     //==== Recording ===========================================================
     juce::Result startRecording (int countInBars);
     /** The track the keyboard plays, on top of any that are armed. */
     void setKeysTrack (int trackId);
     void stopTransport();
     bool isRecording() const                 { return activePass != nullptr; }
-    /** False if the pass isn't running yet, for example during the count-in. */
+    /** Where the take being recorded now began: when going round a loop, this time round.
+        False if the pass isn't running yet, for example during the count-in. */
     bool getRecordingStart (double& seconds) const;
     const std::vector<float>& getLiveWaveform (int trackId);     // one peak per kLiveInterval
     static constexpr double kLiveInterval = 1.0 / 30.0;
@@ -101,6 +121,7 @@ private:
     void resetFor (Project, const juce::File& file);
     void loadProjectAudio();
     void finishRecording();
+    void tuneVoices();
     void say (const juce::String& message) const    { if (onMessage) onMessage (message); }
 
     Engine& engine;
@@ -116,10 +137,16 @@ private:
     std::map<int, DeviceNodePtr> devices;
     int keysTrack = 0;
     std::set<juce::String> missing;
-    int generation = 0, jobsInFlight = 0, revision = 0;
+    int generation = 0, voiceGeneration = 0, jobsInFlight = 0, revision = 0;
 
     std::shared_ptr<RecordPass> activePass, finishingPass;
     std::map<int, std::vector<float>> liveWaveforms;
+    int liveRound = 0;
+
+    /** The tuned sound of one clip, and what it was made from. */
+    struct Tuned { AudioDataPtr sound; std::vector<TunedNote> notes; juce::File file; bool busy = false; };
+    std::map<int, Tuned> tuned;
+    std::map<juce::String, VoiceTracePtr> voices;    // null while being worked out
     std::map<int, Levels> levels;
     Levels masterLevels;
 

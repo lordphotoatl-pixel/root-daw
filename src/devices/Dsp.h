@@ -228,6 +228,8 @@ public:
         return true;
     }
 
+    /** How long before the latest sample the last estimate was true, in seconds. */
+    double getDelay() const    { return (kRing - 0.5 * (kWindow + 50)) / lowRate; }
     /** 0 while there is no clear pitch. */
     float getFrequency() const    { return frequency; }
 
@@ -644,6 +646,7 @@ inline float snapToScale (float note, int root, bool minor)
     return best;
 }
 
+inline float noteToFrequency (float note)  { return 440.0f * std::exp2 ((note - 69.0f) / 12.0f); }
 inline float frequencyToNote (float hz)    { return 69.0f + 12.0f * std::log2 (hz / 440.0f); }
 
 /** Stereo-linked compressor gain with a soft knee. */

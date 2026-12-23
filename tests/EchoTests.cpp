@@ -245,3 +245,251 @@ void testEcho (const juce::File& folder)
         }
     }
 }
+
+static double level (const Buffer& b, double from, double to)
+{
+    return juce::Decibels::gainToDecibels (b.getRMSLevel (0, (int) (from * kRate), (int) ((to - from) * kRate)));
+}
+
+static void waitFor (Session& session)
+{
+    for (int i = 0; i < 1000 && session.isLoading(); ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+}
+
+/** A voice singing a run of notes, each with a vibrato, joined up or with gaps. */
+static Buffer sing (const std::vector<std::tuple<double, double, double>>& notes, double seconds, double vibrato = 0.0)
+{
+    Buffer out (1, (int) (seconds * kRate));
+    out.clear();
+    double phase = 0.0, note = 60.0;
+    for (int n = 0; n < out.getNumSamples(); ++n)
+    {
+        const double t = n / kRate;
+        double level = 0.0;
+        for (const auto& [start, end, pitch] : notes)
+            if (t >= start && t < end)
+            {
+                level = juce::jmin (1.0, (t - start) / 0.01, (end - t) / 0.01);
+                note += (pitch - note) * 0.002;   // slides in a few milliseconds
+            }
+        phase += 440.0 * std::exp2 ((note + vibrato * std::sin (t * 5.5 * juce::MathConstants<double>::twoPi) - 69.0) / 12.0) / kRate;
+        double x = 0.0;
+        for (int h = 1; h <= 12; ++h)
+            x += std::cos (phase * h * juce::MathConstants<double>::twoPi) / h;
+        out.setSample (0, n, (float) (0.12 * level * x));
+    }
+    return out;
+}
+
+static double pitchAround (const Buffer& buffer, double from, double to)
+{
+    dsp::PitchTracker tracker;
+    tracker.prepare (kRate);
+    std::vector<float> found;
+    for (int n = (int) (from * kRate); n < (int) (to * kRate); ++n)
+        if (tracker.push (buffer.getSample (0, n)) && n > (int) ((from + 0.05) * kRate) && tracker.getFrequency() > 0.0f)
+            found.push_back (dsp::frequencyToNote (tracker.getFrequency()));
+    if (found.empty())
+        return 0.0;
+    std::sort (found.begin(), found.end());
+    return found[found.size() / 2];
+}
+
+void testPitchEditor (const juce::File& folder)
+{
+    Engine engine;
+    engine.prepare (kRate, 0);
+    Session session (engine);
+    CHECK (session.createProject (folder, "Pitch").wasOk());
+    // Four notes: two joined up, a gap, then two of the same with a breath between. The second is 40 cents sharp.
+    const auto file = folder.getChildFile ("song.wav");
+    writeWav (file, sing ({ { 0.2, 0.7, 57.0 }, { 0.7, 1.2, 60.4 }, { 1.5, 2.0, 64.0 }, { 2.1, 2.6, 64.0 } }, 3.0, 0.3), kRate);
+    session.importFiles ({ file }, session.getProject().tracks[0].id, 1.0);
+    waitFor (session);
+    const auto clip = session.getProject().tracks[0].clips[0];
+    CHECK (session.getVoice (clip.file) == nullptr);
+    waitFor (session);
+    const auto voice = session.getVoice (clip.file);
+    CHECK (voice != nullptr && voice->notes.size() == 4);
+    if (voice == nullptr || voice->notes.size() != 4)
+        return;
+    const double starts[] { 0.2, 0.7, 1.5, 2.1 }, pitches[] { 57.0, 60.4, 64.0, 64.0 };
+    for (size_t i = 0; i < 4; ++i)
+    {
+        const auto& note = voice->notes[i];
+        const bool good = near (note.start, starts[i], 0.03) && near (note.end(), starts[i] + 0.5, 0.03) && near (note.sung, pitches[i], 0.12);
+        CHECK (good);
+        if (! good)
+            std::cout << "    note " << i << ": " << note.start << " to " << note.end() << " at " << note.sung << "\n";
+    }
+
+    // Pull the sharp note onto pitch and flatten its vibrato. Nothing else may change.
+    const auto change = [&] (const std::function<void (std::vector<TunedNote>&)>& apply)
+    {
+        session.edit ([&] (Project& p)
+        {
+            auto& c = p.tracks[0].clips[0];
+            if (c.tuning.empty())
+                c.tuning = voice->notes;
+            apply (c.tuning);
+        });
+    };
+    const auto dry = session.getAudio (clip.file);
+    change ([] (auto& notes) { notes[1].target = 60.0f; notes[1].wobble = 0.0f; });
+    CHECK (session.isLoading());
+    waitFor (session);
+    auto sound = session.getSound (session.getProject().tracks[0].clips[0]);
+    CHECK (sound != dry && near (pitchAround (sound->buffer, 0.8, 1.15), 60.0, 0.05));
+    CHECK (near (pitchAround (sound->buffer, 0.25, 0.65), 57.0, 0.1));
+    float moved = 0.0f, untouched = 0.0f;
+    for (int n = 0; n < sound->buffer.getNumSamples(); ++n)
+    {
+        const float difference = std::abs (sound->buffer.getSample (0, n) - dry->buffer.getSample (0, n));
+        (n > (int) (1.3 * kRate) || n < (int) (0.1 * kRate) ? untouched : moved) = juce::jmax (n > (int) (1.3 * kRate) || n < (int) (0.1 * kRate) ? untouched : moved, difference);
+    }
+    CHECK (moved > 0.05f && near (untouched, 0.0, 1.0e-6));
+    CHECK (near (level (sound->buffer, 0.8, 1.1), level (dry->buffer, 0.8, 1.1), 2.0));
+
+    // Working out only what changed gives the same sound as starting over.
+    change ([] (auto& notes) { notes[2].target = 67.0f; });
+    waitFor (session);
+    sound = session.getSound (session.getProject().tracks[0].clips[0]);
+    CHECK (near (pitchAround (sound->buffer, 1.6, 1.95), 67.0, 0.08));
+    const auto whole = tuneVoice (*dry, *voice, session.getProject().tracks[0].clips[0].tuning);
+    float apart = 0.0f;
+    for (int n = 0; n < whole->buffer.getNumSamples(); ++n)
+        apart = juce::jmax (apart, std::abs (whole->buffer.getSample (0, n) - sound->buffer.getSample (0, n)));
+    CHECK (near (apart, 0.0, 1.0e-6));
+
+    // The engine plays the tuned version, splitting keeps it, and undo brings the recording back.
+    const auto listen = [&]
+    {
+        FakeDevice device (engine, 480);
+        engine.seek ((juce::int64) (2.5 * kRate));
+        engine.play();
+        auto heard = device.run (50);
+        engine.stop();
+        device.run (20);
+        return pitchAround (heard, 0.1, 0.45);
+    };
+    CHECK (near (listen(), 67.0, 0.08));
+    session.edit ([&] (Project& p) { p.splitClip (p.tracks[0].clips[0].id, 2.3); });
+    CHECK (! session.isLoading() && near (listen(), 67.0, 0.08));
+    CHECK (session.save().wasOk());
+    const auto saved = session.getProject().tracks[0].clips[1].tuning;
+    CHECK (session.openProject (session.getProjectFile()).wasOk());
+    waitFor (session);
+    const auto& loaded = session.getProject().tracks[0].clips[1].tuning;
+    CHECK (loaded.size() == 4 && near (loaded[2].target, saved[2].target, 1.0e-4) && near (loaded[1].wobble, 0.0, 1.0e-4) && near (listen(), 67.0, 0.08));
+
+    // Silence and noise have no notes, and tuning them does no harm.
+    AudioData quiet;
+    quiet.sampleRate = kRate;
+    quiet.buffer.setSize (1, 100);
+    quiet.buffer.clear();
+    const auto none = traceVoice (quiet);
+    CHECK (none->notes.empty() && tuneVoice (quiet, *none, {})->buffer.getNumSamples() == 100);
+}
+
+void testTakes (const juce::File& folder)
+{
+    // A click track goes out, comes back 700 samples late, and is recorded while going round a loop.
+    constexpr int latency = 700;
+    Buffer clicks (1, 144000);
+    clicks.clear();
+    for (const int at : { 30000, 50000, 80000, 95900 })
+        clicks.setSample (0, at, 0.8f);
+    const auto source = folder.getChildFile ("loop clicks.wav");
+    writeWav (source, clicks, kRate);
+
+    Engine engine;
+    engine.prepare (kRate, latency);
+    Session session (engine);
+    CHECK (session.createProject (folder, "Takes").wasOk());
+    session.importFiles ({ source }, session.getProject().tracks[0].id, 0.0);
+    waitFor (session);
+    int vox = 0;
+    session.edit ([&] (Project& p) { vox = p.addTrack ("Vox").id; p.loopOn = true; p.loopStart = 1.0; p.loopEnd = 2.0; });
+    session.setSwitch (vox, [] (Track& t) { t.armed = true; });
+    FakeDevice device (engine, 256, latency);
+    engine.seek (24000);
+    device.run (1);
+    CHECK (session.startRecording (0).wasOk());
+    double start = 0.0;
+    size_t longest = 0;
+    for (int i = 0; i < 72; ++i)   // 72 x 10 x 256 = 184320 samples: the run-up and 1 second, 2 rounds, then a bit
+    {
+        device.run (10);
+        session.pump();
+        longest = juce::jmax (longest, session.getLiveWaveform (vox).size());
+        if (i % 8 == 0)
+            juce::Thread::sleep (2);
+        if (i == 30)
+            session.adjust ([] (Project& p) { p.loopEnd = 1.7; });   // must not disturb the recording
+    }
+    CHECK (session.getRecordingStart (start) && near (start, 1.0, 1.0e-9) && longest <= 47);
+    session.stopTransport();
+    device.run (4);
+    session.pump();
+
+    {
+        const auto& track = *session.getProject().findTrack (vox);
+        CHECK (track.takes.size() == 4 && track.clips.size() == 2);
+        if (track.takes.size() != 4 || track.clips.size() != 2)
+            return;
+        CHECK (near (track.takes[0].start, 0.5, 1.0e-9) && near (track.takes[0].end(), 2.0, 1.0e-9) && near (track.takes[1].start, 1.0, 1.0e-9) && near (track.takes[2].end(), 2.0, 1.0e-9));
+        for (const auto& take : track.takes)
+            for (const int at : { 30000, 50000, 80000 })
+            {
+                if (at < take.start * kRate || at >= take.end() * kRate)
+                    continue;
+                const auto audio = session.getAudio (take.file);
+                CHECK (audio != nullptr && near (audio->buffer.getSample (0, (int) std::llround (at + (take.offset - take.start) * kRate)), 0.8, 0.001));
+            }
+        // On the track: the run-up from the first, then the last one that got at least halfway.
+        CHECK (near (track.clips[0].start, 0.5, 1.0e-9) && near (track.clips[0].end(), 1.0, 1.0e-9) && near (track.clips[1].offset, track.takes[2].offset, 1.0e-9));
+    }
+
+    // Use the middle of an earlier take. The clip on the track gives way, and all of it is one undo step.
+    const auto takes = session.getProject().findTrack (vox)->takes;
+    session.edit ([&] (Project& p) { CHECK (p.useTake (vox, takes[1].id, 1.2, 1.6) != 0 && p.useTake (vox, takes[1].id, 5.0, 6.0) == 0); });
+    CHECK (session.getProject().findTrack (vox)->clips.size() >= 3);
+    CHECK (session.save().wasOk() && session.openProject (session.getProjectFile()).wasOk());
+    waitFor (session);
+    CHECK (session.getProject().tracks[1].takes.size() == 4 && session.getAudio (session.getProject().tracks[1].takes[1].file) != nullptr);
+
+    // Where two takes meet there's no dip and no click: a steady tone cut between two files stays steady.
+    const auto toneA = folder.getChildFile ("a.wav"), toneB = folder.getChildFile ("b.wav");
+    writeWav (toneA, sine (440.0, kRate, 3.0, 0.4f), kRate);
+    writeWav (toneB, sine (440.0, kRate, 3.0, 0.4f), kRate);
+    Project p;
+    const int id = p.addTrack().id;
+    AudioPool pool;
+    juce::String error;
+    for (const auto& file : { toneA, toneB })
+    {
+        pool.put (pool.loadFile (file, kRate, error));
+        Clip take;
+        take.id = p.nextId++;
+        take.file = file;
+        take.length = 3.0;
+        p.tracks[0].takes.push_back (take);
+    }
+    p.useTake (id, p.tracks[0].takes[0].id, 0.0, 3.0);
+    p.useTake (id, p.tracks[0].takes[1].id, 1.0, 2.0);
+    const auto mixed = folder.getChildFile ("mixed.wav");
+    CHECK (exportMix (buildMix (p, pool, kRate), kRate, { mixed, 0.0, 3.0, 24, false }, [] (double) { return true; }).result.wasOk());
+    const auto heard = pool.loadFile (mixed, kRate, error);
+    CHECK (heard != nullptr);
+    float quietest = 1.0f, loudest = 0.0f;
+    for (int n = 4800; heard != nullptr && n < 139000; n += 220)
+    {
+        const float peak = heard->buffer.getMagnitude (0, n, 220);
+        quietest = juce::jmin (quietest, peak);
+        loudest = juce::jmax (loudest, peak);
+    }
+    CHECK (quietest > 0.39f && loudest < 0.58f);   // the same tone twice adds up, two different takes keep their level
+}
+

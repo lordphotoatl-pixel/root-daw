@@ -255,8 +255,9 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         if (counting)
             count = (int) juce::jmin ((juce::int64) count, countInLeft);
 
-        const auto wrapAt = loopEnd.load(), wrapTo = loopStart.load();
-        const bool looping = rolling && loopOn && ! recording && wrapAt > wrapTo && position < wrapAt;
+        // Takes go round the loop that was set when recording began, so changing it can't tear them apart.
+        const auto wrapAt = recording ? pass->loopTo : loopEnd.load(), wrapTo = recording ? pass->loopFrom : loopStart.load();
+        const bool looping = rolling && (recording || loopOn) && wrapAt > wrapTo && position < wrapAt;
         if (looping)
             count = (int) juce::jmin ((juce::int64) count, wrapAt - position);
 
@@ -285,7 +286,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
                     for (int i = 0; i < keys.count; ++i)
                         if (const int at = take->count; at < (int) take->events.size())   // what they heard as they played left Root a little earlier
                         {
-                            take->events[(size_t) at] = { position - outputLatency, keys.events[(size_t) i].pitch, keys.events[(size_t) i].velocity };
+                            take->events[(size_t) at] = { pass->startSample + pass->samplesWritten - count - outputLatency, keys.events[(size_t) i].pitch, keys.events[(size_t) i].velocity };
                             take->count = at + 1;
                         }
             }

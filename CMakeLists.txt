@@ -34,6 +34,7 @@ set(ROOT_ENGINE_SOURCES
     src/engine/Engine.cpp
     src/engine/Project.cpp
     src/engine/Session.cpp
+    src/engine/VoicePitch.cpp
     src/engine/Export.cpp
     src/devices/Device.cpp
     src/devices/KilnMachines.cpp
