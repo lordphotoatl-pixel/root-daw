@@ -70,6 +70,8 @@ target_sources(Root PRIVATE
     src/ui/Browser.cpp
     src/ui/Timeline.cpp
     src/ui/Mixer.cpp
+    src/ui/Rack.cpp
+    src/ui/Dock.cpp
     src/ui/MainView.cpp)
 
 target_include_directories(Root PRIVATE src)

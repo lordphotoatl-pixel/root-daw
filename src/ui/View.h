@@ -13,7 +13,8 @@ struct ViewState : juce::ChangeBroadcaster
     double scrollSeconds = 0.0;
     int scrollY = 0;
     double snapBeats = 1.0;          // 0 = off, -1 = whole bars
-    int selectedClip = 0, selectedTrack = 0;
+    int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
+    std::function<void (int page)> openDock;     // brings up a panel at the bottom: 0 = mixer, 1 = Kiln
 
     void select (int trackId, int clipId)
     {

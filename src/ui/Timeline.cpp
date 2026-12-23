@@ -725,7 +725,7 @@ void Timeline::changeListenerCallback (juce::ChangeBroadcaster*)
 
     if (c.view.selectedClip != 0 && c.session.getProject().findClip (c.view.selectedClip) == nullptr)
         c.view.selectedClip = 0;
-    if (c.view.selectedTrack != 0 && c.session.getProject().findTrack (c.view.selectedTrack) == nullptr)
+    if (c.view.selectedTrack != 0 && c.session.getProject().findChain (c.view.selectedTrack) == nullptr)
         c.view.selectedTrack = 0;
 
     updateScrollBars();

@@ -36,7 +36,7 @@ private:
     juce::ComboBox countIn, signature, snap;
     NumberBox tempo { 20.0, 400.0, 1 };
     IconButton save { Icon::save, "Save (Ctrl+S)" }, exportMix { Icon::exportMix, "Export a WAV (Ctrl+E)" };
-    IconButton browser { Icon::browser, "Show or hide the file browser" }, mixer { Icon::mixer, "Show or hide the mixer" };
+    IconButton browser { Icon::browser, "Show or hide the file browser" }, mixer { Icon::mixer, "Show or hide the mixer and modules" };
     IconButton settings { Icon::settings, "Audio settings" };
 
     juce::Rectangle<int> counterArea, armArea, deviceArea;

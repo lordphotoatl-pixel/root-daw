@@ -5,6 +5,30 @@ namespace root
 
 static constexpr int kStripWidth = 92, kMasterWidth = 112;
 
+/** How many machines a channel runs through. Opens them when clicked. */
+class ChainButton : public juce::Button
+{
+public:
+    ChainButton() : Button ({})    { setTooltip ("Open this channel's machines in Kiln"); }
+    void setCount (int newCount)
+    {
+        if (std::exchange (count, newCount) != newCount)
+            repaint();
+    }
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (over ? Colours::line : Colours::ground);
+        g.fillRoundedRectangle (bounds, 3.0f);
+        g.setColour (count > 0 ? Colours::kiln : over ? Colours::muted : Colours::faint);
+        g.setFont (font (13.0f, Weight::medium));
+        g.drawText (count > 0 ? juce::String (count) + (count == 1 ? " effect" : " effects") : "+ Effect", getLocalBounds(), juce::Justification::centred, false);
+    }
+
+private:
+    int count = 0;
+};
+
 /** One channel of the mixer. Track id 0 is the master. */
 class ChannelStrip : public juce::Component
 {
@@ -31,6 +55,13 @@ public:
         level.setJustificationType (juce::Justification::centred);
         addAndMakeVisible (level);
         addAndMakeVisible (meter);
+
+        chain.onClick = [this]
+        {
+            c.view.select (chainId(), 0);
+            c.view.openDock (1);
+        };
+        addAndMakeVisible (chain);
 
         if (trackId == 0)
             return;
@@ -70,6 +101,8 @@ public:
         const float db = track != nullptr ? track->gainDb : p.masterDb;
         fader.setValue (juce::jmax (-60.0f, db), juce::dontSendNotification);
         level.setText (formatDb (db), juce::dontSendNotification);
+        if (const auto* devices = p.findChain (chainId()))
+            chain.setCount ((int) devices->size());
         if (track != nullptr)
         {
             pan.setValue (track->pan, juce::dontSendNotification);
@@ -90,14 +123,13 @@ public:
 
     void mouseDown (const juce::MouseEvent&) override
     {
-        if (trackId != 0)
-            c.view.select (trackId, 0);
+        c.view.select (chainId(), 0);
     }
 
     void paint (juce::Graphics& g) override
     {
         const auto* track = c.session.getProject().findTrack (trackId);
-        const bool selected = trackId != 0 && c.view.selectedTrack == trackId;
+        const bool selected = c.view.selectedTrack == chainId();
         g.fillAll (selected ? Colours::raised : Colours::panel);
         g.setColour (Colours::line);
         g.fillRect (getWidth() - 1, 0, 1, getHeight());
@@ -117,6 +149,8 @@ public:
     {
         auto area = getLocalBounds().reduced (8, 0);
         area.removeFromTop (32);
+        chain.setBounds (area.removeFromTop (20));
+        area.removeFromTop (5);
         if (trackId != 0)
         {
             auto buttons = area.removeFromTop (22);
@@ -139,6 +173,8 @@ public:
     const int trackId;
 
 private:
+    int chainId() const    { return trackId == 0 ? Project::kMaster : trackId; }
+
     void connect (juce::Slider& slider, std::function<void (Project&, double)> apply)
     {
         slider.onDragStart = [this] { dragging = true; c.session.beginGesture(); };
@@ -153,6 +189,7 @@ private:
     }
 
     Context c;
+    ChainButton chain;
     juce::Slider fader, pan;
     juce::Label level;
     Meter meter;

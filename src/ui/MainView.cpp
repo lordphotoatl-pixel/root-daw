@@ -8,8 +8,8 @@ namespace root
 class MainView::ExportPanel : public juce::Component, private juce::Thread, private juce::Timer
 {
 public:
-    ExportPanel (std::vector<RenderTrack> t, float gain, double sampleRate, ExportSettings s, std::function<void (ExportResult)> done)
-        : Thread ("Root export"), tracks (std::move (t)), masterGain (gain), rate (sampleRate), settings (std::move (s)), onDone (std::move (done))
+    ExportPanel (RenderMix m, double sampleRate, ExportSettings e, std::function<void (ExportResult)> callback)
+        : Thread ("Root export"), mix (std::move (m)), rate (sampleRate), settings (std::move (e)), onDone (std::move (callback))
     {
         addAndMakeVisible (bar);
         addAndMakeVisible (cancel);
@@ -79,7 +79,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     setWantsKeyboardFocus (true);
     addMouseListener (this, true);   // see mouseUp
     addAndMakeVisible (launcher);
-    for (auto* child : std::initializer_list<juce::Component*> { &transport, &browser, &timeline, &mixer, &columnBar, &rowBar })
+    for (auto* child : std::initializer_list<juce::Component*> { &transport, &browser, &timeline, &dock, &columnBar, &rowBar })
         addChildComponent (child);
 
     columns.setItemLayout (0, 180, 520, 240);
@@ -87,7 +87,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     columns.setItemLayout (2, 400, -1.0, -1.0);
     rows.setItemLayout (0, 200, -1.0, -1.0);
     rows.setItemLayout (1, 5, 5, 5);
-    rows.setItemLayout (2, 220, 460, 270);
+    rows.setItemLayout (2, 304, 560, 312);
 
     message.setFont (font (15.5f));
     message.setJustificationType (juce::Justification::centredLeft);
@@ -114,11 +114,17 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     transport.onExport = [this] { chooseExport(); };
     transport.onSettings = [this] { showSettings(); };
     transport.onToggleBrowser = [this] { browserShown = ! browserShown; resized(); };
-    transport.onToggleMixer = [this] { mixerShown = ! mixerShown; resized(); };
+    transport.onToggleMixer = [this] { dockShown = ! dockShown; resized(); };
     browser.onChosen = [this] (const juce::File& file)
     {
         if (! session.isRecording())
             session.importFiles ({ file }, view.selectedTrack, context.playheadSeconds());
+    };
+    view.openDock = [this] (int page)
+    {
+        dock.show (page);
+        dockShown = true;
+        resized();
     };
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
 
@@ -349,6 +355,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     else if (is ('f'))                                              timeline.zoomToFit();
     else if (is (juce::KeyPress::homeKey))                          { if (! session.isRecording()) engine.seek (0); }
     else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))  timeline.deleteSelection();
+    else if (key.getKeyCode() >= '1' && key.getKeyCode() < '1' + dock.getNumPages() && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');
     else if (is ('s', ctrl))                                        save();
     else if (is ('e', ctrl))                                        chooseExport();
     else if (is ('d', ctrl))                                        timeline.duplicateSelection();
@@ -388,15 +395,15 @@ void MainView::resized()
     timeline.setVisible (open);
     browser.setVisible (open && browserShown);
     columnBar.setVisible (open && browserShown);
-    mixer.setVisible (open && mixerShown);
-    rowBar.setVisible (open && mixerShown);
-    transport.setPanels (browserShown, mixerShown);
+    dock.setVisible (open && dockShown);
+    rowBar.setVisible (open && dockShown);
+    transport.setPanels (browserShown, dockShown);
 
     auto area = getLocalBounds();
     transport.setBounds (area.removeFromTop (60));
-    if (mixerShown)
+    if (dockShown)
     {
-        juce::Component* parts[] = { nullptr, &rowBar, &mixer };
+        juce::Component* parts[] = { nullptr, &rowBar, &dock };
         rows.layOutComponents (parts, 3, area.getX(), area.getY(), area.getWidth(), area.getHeight(), true, true);
         area = area.withBottom (rowBar.getY());
     }
@@ -411,7 +418,7 @@ void MainView::resized()
     const int width = juce::jmin (getWidth() - 40, 640);
     const int lines = juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (message.getFont(), message.getText()) / (float) (width - 30)));
     message.setBounds (juce::Rectangle<int> (width, 16 + 20 * juce::jmax (lines, juce::StringArray::fromLines (message.getText()).size()))
-                           .withCentre ({ getWidth() / 2, 0 }).withBottomY (getHeight() - 24));
+                           .withCentre ({ getWidth() / 2, 0 }).withBottomY (dockShown && open ? dock.getY() - 14 : getHeight() - 24));
 }
 
 } // namespace root

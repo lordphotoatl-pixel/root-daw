@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Browser.h"
+#include "Dock.h"
 #include "Launcher.h"
-#include "Mixer.h"
 #include "Timeline.h"
 #include "TransportBar.h"
 
@@ -56,10 +56,10 @@ private:
     TransportBar transport { context };
     Browser browser { context };
     Timeline timeline { context };
-    Mixer mixer { context };
+    Dock dock { context };
     juce::StretchableLayoutManager columns, rows;
     juce::StretchableLayoutResizerBar columnBar { &columns, 1, true }, rowBar { &rows, 1, false };
-    bool browserShown = true, mixerShown = true, wasRecording = false;
+    bool browserShown = true, dockShown = true, wasRecording = false;
 
     std::unique_ptr<ExportPanel> exportPanel;
     std::unique_ptr<juce::FileChooser> chooser;

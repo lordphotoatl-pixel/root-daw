@@ -1,0 +1,82 @@
+#pragma once
+
+#include "View.h"
+
+namespace root
+{
+
+class DevicePanel;
+
+/** The look each module gives its devices. */
+struct ModuleStyle
+{
+    juce::Colour accent, plate, plateEdge, ink;
+};
+const ModuleStyle& styleOf (const juce::String& module);
+
+/** A module's machines, searchable. Double-click one to add it, or drag it where it should go. */
+class Catalogue : public juce::Component,
+                  private juce::ListBoxModel
+{
+public:
+    explicit Catalogue (const juce::String& module);
+    std::function<void (const juce::String& type)> onChosen;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    int getNumRows() override    { return (int) shown.size(); }
+    void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    void returnKeyPressed (int row) override;
+    juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
+    juce::String getTooltipForRow (int row) override;
+    void filter();
+
+    const juce::String module;
+    juce::TextEditor search;
+    juce::ComboBox section;
+    juce::ListBox list { {}, this };
+    std::vector<const DeviceInfo*> shown;
+};
+
+/** The device chain of the selected track, in the order the sound passes through it. */
+class Rack : public juce::Component,
+             public juce::DragAndDropTarget,
+             private juce::ChangeListener,
+             private juce::Timer
+{
+public:
+    Rack (Context context, const juce::String& module);
+    ~Rack() override;
+
+    static constexpr const char *kAddId = "root-device:", *kMoveId = "root-device-move:";
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    void visibilityChanged() override;
+
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragEnter (const SourceDetails& details) override    { itemDragMove (details); }
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override              { dropIndex = -1; repaint(); }
+    void itemDropped (const SourceDetails&) override;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    int indexAt (int x) const;
+    int xOfGap (int index) const;
+    void add (const juce::String& type, int index);
+
+    Context c;
+    Catalogue catalogue;
+    juce::Viewport viewport;
+    juce::Component content;
+    std::vector<std::unique_ptr<DevicePanel>> panels;
+    int shownTrack = 0, dropIndex = -1;
+};
+
+} // namespace root
