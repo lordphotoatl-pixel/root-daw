@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Automation.h"
 #include "devices/Device.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <vector>
@@ -47,9 +48,31 @@ struct Clip
     bool isTuned() const  { return std::any_of (tuning.begin(), tuning.end(), [] (const auto& note) { return note.isChanged(); }); }
 };
 
+/** How much of a track also goes to a group, on its way to the mix. */
+struct Send
+{
+    int target = 0;
+    float gainDb = -12.0f;
+    bool beforeFader = false;
+    bool operator== (const Send&) const = default;
+};
+
+struct Marker
+{
+    int id = 0;
+    double time = 0.0;
+    juce::String name;
+};
+
 struct Track
 {
     bool hasInstrument() const;
+    const Send* findSend (int group) const
+    {
+        const auto found = std::find_if (sends.begin(), sends.end(), [group] (const Send& send) { return send.target == group; });
+        return found != sends.end() ? &*found : nullptr;
+    }
+    Send* findSend (int group)          { return const_cast<Send*> (std::as_const (*this).findSend (group)); }
     int id = 0;
     juce::String name;
     juce::uint32 colour = 0xffe5534b;
@@ -60,11 +83,16 @@ struct Track
     std::vector<Clip> clips;
     std::vector<Clip> takes;            // everything recorded here, oldest first, to pick the best parts from
     std::vector<DeviceState> devices;   // the sound passes through these in order
+    bool isGroup = false;               // it carries the sound of other tracks and has no clips of its own
+    int output = 0;                     // the group it plays into, or 0 for the master
+    std::vector<Send> sends;
+    std::vector<AutoLane> automation;
 };
 
 /** The whole song, as plain data. Copying it is cheap, which is what makes undo simple. */
 struct Project
 {
+    static constexpr int kVersion = 4;           // of the file format
     static constexpr double kMinClip = 0.01;
     static constexpr int kMaxDevices = 12;       // per track
     static constexpr int kMaster = -1;           // stands for the master wherever a track id is expected
@@ -78,6 +106,8 @@ struct Project
     float masterDb = 0.0f;
     std::vector<Track> tracks;
     std::vector<DeviceState> masterDevices;
+    std::vector<AutoLane> masterAutomation;
+    std::vector<Marker> markers;                 // in order of time
     int nextId = 1;
 
     Track* findTrack (int trackId);
@@ -94,6 +124,36 @@ struct Project
     int addDevice (int trackId, const juce::String& type, int index = 1000);
 
     Track& addTrack (const juce::String& trackName = {});
+    /** A track that other tracks play into, or send to. */
+    Track& addGroup (const juce::String& groupName = {});
+    /** Copies a track with everything on it. Returns the copy's id, or 0. */
+    int duplicateTrack (int trackId);
+    /** Whether one track may play into another: only groups take sound in, and it must never come back round. */
+    bool canRoute (int from, int to) const;
+    /** Tracks in an order where everything that plays into a group comes before it. */
+    std::vector<int> getMixOrder() const;
+
+    //==== Automation ==========================================================
+    std::vector<AutoLane>* findAutomation (int trackId);
+    const std::vector<AutoLane>* findAutomation (int trackId) const;
+    AutoLane* findLane (int trackId, const Control& control);
+    const AutoLane* findLane (int trackId, const Control& control) const;
+    /** Starts automating a control, with one point where it is now. */
+    AutoLane* addLane (int trackId, const Control& control);
+    /** Where a control has been put by hand. */
+    float getValue (int trackId, const Control& control) const;
+    void setValue (int trackId, const Control& control, float value);
+    /** Where a control is at a moment in the song, automation and all. */
+    float getValueAt (int trackId, const Control& control, double time) const;
+    bool isStepped (const Control& control) const;
+    juce::String getControlName (int trackId, const Control& control) const;
+    juce::String getControlText (const Control& control, float value) const;
+
+    int addMarker (double time, const juce::String& markerName = {});
+    void sortMarkers();
+
+    /** Clears up after an edit: routes to groups that are gone, and automation of things that are gone. */
+    void tidy();
 
     /** Puts a clip on a track. Whatever it lands on is trimmed back or split, so clips never overlap. */
     void placeClip (Track& track, Clip clip);

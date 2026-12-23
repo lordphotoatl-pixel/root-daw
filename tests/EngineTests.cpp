@@ -344,6 +344,12 @@ int main (int argc, char** argv)
         { "stomp",               [&] { testStomp(); } },
         { "chords",              [&] { testChords(); } },
         { "racks",               [&] { testRacks (folder); } },
+        { "groups",              [&] { testGroups (folder); } },
+        { "group timing",        [&] { testGroupTiming (folder); } },
+        { "automation",          [&] { testAutomation (folder); } },
+        { "writing automation",  [&] { testWritingAutomation (folder); } },
+        { "backups",             [&] { testBackups (folder); } },
+        { "loudness",            [&] { testLoudness (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)

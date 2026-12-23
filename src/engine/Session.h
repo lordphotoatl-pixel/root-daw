@@ -9,10 +9,17 @@
 namespace root
 {
 
+/** Where the renderer's channels, devices and routes come from: the live ones are kept from edit to edit, an export gets its own. */
+struct RenderParts
+{
+    std::function<std::shared_ptr<TrackChannel> (const Track&)> channelFor;
+    std::function<DeviceNodePtr (const DeviceState&)> deviceFor;
+    std::function<std::shared_ptr<RouteState> (int from, int to)> routeFor;    // to is 0 for the master
+};
+
 /** Builds what the renderer needs from a project. Clips whose audio isn't loaded are skipped. */
-std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate,
-                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor,
-                                      const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor);
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate, const RenderParts& parts);
+RenderMaster buildMaster (const Project& project, double sampleRate, const RenderParts& parts);
 std::shared_ptr<TrackChannel> makeChannel (const Track& track);
 DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate);   // null if the type is unknown
 
@@ -20,7 +27,7 @@ DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate);   // nul
 struct RenderMix
 {
     std::vector<RenderTrack> tracks;
-    std::vector<DeviceNodePtr> masterDevices;
+    RenderMaster master;
     float masterGain = 1.0f;
     double bpm = 120.0;
 };
@@ -38,8 +45,22 @@ public:
     //==== Project files =======================================================
     /** Creates <folder>/<name>/<name>.root with an Audio folder next to it. */
     juce::Result createProject (const juce::File& parentFolder, const juce::String& name);
-    juce::Result openProject (const juce::File& file);
+    /** With recover, opens what was there when Root last closed without saving. */
+    juce::Result openProject (const juce::File& file, bool recover = false);
     juce::Result save();
+    /** Makes a project of its own out of this one, with every recording it uses. This one stays open. */
+    juce::Result saveCopy (const juce::File& parentFolder, const juce::String& name);
+
+    //==== Backups =============================================================
+    /** While there are unsaved changes, a copy of the project is kept here. It's there after a crash, and gone after saving. */
+    static juce::File getRecoveryFile (const juce::File& projectFile);
+    /** The unsaved changes aren't wanted. */
+    void discardRecovery();
+    /** Earlier versions, newest first. Saving puts the version before it aside, at most once in five minutes. */
+    std::vector<juce::File> getBackups() const;
+    /** Goes back to an earlier version, as one step that can be undone. */
+    juce::Result restoreBackup (const juce::File& backup);
+    int backupSeconds = 15;                  // how often the recovery copy is brought up to date
     bool isOpen() const                      { return projectFile != juce::File(); }
     bool hasUnsavedChanges() const           { return dirty; }
     juce::File getProjectFile() const        { return projectFile; }
@@ -54,6 +75,18 @@ public:
     void adjust (const std::function<void (Project&)>& change);
     /** Changes a switch such as mute, solo or arm. These aren't part of undo. */
     void setSwitch (int trackId, const std::function<void (Track&)>& change);
+
+    /** Turning a knob or a fader. If it's automated, or automation is being written, the move goes into the song at the playhead. */
+    void beginControl (int trackId, const Control& control);
+    void moveControl (int trackId, const Control& control, float value);
+    void endControl();
+    /** Leaves a trace of everything that's turned while playing. */
+    bool isWritingAutomation() const         { return writeAutomation; }
+    void setWritingAutomation (bool on)      { writeAutomation = on; sendChangeMessage(); }
+    /** Where a control is now, following its automation. */
+    float getControlNow (int trackId, const Control& control) const    { return project.getValueAt (trackId, control, getPlayheadSeconds()); }
+    double getPlayheadSeconds() const        { return (double) engine.getPlayhead() / engine.getSampleRate(); }
+
     bool undo();
     bool redo();
     /** Goes up with every change, so a drag can tell if something else edited the project underneath it. */
@@ -105,6 +138,7 @@ public:
     /** The loudest sample a device has put out since the last call. */
     float takeDevicePeak (int deviceId);
     Levels getMasterLevels() const           { return masterLevels; }
+    const Loudness& getLoudness() const      { return engine.loudness; }
 
     /** Something the person should know about, such as a file that couldn't be read. */
     std::function<void (const juce::String&)> onMessage;
@@ -122,6 +156,9 @@ private:
     void loadProjectAudio();
     void finishRecording();
     void tuneVoices();
+    void writeRecovery();
+    void followTouch();
+    void writePoint (int trackId, const Control& control, float value);
     void say (const juce::String& message) const    { if (onMessage) onMessage (message); }
 
     Engine& engine;
@@ -132,9 +169,30 @@ private:
     Project project;
     juce::File projectFile;
     bool dirty = false;
+
+    /** Keeps a copy that's still being written from turning up after it was thrown away. */
+    struct RecoverySlot { juce::CriticalSection lock; bool closed = false; };
+    std::shared_ptr<RecoverySlot> recoverySlot = std::make_shared<RecoverySlot>();
+    int recoveredRevision = 0;
+    juce::uint32 lastRecovery = 0;
+    bool recordingNoted = false;
+
+    /** A control that's being held right now. */
+    struct Touch
+    {
+        bool open = false, writing = false;
+        int trackId = 0;
+        Control control;
+        float value = 0.0f;
+        double started = 0.0, last = 0.0;
+        AutoLane before;
+    };
+    Touch touch;
+    bool writeAutomation = false;
     std::vector<Project> undoStack, redoStack;
     std::map<int, std::shared_ptr<TrackChannel>> channels;
     std::map<int, DeviceNodePtr> devices;
+    std::map<std::pair<int, int>, std::shared_ptr<RouteState>> routes;
     int keysTrack = 0;
     std::set<juce::String> missing;
     int generation = 0, voiceGeneration = 0, jobsInFlight = 0, revision = 0;

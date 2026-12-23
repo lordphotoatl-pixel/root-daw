@@ -111,24 +111,25 @@ void MixRenderer::applyRamp (float ramp, float step, int numSamples) noexcept
     }
 }
 
-void MixRenderer::runDevices (const RenderTrack& track, PlayContext context, juce::int64 position, int numSamples, const NoteBuffer& keys) noexcept
+void MixRenderer::runDevices (const std::vector<DeviceNodePtr>& devices, const std::vector<RenderLane>& knobs, PlayContext context,
+                              juce::int64 position, int numSamples, NoteBuffer& notes) noexcept
 {
-    NoteBuffer notes;
-    if (track.usesNotes)
-        collectNotes (track, context, position, numSamples, keys, notes);
-    context.trackHasNotes = ! track.notes.empty();
-    for (const auto& device : track.devices)
+    for (size_t i = 0; i < devices.size(); ++i)
     {
+        auto& device = *devices[i];
+        for (const auto& lane : knobs)
+            if (lane.device == (int) i)
+                device.automate (lane.knob, lane.at (position + numSamples / 2));
         context.beat = (double) position / context.rate * context.bpm / 60.0;
-        device->process (left.data(), right.data(), numSamples, context, notes);
-        position -= device->latency();   // the sound is that much later from here on
+        device.process (left.data(), right.data(), numSamples, context, notes);
+        position -= device.latency();   // the sound is that much later from here on
     }
 }
 
-void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, const PlayContext& context, int numSamples,
+void MixRenderer::processMaster (const RenderMaster& master, PlayContext context, juce::int64 position, int numSamples,
                                  double* mixL, double* mixR) noexcept
 {
-    if (devices.empty())
+    if (master.devices.empty())
         return;
     for (int n = 0; n < numSamples; ++n)
     {
@@ -136,10 +137,202 @@ void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, cons
         right[(size_t) n] = (float) mixR[n];
     }
     NoteBuffer none;
-    for (const auto& device : devices)
-        device->process (left.data(), right.data(), numSamples, context, none);
+    runDevices (master.devices, master.knobs, context, position, numSamples, none);
     std::copy_n (left.data(),  numSamples, mixL);
     std::copy_n (right.data(), numSamples, mixR);
+}
+
+void MixRenderer::applyMasterGain (const RenderMaster& master, float byHand, juce::int64 position, int numSamples, double* mixL, double* mixR) noexcept
+{
+    for (int done = 0; done < numSamples;)
+    {
+        const int count = master.volume.points.empty() ? numSamples : std::min (64, numSamples - done);
+        const float target = master.gainAt (position + done + count / 2, byHand);
+        if (masterCurrent < 0.0f)
+            masterCurrent = target;
+        for (int n = done; n < done + count; ++n)
+        {
+            masterCurrent += smoothing * (target - masterCurrent);
+            mixL[n] *= masterCurrent;
+            mixR[n] *= masterCurrent;
+        }
+        done += count;
+    }
+}
+
+//==============================================================================
+/** Takes what's in left and right through the fader and pan, and on to wherever the track plays. */
+void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrack& track, int numSamples, juce::int64 heardAt,
+                        bool anySolo, double* mixL, double* mixR) noexcept
+{
+    auto& channel = *track.channel;
+    const bool muted = channel.mute.load (std::memory_order_relaxed);
+    float peakL = 0.0f, peakR = 0.0f;
+
+    for (const auto& route : track.routes)
+    {
+        auto& state = *route.state;
+        const auto* target = route.target >= 0 ? tracks[(size_t) route.target].channel.get() : nullptr;
+        // With something on solo, a way out is open only if it leads to or from a track on solo.
+        const bool open = ! muted && (! anySolo || channel.soloBefore || (target != nullptr && target->soloAfter));
+        const bool beforeFader = state.beforeFader.load (std::memory_order_relaxed);
+
+        // Moves are followed in short steps, with 5 ms smoothing in between.
+        for (int done = 0; done < numSamples;)
+        {
+            const bool moving = ! (track.volume.points.empty() && track.pan.points.empty() && route.gain.points.empty());
+            const int count = moving ? std::min (64, numSamples - done) : numSamples;
+            const auto now = heardAt + done + count / 2;
+            float gain = open ? 1.0f : 0.0f, pan = 0.0f;
+            gain *= route.gain.points.empty() ? state.gain.load (std::memory_order_relaxed) : Control::gainOf (route.gain.at (now));
+            if (! beforeFader)
+            {
+                gain *= track.volume.points.empty() ? channel.gain.load (std::memory_order_relaxed) : Control::gainOf (track.volume.at (now));
+                pan = track.pan.points.empty() ? channel.pan.load (std::memory_order_relaxed) : track.pan.at (now);
+            }
+            // Constant-power pan, unity at centre.
+            const float angle = (juce::jlimit (-1.0f, 1.0f, pan) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            const float targetL = gain * std::cos (angle) * juce::MathConstants<float>::sqrt2;
+            const float targetR = gain * std::sin (angle) * juce::MathConstants<float>::sqrt2;
+            if (state.currentL < 0.0f)   // first block: start at the right level
+            {
+                state.currentL = targetL;
+                state.currentR = targetR;
+            }
+            for (int n = done; n < done + count; ++n)
+            {
+                state.currentL += smoothing * (targetL - state.currentL);
+                state.currentR += smoothing * (targetR - state.currentR);
+                afterL[(size_t) n] = left[(size_t) n]  * state.currentL;
+                afterR[(size_t) n] = right[(size_t) n] * state.currentR;
+            }
+            done += count;
+        }
+
+        if (&route == track.routes.data())
+            for (int n = 0; n < numSamples; ++n)
+            {
+                peakL = std::max (peakL, std::abs (afterL[(size_t) n]));
+                peakR = std::max (peakR, std::abs (afterR[(size_t) n]));
+            }
+
+        if (! state.lateL.empty())
+        {
+            const size_t mask = state.lateL.size() - 1;
+            const auto wait = (size_t) juce::jlimit (0, (int) mask, channel.outLead - (target != nullptr ? target->lead : 0));
+            for (int n = 0; n < numSamples; ++n)
+            {
+                state.lateL[state.at] = afterL[(size_t) n];
+                state.lateR[state.at] = afterR[(size_t) n];
+                afterL[(size_t) n] = state.lateL[(state.at - wait) & mask];
+                afterR[(size_t) n] = state.lateR[(state.at - wait) & mask];
+                state.at = (state.at + 1) & mask;
+            }
+        }
+
+        if (route.target < 0)
+            for (int n = 0; n < numSamples; ++n)
+            {
+                mixL[n] += afterL[(size_t) n];
+                mixR[n] += afterR[(size_t) n];
+            }
+        else if (auto* bus = tracks[(size_t) route.target].channel->bus.get())
+            for (int n = 0; n < numSamples; ++n)
+            {
+                bus->left[(size_t) n]  += afterL[(size_t) n];
+                bus->right[(size_t) n] += afterR[(size_t) n];
+            }
+    }
+    raiseMeter (channel.peakL, peakL);
+    raiseMeter (channel.peakR, peakR);
+}
+
+void MixRenderer::renderTrack (const std::vector<RenderTrack>& tracks, const RenderTrack& track, const PlayContext& context, juce::int64 position, int numSamples,
+                               bool playClips, float rampStart, float rampStep, const Input& input, const NoteBuffer& keys, bool anySolo,
+                               double* mixL, double* mixR) noexcept
+{
+    auto& channel = *track.channel;
+    const auto from = position + channel.lead;
+
+    if (channel.bus != nullptr)
+    {
+        std::copy_n (channel.bus->left.data(),  numSamples, left.data());
+        std::copy_n (channel.bus->right.data(), numSamples, right.data());
+    }
+    else
+    {
+        std::fill_n (left.data(),  numSamples, 0.0f);
+        std::fill_n (right.data(), numSamples, 0.0f);
+    }
+    if (playClips && channel.bus == nullptr)
+    {
+        for (const auto& clip : track.clips)
+            addClip (clip, from, numSamples, left.data(), right.data());
+        if (rampStep < 0.0f || rampStart < 1.0f)
+            applyRamp (rampStart, rampStep, numSamples);
+    }
+
+    // Live input: always metered while armed, only heard when monitoring is on.
+    const int  first  = channel.input.load (std::memory_order_relaxed);
+    const bool armed  = channel.armed.load (std::memory_order_relaxed);
+    const bool listen = channel.monitor.load (std::memory_order_relaxed);
+    if ((armed || listen) && input.data != nullptr && juce::isPositiveAndBelow (first, input.count) && input.data[first] != nullptr)
+    {
+        const float* inL = input.data[first] + input.offset;
+        const bool stereo = channel.stereoInput.load (std::memory_order_relaxed)
+                              && first + 1 < input.count && input.data[first + 1] != nullptr;
+        const float* inR = stereo ? input.data[first + 1] + input.offset : inL;
+
+        float peak = 0.0f;
+        for (int n = 0; n < numSamples; ++n)
+        {
+            peak = std::max ({ peak, std::abs (inL[n]), std::abs (inR[n]) });
+            if (listen)
+            {
+                left[(size_t) n]  += inL[n];
+                right[(size_t) n] += inR[n];
+            }
+        }
+        raiseMeter (channel.peakIn, peak);
+    }
+
+    NoteBuffer notes;
+    if (track.usesNotes)
+        collectNotes (track, context, from, numSamples, keys, notes);
+    auto playing = context;
+    playing.trackHasNotes = ! track.notes.empty();
+    runDevices (track.devices, track.knobs, playing, from, numSamples, notes);
+    send (tracks, track, numSamples, position + channel.outLead, anySolo, mixL, mixR);
+}
+
+/** Some machines need to hear a little ahead. When playback starts or jumps, this feeds them what comes just before
+    the first sample that will be heard, and throws away what comes out meanwhile. Nothing before `position` is played. */
+void MixRenderer::preRoll (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int longest, bool anySolo) noexcept
+{
+    droppedL.fill (0.0);
+    droppedR.fill (0.0);
+    for (int toGo = longest; toGo > 0;)
+    {
+        int count = std::min (toGo, kMaxBlock);
+        for (const auto& track : tracks)   // a track joins in exactly when what it takes in has reached the start
+            if (track.channel->starting && track.channel->lead < toGo)
+                count = std::min (count, toGo - track.channel->lead);
+        for (const auto& track : tracks)
+        {
+            auto& channel = *track.channel;
+            if (channel.starting && channel.lead >= toGo)
+            {
+                renderTrack (tracks, track, context, position - toGo, count, true, channel.startRamp, 1.0f / 200.0f, {}, {}, anySolo, droppedL.data(), droppedR.data());
+                channel.startRamp = juce::jmin (1.0f, channel.startRamp + (float) count / 200.0f);
+            }
+            if (channel.bus != nullptr)
+            {
+                channel.bus->left.fill (0.0f);
+                channel.bus->right.fill (0.0f);
+            }
+        }
+        toGo -= count;
+    }
 }
 
 void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int numSamples,
@@ -151,102 +344,64 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
 
     bool anySolo = false;
     for (const auto& track : tracks)
-        anySolo = anySolo || track.channel->solo.load (std::memory_order_relaxed);
+    {
+        auto& channel = *track.channel;
+        channel.soloBefore = channel.solo.load (std::memory_order_relaxed);
+        anySolo = anySolo || channel.soloBefore;
+        if (channel.bus != nullptr)
+        {
+            channel.bus->left.fill (0.0f);
+            channel.bus->right.fill (0.0f);
+        }
+    }
+    if (anySolo)
+        for (const auto& track : tracks)
+            for (const auto& route : track.routes)
+                if (route.target >= 0 && track.channel->soloBefore)
+                    tracks[(size_t) route.target].channel->soloBefore = true;
+
+    // From the end backwards: how early each track has to run, so that everything is heard together.
+    int longest = 0;
+    for (size_t i = tracks.size(); i-- > 0;)
+    {
+        const auto& track = tracks[i];
+        auto& channel = *track.channel;
+        channel.soloAfter = channel.solo.load (std::memory_order_relaxed);
+        channel.outLead = 0;
+        for (const auto& route : track.routes)
+            if (route.target >= 0)
+            {
+                const auto& target = *tracks[(size_t) route.target].channel;
+                channel.outLead = std::max (channel.outLead, target.lead);
+                channel.soloAfter = channel.soloAfter || target.soloAfter;
+            }
+        channel.lead = channel.outLead;
+        for (const auto& device : track.devices)
+            channel.lead += device->latency();
+
+        const auto from = position + channel.lead;
+        channel.starting = context.playing && playClips && channel.lead > 0 && from != channel.expectedAudio;
+        channel.expectedAudio = context.playing ? from + numSamples : -1;
+        if (channel.starting)
+        {
+            channel.startRamp = 0.0f;
+            longest = std::max (longest, channel.lead);
+            for (const auto& route : track.routes)
+            {
+                std::fill (route.state->lateL.begin(), route.state->lateL.end(), 0.0f);
+                std::fill (route.state->lateR.begin(), route.state->lateR.end(), 0.0f);
+            }
+        }
+    }
+    if (longest > 0)
+        preRoll (tracks, context, position, longest, anySolo);
 
     for (const auto& track : tracks)
     {
-        auto& channel = *track.channel;
-
-        // Some machines need to hear a little ahead. Their track runs that much early, so it still comes out in time.
-        int early = 0;
-        for (const auto& device : track.devices)
-            early += device->latency();
-        const auto from = position + early;
-        const bool starting = context.playing && playClips && early > 0 && from != channel.expectedAudio;
-        if (starting)
-        {
-            // Fill the machines with what comes just before, and throw away what they put out meanwhile.
-            float ramp = 0.0f;
-            for (int done = 0; done < early;)
-            {
-                const int count = std::min (early - done, kMaxBlock);
-                std::fill_n (left.data(),  count, 0.0f);
-                std::fill_n (right.data(), count, 0.0f);
-                for (const auto& clip : track.clips)
-                    addClip (clip, position + done, count, left.data(), right.data());
-                applyRamp (ramp, 1.0f / 200.0f, count);
-                ramp = juce::jmin (1.0f, ramp + (float) count / 200.0f);
-                runDevices (track, context, position + done, count, {});
-                done += count;
-            }
-        }
-        channel.expectedAudio = context.playing ? from + numSamples : -1;
-
-        std::fill_n (left.data(),  numSamples, 0.0f);
-        std::fill_n (right.data(), numSamples, 0.0f);
-        if (playClips)
-        {
-            for (const auto& clip : track.clips)
-                addClip (clip, from, numSamples, left.data(), right.data());
-            if (rampStep < 0.0f || (rampStart < 1.0f && early == 0))
-                applyRamp (rampStart, rampStep, numSamples);
-        }
-
-        // Live input: always metered while armed, only heard when monitoring is on.
-        const int  first  = channel.input.load (std::memory_order_relaxed);
-        const bool armed  = channel.armed.load (std::memory_order_relaxed);
-        const bool listen = channel.monitor.load (std::memory_order_relaxed);
-        if ((armed || listen) && inputs != nullptr && juce::isPositiveAndBelow (first, numInputs) && inputs[first] != nullptr)
-        {
-            const float* inL = inputs[first] + inputOffset;
-            const bool stereo = channel.stereoInput.load (std::memory_order_relaxed)
-                                  && first + 1 < numInputs && inputs[first + 1] != nullptr;
-            const float* inR = stereo ? inputs[first + 1] + inputOffset : inL;
-
-            float peak = 0.0f;
-            for (int n = 0; n < numSamples; ++n)
-            {
-                peak = std::max ({ peak, std::abs (inL[n]), std::abs (inR[n]) });
-                if (listen)
-                {
-                    left[(size_t) n]  += inL[n];
-                    right[(size_t) n] += inR[n];
-                }
-            }
-            raiseMeter (channel.peakIn, peak);
-        }
-
-        runDevices (track, context, from, numSamples, keys);
-
-        // Constant-power pan, unity at centre.
-        const bool  silent = channel.mute.load (std::memory_order_relaxed)
-                               || (anySolo && ! channel.solo.load (std::memory_order_relaxed));
-        const float gain   = silent ? 0.0f : channel.gain.load (std::memory_order_relaxed);
-        const float angle  = (juce::jlimit (-1.0f, 1.0f, channel.pan.load (std::memory_order_relaxed)) + 1.0f)
-                               * juce::MathConstants<float>::pi * 0.25f;
-        const float targetL = gain * std::cos (angle) * juce::MathConstants<float>::sqrt2;
-        const float targetR = gain * std::sin (angle) * juce::MathConstants<float>::sqrt2;
-
-        if (channel.currentL < 0.0f)   // first block: start at the right level
-        {
-            channel.currentL = targetL;
-            channel.currentR = targetR;
-        }
-
-        float peakL = 0.0f, peakR = 0.0f;
-        for (int n = 0; n < numSamples; ++n)
-        {
-            channel.currentL += smoothing * (targetL - channel.currentL);
-            channel.currentR += smoothing * (targetR - channel.currentR);
-            const float l = left[(size_t) n]  * channel.currentL;
-            const float r = right[(size_t) n] * channel.currentR;
-            peakL = std::max (peakL, std::abs (l));
-            peakR = std::max (peakR, std::abs (r));
-            mixL[n] += l;
-            mixR[n] += r;
-        }
-        raiseMeter (channel.peakL, peakL);
-        raiseMeter (channel.peakR, peakR);
+        // A track that runs early has faded in already.
+        const bool early = track.channel->lead > 0;
+        const float ramp = early && rampStep >= 0.0f ? 1.0f : rampStart;
+        renderTrack (tracks, track, context, position, numSamples, playClips, ramp, rampStep, { inputs, numInputs, inputOffset }, keys, anySolo, mixL, mixR);
     }
 }
 

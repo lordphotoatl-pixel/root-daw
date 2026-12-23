@@ -95,8 +95,8 @@ int Project::addDevice (int trackId, const juce::String& type, int index)
     const auto* info = findDevice (type);
     if (chain == nullptr || info == nullptr || (int) chain->size() >= kMaxDevices)
         return 0;
-    if (trackId == kMaster && info->kind != DeviceKind::effect)
-        return 0;   // no notes reach the master
+    if (const auto* track = findTrack (trackId); (track == nullptr || track->isGroup) && info->kind != DeviceKind::effect)
+        return 0;   // no notes reach the master or a group
     if (index >= (int) chain->size())
     {
         // Added without saying where: notes, then instruments, then effects, so it makes sense straight away.
@@ -126,6 +126,296 @@ Track& Project::addTrack (const juce::String& trackName)
     return tracks.back();
 }
 
+Track& Project::addGroup (const juce::String& groupName)
+{
+    const auto groups = std::count_if (tracks.begin(), tracks.end(), [] (const Track& t) { return t.isGroup; });
+    auto& group = addTrack (groupName.isNotEmpty() ? groupName : "Group " + juce::String ((int) groups + 1));
+    group.isGroup = true;
+    return group;
+}
+
+int Project::duplicateTrack (int trackId)
+{
+    const auto found = std::find_if (tracks.begin(), tracks.end(), [trackId] (const Track& t) { return t.id == trackId; });
+    if (found == tracks.end())
+        return 0;
+    auto copy = *found;
+    copy.id = nextId++;
+    copy.name += " copy";
+    copy.armed = copy.monitor = false;
+    for (auto* list : { &copy.clips, &copy.takes })
+        for (auto& clip : *list)
+            clip.id = nextId++;
+    for (auto& device : copy.devices)
+    {
+        const int old = std::exchange (device.id, nextId++);
+        for (auto& lane : copy.automation)
+            if (lane.control.kind == Control::Kind::device && lane.control.id == old)
+                lane.control.id = device.id;
+    }
+    const int id = copy.id;
+    tracks.insert (found + 1, std::move (copy));
+    return id;
+}
+
+bool Project::canRoute (int from, int to) const
+{
+    const auto* target = findTrack (to);
+    if (target == nullptr || ! target->isGroup || from == to)
+        return false;
+    // Follow everything the target plays into. If that leads back, the sound would chase its own tail.
+    std::vector<int> ahead { to };
+    for (size_t i = 0; i < ahead.size() && i < 10000; ++i)
+        if (const auto* track = findTrack (ahead[i]))
+        {
+            if (track->id == from)
+                return false;
+            const auto visit = [&] (int next)
+            {
+                if (next != 0 && std::find (ahead.begin(), ahead.end(), next) == ahead.end())
+                    ahead.push_back (next);
+            };
+            visit (track->output);
+            for (const auto& send : track->sends)
+                visit (send.target);
+        }
+    return true;
+}
+
+std::vector<int> Project::getMixOrder() const
+{
+    std::vector<int> order;
+    std::vector<bool> placed (tracks.size(), false);
+    for (bool moved = true; std::exchange (moved, false);)
+        for (size_t i = 0; i < tracks.size(); ++i)
+        {
+            if (placed[i])
+                continue;
+            bool waiting = false;
+            for (size_t k = 0; k < tracks.size() && tracks[i].isGroup; ++k)
+                waiting = waiting || (! placed[k] && k != i && (tracks[k].output == tracks[i].id || tracks[k].findSend (tracks[i].id) != nullptr));
+            if (waiting)
+                continue;
+            order.push_back (tracks[i].id);
+            placed[i] = moved = true;
+        }
+    return order;
+}
+
+//==============================================================================
+void AutoLane::simplify (double from, double to, bool steps)
+{
+    const float tolerance = control.getRange().getLength() * 0.004f;
+    const auto first = std::lower_bound (points.begin(), points.end(), from, [] (const AutoPoint& p, double t) { return p.time < t; }) - points.begin();
+    const auto last = std::upper_bound (points.begin(), points.end(), to, [] (double t, const AutoPoint& p) { return t < p.time; }) - points.begin() - 1;
+    if (last - first < 2)
+        return;
+    std::vector<bool> keep (points.size(), true);
+    if (steps)
+        for (auto i = first + 1; i < last; ++i)
+            keep[(size_t) i] = std::abs (points[(size_t) i].value - points[(size_t) i - 1].value) > tolerance;
+    else
+    {
+        // Keep the point furthest from a straight line, then look at the two halves the same way.
+        std::fill (keep.begin() + first + 1, keep.begin() + last, false);
+        std::vector<std::pair<std::ptrdiff_t, std::ptrdiff_t>> spans { { first, last } };
+        while (! spans.empty())
+        {
+            const auto [a, b] = spans.back();
+            spans.pop_back();
+            float worst = tolerance;
+            auto at = a;
+            for (auto i = a + 1; i < b; ++i)
+            {
+                const auto &p = points[(size_t) a], &q = points[(size_t) b], &x = points[(size_t) i];
+                const float line = p.value + (q.value - p.value) * (float) ((x.time - p.time) / juce::jmax (1.0e-9, q.time - p.time));
+                if (std::abs (x.value - line) > worst)
+                {
+                    worst = std::abs (x.value - line);
+                    at = i;
+                }
+            }
+            if (at != a)
+            {
+                keep[(size_t) at] = true;
+                spans.push_back ({ a, at });
+                spans.push_back ({ at, b });
+            }
+        }
+    }
+    std::vector<AutoPoint> kept;
+    for (size_t i = 0; i < points.size(); ++i)
+        if (keep[i])
+            kept.push_back (points[i]);
+    points = std::move (kept);
+}
+
+std::vector<AutoLane>* Project::findAutomation (int trackId)
+{
+    if (trackId == kMaster)
+        return &masterAutomation;
+    auto* track = findTrack (trackId);
+    return track != nullptr ? &track->automation : nullptr;
+}
+
+const std::vector<AutoLane>* Project::findAutomation (int trackId) const
+{
+    return const_cast<Project*> (this)->findAutomation (trackId);
+}
+
+AutoLane* Project::findLane (int trackId, const Control& control)
+{
+    if (auto* lanes = findAutomation (trackId))
+        for (auto& lane : *lanes)
+            if (lane.control == control)
+                return &lane;
+    return nullptr;
+}
+
+const AutoLane* Project::findLane (int trackId, const Control& control) const
+{
+    return const_cast<Project*> (this)->findLane (trackId, control);
+}
+
+AutoLane* Project::addLane (int trackId, const Control& control)
+{
+    if (auto* lane = findLane (trackId, control))
+        return lane;
+    auto* lanes = findAutomation (trackId);
+    if (lanes == nullptr)
+        return nullptr;
+    lanes->push_back ({ control, true, { { 0.0, control.getRange().clipValue (getValue (trackId, control)) } } });
+    return &lanes->back();
+}
+
+float Project::getValue (int trackId, const Control& control) const
+{
+    const auto* track = findTrack (trackId);
+    switch (control.kind)
+    {
+        case Control::Kind::volume: return track != nullptr ? track->gainDb : masterDb;
+        case Control::Kind::pan:    return track != nullptr ? track->pan : 0.0f;
+        case Control::Kind::send:
+        {
+            const auto* send = track != nullptr ? track->findSend (control.id) : nullptr;
+            return send != nullptr ? send->gainDb : -100.0f;
+        }
+        case Control::Kind::device:
+        {
+            const auto* device = findDeviceState (control.id);
+            return device != nullptr && juce::isPositiveAndBelow (control.index, (int) device->values.size()) ? device->values[(size_t) control.index] : 0.0f;
+        }
+    }
+    return 0.0f;
+}
+
+void Project::setValue (int trackId, const Control& control, float value)
+{
+    auto* track = findTrack (trackId);
+    if (control.isVolume() && value <= Control::kSilentDb)
+        value = -100.0f;
+    switch (control.kind)
+    {
+        case Control::Kind::volume: (track != nullptr ? track->gainDb : masterDb) = value; break;
+        case Control::Kind::pan:    if (track != nullptr) track->pan = value; break;
+        case Control::Kind::send:   if (auto* send = track != nullptr ? track->findSend (control.id) : nullptr) send->gainDb = value; break;
+        case Control::Kind::device:
+            if (auto* device = findDeviceState (control.id); device != nullptr && juce::isPositiveAndBelow (control.index, (int) device->values.size()))
+                device->values[(size_t) control.index] = value;
+            break;
+    }
+}
+
+float Project::getValueAt (int trackId, const Control& control, double time) const
+{
+    const auto* lane = findLane (trackId, control);
+    return lane != nullptr && lane->isActive() ? lane->at (time, isStepped (control)) : getValue (trackId, control);
+}
+
+bool Project::isStepped (const Control& control) const
+{
+    if (control.kind != Control::Kind::device)
+        return false;
+    const auto* device = findDeviceState (control.id);
+    const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
+    return info != nullptr && juce::isPositiveAndBelow (control.index, (int) info->params.size()) && info->params[(size_t) control.index].choices > 1;
+}
+
+juce::String Project::getControlName (int, const Control& control) const
+{
+    switch (control.kind)
+    {
+        case Control::Kind::volume: return "Volume";
+        case Control::Kind::pan:    return "Pan";
+        case Control::Kind::send:
+        {
+            const auto* group = findTrack (control.id);
+            return "Send to " + (group != nullptr ? group->name : juce::String ("nothing"));
+        }
+        case Control::Kind::device: break;
+    }
+    const auto* device = findDeviceState (control.id);
+    const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
+    if (info == nullptr || ! juce::isPositiveAndBelow (control.index, (int) info->params.size()))
+        return "Knob";
+    return info->name + ": " + info->params[(size_t) control.index].label;
+}
+
+juce::String Project::getControlText (const Control& control, float value) const
+{
+    if (control.isVolume())
+        return value <= Control::kSilentDb ? "Off" : (value > 0.0f ? "+" : "") + juce::String (value, 1) + " dB";
+    if (control.kind == Control::Kind::pan)
+    {
+        const int amount = juce::roundToInt (std::abs (value) * 100.0f);
+        return amount == 0 ? juce::String ("Centre") : juce::String (amount) + (value < 0.0f ? " left" : " right");
+    }
+    const auto* device = findDeviceState (control.id);
+    const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
+    if (info != nullptr && juce::isPositiveAndBelow (control.index, (int) info->params.size()) && info->params[(size_t) control.index].text)
+        return info->params[(size_t) control.index].text (value);
+    return juce::String (juce::roundToInt (value * 100.0f)) + "%";
+}
+
+//==============================================================================
+int Project::addMarker (double time, const juce::String& markerName)
+{
+    const int id = nextId++;
+    markers.push_back ({ id, juce::jmax (0.0, time), markerName.isNotEmpty() ? markerName : "Marker " + juce::String (markers.size() + 1) });
+    sortMarkers();
+    return id;
+}
+
+void Project::sortMarkers()
+{
+    std::stable_sort (markers.begin(), markers.end(), [] (const Marker& a, const Marker& b) { return a.time < b.time; });
+}
+
+void Project::tidy()
+{
+    for (auto& track : tracks)
+    {
+        const auto isGroup = [&] (int id) { const auto* t = findTrack (id); return t != nullptr && t->isGroup && t != &track; };
+        if (track.output != 0 && ! isGroup (track.output))
+            track.output = 0;
+        std::erase_if (track.sends, [&] (const Send& send) { return ! isGroup (send.target); });
+    }
+    const auto clear = [this] (const Track* track, const std::vector<DeviceState>& chain, std::vector<AutoLane>& lanes)
+    {
+        std::erase_if (lanes, [&] (const AutoLane& lane)
+        {
+            if (lane.control.kind == Control::Kind::send)
+                return track == nullptr || track->findSend (lane.control.id) == nullptr;
+            return lane.control.kind == Control::Kind::device && std::none_of (chain.begin(), chain.end(), [&] (const DeviceState& d) { return d.id == lane.control.id; });
+        });
+    };
+    for (auto& track : tracks)
+        if (! track.automation.empty())
+            clear (&track, track.devices, track.automation);
+    clear (nullptr, masterDevices, masterAutomation);
+}
+
+//==============================================================================
 void Project::placeClip (Track& track, Clip clip)
 {
     clip.start = juce::jmax (0.0, clip.start);
@@ -265,8 +555,14 @@ void Project::setTempo (double newBpm)
     bpm = newBpm;
     loopStart *= stretch;   // the loop keeps to its bars too
     loopEnd *= stretch;
+    for (auto& marker : markers)
+        marker.time *= stretch;
     for (auto& track : tracks)
     {
+        if (track.hasInstrument())   // its moves belong to its notes. On recordings they stay with the recording.
+            for (auto& lane : track.automation)
+                for (auto& point : lane.points)
+                    point.time *= stretch;
         for (auto& take : track.takes)
             if (take.isNotes)
                 for (double* time : { &take.start, &take.offset, &take.length })
@@ -290,7 +586,7 @@ void Project::setTempo (double newBpm)
 int Project::addNoteClip (int trackId, double start, double length)
 {
     auto* track = findTrack (trackId);
-    if (track == nullptr)
+    if (track == nullptr || track->isGroup)
         return 0;
     Clip clip;
     clip.id = nextId++;
@@ -377,12 +673,55 @@ static juce::var clipsToVar (const std::vector<Clip>& clips, const juce::File& f
     return list;
 }
 
+static juce::var lanesToVar (const Project& project, const std::vector<AutoLane>& lanes, const std::vector<DeviceState>& chain)
+{
+    // Ids are given out afresh when a project opens, so tracks and devices are named by their place.
+    juce::Array<juce::var> list;
+    for (const auto& lane : lanes)
+    {
+        auto* l = new juce::DynamicObject();
+        const juce::var item (l);
+        const auto& control = lane.control;
+        if (control.kind == Control::Kind::device)
+        {
+            // Machines that can't be saved are left out, so count only the others.
+            int place = 0;
+            const DeviceInfo* info = nullptr;
+            for (const auto& device : chain)
+            {
+                info = findDevice (device.type);
+                if (device.id == control.id)
+                    break;
+                place += info != nullptr ? 1 : 0;
+            }
+            if (info == nullptr || ! juce::isPositiveAndBelow (control.index, (int) info->params.size()))
+                continue;
+            l->setProperty ("device", place);
+            l->setProperty ("param", info->params[(size_t) control.index].id);
+        }
+        else if (control.kind == Control::Kind::send)
+        {
+            const auto group = std::find_if (project.tracks.begin(), project.tracks.end(), [&] (const Track& t) { return t.id == control.id; });
+            l->setProperty ("send", (int) (group - project.tracks.begin()));
+        }
+        else
+            l->setProperty ("control", control.kind == Control::Kind::pan ? "pan" : "volume");
+        l->setProperty ("on", lane.on);
+        juce::Array<juce::var> points;
+        for (const auto& point : lane.points)
+            points.add (juce::Array<juce::var> { point.time, point.value });
+        l->setProperty ("points", points);
+        list.add (item);
+    }
+    return list;
+}
+
 juce::String Project::toJson (const juce::File& folder) const
 {
     auto* top = new juce::DynamicObject();
     const juce::var document (top);
     top->setProperty ("format", "root-project");
-    top->setProperty ("version", 3);
+    top->setProperty ("version", kVersion);
     top->setProperty ("name", name);
     top->setProperty ("bpm", bpm);
     top->setProperty ("key", key);
@@ -412,10 +751,51 @@ juce::String Project::toJson (const juce::File& folder) const
         if (! track.takes.empty())
             t->setProperty ("takes", clipsToVar (track.takes, folder));
         t->setProperty ("devices", devicesToVar (track.devices));
+        const auto placeOf = [this] (int id)
+        {
+            for (size_t i = 0; i < tracks.size(); ++i)
+                if (tracks[i].id == id)
+                    return (int) i;
+            return -1;
+        };
+        if (track.isGroup)
+            t->setProperty ("group", true);
+        if (const int output = placeOf (track.output); output >= 0)
+            t->setProperty ("output", output);
+        if (! track.sends.empty())
+        {
+            juce::Array<juce::var> sends;
+            for (const auto& send : track.sends)
+                if (const int target = placeOf (send.target); target >= 0)
+                {
+                    auto* s = new juce::DynamicObject();
+                    s->setProperty ("to", target);
+                    s->setProperty ("gainDb", send.gainDb);
+                    s->setProperty ("beforeFader", send.beforeFader);
+                    sends.add (juce::var (s));
+                }
+            t->setProperty ("sends", sends);
+        }
+        if (! track.automation.empty())
+            t->setProperty ("automation", lanesToVar (*this, track.automation, track.devices));
         trackList.add (juce::var (t));
     }
     top->setProperty ("tracks", trackList);
     top->setProperty ("masterDevices", devicesToVar (masterDevices));
+    if (! masterAutomation.empty())
+        top->setProperty ("masterAutomation", lanesToVar (*this, masterAutomation, masterDevices));
+    if (! markers.empty())
+    {
+        juce::Array<juce::var> list;
+        for (const auto& marker : markers)
+        {
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("time", marker.time);
+            m->setProperty ("name", marker.name);
+            list.add (juce::var (m));
+        }
+        top->setProperty ("markers", list);
+    }
     return juce::JSON::toString (document);
 }
 
@@ -427,15 +807,22 @@ static double readNumber (const juce::var& object, const char* key, double fallb
     return juce::jlimit (low, high, (double) value);
 }
 
-static void readDevices (Project& project, const juce::var& list, int trackId)
+/** Returns the ids of the chain as it was in the file, with 0 where a machine couldn't be read. */
+static std::vector<int> readDevices (Project& project, const juce::var& list, int trackId)
 {
+    std::vector<int> ids;
     for (int i = 0; i < list.size(); ++i)
     {
         const auto& d = list[i];
         const auto* info = findDevice (d["type"].toString());
-        auto* device = info != nullptr ? project.findDeviceState (project.addDevice (trackId, info->id)) : nullptr;
-        if (device == nullptr)
+        auto& chain = *project.findChain (trackId);
+        const auto* track = project.findTrack (trackId);
+        ids.push_back (0);
+        if (info == nullptr || (int) chain.size() >= Project::kMaxDevices || (info->kind != DeviceKind::effect && (track == nullptr || track->isGroup)))
             continue;
+        chain.push_back (makeDeviceState (*info));   // exactly where it was saved, whatever the order
+        auto* device = &chain.back();
+        ids.back() = device->id = project.nextId++;
         for (size_t p = 0; p < info->params.size(); ++p)
             device->values[p] = (float) readNumber (d["values"], info->params[p].id.toRawUTF8(), info->params[p].initial, 0.0, 1.0);
         for (int s = 0; s < juce::jmin ((int) device->steps.size(), d["steps"].size()); ++s)
@@ -443,6 +830,7 @@ static void readDevices (Project& project, const juce::var& list, int trackId)
         device->trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
         device->bypass = d["bypass"];
     }
+    return ids;
 }
 
 static constexpr double longest = 24.0 * 3600.0;
@@ -494,12 +882,58 @@ static std::vector<Clip> readClips (Project& project, const juce::var& list, con
     return clips;
 }
 
+static void readLanes (Project& project, const juce::var& list, int trackId, const std::vector<int>& deviceIds)
+{
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto& l = list[i];
+        Control control;
+        if (l.hasProperty ("device"))
+        {
+            const int place = l["device"];
+            const auto* device = juce::isPositiveAndBelow (place, (int) deviceIds.size()) ? project.findDeviceState (deviceIds[(size_t) place]) : nullptr;
+            const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
+            const int index = info != nullptr ? info->findParam (l["param"].toString()) : -1;
+            if (index < 0)
+                continue;
+            control = Control::device (device->id, index);
+        }
+        else if (l.hasProperty ("send"))
+        {
+            const int place = l["send"];
+            if (! juce::isPositiveAndBelow (place, (int) project.tracks.size()))
+                continue;
+            control = Control::send (project.tracks[(size_t) place].id);
+        }
+        else if (l["control"].toString() == "pan" && trackId != Project::kMaster)
+            control = Control::pan();
+        else if (l["control"].toString() != "volume")
+            continue;
+
+        AutoLane lane { control, ! l.hasProperty ("on") || (bool) l["on"], {} };
+        const auto range = control.getRange();
+        double last = -1.0;
+        for (int k = 0; k < l["points"].size(); ++k)
+        {
+            const auto& p = l["points"][k];
+            const double time = p[0];
+            const float value = p[1];
+            if (p.size() != 2 || ! (time > last && time < longest) || ! std::isfinite (value))
+                continue;
+            lane.points.push_back ({ juce::jmax (0.0, time), range.clipValue (value) });
+            last = time;
+        }
+        if (auto* lanes = project.findAutomation (trackId); lanes != nullptr && project.findLane (trackId, control) == nullptr)
+            lanes->push_back (std::move (lane));
+    }
+}
+
 juce::Result Project::fromJson (const juce::String& text, const juce::File& folder, Project& result)
 {
     juce::var document;
     if (juce::JSON::parse (text, document).failed() || document["format"].toString() != "root-project")
         return juce::Result::fail ("This is not a Root project, or the file is damaged.");
-    if ((int) document["version"] > 3)
+    if ((int) document["version"] > kVersion)
         return juce::Result::fail ("This project was saved by a newer version of Root.");
 
     Project project;
@@ -514,6 +948,7 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     project.loopEnd     = readNumber (document, "loopEnd", 8.0, 0.0, longest);
     project.masterDb    = (float) readNumber (document, "masterDb", 0.0, -100.0, 12.0);
 
+    std::vector<std::vector<int>> chains;
     if (const auto* trackList = document["tracks"].getArray())
     {
         for (const auto& t : *trackList)
@@ -530,11 +965,35 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
 
             track.clips = readClips (project, t["clips"], folder);
             track.takes = readClips (project, t["takes"], folder);
-            readDevices (project, t["devices"], track.id);
+            track.isGroup = t["group"];
+            chains.push_back (readDevices (project, t["devices"], track.id));
+        }
+
+        // Once every track is there, connect them. canRoute keeps a damaged file from making a circle.
+        for (int i = 0; i < trackList->size(); ++i)
+        {
+            const auto& t = trackList->getReference (i);
+            auto& track = project.tracks[(size_t) i];
+            const auto idAt = [&] (const juce::var& place) { return place.isInt() && juce::isPositiveAndBelow ((int) place, (int) project.tracks.size()) ? project.tracks[(size_t) (int) place].id : 0; };
+            if (const int output = idAt (t["output"]); output != 0 && project.canRoute (track.id, output))
+                track.output = output;
+            for (int s = 0; s < t["sends"].size(); ++s)
+            {
+                const auto& send = t["sends"][s];
+                if (const int target = idAt (send["to"]); target != 0 && track.findSend (target) == nullptr && project.canRoute (track.id, target))
+                    track.sends.push_back ({ target, (float) readNumber (send, "gainDb", -12.0, -100.0, 12.0), send["beforeFader"] });
+            }
+            readLanes (project, t["automation"], track.id, chains[(size_t) i]);
         }
     }
 
-    readDevices (project, document["masterDevices"], kMaster);
+    readLanes (project, document["masterAutomation"], kMaster, readDevices (project, document["masterDevices"], kMaster));
+    for (int i = 0; i < document["markers"].size(); ++i)
+    {
+        const auto& marker = document["markers"][i];
+        project.addMarker (readNumber (marker, "time", 0.0, 0.0, longest), marker["name"].toString());
+    }
+    project.tidy();
 
     result = std::move (project);
     return juce::Result::ok();

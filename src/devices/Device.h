@@ -3,6 +3,7 @@
 #include "Dsp.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
+#include <bitset>
 #include <functional>
 #include <memory>
 
@@ -141,6 +142,18 @@ public:
     void apply (const DeviceState& state);
     void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
+    /** Audio thread: holds a knob at a value for the next block, whatever it was set to by hand. */
+    void automate (int knob, float value) noexcept
+    {
+        if (juce::isPositiveAndBelow (knob, kMaxValues))
+        {
+            automated[(size_t) knob] = value;
+            isAutomated.set ((size_t) knob);
+        }
+    }
+
+    /** How late it could ever be, whether or not it's switched on. */
+    int fullLatency() const noexcept         { return processor->latency(); }
     int latency() const noexcept             { return bypass.load (std::memory_order_relaxed) ? 0 : processor->latency(); }
     float getShown (size_t index) const      { return processor->shown[index].load (std::memory_order_relaxed); }
 
@@ -161,7 +174,8 @@ private:
     void smoothValues (int numSamples) noexcept;
 
     // Audio thread only
-    std::array<float, kMaxValues> values {};
+    std::array<float, kMaxValues> values {}, automated {};
+    std::bitset<kMaxValues> isAutomated;
     float active = -1.0f, currentTrim = 1.0f;
     bool started = false, wasOn = true;
 };

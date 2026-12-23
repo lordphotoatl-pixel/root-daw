@@ -115,10 +115,10 @@ void Engine::prepare (double newRate, int latencySamples, int outputLatencySampl
     outputLatency = juce::jmax (0, outputLatencySamples);
     sampleRate = newRate;
     latency = juce::jmax (0, latencySamples);
-    masterSmoothing = 1.0f - std::exp (-1.0f / (0.005f * (float) newRate));
     clickDecay = std::exp (-1.0f / (0.012f * (float) newRate));
     clickLevel = 0.0f;
     mixer.prepare (newRate);
+    loudness.prepare (newRate);
 }
 
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
@@ -227,7 +227,10 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
     auto* pass = current->recording.get();
     const bool recording = pass != nullptr && pass->active.load();
     if (nowPlaying && ! wasPlaying)
+    {
         ramp = 0.0f;
+        loudness.reset();
+    }
     if (nowPlaying)
         fadeOffset = 0;
     else
@@ -243,9 +246,6 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
     }
 
     float peakL = 0.0f, peakR = 0.0f;
-    const float masterTarget = masterGain;
-    if (masterCurrent < 0.0f)
-        masterCurrent = masterTarget;
 
     for (int done = 0; done < numSamples;)
     {
@@ -266,10 +266,11 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
 
         const bool  fadingOut = ! nowPlaying && ramp > 0.0f;
         const float step = rolling ? kStartRamp : -kStopRamp;
-        const auto context = MixRenderer::contextAt (position + fadeOffset, sampleRate, bpm, rolling);
-        mixer.render (current->tracks, context, position + fadeOffset, count, rolling || fadingOut, ramp, step,
+        const auto heardAt = position + fadeOffset;
+        const auto context = MixRenderer::contextAt (heardAt, sampleRate, bpm, rolling);
+        mixer.render (current->tracks, context, heardAt, count, rolling || fadingOut, ramp, step,
                       inputs, numInputs, done, keys, mixL.data(), mixR.data());
-        mixer.processMaster (current->masterDevices, context, count, mixL.data(), mixR.data());
+        mixer.processMaster (current->master, context, heardAt, count, mixL.data(), mixR.data());
 
         if (counting)
         {
@@ -302,11 +303,13 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         if (rolling || fadingOut)
             ramp = juce::jlimit (0.0f, 1.0f, ramp + step * (float) count);
 
+        mixer.applyMasterGain (current->master, masterGain, heardAt, count, mixL.data(), mixR.data());
+        if (rolling)
+            loudness.process (mixL.data(), mixR.data(), count);
         for (int n = 0; n < count; ++n)
         {
-            masterCurrent += masterSmoothing * (masterTarget - masterCurrent);
-            const auto l = (float) (mixL[(size_t) n] * masterCurrent);
-            const auto r = (float) (mixR[(size_t) n] * masterCurrent);
+            const auto l = (float) mixL[(size_t) n];
+            const auto r = (float) mixR[(size_t) n];
             peakL = juce::jmax (peakL, std::abs (l));
             peakR = juce::jmax (peakR, std::abs (r));
 

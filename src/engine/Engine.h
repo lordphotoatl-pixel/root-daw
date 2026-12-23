@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Loudness.h"
 #include "MixRenderer.h"
 
 namespace root
@@ -52,7 +53,7 @@ struct RecordPass
 struct RenderState
 {
     std::vector<RenderTrack> tracks;
-    std::vector<DeviceNodePtr> masterDevices;
+    RenderMaster master;
     std::shared_ptr<RecordPass> recording;
 };
 
@@ -93,6 +94,7 @@ public:
     std::atomic<bool>   metronome { false }, loopOn { false };
     std::atomic<juce::int64> loopStart { 0 }, loopEnd { 0 };
     std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f };
+    Loudness loudness;                               // of what's playing, since the last time it started
 
     static double samplesPerBeat (double rate, double tempo, int unit)
     {
@@ -141,7 +143,7 @@ private:
     // Audio thread only
     juce::int64 position = 0, fadeOffset = 0, countInLeft = 0, countInPosition = 0;
     bool  wasPlaying = false;
-    float ramp = 0.0f, masterCurrent = -1.0f, masterSmoothing = 0.005f;
+    float ramp = 0.0f;
     double clickPhase = 0.0, clickStep = 0.0;
     float clickLevel = 0.0f, clickDecay = 0.999f;
     MixRenderer mixer;

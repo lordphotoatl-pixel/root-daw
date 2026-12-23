@@ -68,7 +68,7 @@ void DeviceNode::smoothValues (int numSamples) noexcept
     for (int i = 0; i < numValues; ++i)
     {
         auto& value = values[(size_t) i];
-        const float target = targets[(size_t) i].load (std::memory_order_relaxed);
+        const float target = isAutomated[(size_t) i] ? automated[(size_t) i] : targets[(size_t) i].load (std::memory_order_relaxed);
         value += smoothing * (target - value);
         if (isChoice[(size_t) i] || std::abs (target - value) < 1.0e-5f)   // a choice doesn't pass through its neighbours
             value = target;
@@ -85,7 +85,7 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         active = wanted ? 1.0f : 0.0f;
         currentTrim = trim;
         for (int i = 0; i < numValues; ++i)
-            values[(size_t) i] = targets[(size_t) i];
+            values[(size_t) i] = isAutomated[(size_t) i] ? automated[(size_t) i] : targets[(size_t) i].load();
     }
 
     std::array<int, DeviceProcessor::kSteps> stepNow;
@@ -102,11 +102,15 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         smoothValues (numSamples);
         if (wanted)
             processor->processNotes (notes, numSamples, values.data(), stepNow.data(), context);
+        isAutomated.reset();
         return;
     }
 
     if (! wanted && active <= 0.0f)
+    {
+        isAutomated.reset();
         return;
+    }
     if (wanted && active <= 0.0f)
         processor->reset();   // nothing old should ring out when it comes back
 
@@ -164,6 +168,7 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         }
         done += count;
     }
+    isAutomated.reset();   // it's asked for again with every block
 
     float now = peak.load (std::memory_order_relaxed);
     while (loudest > now && ! peak.compare_exchange_weak (now, loudest, std::memory_order_relaxed)) {}

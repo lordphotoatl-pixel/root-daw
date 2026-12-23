@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <vector>
@@ -38,6 +39,20 @@ struct AudioData
 using AudioDataPtr = std::shared_ptr<const AudioData>;
 
 /** Band-limited (windowed-sinc) sample-rate conversion. Offline use only. */
+class RateConverter
+{
+public:
+    RateConverter (double sourceRate, double targetRate);
+    juce::int64 getLength (juce::int64 inLength) const    { return (juce::int64) std::ceil ((double) inLength / step); }
+    /** Sample n of the result. Stride is how far apart one channel's samples are. */
+    float at (juce::int64 n, const float* in, juce::int64 inLength, int stride = 1) const;
+
+private:
+    static constexpr int resolution = 512;
+    double step;
+    int half;
+    std::vector<float> kernel;
+};
 juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, double sourceRate, double targetRate);
 
 /** Files the current project uses, keyed by path. Message thread only, except loadFile(). */

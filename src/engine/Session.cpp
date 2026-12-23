@@ -22,6 +22,8 @@ std::shared_ptr<TrackChannel> makeChannel (const Track& track)
 {
     auto channel = std::make_shared<TrackChannel>();
     applySettings (track, *channel);
+    if (track.isGroup)
+        channel->bus = std::make_unique<TrackChannel::Bus>();
     return channel;
 }
 
@@ -35,32 +37,100 @@ DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate)
     return node;
 }
 
-static std::vector<DeviceNodePtr> buildDevices (const std::vector<DeviceState>& chain, const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor)
+/** The nodes of a chain, and where each device of the project ended up in it. */
+static std::vector<DeviceNodePtr> buildDevices (const std::vector<DeviceState>& chain, const RenderParts& parts, std::map<int, int>& places)
 {
     std::vector<DeviceNodePtr> nodes;
     for (const auto& state : chain)
-        if (auto node = deviceFor (state))
+        if (auto node = parts.deviceFor (state))
+        {
+            places[state.id] = (int) nodes.size();
             nodes.push_back (std::move (node));
+        }
     return nodes;
+}
+
+/** Fills in the moves of a track or of the master. sendLane is told about each send that moves. */
+static void buildLanes (const Project& project, const std::vector<AutoLane>& lanes, double rate, const std::map<int, int>& places,
+                        RenderLane& volume, RenderLane* pan, std::vector<RenderLane>& knobs, const std::function<void (int group, RenderLane)>& sendLane)
+{
+    for (const auto& lane : lanes)
+    {
+        if (! lane.isActive())
+            continue;
+        RenderLane out;
+        out.steps = project.isStepped (lane.control);
+        for (const auto& point : lane.points)
+            out.points.push_back ({ toSamples (point.time, rate), point.value });
+        switch (lane.control.kind)
+        {
+            case Control::Kind::volume: volume = std::move (out); break;
+            case Control::Kind::pan:    if (pan != nullptr) *pan = std::move (out); break;
+            case Control::Kind::send:   if (sendLane) sendLane (lane.control.id, std::move (out)); break;
+            case Control::Kind::device:
+                if (const auto place = places.find (lane.control.id); place != places.end())
+                {
+                    out.device = place->second;
+                    out.knob = lane.control.index;
+                    knobs.push_back (std::move (out));
+                }
+                break;
+        }
+    }
+}
+
+RenderMaster buildMaster (const Project& project, double rate, const RenderParts& parts)
+{
+    RenderMaster master;
+    std::map<int, int> places;
+    master.devices = buildDevices (project.masterDevices, parts, places);
+    buildLanes (project, project.masterAutomation, rate, places, master.volume, nullptr, master.knobs, {});
+    return master;
 }
 
 RenderMix buildMix (const Project& project, const AudioPool& pool, double rate)
 {
-    const auto fresh = [rate] (const DeviceState& state) { return makeDevice (state, rate); };
-    return { buildTracks (project, pool, rate, makeChannel, fresh), buildDevices (project.masterDevices, fresh),
+    const RenderParts parts { makeChannel, [rate] (const DeviceState& state) { return makeDevice (state, rate); },
+                              [] (int, int) { return std::make_shared<RouteState>(); } };
+    return { buildTracks (project, pool, rate, parts), buildMaster (project, rate, parts),
              juce::Decibels::decibelsToGain (project.masterDb, -99.0f), project.bpm };
 }
 
-std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate,
-                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor,
-                                      const std::function<DeviceNodePtr (const DeviceState&)>& deviceFor)
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate, const RenderParts& parts)
 {
     std::vector<RenderTrack> result;
-    for (const auto& track : project.tracks)
+    const auto order = project.getMixOrder();
+    std::map<int, int> placeOf;
+    for (size_t i = 0; i < order.size(); ++i)
+        placeOf[order[i]] = (int) i;
+    for (const int trackId : order)
     {
+        const auto& track = *project.findTrack (trackId);
         RenderTrack renderTrack;
-        renderTrack.channel = channelFor (track);
-        renderTrack.devices = buildDevices (track.devices, deviceFor);
+        renderTrack.channel = parts.channelFor (track);
+        std::map<int, int> places;
+        renderTrack.devices = buildDevices (track.devices, parts, places);
+
+        const auto addRoute = [&] (int target, float gain, bool beforeFader)
+        {
+            RenderRoute route;
+            route.target = target != 0 ? placeOf[target] : -1;
+            route.state = parts.routeFor (track.id, target);
+            route.state->gain = gain;
+            route.state->beforeFader = beforeFader;
+            renderTrack.routes.push_back (std::move (route));
+        };
+        addRoute (track.output, 1.0f, false);
+        for (const auto& send : track.sends)
+            if (send.target != track.output)
+                addRoute (send.target, Control::gainOf (send.gainDb), send.beforeFader);
+        buildLanes (project, track.automation, rate, places, renderTrack.volume, &renderTrack.pan, renderTrack.knobs, [&] (int group, RenderLane lane)
+        {
+            for (size_t i = 0, r = 1; i < track.sends.size(); ++i)
+                if (track.sends[i].target != track.output)
+                    if (auto& route = renderTrack.routes[r++]; track.sends[i].target == group)
+                        route.gain = std::move (lane);
+        });
 
         // True where one clip carries straight on from another, as after a split. No fade is needed there.
         const auto continues = [&] (const Clip& first, const Clip& second)
@@ -131,6 +201,28 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
                    { return a.start != b.start ? a.start < b.start : a.pitch < b.pitch; });
         result.push_back (std::move (renderTrack));
     }
+
+    // Where one way out can take longer than another, the shorter one has to be able to wait.
+    std::vector<int> lead (result.size(), 0);
+    for (size_t i = result.size(); i-- > 0;)
+    {
+        for (const auto& route : result[i].routes)
+            lead[i] = juce::jmax (lead[i], route.target >= 0 ? lead[(size_t) route.target] : 0);
+        const auto size = lead[i] > 0 ? (size_t) juce::nextPowerOfTwo (lead[i] + 1) : 0;
+        for (auto& route : result[i].routes)
+            if (route.state->lateL.size() < size)
+            {
+                // The one that's playing can't be changed, so this one starts afresh.
+                auto fresh = parts.routeFor (0, 0);
+                fresh->gain = route.state->gain.load();
+                fresh->beforeFader = route.state->beforeFader.load();
+                fresh->lateL.assign (size, 0.0f);
+                fresh->lateR.assign (size, 0.0f);
+                route.state = std::move (fresh);
+            }
+        for (const auto& device : result[i].devices)
+            lead[i] += device->fullLatency();
+    }
     return result;
 }
 
@@ -179,6 +271,7 @@ void Session::resetFor (Project newProject, const juce::File& file)
     redoStack.clear();
     channels.clear();
     devices.clear();
+    routes.clear();
     levels.clear();
     liveWaveforms.clear();
     missing.clear();
@@ -186,6 +279,10 @@ void Session::resetFor (Project newProject, const juce::File& file)
     voices.clear();
     pool.clear();
     dirty = false;
+    touch = {};
+    recoverySlot = std::make_shared<RecoverySlot>();
+    recoveredRevision = revision;
+    recordingNoted = false;
     loadProjectAudio();
     rebuild();
     sendChangeMessage();
@@ -211,30 +308,194 @@ juce::Result Session::createProject (const juce::File& parentFolder, const juce:
     return save();
 }
 
-juce::Result Session::openProject (const juce::File& file)
+/** Clips for recordings that were still running when Root closed. Their files are complete to within a second. */
+static void addInterruptedTakes (Project& project, const juce::var& list, const juce::File& folder)
+{
+    juce::WavAudioFormat wav;
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto file = folder.getChildFile (list[i]["file"].toString());
+        const int index = list[i]["track"];
+        if (! file.existsAsFile() || ! juce::isPositiveAndBelow (index, (int) project.tracks.size()))
+            continue;
+        const std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
+        if (reader == nullptr || reader->sampleRate <= 0.0)
+            continue;
+        auto& track = project.tracks[(size_t) index];
+        Clip clip;
+        clip.name = file.getFileNameWithoutExtension();
+        clip.file = file;
+        clip.start = juce::jmax (0.0, (double) list[i]["start"]);
+        clip.offset = juce::jmax (0.0, (double) list[i]["offset"]);
+        clip.length = (double) reader->lengthInSamples / reader->sampleRate - clip.offset;
+        if (clip.length < Project::kMinClip)
+            continue;
+        auto take = clip;
+        take.id = project.nextId++;
+        track.takes.push_back (take);
+        project.placeClip (track, clip);
+    }
+}
+
+juce::Result Session::openProject (const juce::File& file, bool recover)
 {
     if (! file.existsAsFile())
         return juce::Result::fail (file.getFileName() + " could not be found. It may have been moved or deleted.");
 
     Project loaded;
-    if (const auto result = Project::fromJson (file.loadFileAsString(), file.getParentDirectory(), loaded); result.failed())
+    const auto folder = file.getParentDirectory();
+    const auto text = (recover ? getRecoveryFile (file) : file).loadFileAsString();
+    if (const auto result = Project::fromJson (text, folder, loaded); result.failed())
         return result;
+    if (recover)
+        addInterruptedTakes (loaded, juce::JSON::parse (text)["interrupted"], folder);
 
     resetFor (std::move (loaded), file);
+    if (recover)
+    {
+        dirty = true;   // it's still not saved, so the copy stays until it is
+        sendChangeMessage();
+    }
     return juce::Result::ok();
+}
+
+/** Writes next to the real file and swaps it in, so a crash can't leave half a project behind. */
+static bool writeSafely (const juce::File& file, const juce::String& text)
+{
+    juce::TemporaryFile temp (file);
+    return temp.getFile().replaceWithText (text) && temp.overwriteTargetFileWithTemporary();
 }
 
 juce::Result Session::save()
 {
-    // Write next to the real file and swap it in, so a crash can't leave half a project behind.
-    juce::TemporaryFile temp (projectFile);
-    if (! temp.getFile().replaceWithText (project.toJson (projectFile.getParentDirectory()))
-         || ! temp.overwriteTargetFileWithTemporary())
+    // Put the last saved version aside first, unless there's a very recent one.
+    const auto backups = getBackups();
+    if (projectFile.existsAsFile() && (backups.empty() || juce::Time::getCurrentTime() - backups.front().getLastModificationTime() > juce::RelativeTime::minutes (5)))
+    {
+        const auto folder = projectFile.getSiblingFile ("Backups");
+        const auto aside = folder.getChildFile (projectFile.getFileNameWithoutExtension() + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S") + ".root");
+        if (folder.createDirectory() && projectFile.copyFileTo (aside))
+            aside.setLastModificationTime (juce::Time::getCurrentTime());
+        for (size_t i = 19; i < backups.size(); ++i)
+            backups[i].deleteFile();
+    }
+    if (! writeSafely (projectFile, project.toJson (projectFile.getParentDirectory())))
         return juce::Result::fail ("The project couldn't be saved. Check that the disk isn't full or read-only.");
 
     dirty = false;
+    discardRecovery();
     sendChangeMessage();
     return juce::Result::ok();
+}
+
+juce::Result Session::saveCopy (const juce::File& parentFolder, const juce::String& name)
+{
+    const auto safeName = juce::File::createLegalFileName (name.trim());
+    const auto folder = parentFolder.getChildFile (safeName), audio = folder.getChildFile ("Audio");
+    if (safeName.isEmpty() || folder.exists())
+        return juce::Result::fail (safeName.isEmpty() ? juce::String ("Give the copy a name first.") : "There is already a folder called \"" + safeName + "\" there. Choose another name.");
+    if (const auto made = audio.createDirectory(); made.failed())
+        return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
+
+    auto copy = project;
+    copy.name = name.trim();
+    std::map<juce::String, juce::File> copied;
+    for (auto& track : copy.tracks)
+        for (auto* list : { &track.clips, &track.takes })
+            for (auto& clip : *list)
+            {
+                if (clip.isNotes || ! clip.file.existsAsFile())
+                    continue;
+                auto& target = copied[clip.file.getFullPathName()];
+                if (target == juce::File())
+                {
+                    target = audio.getNonexistentChildFile (clip.file.getFileNameWithoutExtension(), clip.file.getFileExtension(), false);
+                    if (! clip.file.copyFileTo (target))
+                        return juce::Result::fail (clip.file.getFileName() + " couldn't be copied. The disk may be full.");
+                }
+                clip.file = target;
+            }
+    return writeSafely (folder.getChildFile (safeName + ".root"), copy.toJson (folder)) ? juce::Result::ok()
+                                                                                         : juce::Result::fail ("The copy couldn't be saved. The disk may be full.");
+}
+
+//==============================================================================
+juce::File Session::getRecoveryFile (const juce::File& file)
+{
+    return file.getSiblingFile ("Backups").getChildFile (file.getFileNameWithoutExtension() + " (not saved).root");
+}
+
+std::vector<juce::File> Session::getBackups() const
+{
+    std::vector<juce::File> found;
+    for (const auto& file : projectFile.getSiblingFile ("Backups").findChildFiles (juce::File::findFiles, false, projectFile.getFileNameWithoutExtension() + " *.root"))
+        if (file != getRecoveryFile (projectFile))
+            found.push_back (file);
+    std::sort (found.begin(), found.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName() > b.getFileName(); });
+    return found;
+}
+
+juce::Result Session::restoreBackup (const juce::File& backup)
+{
+    if (isRecording())
+        return juce::Result::fail ("Stop recording first.");
+    Project older;
+    if (const auto result = Project::fromJson (backup.loadFileAsString(), projectFile.getParentDirectory(), older); result.failed())
+        return result;
+    pushUndo();
+    older.nextId = juce::jmax (older.nextId, project.nextId);
+    project = std::move (older);
+    loadProjectAudio();
+    changed();
+    return juce::Result::ok();
+}
+
+void Session::discardRecovery()
+{
+    {
+        const juce::ScopedLock lock (recoverySlot->lock);
+        recoverySlot->closed = true;
+        getRecoveryFile (projectFile).deleteFile();
+    }
+    recoverySlot = std::make_shared<RecoverySlot>();
+    recoveredRevision = revision;
+}
+
+void Session::writeRecovery()
+{
+    if (! isOpen())
+        return;
+
+    // A recording that's under way is noted down, so it can be put back in its place.
+    juce::Array<juce::var> interrupted;
+    if (activePass != nullptr && activePass->startSample >= 0)
+        for (const auto& take : activePass->takes)
+            for (size_t i = 0; i < project.tracks.size(); ++i)
+                if (project.tracks[i].id == take.trackId)
+                {
+                    auto* note = new juce::DynamicObject();
+                    note->setProperty ("track", (int) i);
+                    note->setProperty ("file", take.file.getRelativePathFrom (projectFile.getParentDirectory()).replaceCharacter ('\\', '/'));
+                    note->setProperty ("start", (double) activePass->startSample / engine.getSampleRate());
+                    note->setProperty ("offset", (double) activePass->latency / engine.getSampleRate());
+                    interrupted.add (juce::var (note));
+                }
+
+    recoveredRevision = revision;
+    lastRecovery = juce::Time::getMillisecondCounter();
+    loader.addJob ([slot = recoverySlot, copy = project, folder = projectFile.getParentDirectory(), file = getRecoveryFile (projectFile), interrupted]
+    {
+        auto text = copy.toJson (folder);
+        if (! interrupted.isEmpty())
+        {
+            auto document = juce::JSON::parse (text);
+            document.getDynamicObject()->setProperty ("interrupted", interrupted);
+            text = juce::JSON::toString (document);
+        }
+        const juce::ScopedLock lock (slot->lock);
+        if (! slot->closed && file.getParentDirectory().createDirectory())
+            writeSafely (file, text);
+    });
 }
 
 //==============================================================================
@@ -265,7 +526,9 @@ void Session::rebuild()
             keptDevices[device.id] = node;
         return node;
     };
-    state->tracks = buildTracks (project, pool, rate, [&] (const Track& track)
+    RenderParts parts;
+    parts.deviceFor = deviceFor;
+    parts.channelFor = [&] (const Track& track)
     {
         auto& channel = channels[track.id];
         if (channel == nullptr)
@@ -274,9 +537,23 @@ void Session::rebuild()
             applySettings (track, *channel);
         channel->keys = track.id == keysTrack || (track.armed && track.hasInstrument());
         return kept[track.id] = channel;
-    }, deviceFor);
+    };
+    std::map<std::pair<int, int>, std::shared_ptr<RouteState>> keptRoutes;
+    parts.routeFor = [&] (int from, int to)
+    {
+        if (from == 0)
+            return std::make_shared<RouteState>();
+        auto route = routes[{ from, to }];
+        return keptRoutes[{ from, to }] = route != nullptr ? route : std::make_shared<RouteState>();
+    };
+    state->tracks = buildTracks (project, pool, rate, parts);
     channels = std::move (kept);
-    state->masterDevices = buildDevices (project.masterDevices, deviceFor);
+    const auto order = project.getMixOrder();
+    for (size_t i = 0; i < order.size(); ++i)   // some may have been replaced by ones that can wait
+        for (const auto& route : state->tracks[i].routes)
+            keptRoutes[{ order[i], route.target >= 0 ? order[(size_t) route.target] : 0 }] = route.state;
+    routes = std::move (keptRoutes);
+    state->master = buildMaster (project, rate, parts);
     devices = std::move (keptDevices);
     state->recording = activePass;
     engine.setState (std::move (state));
@@ -292,6 +569,7 @@ void Session::setKeysTrack (int trackId)
 
 void Session::changed()
 {
+    project.tidy();
     dirty = true;
     ++revision;
     rebuild();
@@ -347,6 +625,95 @@ void Session::restore (Project older)
     project = std::move (older);
     loadProjectAudio();
     changed();
+}
+
+//==============================================================================
+void Session::beginControl (int trackId, const Control& control)
+{
+    pushUndo();
+    touch = { true, false, trackId, control, 0.0f, 0.0, 0.0, {} };
+}
+
+void Session::moveControl (int trackId, const Control& control, float value)
+{
+    if (! touch.open || touch.trackId != trackId || ! (touch.control == control))
+    {
+        // One turn of the mouse wheel, or a double-click.
+        beginControl (trackId, control);
+        moveControl (trackId, control, value);
+        endControl();
+        return;
+    }
+    const auto* lane = project.findLane (trackId, control);
+    const bool rolling = engine.isPlaying() && ! engine.isCountingIn();
+    if ((lane != nullptr && lane->isActive()) || (writeAutomation && rolling))
+        writePoint (trackId, control, value);
+    else
+        adjust ([&] (Project& p) { p.setValue (trackId, control, value); });
+}
+
+void Session::writePoint (int trackId, const Control& control, float value)
+{
+    const double now = getPlayheadSeconds();
+    const bool rolling = engine.isPlaying() && ! engine.isCountingIn();
+    adjust ([&] (Project& p)
+    {
+        auto* lane = p.addLane (trackId, control);
+        if (lane == nullptr)
+            return;
+        lane->on = true;
+        const bool steps = p.isStepped (control);
+        value = control.getRange().clipValue (value);
+        touch.value = value;
+        if (! rolling)
+        {
+            lane->put (now, value);
+            return;
+        }
+        if (touch.writing && now < touch.last)   // round the loop: what was written stays, and this time goes over it
+        {
+            lane->simplify (touch.started, touch.last, steps);
+            touch.writing = false;
+        }
+        if (! touch.writing)
+        {
+            touch.before = *lane;
+            touch.writing = true;
+            touch.started = touch.last = now;
+            if (! steps && now > 0.002)
+                lane->put (now - 0.002, touch.before.at (now - 0.002));   // so nothing before this moment changes
+        }
+        lane->erase (touch.last, now + 0.002);
+        lane->put (now, value);
+        touch.last = now;
+    });
+}
+
+void Session::endControl()
+{
+    if (touch.open && touch.writing)
+        if (auto* lane = project.findLane (touch.trackId, touch.control))
+        {
+            // Carry on as before if there's more to come. Otherwise it stays where it was left.
+            const bool steps = project.isStepped (touch.control);
+            const double after = touch.last + 0.002;
+            const bool more = ! touch.before.points.empty() && touch.before.points.back().time > after;
+            const float resumed = touch.before.at (after, steps);
+            adjust ([&] (Project&)
+            {
+                lane->simplify (touch.started, touch.last, steps);
+                if (more)
+                    lane->put (after, resumed);
+            });
+        }
+    touch = {};
+}
+
+/** A fader that's held still while the song plays still writes: it's keeping the old moves away. */
+void Session::followTouch()
+{
+    if (touch.open && touch.writing && engine.isPlaying())
+        writePoint (touch.trackId, touch.control, touch.value);
 }
 
 bool Session::undo()
@@ -652,6 +1019,7 @@ juce::Result Session::startRecording (int countInBars)
 
         const int buffered = (int) (engine.getSampleRate() * 4.0);   // rides out a disk that stalls for 4 seconds
         take.writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), diskThread, buffered);
+        take.writer->setFlushInterval ((int) engine.getSampleRate());   // so a crash costs a second at most
         pass->takes.push_back (std::move (take));
     }
 
@@ -860,6 +1228,12 @@ void Session::timerCallback()
 {
     engine.collectGarbage();
     finishRecording();
+    followTouch();
+
+    const bool rolling = activePass != nullptr && activePass->startSample >= 0;
+    if (std::exchange (recordingNoted, rolling) != rolling
+         || (dirty && revision != recoveredRevision && juce::Time::getMillisecondCounter() - lastRecovery >= (juce::uint32) backupSeconds * 1000))
+        writeRecovery();
 
     masterLevels = { engine.masterPeakL.exchange (0.0f), engine.masterPeakR.exchange (0.0f), 0.0f };
     for (auto& [id, channel] : channels)

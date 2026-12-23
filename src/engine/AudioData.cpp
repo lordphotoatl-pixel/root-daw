@@ -70,18 +70,12 @@ juce::Range<float> PeakCache::getRange (const juce::AudioBuffer<float>& buffer, 
 }
 
 //==============================================================================
-juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, double sourceRate, double targetRate)
+RateConverter::RateConverter (double sourceRate, double targetRate) : step (sourceRate / targetRate)
 {
-    if (sourceRate <= 0.0 || targetRate <= 0.0 || std::abs (sourceRate - targetRate) < 0.01)
-        return source;
-
     // Low-pass at the lower of the two Nyquist limits, so downsampling doesn't alias.
-    const double step   = sourceRate / targetRate;
     const double cutoff = juce::jmin (1.0, 1.0 / step) * 0.96;
-    const int    half   = (int) std::ceil (32.0 / cutoff);
-
-    constexpr int resolution = 512;
-    std::vector<float> kernel ((size_t) (half * resolution + 2), 0.0f);
+    half = (int) std::ceil (32.0 / cutoff);
+    kernel.assign ((size_t) (half * resolution + 2), 0.0f);
     for (int i = 0; i <= half * resolution; ++i)
     {
         const double x = (double) i / resolution;
@@ -92,32 +86,33 @@ juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, doubl
                                    + 0.08 * std::cos (juce::MathConstants<double>::twoPi * w);
         kernel[(size_t) i] = (float) (sinc * window * cutoff);
     }
+}
 
-    const int inLength  = source.getNumSamples();
-    const int outLength = (int) std::ceil (inLength / step);
-    juce::AudioBuffer<float> result (source.getNumChannels(), outLength);
-
-    for (int ch = 0; ch < source.getNumChannels(); ++ch)
+float RateConverter::at (juce::int64 n, const float* in, juce::int64 inLength, int stride) const
+{
+    const double centre = (double) n * step;
+    const auto first = juce::jmax ((juce::int64) 0, (juce::int64) std::ceil (centre - half));
+    const auto last  = juce::jmin (inLength - 1, (juce::int64) std::floor (centre + half));
+    double sum = 0.0;
+    for (auto i = first; i <= last; ++i)
     {
-        const float* in = source.getReadPointer (ch);
-        float* out = result.getWritePointer (ch);
-
-        for (int n = 0; n < outLength; ++n)
-        {
-            const double centre = n * step;
-            const int first = juce::jmax (0, (int) std::ceil (centre - half));
-            const int last  = juce::jmin (inLength - 1, (int) std::floor (centre + half));
-            double sum = 0.0;
-            for (int i = first; i <= last; ++i)
-            {
-                const double position = std::abs (i - centre) * resolution;
-                const auto index = (size_t) position;
-                const auto frac  = (float) (position - (double) index);
-                sum += in[i] * (kernel[index] + frac * (kernel[index + 1] - kernel[index]));
-            }
-            out[n] = (float) sum;
-        }
+        const double position = std::abs ((double) i - centre) * resolution;
+        const auto index = (size_t) position;
+        const auto frac  = (float) (position - (double) index);
+        sum += in[i * stride] * (kernel[index] + frac * (kernel[index + 1] - kernel[index]));
     }
+    return (float) sum;
+}
+
+juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, double sourceRate, double targetRate)
+{
+    if (sourceRate <= 0.0 || targetRate <= 0.0 || std::abs (sourceRate - targetRate) < 0.01)
+        return source;
+    const RateConverter converter (sourceRate, targetRate);
+    juce::AudioBuffer<float> result (source.getNumChannels(), (int) converter.getLength (source.getNumSamples()));
+    for (int ch = 0; ch < source.getNumChannels(); ++ch)
+        for (int n = 0; n < result.getNumSamples(); ++n)
+            result.setSample (ch, n, converter.at (n, source.getReadPointer (ch), source.getNumSamples()));
     return result;
 }
 
