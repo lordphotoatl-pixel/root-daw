@@ -2,6 +2,14 @@
 #include <BinaryData.h>
 #include <cmath>
 
+#if JUCE_WINDOWS
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
+ #include <dwmapi.h>
+ #pragma comment (lib, "dwmapi.lib")
+#endif
+
 namespace root
 {
 
@@ -18,6 +26,15 @@ static juce::Typeface::Ptr loadedTypeface (Weight weight)
 juce::Font font (float height, Weight weight)
 {
     return juce::Font (juce::FontOptions (loadedTypeface (weight)).withHeight (height));
+}
+
+void darkenTitleBar ([[maybe_unused]] juce::Component& window)
+{
+   #if JUCE_WINDOWS
+    const BOOL dark = TRUE;
+    if (auto* handle = window.getWindowHandle())
+        DwmSetWindowAttribute ((HWND) handle, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof (dark));   // older Windows ignores it
+   #endif
 }
 
 void drawCounter (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour colour)
@@ -171,9 +188,15 @@ void LetterButton::paintButton (juce::Graphics& g, bool over, bool)
     g.fillRoundedRectangle (bounds, 3.5f);
     g.setColour (on ? onColour : Colours::line);
     g.drawRoundedRectangle (bounds, 3.5f, 1.0f);
-    g.setColour (on ? Colours::ground : Colours::muted);
+    g.setColour (on ? Colours::ground : hint ? onColour : Colours::muted);
     g.setFont (font (13.0f, Weight::semibold));
     g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
+}
+
+void LetterButton::setHint (bool shouldHint)
+{
+    if (std::exchange (hint, shouldHint) != shouldHint)
+        repaint();
 }
 
 //==============================================================================
@@ -301,6 +324,7 @@ Theme::Theme()
     setColour (juce::TextEditor::outlineColourId, Colours::line);
     setColour (juce::TextEditor::focusedOutlineColourId, Colours::muted);
     setColour (juce::TextEditor::highlightColourId, Colours::listen.withAlpha (0.35f));
+    setColour (juce::TextEditor::highlightedTextColourId, Colours::text);
     setColour (juce::CaretComponent::caretColourId, Colours::text);
     setColour (juce::Label::textColourId, Colours::text);
     setColour (juce::Label::backgroundWhenEditingColourId, Colours::ground);

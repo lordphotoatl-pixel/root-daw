@@ -84,6 +84,7 @@ public:
         listen.setVisible (records);
         arm.setVisible (! track->isGroup);
         lines.setToggleState (! track->automation.empty() && c.view.isShowingAutomation (trackId), juce::dontSendNotification);
+        lines.setHint (! track->automation.empty());
         input.setSelectedId (track->input + (track->stereoInput ? 1001 : 1), juce::dontSendNotification);
         repaint();
     }

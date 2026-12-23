@@ -26,6 +26,7 @@ public:
         if (! restoreWindowStateFromString (settings.getValue ("window")))
             setFullScreen (false);
         setVisible (true);
+        darkenTitleBar (*this);
     }
 
     ~RootWindow() override

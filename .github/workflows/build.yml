@@ -29,8 +29,16 @@ jobs:
         run: |
           New-Item -ItemType Directory Root
           Copy-Item (Get-ChildItem build -Recurse -Filter Root.exe | Select-Object -First 1).FullName Root/
-          Copy-Item GUIDE.txt, assets/fonts/OFL.txt Root/
+          Copy-Item GUIDE.txt Root/
+          Copy-Item assets/fonts/OFL.txt "Root/Barlow font licence.txt"
+          Copy-Item LICENSE Root/LICENSE.txt
           Compress-Archive Root/* Root-Windows.zip
+          $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
+          if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Item $places | Select-Object -Last 1).FullName
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(Root VERSION ([\d.]+)').Groups[1].Value
+          & $iscc /Qp "/DVersion=$version" installer/Root.iss
+          if ($LASTEXITCODE -ne 0) { throw "The installer couldn't be made" }
       - name: Check that the app starts
         run: |
           $app = Start-Process Root/Root.exe -PassThru
@@ -44,9 +52,29 @@ jobs:
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
           $image.Save("$pwd/Root-screenshot.png")
           Stop-Process $app
+      - name: Check the installer
+        run: |
+          $setup = Start-Process ./Root-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          $home_ = "$env:LOCALAPPDATA/Programs/Root"
+          foreach ($file in 'Root.exe', 'GUIDE.txt', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
+          if (-not (Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Root.lnk")) { throw "No Start menu entry" }
+          # Double-clicking a song starts Root.
+          Set-Content song.root '{}'
+          Start-Process "$pwd/song.root"
+          Start-Sleep 8
+          $app = Get-Process Root -ErrorAction SilentlyContinue
+          if (-not $app) { throw "Opening a .root file didn't start Root" }
+          if ($app.Path -notlike "*Programs\Root\Root.exe") { throw "The wrong Root started: $($app.Path)" }
+          Stop-Process $app
+          Start-Sleep 2
+          Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
+          if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-        run: gh release create "$env:VERSION" Root-Windows.zip Root-screenshot.png --prerelease --target ${{ github.sha }} --title "Root $env:VERSION" --notes "Unzip and run Root.exe."
+        run: gh release create "$env:VERSION" Root-Setup.exe Root-Windows.zip Root-screenshot.png --prerelease --target ${{ github.sha }} --title "Root $env:VERSION" --notes "Run Root-Setup.exe to install. Or unzip Root-Windows.zip and run Root.exe."

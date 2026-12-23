@@ -1,12 +1,13 @@
-ROOT 0.4 - THE RECORDING STAGE, KILN, ECHO AND STOMP
+ROOT 0.5 - THE RECORDING STAGE, KILN, ECHO AND STOMP
 
-Run Root.exe. Nothing needs installing.
-Windows may warn that the publisher is unknown, because this test version isn't signed.
+Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
+.root file opens the song. Or use the zip: unpack it and run Root.exe, nothing to install.
+Windows may warn that the publisher is unknown, because Root isn't signed.
 Choose "More info", then "Run anyway".
 
 FIRST TIME
 1. Name a project and press Create project.
-2. Open Audio settings (the slider icon, top right) and choose your interface and inputs.
+2. Open Settings (the slider icon, top right) and choose your interface and inputs.
    ASIO gives the shortest delay if your interface has an ASIO driver.
 3. On a track, choose the input, press R to arm it, and check the meter moves.
 4. Press R on the keyboard to record and Space to stop.
@@ -39,6 +40,37 @@ Play: play the track's instrument with the mouse. A guitar gets strings, a drum 
    Click a chord, then drag across the strings on the right to strum it.
    The chords belong to the song's key, which you set above. Arm the track and record to keep what you play.
 
+YOUR OWN PLUGINS
+Root finds the VST3 plugins on your computer the first time it starts. They're at the top of the
+Kiln list. Add one like any machine and press Open for its own window.
+Settings, Plugins: look again after installing one, or add a folder of your own.
+Each plugin is tried out in a separate program first, so a broken one can't take your song down.
+Older VST2 plugins don't work in Root.
+
+PRESETS AND CHAINS
+The small arrow on a machine saves its settings and loads your saved ones.
+Chains (right of the machines) saves everything on the track, and comes with 13 to start from.
+
+GROUPS AND SENDS
+Ctrl+G adds a group. Under a track's fader in the Mixer (1), "to Master" chooses the group it plays
+into, so one fader and one chain of machines work on all of them.
+"+ Send" also sends some of a track to a group: put a reverb on the group and share it.
+
+AUTOMATION
+Press A on a track to see its volume move along the song. Click the line to add a point, drag to move
+it, right-click to delete it. The arrow on the lane switches to pan or another control.
+Right-click any knob and choose Automate to do the same for it.
+To record your moves, turn on Write automation (the zigzag at the top), press play and move things.
+
+FINISHING A SONG
+The Mixer shows loudness (LUFS) and true peak while you play. Streaming services play at about -14.
+Export (Ctrl+E) makes a WAV, FLAC or OGG of the mix, a file for each track, or both. Choose a loudness
+and Root sets the level for you, and holds the peaks below the limit.
+
+IF SOMETHING GOES WRONG
+Root keeps a copy of unsaved work as you go. If it closes unexpectedly, open the song again and choose
+"Bring it back". The arrow by the song's name also has "Go back to an earlier version" and "Save a copy".
+
 NOTES
 Give a track an instrument, then double-click an empty spot on it to write notes.
 In the Notes tab (2): click to add a note, drag its end to lengthen it, right-click to delete it.
@@ -49,13 +81,16 @@ To record what you play, arm the track with R and press record.
 
 SHORTCUTS
 Space           Play or stop             Ctrl+S       Save
-R               Record armed tracks      Ctrl+E       Export a WAV
+R               Record armed tracks      Ctrl+E       Export
 Home            Back to the start        Ctrl+Z / Y   Undo / redo
-L               Loop on or off           Ctrl+T       Add a track
-K               Metronome                Ctrl+D       Duplicate the clip
-S               Split at the playhead    Delete       Delete the clip
+L               Loop on or off           Ctrl+T / G   Add a track / a group
+K               Metronome                Ctrl+D       Duplicate clips
+S               Split at the playhead    Delete       Delete clips
 F               Fit the song on screen   + / -        Zoom
 Ctrl+wheel      Zoom                     Shift+wheel  Scroll sideways
+M               Drop a marker            , / .        To the marker before / after
+A               Write automation         Ctrl+C/X/V   Copy, cut, paste at the playhead
+F1              Every shortcut           Ctrl+A       Select every clip
 1 to 5          Mixer, Notes, Kiln, Echo, Stomp
 
 In the piano roll, after clicking in it
@@ -66,9 +101,17 @@ Ctrl+D          Duplicate the notes      Q              Snap them to the grid
 MOUSE
 Drag a clip to move it, its edges to trim it, and the dots in its top corners to fade it.
 Hold Alt to ignore the grid. Drag along the top of the ruler to set the loop.
-Double-click a track name to rename it. Right-click tracks and clips for more.
+Ctrl+click clips, or drag a box around them from an empty spot, to work on several at once.
+Drag a track by its number to move it. Double-click its name to rename it. Right-click tracks and clips for more.
 
 WHERE THINGS ARE KEPT
 Each project is a folder holding a .root file and an Audio folder. Recordings and imported
 files go in Audio, so you can back up or move a project by copying its folder.
 Trimming, splitting and undo never change your audio files.
+
+Your saved presets are in Documents, in Root Presets.
+Removing Root leaves your songs and presets alone.
+
+LICENCE
+Root is free software for creators, under the GNU Affero General Public License, version 3
+(LICENSE.txt). What you make with it is yours.

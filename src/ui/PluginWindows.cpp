@@ -22,6 +22,7 @@ public:
         else
             centreWithSize (getWidth(), getHeight());
         setVisible (true);
+        darkenTitleBar (*this);
     }
 
     ~Window() override

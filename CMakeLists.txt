@@ -70,6 +70,8 @@ juce_add_gui_app(Root
     PRODUCT_NAME "Root"
     COMPANY_NAME "Root Audio"
     BUNDLE_ID "audio.root.daw"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Root records from your audio inputs.")
 

@@ -2,6 +2,14 @@
 #include "devices/Plugins.h"
 #include "engine/Presets.h"
 
+#if JUCE_WINDOWS
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
+ #undef near
+ #undef far
+#endif
+
 using namespace root;
 
 static constexpr double kRate = 48000.0;
@@ -22,6 +30,38 @@ static void waitForScan()
         juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
 }
+
+#if JUCE_WINDOWS
+/** Opens a plugin's own window and checks that what the plugin draws really is inside it. */
+static void testPluginWindow (juce::AudioPluginInstance& instance)
+{
+    CHECK (instance.hasEditor());
+    std::unique_ptr<juce::AudioProcessorEditor> editor (instance.createEditorAndMakeActive());
+    CHECK (editor != nullptr && editor->getWidth() > 50 && editor->getHeight() > 50);
+    if (editor == nullptr)
+        return;
+    juce::DocumentWindow window ("Plugin", juce::Colours::black, juce::DocumentWindow::closeButton);
+    window.setUsingNativeTitleBar (true);
+    window.setContentNonOwned (editor.get(), true);
+    window.centreWithSize (window.getWidth(), window.getHeight());
+    window.setVisible (true);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
+
+    // Root's window holds a frame for the plugin, and the plugin puts its own window in that.
+    const auto top = (HWND) window.getWindowHandle();
+    std::vector<HWND> inside;
+    EnumChildWindows (top, [] (HWND child, LPARAM list) -> BOOL { reinterpret_cast<std::vector<HWND>*> (list)->push_back (child); return TRUE; }, reinterpret_cast<LPARAM> (&inside));
+    bool found = false;
+    for (const auto child : inside)
+    {
+        RECT size {};
+        GetClientRect (child, &size);
+        found = found || (GetParent (child) != top && IsWindowVisible (child) && size.right > 50 && size.bottom > 50);
+    }
+    CHECK (inside.size() >= 2 && found);
+    window.clearContentComponent();
+}
+#endif
 
 void testPlugins (const juce::File& folder)
 {
@@ -145,6 +185,9 @@ void testPlugins (const juce::File& folder)
         session.pump();
         const auto* lane = session.getProject().findLane (session.getProject().tracks[0].id, Control::device (id, gain));
         CHECK (lane != nullptr && near (lane->at (1.2), 0.75, 0.01));
+       #if JUCE_WINDOWS
+        testPluginWindow (*running->getInstance());
+       #endif
     }
 
     // Gone from this computer: the song still opens, keeps its settings, and plays what it can.

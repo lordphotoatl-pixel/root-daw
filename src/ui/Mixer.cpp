@@ -261,6 +261,7 @@ public:
         }
         const auto* automation = p.findAutomation (chainId());
         lines.setToggleState (automation != nullptr && ! automation->empty() && c.view.isShowingAutomation (chainId()), juce::dontSendNotification);
+        lines.setHint (automation != nullptr && ! automation->empty());
         if (track != nullptr)
         {
             const auto sendCount = track->sends.size();

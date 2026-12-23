@@ -20,6 +20,9 @@ juce::Font font (float height, Weight weight = Weight::regular);
 /** Draws digits in equal-width cells, so a running counter doesn't wobble. */
 void drawCounter (juce::Graphics&, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour);
 
+/** Makes the title bar Windows draws dark, whatever colours Windows itself is set to. */
+void darkenTitleBar (juce::Component& window);
+
 enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu };
 
 class IconButton : public juce::Button
@@ -39,9 +42,12 @@ class LetterButton : public juce::Button
 public:
     LetterButton (const juce::String& letter, const juce::String& tooltip, juce::Colour onColour);
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    /** Colours the letter while the button is off, to say there's something behind it. */
+    void setHint (bool);
 
 private:
     juce::Colour onColour;
+    bool hint = false;
 };
 
 /** A number you drag up and down, or double-click to type. */

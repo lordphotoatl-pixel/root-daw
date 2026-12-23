@@ -13,7 +13,9 @@ static juce::DialogWindow* launch (juce::Component& parent, const juce::String& 
     options.componentToCentreAround = &parent;
     options.useNativeTitleBar = true;
     options.resizable = false;
-    return options.launchAsync();
+    auto* window = options.launchAsync();
+    darkenTitleBar (*window);
+    return window;
 }
 
 static void closeDialog (juce::Component& inside)
@@ -279,7 +281,7 @@ public:
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. Lettering in Barlow, by Jeremy Tribby. VST is a trademark of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
+        g.drawFittedText ("Made with JUCE. Lettering in Barlow, by Jeremy Tribby. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
     }
 
 private:
@@ -305,7 +307,7 @@ void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devi
 class ShortcutList : public juce::Component
 {
 public:
-    ShortcutList()    { setSize (700, 540); }
+    ShortcutList()    { setSize (700, 440); }
     void paint (juce::Graphics& g) override
     {
         g.fillAll (Colours::panel);
