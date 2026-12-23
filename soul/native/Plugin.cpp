@@ -36,7 +36,7 @@ public:
         s = link->claim (id);
         if (s != nullptr)
         {
-            s->name.set (label());
+            s->name.set (label (*s));
             s->host.set (juce::PluginHostType().getHostDescription());
             s->mode = mode->getIndex();
         }
@@ -108,10 +108,11 @@ public:
     std::atomic<float> peak { 0.0f };
 
 private:
-    juce::String label() const
+    /** The track's name, or a number where the DAW doesn't tell it (Root doesn't). */
+    juce::String label (const soul::Slot& s) const
     {
         const juce::ScopedLock l (nameLock);
-        return track.isNotEmpty() ? track : juce::String ("Soul plugin");
+        return track.isNotEmpty() ? track : "Soul plugin " + juce::String ((int) (&s - shared()->slots) + 1);
     }
     void timerCallback() override
     {
@@ -119,7 +120,7 @@ private:
         if (auto* s = place())
         {
             s->beat = juce::Time::getMillisecondCounter();
-            s->name.set (label());
+            s->name.set (label (*s));
             s->mode = mode->getIndex();
             if (mode->getIndex() != soul::sendMode || ! shared()->isAppAlive())
                 s->sending = 0;

@@ -38,7 +38,7 @@ jobs:
       - name: Configure
         run: cmake -S soul/native -B build -A x64
       - name: Build
-        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests
+        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
       - name: Put it together
         run: |
           New-Item -ItemType Directory Soul/server, Soul/licences | Out-Null
@@ -68,6 +68,16 @@ jobs:
           Expand-Archive pluginval.zip pluginval
           ./pluginval/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --output-dir pluginval --validate "$pwd/Soul/Soul.vst3" | Out-Host
           exit $LASTEXITCODE
+      - name: Test the plugin inside Root's own engine
+        if: '!cancelled()'
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter SoulInRoot.exe | Select-Object -First 1
+          & $test.FullName
+          exit $LASTEXITCODE
+      - name: Test the plugin inside REAPER
+        if: '!cancelled()'
+        timeout-minutes: 8
+        run: ./soul/tests/reaper.ps1
       - name: Two people working together, one of them in the real app's window
         if: '!cancelled()'
         timeout-minutes: 10
@@ -111,5 +121,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --target ${{ github.sha }} --title "Soul (unpublished build)" --notes "A build to test. Not published."

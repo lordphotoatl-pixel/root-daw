@@ -13,10 +13,17 @@ const NAVICON = { world: 'world', friends: 'people', files: 'folder' };
 export const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const NARROW = 1080;
 
+let graphics;
+/** Whether something other than the processor can draw 3D. Drawing it on the processor would hold up the sound. */
+const hasGraphics = () => {
+  if (graphics === undefined) { const g = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); graphics = !!g; g?.getExtension('WEBGL_lose_context')?.loseContext(); }
+  return graphics;
+};
+
 export class App {
   constructor(core, root, { kind }) {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
-    this.ui = { page: 'home', past: [], ahead: [], view: 'world', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
+    this.ui = { page: 'home', past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -94,6 +101,7 @@ export class App {
   mount(canvas) {
     this.world?.dispose(); this.world = null;
     const flat = this.ui.view === 'plan';
+    if (flat && !hasGraphics() && !this.ui.insists) { this.ui.insists = true; this.toast('No graphics card here, so this is the plan view. You can still pick 3D.'); }
     try {
       this.world = new World(canvas, {
         onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },

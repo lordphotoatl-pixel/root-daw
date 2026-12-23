@@ -1,4 +1,5 @@
 // Tests for the plugin and the app's insides. With "host" it's a small DAW instead: it plays a known song through the real plugin.
+#include "Listen.h"
 #include "Companion.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <iostream>
@@ -524,12 +525,46 @@ static int host (double rate, int block, int seconds)
     return 0;
 }
 
+/** Waits for a plugin inside a real DAW that plays our song, turns its sending on and checks what arrives. */
+static int watch (const juce::ArgumentList& args)
+{
+    Listener ear (30.0);
+    ear.write (juce::File (args.getValueForOption ("--song")));
+    soul::Link link;
+    if (! link)
+        return 1;
+    const auto seconds = juce::jmax (10, args.getValueForOption ("--seconds").getIntValue());
+    const soul::Slot* heard = nullptr;
+    for (const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) seconds * 1000; juce::Time::getMillisecondCounter() < end && ear.pieces < 400; juce::Thread::sleep (5))
+    {
+        link->appBeat = juce::jmax (1u, juce::Time::getMillisecondCounter());
+        for (auto& slot : link->slots)
+            if (heard == nullptr && slot.isAlive() && slot.mode == soul::sendMode)
+            {
+                heard = &slot;
+                std::cout << "  Soul is in " << slot.host.get() << " on \"" << slot.name.get() << "\"\n" << std::flush;
+                slot.sending = 1;
+                ear.feed.start (slot);
+            }
+        if (heard != nullptr)
+            ear.listen (*heard);
+    }
+    if (heard == nullptr)
+        std::cout << "  No plugin came\n";
+    else
+        std::cout << "  " << heard->ring.rate << " Hz\n";
+    ear.tell();
+    return ear.allWell() ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::JUCEApplicationBase::createInstance = [] () -> juce::JUCEApplicationBase* { return nullptr; };    // JUCE then shrugs off small complaints from X11, as in any app
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::ArgumentList args (argc, argv);
     const auto number = [&] (const char* name, int otherwise) { const auto v = args.getValueForOption (name); return v.isEmpty() ? otherwise : v.getIntValue(); };
+    if (args.containsOption ("--watch"))
+        return watch (args);
     if (args.containsOption ("--host"))
         return host (number ("--rate", 48000), number ("--block", 512), number ("--seconds", 60));
     struct Runner : juce::UnitTestRunner { void logMessage (const juce::String& m) override { std::cout << m << std::endl; } } runner;
