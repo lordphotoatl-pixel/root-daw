@@ -70,4 +70,5 @@ void testNotes (const juce::File& folder);
 void testEcho (const juce::File& folder);
 void testPitchEditor (const juce::File& folder);
 void testTakes (const juce::File& folder);
+void testStomp();
 void testRacks (const juce::File& folder);

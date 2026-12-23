@@ -194,13 +194,14 @@ struct ClipCurve
 class PitchTracker
 {
 public:
-    void prepare (double newRate)
+    /** Hears from 65 Hz up. deep: from 26 Hz to about 300 Hz instead, for basses. */
+    void prepare (double newRate, bool deep = false)
     {
         rate = newRate;
-        factor = std::max (1, (int) std::lround (rate / 12000.0));
+        factor = std::max (1, (int) std::lround (rate / (deep ? 4800.0 : 12000.0)));
         lowRate = rate / factor;
-        filter[0].set (FilterType::lowpass, 2200.0, 0.54, 0.0, rate);
-        filter[1].set (FilterType::lowpass, 2200.0, 1.31, 0.0, rate);
+        filter[0].set (FilterType::lowpass, deep ? 880.0 : 2200.0, 0.54, 0.0, rate);
+        filter[1].set (FilterType::lowpass, deep ? 880.0 : 2200.0, 1.31, 0.0, rate);
         reset();
     }
 

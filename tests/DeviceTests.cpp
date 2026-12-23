@@ -150,8 +150,9 @@ void testEveryEffect()
         CHECK (sensible);
         if (! sensible)
             complain ("level " + juce::String (first.level - dryLevel, 1) + " dB, peak " + juce::String (first.peak, 2));
-        CHECK (difference > -60.0);   // it does something
-        if (difference <= -60.0)
+        const bool leavesAlone = info.id == "stomp.tuner" || info.id == "stomp.gate";   // unless muted, or it's quiet
+        CHECK (difference > -60.0 || leavesAlone);   // it does something
+        if (difference <= -60.0 && ! leavesAlone)
             complain ("makes no difference");
 
         // Every knob at its extremes, and jumping about, at other sample rates too

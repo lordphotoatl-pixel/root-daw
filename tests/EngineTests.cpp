@@ -341,6 +341,7 @@ int main (int argc, char** argv)
         { "echo",                [&] { testEcho (folder); } },
         { "pitch editor",        [&] { testPitchEditor (folder); } },
         { "takes",               [&] { testTakes (folder); } },
+        { "stomp",               [&] { testStomp(); } },
         { "racks",               [&] { testRacks (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };

@@ -99,6 +99,9 @@ struct DeviceInfo
     std::vector<int> steps;                        // empty if it has no step sequencer
     juce::StringArray stepNames { "" };             // what a step can be when it's on. One name means on or off.
     std::vector<DevicePad> pads;
+    juce::String look;                             // "pedal" or "amp", or empty for a rack plate
+    std::uint32_t colour = 0;                      // of a pedal or amp
+    juce::String surface;                          // what an instrument is played on in Stomp: "keys", "strings", "bass" or "pads"
     juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
 

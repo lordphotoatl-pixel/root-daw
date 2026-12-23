@@ -145,7 +145,7 @@ void testInstruments()
             expect (loudness (perform (withNotes, {}, 1.0, kRate, true, true), kRate) < -80.0, "its steps play over notes");
         }
     }
-    CHECK (tested == 27);
+    CHECK (tested == 35);
 
     // Tuning: what a key plays repeats at that key's pitch and not a fifth of a semitone away.
     for (const char* id : { "kiln.westfold", "kiln.driftsynth", "kiln.vinylsoulkeys", "kiln.spinzforge", "kiln.organhousebass" })

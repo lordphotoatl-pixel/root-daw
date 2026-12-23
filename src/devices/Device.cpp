@@ -3,6 +3,7 @@
 #include "Instruments.h"
 #include "KilnMachines.h"
 #include "NoteMachines.h"
+#include "StompMachines.h"
 
 namespace root
 {
@@ -17,6 +18,8 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addNoteMachines (list);
         addWestFold (list);
         addEchoMachines (list);
+        addStompPedals (list);
+        addStompInstruments (list);
         return list;
     }();
     return all;
