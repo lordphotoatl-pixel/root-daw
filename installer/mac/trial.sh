@@ -29,13 +29,13 @@ for _ in 1 2 3; do osascript -e 'tell application "System Events" to tell proces
 cliclick c:721,433; ask 'keystroke "Beta"'; cliclick c:589,564; sleep 5
 drag plain-1
 ask 'key code 20'; sleep 1
-for n in 1 2 3 4 5 6 7 8 9 10; do drag kiln-$n; done
+for n in 1 2; do drag kiln-$n; done
 IFS=', ' read -r x y w h <<< "$(size)"
 cliclick c:$((x+335)),$((y+138)); ask 'keystroke "AUDelay"'; sleep 1; cliclick dc:$((x+335)),$((y+217)); sleep 6
-for n in 1 2 3 4 5 6 7 8 9 10; do drag plugin-$n; done
+for n in $(seq 1 16); do drag plugin-$n; done
 IFS=', ' read -r x y w h <<< "$(size)"
 screencapture -x "$out/a.png"
 cliclick c:$((x+594)),$((y+630 + (h-880)*6/10)); sleep 4
 screencapture -x "$out/b.png"
-for n in 1 2 3 4 5 6; do drag "window-$n"; done
+for n in $(seq 1 16); do drag "window-$n"; done
 screencapture -x "$out/c.png"
