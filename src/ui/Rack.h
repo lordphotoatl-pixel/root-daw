@@ -80,10 +80,13 @@ private:
     int xOfGap (int index) const;
     void add (const juce::String& type, int index);
 
+    class Content;
+    const int gap;   // between devices
     Context c;
     Catalogue catalogue;
+    std::unique_ptr<Content> contentHolder;
+    juce::Component& content;
     juce::Viewport viewport;
-    juce::Component content;
     std::vector<std::unique_ptr<DevicePanel>> panels;
     int shownTrack = 0, dropIndex = -1;
 };

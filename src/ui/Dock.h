@@ -4,6 +4,7 @@
 #include "Mixer.h"
 #include "Notes.h"
 #include "Rack.h"
+#include "Stomp.h"
 
 namespace root
 {
@@ -33,6 +34,7 @@ private:
     NoteEditor notes;
     Rack kiln;
     Echo echo;
+    Stomp stomp;
     std::vector<Page> pages;
     int current = 0;
 

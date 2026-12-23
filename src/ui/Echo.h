@@ -2,6 +2,7 @@
 
 #include "PitchEditor.h"
 #include "Rack.h"
+#include "ViewSwitch.h"
 
 namespace root
 {
@@ -55,21 +56,19 @@ class Echo : public juce::Component
 {
 public:
     explicit Echo (Context context);
-    ~Echo() override;
 
     /** The buttons that switch between the views, for the row of tabs. */
-    juce::Component& getSwitch();
+    juce::Component& getSwitch()    { return buttons; }
     void showView (int view);
     bool handleKey (const juce::KeyPress& key)    { return pitch.isVisible() && pitch.handleKey (key); }
 
     void resized() override;
 
 private:
-    class Switch;
     Rack strip;
     PitchEditor pitch;
     TakeList takes;
-    std::unique_ptr<Switch> buttons;
+    ViewSwitch buttons;
 };
 
 } // namespace root

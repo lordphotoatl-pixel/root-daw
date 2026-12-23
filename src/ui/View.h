@@ -14,7 +14,7 @@ struct ViewState : juce::ChangeBroadcaster
     int scrollY = 0;
     double snapBeats = 1.0;          // 0 = off, -1 = whole bars
     int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
-    enum Page { kMixer, kNotes, kKiln, kEcho, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its views
+    enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its views
     int lanesLeft = 236;                         // how far from the window's left edge the timeline's lanes begin
     std::function<void (int x, const juce::ModifierKeys&, const juce::MouseWheelDetails&)> wheelTimeline;   // scrolls or zooms it from elsewhere
     std::function<void (int page)> openDock;     // brings up a panel at the bottom

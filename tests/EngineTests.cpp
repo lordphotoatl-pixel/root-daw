@@ -342,6 +342,7 @@ int main (int argc, char** argv)
         { "pitch editor",        [&] { testPitchEditor (folder); } },
         { "takes",               [&] { testTakes (folder); } },
         { "stomp",               [&] { testStomp(); } },
+        { "chords",              [&] { testChords(); } },
         { "racks",               [&] { testRacks (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };

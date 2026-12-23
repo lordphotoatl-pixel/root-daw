@@ -32,12 +32,13 @@ private:
     juce::Colour colour;
 };
 
-Dock::Dock (Context context) : mixer (context), notes (context), kiln (context, "kiln"), echo (context)
+Dock::Dock (Context context) : mixer (context), notes (context), kiln (context, "kiln"), echo (context), stomp (context)
 {
     add ("Mixer", "Levels, pan and meters (1)", Colours::muted, mixer);
     add ("Notes", "Piano roll for the selected note clip (2)", Colours::muted, notes);
     add ("Kiln", "Instruments and effects for the selected track (3)", Colours::kiln, kiln);
     add ("Echo", "Vocals for the selected track: tuning, takes and effects (4)", Colours::echo, echo, &echo.getSwitch());
+    add ("Stomp", "Pedals, amps and instruments for the selected track, and strings, keys and pads to play them (5)", Colours::stomp, stomp, &stomp.getSwitch());
     show (0);
 }
 

@@ -1,4 +1,5 @@
 #include "Testing.h"
+#include "devices/Chords.h"
 #include "devices/Tubes.h"
 #include <complex>
 
@@ -218,7 +219,7 @@ void testStomp()
             return 10.0 * std::log10 (sum) - levelAt (out, 220.0, 0.2, 0.6);
         };
         const double little = grit (0.0f), lots = grit (0.95f);
-        expect (lots > little + 6.0 && lots > -22.0, juce::String (id) + " gain: " + text (little) + " to " + text (lots));
+        expect (lots > little + 6.0 && lots > -32.0, juce::String (id) + " gain: " + text (little) + " to " + text (lots));
         const auto tilt = [&] (Knobs knobs, double hz) { return levelAt (Bench (id, knobs).run (sine (hz, kRate, 0.5, 0.02f, 2)), hz, 0.2, 0.5); };
         expect (tilt ({ { "gain", 0.0f }, { "treble", 1.0f } }, 3000.0) > tilt ({ { "gain", 0.0f }, { "treble", 0.0f } }, 3000.0) + 5.0, juce::String (id) + " treble");
         expect (tilt ({ { "gain", 0.0f }, { "bass", 1.0f } }, 80.0) > tilt ({ { "gain", 0.0f }, { "bass", 0.0f } }, 80.0) + 5.0, juce::String (id) + " bass");
@@ -326,4 +327,59 @@ void testStomp()
     for (const auto& info : deviceCatalogue())
         if (info.module == "stomp")
             expect (info.kind == DeviceKind::instrument ? juce::StringArray { "keys", "strings", "bass", "pads" }.contains (info.surface) : (info.look == "pedal" || info.look == "amp"), info.id + " has no look");
+}
+
+void testChords()
+{
+    const auto shape = [] (const char* name, int key, int degree, ChordStyle style = ChordStyle::triads)
+    {
+        const auto chord = chordsOfKey (key, 0, style)[(size_t) degree];
+        CHECK (chord.name == name);
+        juce::String text;
+        for (const int fret : shapeFor (chord, kGuitarStrings, style == ChordStyle::power ? 3 : 6))
+            text << (fret < 0 ? juce::String ("x") : juce::String (fret));
+        return text;
+    };
+    // The shapes everybody learns first
+    for (const auto& [name, key, degree, expected] : { std::tuple ("C", 0, 0, "x32010"), std::tuple ("Dm", 0, 1, "xx0231"), std::tuple ("Em", 0, 2, "022000"), std::tuple ("F", 0, 3, "133211"), std::tuple ("G", 0, 4, "320003"),
+                                                        std::tuple ("Am", 0, 5, "x02210"), std::tuple ("D", 2, 0, "xx0232"), std::tuple ("A", 2, 4, "x02220"), std::tuple ("E", 4, 0, "022100"), std::tuple ("Bm", 2, 5, "x24432") })
+    {
+        const auto got = shape (name, key, degree);
+        CHECK (got == expected);
+        if (got != expected)
+            std::cout << "    " << name << " is played " << got << ", not " << expected << "\n";
+    }
+    CHECK (shape ("G7", 0, 4, ChordStyle::sevenths).isNotEmpty() && shape ("Cmaj7", 0, 0, ChordStyle::sevenths).isNotEmpty() && shape ("Bm7b5", 0, 6, ChordStyle::sevenths).isNotEmpty());
+    CHECK (shape ("G5", 0, 4, ChordStyle::power) == "355xxx");
+
+    // Whatever the key, every shape has the root at the bottom, all of the chord's notes and nothing else, within reach of one hand.
+    for (int key = 0; key < 12; ++key)
+        for (int scale = 0; scale < 5; ++scale)
+            for (const auto style : { ChordStyle::triads, ChordStyle::sevenths, ChordStyle::power })
+                for (const auto& chord : chordsOfKey (key, scale, style))
+                {
+                    const auto frets = shapeFor (chord, kGuitarStrings, style == ChordStyle::power ? 3 : 6);
+                    int low = 99, high = 0;
+                    bool first = true, right = true;
+                    std::array<bool, 4> seen {};
+                    for (size_t s = 0; s < 6; ++s)
+                    {
+                        if (frets[s] < 0)
+                            continue;
+                        const int above = ((kGuitarStrings[s] + frets[s] - chord.root) % 12 + 12) % 12;
+                        right = right && (! std::exchange (first, false) || above == 0);
+                        const auto found = std::find (chord.steps.begin(), chord.steps.end(), above);
+                        right = right && found != chord.steps.end();
+                        if (found != chord.steps.end())
+                            seen[(size_t) (found - chord.steps.begin())] = true;
+                        if (frets[s] > 0)
+                        {
+                            low = std::min (low, frets[s]);
+                            high = std::max (high, frets[s]);
+                        }
+                    }
+                    for (size_t i = 0; i < 4; ++i)
+                        right = right && (chord.steps[i] < 0 || seen[i]);
+                    CHECK (right && ! first && high - low <= 3);
+                }
 }

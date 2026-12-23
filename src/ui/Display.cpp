@@ -281,11 +281,70 @@ private:
 };
 
 //==============================================================================
+/** A note name and a needle that stands up straight when the string is in tune. */
+class TunerDisplay : public DeviceDisplay
+{
+public:
+    explicit TunerDisplay (const ModuleStyle& s) : style (s)    {}
+    int getPreferredWidth() const override    { return 210; }
+
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        const float now = on ? shown[0] : 0.0f;
+        quiet = now > 0.0f ? 0 : quiet + 1;
+        if (now > 0.0f)
+        {
+            pitch = juce::roundToInt (now);
+            cents = (now - (float) pitch) * 100.0f;
+        }
+        else if (quiet > 40)
+            return;
+        needle += 0.35f * ((quiet > 20 ? -50.0f : cents) - needle);
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds().toFloat();
+        paintGlass (g, area, style);
+        g.reduceClipRegion (getLocalBounds().reduced (1));
+        const bool lit = quiet < 20 && pitch > 0, good = lit && std::abs (cents) < 4.0f;
+        const auto colour = good ? Colours::play : juce::Colour (0xffe8b04a);
+        const auto pivot = juce::Point<float> (area.getCentreX(), area.getY() + area.getHeight() * 0.95f);
+        const float reach = juce::jmin (area.getHeight() * 0.82f, area.getWidth() * 0.6f);
+        const auto along = [&] (float c, float r) { return pivot.getPointOnCircumference (r, c / 50.0f * 0.85f); };
+        for (int c = -50; c <= 50; c += 5)
+        {
+            const bool main = c % 25 == 0;
+            g.setColour (style.ink.withAlpha (c == 0 ? 0.9f : main ? 0.55f : 0.25f));
+            g.drawLine ({ along ((float) c, reach), along ((float) c, reach - (main ? 10.0f : 6.0f)) }, main ? 1.6f : 1.0f);
+        }
+        juce::Path hand;
+        hand.startNewSubPath (along (needle, reach * 0.55f));
+        hand.lineTo (along (needle, reach - 3.0f));
+        drawGlow (g, hand, colour.withAlpha (lit ? 1.0f : 0.25f), 2.0f);
+        g.setColour (lit ? colour : style.ink.withAlpha (0.3f));
+        g.setFont (font (34.0f, Weight::semibold));
+        g.drawText (pitch > 0 ? noteName (pitch) : juce::String ("-"), area.withTop (area.getBottom() - reach * 0.55f - 4.0f), juce::Justification::centred, false);
+        g.setFont (font (12.5f, Weight::medium));
+        g.setColour (style.ink.withAlpha (lit ? 0.8f : 0.35f));
+        const auto text = ! lit ? juce::String ("Play one string") : good ? juce::String ("In tune") : juce::String (std::abs (juce::roundToInt (cents))) + (cents < 0.0f ? " cents flat" : " cents sharp");
+        g.drawText (text, area.removeFromBottom (18.0f), juce::Justification::centred, false);
+    }
+
+private:
+    const ModuleStyle& style;
+    int pitch = 0, quiet = 1000;
+    float cents = 0.0f, needle = -50.0f;
+};
+
+//==============================================================================
 std::unique_ptr<DeviceDisplay> makeDisplay (const juce::String& name, const ModuleStyle& style)
 {
     if (name == "pitch")      return std::make_unique<PitchDisplay> (style, false);
     if (name == "voices")     return std::make_unique<PitchDisplay> (style, true);
     if (name == "reduction")  return std::make_unique<ReductionDisplay> (style);
+    if (name == "tuner")      return std::make_unique<TunerDisplay> (style);
     if (name == "space")      return std::make_unique<SpaceDisplay> (style);
     return {};
 }

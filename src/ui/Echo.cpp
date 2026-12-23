@@ -284,53 +284,21 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
 }
 
 //==============================================================================
-class Echo::Switch : public juce::Component
-{
-public:
-    explicit Switch (Echo& e)
-    {
-        const std::pair<const char*, const char*> names[] { { "Strip", "The machines the voice goes through" }, { "Pitch", "Every sung note, to move and tune by hand" }, { "Takes", "Everything recorded on this track, to pick the best parts from" } };
-        for (int i = 0; i < 3; ++i)
-        {
-            auto& button = buttons[(size_t) i];
-            button.setButtonText (names[i].first);
-            button.setTooltip (names[i].second);
-            button.setColour (juce::TextButton::buttonOnColourId, Colours::echo.withMultipliedBrightness (0.45f));
-            button.setColour (juce::TextButton::textColourOnId, Colours::text);
-            button.onClick = [&e, i] { e.showView (i); };
-            addAndMakeVisible (button);
-        }
-        keepKeyboardFree (*this);
-        setSize (246, 30);
-    }
-    void resized() override
-    {
-        auto area = getLocalBounds().reduced (0, 3);
-        for (auto& button : buttons)
-            button.setBounds (area.removeFromLeft (80).withTrimmedRight (2));
-    }
-    std::array<juce::TextButton, 3> buttons;
-};
-
-Echo::Echo (Context context) : strip (context, "echo"), pitch (context), takes (context), buttons (std::make_unique<Switch> (*this))
+Echo::Echo (Context context) : strip (context, "echo"), pitch (context), takes (context),
+    buttons ({ { "Strip", "The machines the voice goes through" }, { "Pitch", "Every sung note, to move and tune by hand" }, { "Takes", "Everything recorded on this track, to pick the best parts from" } }, Colours::echo)
 {
     addChildComponent (strip);
     addChildComponent (pitch);
     addChildComponent (takes);
+    buttons.onChosen = [this] (int view) { showView (view); };
     showView (0);
 }
-
-Echo::~Echo() = default;
-
-juce::Component& Echo::getSwitch()    { return *buttons; }
 
 void Echo::showView (int view)
 {
     for (const auto& [index, panel] : { std::pair (0, (juce::Component*) &strip), std::pair (1, (juce::Component*) &pitch), std::pair (2, (juce::Component*) &takes) })
-    {
         panel->setVisible (index == view);
-        buttons->buttons[(size_t) index].setToggleState (index == view, juce::dontSendNotification);
-    }
+    buttons.show (view);
 }
 
 void Echo::resized()

@@ -83,6 +83,7 @@ target_sources(Root PRIVATE
     src/ui/Display.cpp
     src/ui/PitchEditor.cpp
     src/ui/Echo.cpp
+    src/ui/Stomp.cpp
     src/ui/Dock.cpp
     src/ui/MainView.cpp)
 
