@@ -49,6 +49,7 @@ export function openStore(folder) {
     get: (sql, ...values) => prepare(sql).get(...values),
     all: (sql, ...values) => prepare(sql).all(...values),
     run: (sql, ...values) => prepare(sql).run(...values),
+    script: sql => db.exec(sql),
     /** All of it or none of it. The work must not wait for anything. */
     together(work) {
       db.exec('BEGIN IMMEDIATE');
