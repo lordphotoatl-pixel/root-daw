@@ -5,6 +5,10 @@ on:
     paths: ['soul/**', 'installer/Soul.iss', '.github/workflows/soul.yml', 'src/engine/Bridge.*', 'src/devices/SharedMemory.*']
   workflow_dispatch:
 
+concurrency:
+  group: soul-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write     # only for keeping the built files in an unpublished draft
 
@@ -41,15 +45,15 @@ jobs:
         run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
       - name: Put it together
         run: |
-          New-Item -ItemType Directory Soul/server, Soul/licences | Out-Null
-          Copy-Item (Get-ChildItem build -Recurse -Filter Soul.exe | Select-Object -First 1).FullName Soul/
-          Copy-Item (Get-ChildItem build -Recurse -Directory -Filter Soul.vst3 | Select-Object -First 1).FullName Soul/Soul.vst3 -Recurse
-          Copy-Item (Get-Command node).Source Soul/server/node.exe
-          Copy-Item soul/dist-server/soul-server.mjs Soul/server/
-          Copy-Item LICENSE Soul/LICENSE.txt
-          Copy-Item soul/GUIDE.txt Soul/
-          Copy-Item soul/native/licences/* Soul/licences/
-          Copy-Item build/packages/Microsoft.Web.WebView2.*/LICENSE.txt Soul/licences/WebView2.txt
+          New-Item -ItemType Directory package/server, package/licences | Out-Null
+          Copy-Item (Get-ChildItem build -Recurse -Filter Soul.exe | Select-Object -First 1).FullName package/
+          Copy-Item (Get-ChildItem build -Recurse -Directory -Filter Soul.vst3 | Select-Object -First 1).FullName package/Soul.vst3 -Recurse
+          Copy-Item (Get-Command node).Source package/server/node.exe
+          Copy-Item soul/dist-server/soul-server.mjs package/server/
+          Copy-Item LICENSE package/LICENSE.txt
+          Copy-Item soul/GUIDE.txt package/
+          Copy-Item soul/native/licences/* package/licences/
+          Copy-Item build/packages/Microsoft.Web.WebView2.*/LICENSE.txt package/licences/WebView2.txt
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
           if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
           $iscc = (Get-Item $places | Select-Object -Last 1).FullName
@@ -66,7 +70,7 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip pluginval
-          ./pluginval/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --output-dir pluginval --validate "$pwd/Soul/Soul.vst3" | Out-Host
+          ./pluginval/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --output-dir pluginval --validate "$pwd/package/Soul.vst3" | Out-Host
           exit $LASTEXITCODE
       - name: Test the plugin inside Root's own engine
         if: '!cancelled()'
@@ -78,6 +82,13 @@ jobs:
         if: '!cancelled()'
         timeout-minutes: 8
         run: ./soul/tests/reaper.ps1
+      - name: Make sure WebView2 is here, as on Windows 10 and 11
+        if: '!cancelled()'
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          "WebView2 before: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
+          if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { choco install webview2-runtime -y --no-progress }
+          "WebView2 now: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
       - name: Two people working together, one of them in the real app's window
         if: '!cancelled()'
         timeout-minutes: 10
@@ -122,4 +133,4 @@ jobs:
         run: |
           gh release delete soul-draft --yes 2>$null
           $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png -ErrorAction SilentlyContinue | ForEach-Object FullName
-          gh release create soul-draft $files --draft --target ${{ github.sha }} --title "Soul (unpublished build)" --notes "A build to test. Not published."
+          gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."

@@ -31,8 +31,8 @@ OutputBaseFilename=Soul-Setup
 Name: desktopicon; Description: "Put Soul on the desktop"; Flags: unchecked
 
 [Files]
-Source: "..\Soul\*"; DestDir: "{app}"; Excludes: "\Soul.vst3"; Flags: ignoreversion recursesubdirs
-Source: "..\Soul\Soul.vst3\*"; DestDir: "{autocf64}\VST3\Soul.vst3"; Flags: ignoreversion recursesubdirs
+Source: "..\package\*"; DestDir: "{app}"; Excludes: "\Soul.vst3"; Flags: ignoreversion recursesubdirs
+Source: "..\package\Soul.vst3\*"; DestDir: "{autocf64}\VST3\Soul.vst3"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\Soul"; Filename: "{app}\Soul.exe"

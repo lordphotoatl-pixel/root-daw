@@ -1,6 +1,6 @@
 # Release checklist for Soul 0.1.0
 
-As of 2026-12-23. **Not ready to release: nothing has been confirmed on Windows yet.**
+As of 2026-12-23. **Not ready to release: it compiles on Windows, but nothing has been tested there yet.** The only Windows run stopped before its tests: the workflow put the files together wrongly, and the test couldn't reach the page in the app's window. The first is corrected, the second isn't understood yet.
 
 PASS means a test ran and its result was read. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -9,7 +9,7 @@ PASS means a test ran and its result was read. "Linux" means it was run on a Lin
 | What | Result | How |
 |---|---|---|
 | Plugin and app build on Linux | PASS | `cmake --build` |
-| Plugin and app build on Windows | NOT TESTED | the workflow has the steps, no run has finished |
+| Plugin and app build on Windows | PASS | workflow run of commit 543e80b |
 | Install, start, uninstall on Windows | NOT TESTED | the same |
 | A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
 | Mac | NOT TESTED | the code allows for it, nobody has built it |

@@ -15,7 +15,7 @@ $said = ''
 # This computer has no sound card. REAPER numbers its kinds of audio, and one of them is a pretend one.
 foreach ($mode in 3, 4, 2, 5, 1, 0) {
   Remove-Item $env:SOUL_RESULT -ErrorAction SilentlyContinue
-  "[REAPER]`r`nvstpath64=$pwd\Soul`r`nerrnowarn=1`r`nsplashwnd=0`r`nverchk=0`r`n[audioconfig]`r`nmode=$mode" | Set-Content "$settings/reaper.ini" -Encoding ascii
+  "[REAPER]`r`nvstpath64=$pwd\package`r`nerrnowarn=1`r`nsplashwnd=0`r`nverchk=0`r`n[audioconfig]`r`nmode=$mode" | Set-Content "$settings/reaper.ini" -Encoding ascii
   $watch = Start-Process $test -ArgumentList '--watch', "--song=$env:SOUL_SONG", '--seconds=45' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt
   $null = $watch.Handle
   Start-Sleep 1

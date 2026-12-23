@@ -30,8 +30,15 @@ async function open(url, page) {
 
 /** The app's own window: with SOUL_WEBVIEW the page inside it, otherwise the same address in a browser. */
 async function openApp() {
+  let wrong;
   if (!process.env.SOUL_WEBVIEW) return open(`${now.url}?test`);
-  return open(null, await until('the app’s window', async () => { try { inner = await chromium.connectOverCDP('http://127.0.0.1:9333'); return inner.contexts()[0].pages().find(p => p.url().startsWith(now.url)); } catch { return null; } }, 40000));
+  const page = await until('the app’s window', async () => {
+    try {
+      inner = await chromium.connectOverCDP('http://127.0.0.1:9333'); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
+      if (!found) { wrong = `it shows ${JSON.stringify(pages.map(p => p.url()))}`; await inner.close(); } return found;
+    } catch (e) { wrong = e.message; return null; }
+  }, 40000).catch(e => { throw new Error(`${e.message}\nLast seen: ${wrong}. The app ${app.exitCode === null ? 'is running' : `ended with ${app.exitCode}`}.`); });
+  return open(null, page);
 }
 
 before(async () => {
