@@ -200,8 +200,8 @@ void testPlugins (const juce::File& folder)
     heard = render (back);
     CHECK (heard != nullptr && heard->buffer.getMagnitude (0, 96000) < 1.0e-6f);
 
-    // Everything off the list, before the folder goes.
-    plugins.deleteRecursively();
+    // Everything off the list, before the folder goes. (Windows won't delete a plugin that's been loaded.)
+    store.setExtraFolders ({});
     store.scan (false);
     waitForScan();
     CHECK (ours() == nullptr && findDevice (type) != nullptr && findDevice (type)->missing);

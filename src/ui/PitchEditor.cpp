@@ -90,8 +90,8 @@ public:
     void correct()
     {
         const auto& p = c.session.getProject();
-        const int key = p.key, scale = p.scale;
-        change (true, [&] (auto& notes) { forChosen (notes, [&] (TunedNote& note) { note.target = (float) nearestInScale (note.target, key, scale); }); });
+        const int songKey = p.key, songScale = p.scale;
+        change (true, [&] (auto& notes) { forChosen (notes, [&] (TunedNote& note) { note.target = (float) nearestInScale (note.target, songKey, songScale); }); });
     }
 
     void putBack()
