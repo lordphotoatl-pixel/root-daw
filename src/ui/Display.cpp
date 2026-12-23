@@ -143,7 +143,8 @@ private:
 class ReductionDisplay : public DeviceDisplay
 {
 public:
-    explicit ReductionDisplay (const ModuleStyle& s) : style (s)    {}
+    /** With parts, for a channel strip whose compressor, de-esser and gate each turn it down. */
+    ReductionDisplay (const ModuleStyle& s, bool withParts) : style (s), parts (withParts)    {}
 
     void tick (const std::array<float, 6>& shown, bool on) override
     {
@@ -178,6 +179,8 @@ public:
         const std::array<juce::Colour, 3> colours { style.accent, juce::Colour (0xffb99cff), style.ink.withAlpha (0.45f) };
         for (const size_t line : { (size_t) 2, (size_t) 0, (size_t) 1 })
         {
+            if (line != 0 && ! parts)
+                continue;
             juce::Path path;
             for (int i = 0; i < History<3>::kLength; ++i)
             {
@@ -195,6 +198,12 @@ public:
         auto row = area.reduced (6.0f, 3.0f).removeFromBottom (16.0f);
         const float width = row.getWidth() / 3.0f;
         g.setFont (font (12.0f, Weight::medium));
+        if (! parts)
+        {
+            g.setColour (colours[0]);
+            g.drawText ("Turned down " + juce::String (juce::jmax (0.0f, -held[0]) + 0.0f, 1) + " dB", row, juce::Justification::centred, false);
+            return;
+        }
         for (const auto& [line, name] : { std::pair ((size_t) 0, "Comp"), std::pair ((size_t) 1, "Ess"), std::pair ((size_t) 2, "Gate") })
         {
             g.setColour (colours[line].withAlpha (1.0f));
@@ -204,6 +213,7 @@ public:
 
 private:
     const ModuleStyle style;
+    const bool parts;
     History<3> history;
     std::array<float, 3> held {};
     int idle = 1000;
@@ -339,12 +349,57 @@ private:
 };
 
 //==============================================================================
+/** The way out to real gear and back: a cable that lights up while something comes back. */
+class HardwareDisplay : public DeviceDisplay
+{
+public:
+    explicit HardwareDisplay (const ModuleStyle& s) : style (s)    {}
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        const bool now = on && shown[0] > 0.5f;
+        if (std::exchange (connected, now) != now)
+            repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().toFloat();
+        paintGlass (g, area);
+        const float y = area.getHeight() * 0.42f, inset = juce::jmin (90.0f, area.getWidth() * 0.18f);
+        const juce::Point<float> from (inset, y), to (area.getWidth() - inset, y);
+        const auto box = juce::Rectangle<float> (juce::jmin (150.0f, area.getWidth() * 0.34f), juce::jmin (54.0f, area.getHeight() * 0.42f)).withCentre ({ area.getCentreX(), y });
+        const auto colour = connected ? style.accent : style.ink.withAlpha (0.25f);
+        for (const auto& [a, b] : { std::pair (from, juce::Point<float> (box.getX(), y)), std::pair (juce::Point<float> (box.getRight(), y), to) })
+        {
+            juce::Path cable;
+            cable.startNewSubPath (a);
+            cable.cubicTo (a.translated ((b.x - a.x) * 0.3f, area.getHeight() * 0.2f), b.translated ((a.x - b.x) * 0.3f, area.getHeight() * 0.2f), b);
+            drawGlow (g, cable, colour, 2.5f);
+        }
+        for (const auto& jack : { from, to })
+            glass::drawLight (g, jack, 15.0f, style.accent, connected ? 1.0f : 0.1f);
+        glass::draw (g, box, 12.0f, glass::Piece::card, juce::Colours::white, 0.12f);
+        g.setColour (Colours::text);
+        g.setFont (font (14.0f, Weight::semibold));
+        g.drawText ("Your gear", box, juce::Justification::centred, true);
+        g.setFont (font (13.0f));
+        g.setColour (connected ? Colours::text.withAlpha (0.8f) : Colours::muted);
+        if (area.getHeight() > 70.0f)
+            g.drawText (connected ? "Connected" : "No sound comes in on that channel, so the track goes by untouched", area.withTop (area.getBottom() - 26.0f).reduced (10.0f, 2.0f), juce::Justification::centred, true);
+    }
+
+private:
+    const ModuleStyle style;
+    bool connected = false;
+};
+
+//==============================================================================
 std::unique_ptr<DeviceDisplay> makeDisplay (const DeviceInfo& info, const ModuleStyle& style, std::function<DeviceNodePtr()> source)
 {
     const auto& name = info.display;
     if (name == "pitch")      return std::make_unique<PitchDisplay> (style, false);
     if (name == "voices")     return std::make_unique<PitchDisplay> (style, true);
-    if (name == "reduction")  return std::make_unique<ReductionDisplay> (style);
+    if (name == "reduction")  return std::make_unique<ReductionDisplay> (style, info.module == "echo");
+    if (name == "hardware")   return std::make_unique<HardwareDisplay> (style);
     if (name == "tuner")      return std::make_unique<TunerDisplay> (style);
     if (name == "space")      return std::make_unique<SpaceDisplay> (style);
     return makeLiveDisplay (info, style, std::move (source));

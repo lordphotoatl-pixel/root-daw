@@ -134,12 +134,13 @@ void KilnPage::resized()
 //==============================================================================
 VoicePanel::VoicePanel (Context context) : c (context)
 {
-    const auto add = [this] (const char* name, const char* type, const char* param)
+    const auto add = [this] (const char* name, const char* type, const char* param, bool always = false)
     {
         auto row = std::make_unique<Row>();
         row->name = name;
         row->type = type;
         row->param = param;
+        row->always = always;
         auto& slider = row->slider;
         slider.setSliderStyle (juce::Slider::LinearHorizontal);
         slider.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
@@ -178,17 +179,28 @@ VoicePanel::VoicePanel (Context context) : c (context)
         addAndMakeVisible (slider);
         rows.push_back (std::move (row));
     };
-    add ("Tuning", "echo.tune", "amount");
-    add ("Speed", "echo.tune", "speed");
-    add ("Throat", "echo.tune", "formant");
-    add ("Press", "echo.channel", "comp");
-    add ("De-ess", "echo.channel", "deess");
-    add ("Air", "echo.channel", "air");
-    add ("Warmth", "echo.channel", "warmth");
-    add ("Harmony", "echo.harmony", "level");
-    add ("Double", "echo.double", "mix");
-    add ("Echoes", "echo.space", "echoes");
-    add ("Room", "echo.space", "room");
+    add ("Tuning", "echo.tune", "amount", true);
+    add ("Speed", "echo.tune", "speed", true);
+    add ("Human", "echo.tune", "human");
+    add ("Throat", "echo.tune", "formant", true);
+    add ("Low cut", "echo.channel", "lowcut");
+    add ("Gate", "echo.channel", "gate");
+    add ("De-ess", "echo.channel", "deess", true);
+    add ("Press", "echo.channel", "comp", true);
+    add ("Body", "echo.channel", "body");
+    add ("Presence", "echo.channel", "presence");
+    add ("Air", "echo.channel", "air", true);
+    add ("Warmth", "echo.channel", "warmth", true);
+    add ("Harmony", "echo.harmony", "level", true);
+    add ("Spread", "echo.harmony", "spread");
+    add ("Double", "echo.double", "mix", true);
+    add ("Detune", "echo.double", "detune");
+    add ("Echoes", "echo.space", "echoes", true);
+    add ("Repeats", "echo.space", "feedback");
+    add ("Room", "echo.space", "room", true);
+    add ("Size", "echo.space", "size");
+    add ("Decay", "echo.space", "decay");
+    add ("Duck", "echo.space", "duck");
     keepKeyboardFree (*this);
     c.session.addChangeListener (this);
     c.view.addChangeListener (this);
@@ -248,7 +260,7 @@ void VoicePanel::timerCallback()
         else if (! row->slider.isMouseButtonDown())
             row->slider.setValue (info->params[(size_t) index].initial, juce::dontSendNotification);
         if (std::exchange (row->value, text) != text)
-            repaint (row->caption.withRight (getWidth()));
+            repaint (row->caption.withRight (row->slider.getRight() + 60));
     }
 }
 
@@ -259,12 +271,14 @@ void VoicePanel::paint (juce::Graphics& g)
     g.drawText ("Voice", 2, 0, getWidth() - 4, 24, juce::Justification::centredLeft, true);
     for (const auto& row : rows)
     {
+        if (! row->slider.isVisible())
+            continue;
         g.setFont (font (13.5f));
         g.setColour (row->device != 0 ? Colours::text : Colours::muted);
         g.drawText (row->name, row->caption, juce::Justification::centredLeft, false);
         g.setFont (font (13.0f, Weight::medium));
         g.setColour (row->device != 0 ? Colours::text : Colours::faint);
-        g.drawText (row->value, row->caption.withX (getWidth() - 62).withWidth (60), juce::Justification::centredRight, false);
+        g.drawText (row->value, row->caption.withX (row->slider.getRight()).withWidth (60), juce::Justification::centredRight, false);
     }
 }
 
@@ -272,10 +286,19 @@ void VoicePanel::resized()
 {
     auto area = getLocalBounds();
     area.removeFromTop (28);
-    const int height = juce::jlimit (18, 30, area.getHeight() / (int) rows.size());
+    // Everything in two columns when there's room, or just what's reached for most.
+    const bool all = getWidth() >= 420;
+    const int each = (int) rows.size() / 2, height = juce::jlimit (18, 30, area.getHeight() / each);
+    auto second = all ? area.removeFromRight (area.getWidth() / 2 - 10) : juce::Rectangle<int>();
+    if (all)
+        area.removeFromRight (20);
+    int placed = 0;
     for (auto& row : rows)
     {
-        auto line = area.removeFromTop (height);
+        row->slider.setVisible (all || row->always);
+        if (! row->slider.isVisible())
+            continue;
+        auto line = (placed++ < each ? area : second).removeFromTop (height);
         row->caption = line.removeFromLeft (66).withTrimmedLeft (2);
         row->slider.setBounds (line.withTrimmedRight (60));
     }
@@ -351,7 +374,7 @@ void EchoPage::resized()
     if (views.getChosen() == 0)
     {
         voice.setVisible (true);
-        voice.setBounds (addPanel (bottom.removeFromLeft (300), 12));
+        voice.setBounds (addPanel (bottom.removeFromLeft (bottom.getWidth() >= 960 ? 480 : 300), 12));
     }
     else
     {

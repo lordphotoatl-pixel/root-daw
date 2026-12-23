@@ -25,6 +25,7 @@ struct ViewState : juce::ChangeBroadcaster
     std::function<void (int deviceId)> openPlugin;    // shows a plugin's own window
     std::map<int, std::pair<juce::uint32, float>> peaks;    // see Context::getDevicePeak
     std::function<void()> showPlugins;           // the list of plugins, and where to look for them
+    bool metersBefore = false, metersAverage = true;    // meters look ahead of the faders, and show the average level inside the peak
     bool typeToPlay = false;                     // the computer keyboard plays notes instead of being shortcuts
 
     void select (int trackId, int clipId)

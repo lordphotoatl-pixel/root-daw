@@ -138,9 +138,9 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     message.setInterceptsMouseClicks (true, false);
     addChildComponent (message);
 
-    launcher.onCreate = [this] (const juce::File& folder, const juce::String& name)
+    launcher.onCreate = [this] (const juce::File& folder, const juce::String& name, const juce::File& start)
     {
-        if (const auto result = session.createProject (folder, name); result.failed())
+        if (const auto result = session.createProject (folder, name, start); result.failed())
             return launcher.showError (result.getErrorMessage());
         launcher.remember (session.getProjectFile());
         showStage (true);
@@ -151,6 +151,12 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
     transport.onExport = [this] { chooseExport(); };
+    transport.onLatencyLimit = [this] (int samples)
+    {
+        settings.setValue ("lowLatencyLimit", samples);
+        session.setLowLatencyLimit (samples);
+    };
+    applyRecordingSettings (context, settings);
     titleBar.onSave = [this] { save(); };
     titleBar.onSettings = [this] { showSettings(); };
     titleBar.onMenu = [this] { showProjectMenu(); };
@@ -164,7 +170,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     };
     view.openDock = [this] (int page) { openPart (page); };
     view.openPlugin = [this] (int device) { pluginWindows.open (device); };
-    view.showPlugins = [this] { showSettings (1); };
+    view.showPlugins = [this] { showSettings (kPluginsPage); };
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
 
     devices.addAudioCallback (&engine);
@@ -241,6 +247,8 @@ void MainView::showStage (bool projectOpen)
     view.sendChangeMessage();
     if (projectOpen)
         grabKeyboardFocus();
+    else if (isShowing())
+        launcher.focusName();
 }
 
 void MainView::showApp (App app)
@@ -324,7 +332,7 @@ void MainView::toggleRecord()
 
     auto* device = devices.getCurrentAudioDevice();
     const auto& tracks = session.getProject().tracks;
-    const bool needsInput = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed && ! t.hasInstrument(); })
+    const bool needsInput = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed && ! t.hasInstrument() && t.input < Outside::kInterface; })
                          || std::none_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed; });
     if (device == nullptr || (needsInput && device->getActiveInputChannels().isZero()))
         return showMessage ("Root has no input to record from. Turn one on in Audio settings.");
@@ -396,18 +404,24 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
         jobs.push_back ({ e, [this, song, rate] { return buildMix (*song, session.getPool(), rate); } });
     }
     juce::File folder;
-    if (plan.tracks)
+    if (plan.tracks || plan.groups)
     {
         folder = file.getSiblingFile (file.getFileNameWithoutExtension() + " tracks");
         if (const auto made = folder.createDirectory(); made.failed())
             return showMessage ("Root couldn't make a folder for the tracks. " + made.getErrorMessage());
         int number = 0;
-        for (const int id : getStemTracks (*song))
+        std::vector<int> stems;
+        if (plan.groups)
+            stems = getStemGroups (*song);
+        if (plan.tracks)
+            for (const int id : getStemTracks (*song))
+                stems.push_back (id);
+        for (const int id : stems)
         {
             auto e = plan.settings;
             e.loudness.reset();
             e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (song->findTrack (id)->name) + getExtension (e.format));
-            jobs.push_back ({ e, [this, song, rate, id] { return buildMix (isolateTrack (*song, id), session.getPool(), rate); } });
+            jobs.push_back ({ e, [this, song, rate, id, through = plan.throughMixBus] { return buildMix (isolateTrack (*song, id, through), session.getPool(), rate); } });
         }
     }
     if (jobs.empty())
@@ -427,10 +441,10 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
                 text = "Exported to " + file.getFullPathName() + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
                 if (! plan.settings.loudness.has_value() && first.peak > 1.0f && plan.settings.bitsPerSample != 32)
                     text = "Exported " + file.getFileName() + ", but it clips: the mix peaks " + juce::String (juce::Decibels::gainToDecibels (first.peak), 1)
-                             + " dB over the limit. Turn the master down, or choose a loudness when you export.";
+                             + " dB over the limit. Turn the Mix Bus down, or choose a loudness when you export.";
             }
-            if (plan.tracks)
-                text += (text.isEmpty() ? "" : "\n") + juce::String ("The tracks are in ") + folder.getFullPathName();
+            if (plan.tracks || plan.groups)
+                text += (text.isEmpty() ? "" : "\n") + juce::String (plan.tracks ? "The tracks are in " : "The groups are in ") + folder.getFullPathName();
         }
         exportPanel.reset();
         showMessage (text);
@@ -443,7 +457,7 @@ void MainView::showSettings (int page)
 {
     if (session.isRecording())
         return showMessage ("Stop recording first.");
-    showSettingsWindow (*this, devices, settings, page);
+    showSettingsWindow (*this, context, settings, page);
 }
 
 void MainView::showProjectMenu()
@@ -460,6 +474,19 @@ void MainView::showProjectMenu()
             const auto folder = safe->session.getProjectFile().getParentDirectory().getParentDirectory();
             const auto result = safe->session.saveCopy (folder, name);
             safe->showMessage (result.wasOk() ? "Saved a copy in " + folder.getChildFile (name).getFullPathName() + ". You're still working on the original." : result.getErrorMessage());
+        });
+    });
+    menu.addItem ("Save as a template...", canEdit, false, [this]
+    {
+        askForText (this, "Name the template", session.getProject().name, "Save", [safe = SafePointer<MainView> (this)] (const juce::String& name)
+        {
+            if (safe == nullptr)
+                return;
+            const auto folder = safe->launcher.getTemplatesFolder();
+            const auto file = folder.getChildFile (juce::File::createLegalFileName (name) + Session::kTemplateSuffix);
+            const auto made = folder.createDirectory();
+            const auto result = made.wasOk() ? safe->session.saveTemplate (file) : made;
+            safe->showMessage (result.wasOk() ? "Saved. Pick it under Start from when you make a new project: tracks, machines and routing, without the music." : result.getErrorMessage());
         });
     });
     for (const auto& backup : session.getBackups())
@@ -479,7 +506,7 @@ void MainView::showProjectMenu()
     menu.addSeparator();
     menu.addItem ("Keyboard shortcuts    F1", [this] { showShortcuts (*this); });
     menu.addItem ("Settings", canEdit, false, [this] { showSettings(); });
-    menu.addItem ("About Root", canEdit, false, [this] { showSettings (3); });
+    menu.addItem ("About Root", canEdit, false, [this] { showSettings (kAboutPage); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (titleBar.getMenuButton()).withDeletionCheck (*this));
 }
 

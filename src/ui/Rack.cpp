@@ -1,4 +1,6 @@
 #include "Rack.h"
+#include "Routing.h"
+#include "devices/RootMachines.h"
 #include "Controls.h"
 #include "devices/Plugins.h"
 #include "Display.h"
@@ -155,6 +157,15 @@ private:
 
 //==============================================================================
 /** The front plate of one device. */
+/** What every machine has besides its own knobs. */
+static const std::array<DeviceParam, 4>& commonParams()
+{
+    const auto level = [] (float v) { return juce::String (v * 48.0f - 24.0f, 1) + " dB"; };
+    const auto percent = [] (float most) { return [most] (float v) { return juce::String (juce::roundToInt (v * most)) + "%"; }; };
+    static const std::array<DeviceParam, 4> params { { { "in", "In", 0.5f, level }, { "blend", "Blend", 1.0f, percent (100.0f) }, { "width", "Width", 0.5f, percent (200.0f) }, { "out", "Out", 0.5f, level } } };
+    return params;
+}
+
 class DevicePanel : public juce::Component
 {
 public:
@@ -274,11 +285,66 @@ public:
             display = makeDisplay (info, style, [&session = c.session, id = deviceId] { return session.getDevice (id); });
             addAndMakeVisible (*display);
         }
+        if (info.goesOutside)
+        {
+            for (const bool in : { false, true })
+                addRoute (in ? "Where it comes back from" : "Where it's sent", [this, in]
+                {
+                    int out = 0, back = 0;
+                    if (const auto* now = c.session.getProject().findDeviceState (deviceId); now != nullptr && getInsertChannels (*now, out, back))
+                        return makePairMenu (c, in, in ? back : out, [this, in] (int channel)
+                        {
+                            c.session.edit ([&] (Project& p)
+                            {
+                                int send = 0, returned = 0;
+                                if (auto* device = p.findDeviceState (deviceId); device != nullptr && getInsertChannels (*device, send, returned))
+                                    setInsertChannels (*device, in ? send : channel, in ? channel : returned);
+                            });
+                        });
+                    return juce::PopupMenu();
+                });
+            auto measure = std::make_unique<juce::TextButton> ("Measure the delay");
+            measure->setTooltip ("Sends a click through your gear and times how long it takes to come back. Turn your speakers down first");
+            measure->onClick = [this]
+            {
+                c.session.measureInsert (deviceId, [&session = c.session] (int samples)
+                {
+                    session.onMessage (samples < 0 ? juce::String ("Nothing came back. Check the cables, and that these are the right channels.")
+                                                   : "It takes " + juce::String (samples) + " samples to come back. Root plays everything else that much later to match.");
+                });
+            };
+            addAndMakeVisible (*measure);
+            routes.push_back (std::move (measure));
+        }
+        if (info.takesKey)
+            addRoute ("Sidechain: the track that sets this machine off", [this] { return makeSidechainMenu (c, deviceId); });
         if (size == Size::feature)
         {
+            for (size_t i = 0; i < 4; ++i)
+            {
+                if (i == 1 && info.kind != DeviceKind::effect)
+                    continue;
+                auto knob = std::make_unique<Knob> (commonParams()[i], Colours::text);
+                static constexpr const char* tips[] = { "How hard this machine is pushed", "How much of it is heard, against what went in", "How wide it comes out: 0% is mono", "How loud it comes out" };
+                knob->setTooltip (tips[i]);
+                knob->onDragStart = [this] { c.session.beginGesture(); };
+                knob->onValueChange = [this, i, k = knob.get()]
+                {
+                    change ([i, v = (float) k->getValue()] (DeviceState& d)
+                    {
+                        if (i == 0)       d.inDb = v * 48.0f - 24.0f;
+                        else if (i == 1)  d.blend = v;
+                        else if (i == 2)  d.width = v * 2.0f;
+                        else              d.trimDb = v * 48.0f - 24.0f;
+                    });
+                };
+                addAndMakeVisible (*knob);
+                common[i] = std::move (knob);
+            }
             other = state;
             for (auto* button : std::initializer_list<juce::Button*> { &compare, &dice, &before, &after })
                 addAndMakeVisible (button);
+            dice.setVisible (! info.goesOutside && ! info.plugin);    // nobody wants their cables moved at random
             compare.setTooltip ("Keeps two versions of these settings, A and B. Press to hear the other one");
             compare.onClick = [this]
             {
@@ -295,6 +361,9 @@ public:
                         device->values = next.values;
                         device->steps = next.steps;
                         device->trimDb = next.trimDb;
+                        device->inDb = next.inDb;
+                        device->blend = next.blend;
+                        device->width = next.width;
                     }
                 });
             };
@@ -338,7 +407,7 @@ public:
         if (info.plugin)
             return juce::jlimit (210, 330, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), info.name)) + 100);
         return juce::jmax (columns * kKnobWidth + 20, info.steps.empty() ? 168 : 300,
-                           (int) pads.size() * 64 + 20,
+                           juce::jmax ((int) pads.size() * 64 + 20, (int) routes.size() * 150 + 10),
                            juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), info.name)) + 106);
     }
 
@@ -347,6 +416,17 @@ public:
         values = state.values;
         followAutomation();
         open.setVisible (! info.missing);
+        const float everywhere[] = { (state.inDb + 24.0f) / 48.0f, state.blend, state.width * 0.5f, (state.trimDb + 24.0f) / 48.0f };
+        for (size_t i = 0; i < common.size(); ++i)
+            if (common[i] != nullptr && ! common[i]->isMouseButtonDown())
+                common[i]->setValue (everywhere[i], juce::dontSendNotification);
+        if (int out = 0, in = 0; routes.size() >= 2 && getInsertChannels (state, out, in))
+        {
+            routes[0]->setButtonText ("Sent to " + getPairName (out, false));
+            routes[1]->setButtonText ("Back from " + getPairName (in, true));
+        }
+        if (info.takesKey && ! routes.empty())
+            routes.back()->setButtonText ("Listens to " + getSidechainName (c, deviceId));
         trim.setNumber (state.trimDb);
         steps = state.steps;
         power.setToggleState (! state.bypass, juce::dontSendNotification);
@@ -382,6 +462,14 @@ public:
             for (size_t i = 0; i < shown.size(); ++i)
                 shown[i] = c.session.getShown (deviceId, i);
             display->tick (shown, power.getToggleState());
+        }
+        const auto device = c.session.getDevice (deviceId);
+        const auto state = c.session.hasCrashed (deviceId)               ? juce::String ("It stopped working. The song plays on without it")
+                         : device != nullptr && device->suspended.load() ? juce::String ("Out of the way for low latency") : juce::String();
+        if (std::exchange (notice, state) != state)
+        {
+            open.setButtonText (c.session.hasCrashed (deviceId) ? "Start again" : "Open");
+            repaint();
         }
         const float db = juce::Decibels::gainToDecibels (c.getDevicePeak (deviceId), -60.0f);
         if (size == Size::card)
@@ -440,6 +528,14 @@ public:
             copy.id = p.nextId++;
             chain.insert (chain.begin() + (&d - chain.data()) + 1, copy);
         }));
+        if (info.takesKey)
+            menu.addSubMenu ("Listens to", makeSidechainMenu (c, deviceId));
+        if (const auto* state = c.session.getProject().findDeviceState (deviceId); info.plugin && ! info.missing && state != nullptr)
+        {
+            if (c.session.hasCrashed (deviceId))
+                menu.addItem ("Start it again", [this] { c.session.restartPlugin (deviceId); });
+            menu.addItem ("Runs in a program of its own, so it can't take the song down", true, state->separate, edit ([] (Project&, std::vector<DeviceState>&, DeviceState& d) { d.separate = ! d.separate; }));
+        }
         juce::PopupMenu targets;
         const auto copyTo = [&] (int trackId, const juce::String& name)
         {
@@ -453,10 +549,24 @@ public:
         };
         for (const auto& track : c.session.getProject().tracks)
             copyTo (track.id, track.name);
-        copyTo (Project::kMaster, "Master");
+        copyTo (Project::kMaster, "Mix Bus");
         menu.addSubMenu ("Copy to", targets);
         menu.addItem ("Remove", [this] { remove.onClick(); });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (notice.isEmpty())
+            return;
+        g.setFont (font (13.0f, Weight::medium));
+        const int width = juce::jmin (getWidth() - 12, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (13.0f, Weight::medium), notice)) + 26);
+        const auto pill = juce::Rectangle<int> (width, 26).withCentre ({ getWidth() / 2, header() + 14 }).toFloat();
+        g.setColour (juce::Colour (0xe6101514));
+        g.fillRoundedRectangle (pill, 13.0f);
+        g.setColour (Colours::mute);
+        g.drawRoundedRectangle (pill.reduced (0.5f), 12.5f, 1.0f);
+        g.drawText (notice, pill.reduced (10.0f, 0.0f), juce::Justification::centred, true);
     }
 
     void mouseDoubleClick (const juce::MouseEvent&) override
@@ -479,6 +589,7 @@ public:
             return paintPedal (g);
         if (amp)
             return paintAmp (g);
+        paintSide (g);
         const bool on = power.getToggleState();
         if (size != Size::feature)
         {
@@ -514,6 +625,12 @@ public:
                                       + ", and its settings are kept.", area, juce::Justification::centred, 4, 1.0f);
         }
         paintMeter (g);
+    }
+
+    void paintSide (juce::Graphics& g)
+    {
+        if (! side.isEmpty())
+            glass::draw (g, side.toFloat(), 16.0f, glass::Piece::pill, juce::Colours::white, 0.05f);
     }
 
     void paintMeter (juce::Graphics& g)
@@ -563,6 +680,7 @@ public:
         const auto box = getLocalBounds().toFloat().reduced (2.0f).withTrimmedBottom (4.0f);
         const auto tint = style.plate;
         const bool on = power.getToggleState();
+        paintSide (g);
         if (size != Size::feature)
         {
             g.setGradientFill (juce::ColourGradient (tint.withMultipliedBrightness (0.5f).withAlpha (0.45f), 0.0f, box.getY(), tint.withMultipliedBrightness (0.85f).withAlpha (0.5f), 0.0f, box.getBottom(), false));
@@ -648,10 +766,38 @@ public:
                 }
             }
         }
+        // What every machine has stands at the right.
+        const bool room = big && getWidth() >= 470 && getHeight() >= 190;
+        side = {};
+        for (auto& knob : common)
+            if (knob != nullptr)
+                knob->setVisible (room || (big && amp && getHeight() >= 290));
+        const bool under = ! room && big && amp && getHeight() >= 290;    // beneath the amp's own knobs
+        trim.setVisible (! room && ! under);
+        if (room)
+        {
+            side = area.removeFromRight (148).withTrimmedLeft (8).withTrimmedBottom (4);
+            auto cells = side.reduced (6, 6);
+            const int columns = 2, height = juce::jmin (110, cells.getHeight() / 2);
+            cells = cells.withSizeKeepingCentre (cells.getWidth(), height * 2);
+            for (size_t i = 0; i < common.size(); ++i)
+                if (common[i] != nullptr)
+                    common[i]->setBounds (cells.getX() + (int) (i % 2) * cells.getWidth() / columns, cells.getY() + (int) (i / 2) * height, cells.getWidth() / columns, height);
+        }
+        for (auto& route : routes)
+            route->setVisible (size != Size::card);
+        if (! routes.empty() && size != Size::card)
+        {
+            auto row = area.removeFromBottom (32).reduced (10, 2);
+            const int width = juce::jmin (190, row.getWidth() / (int) routes.size());
+            row = row.withSizeKeepingCentre (width * (int) routes.size(), row.getHeight());
+            for (auto& route : routes)
+                route->setBounds (row.removeFromLeft (width).reduced (3, 0));
+        }
         if (amp)
         {
             area.reduce (big ? 6 : 14, 0);
-            controls = area.removeFromBottom (juce::jlimit (86, 116, area.getHeight() / 2));
+            controls = area.removeFromBottom (under ? 156 : juce::jlimit (86, 116, area.getHeight() / 2));
             area.removeFromBottom (8);
             grille = area;
             power.setBounds (juce::Rectangle<int> (28, 28).withPosition (grille.getX() + 8, grille.getY() + 8));
@@ -673,6 +819,13 @@ public:
                     display->setBounds (grille.withTrimmedTop (42).withTrimmedBottom (8).reduced (10, 0).removeFromRight (juce::jmin (240, grille.getWidth() / 2)));
             }
             area = controls.reduced (10, 4);
+            if (under)
+            {
+                auto row = area.removeFromBottom (74).withSizeKeepingCentre (juce::jmin (320, area.getWidth()), 74);
+                for (auto& knob : common)
+                    if (knob != nullptr)
+                        knob->setBounds (row.removeFromLeft (row.getWidth() / juce::jmax (1, (int) (&common.back() - &knob) + 1)));
+            }
         }
         else
             area.reduce (12, 4);
@@ -738,6 +891,15 @@ public:
 
 private:
     static constexpr int kKnobWidth = 62;
+    /** A button that says where the sound goes to or comes from, and opens a menu to change it. */
+    void addRoute (const juce::String& tooltip, std::function<juce::PopupMenu()> menu)
+    {
+        auto button = std::make_unique<juce::TextButton>();
+        button->setTooltip (tooltip);
+        button->onClick = [this, b = button.get(), menu] { menu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (b).withDeletionCheck (*this)); };
+        addAndMakeVisible (*button);
+        routes.push_back (std::move (button));
+    }
     int header() const    { return size == Size::feature ? 42 : pedal ? 34 : 32; }
     int footer() const    { return size == Size::feature ? 30 : pedal ? 56 : amp ? 38 : 30; }
 
@@ -794,7 +956,7 @@ private:
     {
         if (amp)
             return 1;
-        const int room = height - header() - footer() - 12 - (info.steps.empty() ? 0 : 26) - (pads.empty() ? 0 : 32);
+        const int room = height - header() - footer() - 12 - (routes.empty() ? 0 : 32) - (info.steps.empty() ? 0 : 26) - (pads.empty() ? 0 : 32);
         return room >= 144 && knobs.size() > 2 ? 2 : 1;
     }
     /** The track this device is on now: it can be moved. */
@@ -863,8 +1025,11 @@ private:
     const Size size;
     const bool pedal = info.look == "pedal" && size == Size::full, amp = info.look == "amp" && size != Size::card;
     const ModuleStyle style;
-    juce::Rectangle<int> grille, controls;
+    juce::Rectangle<int> grille, controls, side;
     std::vector<std::unique_ptr<Knob>> knobs;
+    std::array<std::unique_ptr<Knob>, 4> common;
+    std::vector<std::unique_ptr<juce::TextButton>> routes;
+    juce::String notice;
     std::vector<std::unique_ptr<PadButton>> pads;
     std::unique_ptr<DeviceDisplay> display;
     std::vector<int> steps;
@@ -1081,6 +1246,29 @@ Rack::Rack (Context context, Catalogue& list, bool cards)
     chains.setTooltip ("Whole chains of machines: ones to start from, and your own");
     chains.onClick = [this] { showChains(); };
     addChildComponent (chains);
+    around.setTooltip ("Switches every machine off, to hear what they do. Press again to bring them back");
+    around.onClick = [this]
+    {
+        const auto* chain = c.session.getProject().findChain (c.view.selectedTrack);
+        if (chain == nullptr)
+            return;
+        const bool back = around.getToggleState();
+        c.session.edit ([&] (Project& p)
+        {
+            for (auto& device : *p.findChain (c.view.selectedTrack))
+            {
+                const auto* info = findDevice (device.type);
+                if (back && silenced.erase (device.id) > 0)
+                    device.bypass = false;
+                else if (! back && ! device.bypass && info != nullptr && info->kind == DeviceKind::effect)
+                {
+                    device.bypass = true;
+                    silenced.insert (device.id);
+                }
+            }
+        });
+    };
+    addChildComponent (around);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (9);
@@ -1157,6 +1345,19 @@ void Rack::changeListenerCallback (juce::ChangeBroadcaster*)
     for (size_t i = 0; i < panels.size() && i < devices.size(); ++i)
         panels[i]->refresh (devices[i]);
     chains.setVisible (chain != nullptr);
+    const auto* now = c.session.getProject().findChain (c.view.selectedTrack);
+    around.setVisible (now != nullptr && ! now->empty());
+    // One that was switched back on by hand is no longer ours to bring back.
+    bool any = false;
+    if (now != nullptr)
+        for (const auto& device : *now)
+        {
+            if (! device.bypass)
+                silenced.erase (device.id);
+            any = any || silenced.contains (device.id);
+        }
+    around.setToggleState (any, juce::dontSendNotification);
+    around.setButtonText (any ? "Bring back" : "Go around");
     if (std::exchange (shownTrack, c.view.selectedTrack) != shownTrack)
         viewport.setViewPosition (0, 0);
     repaint();
@@ -1324,6 +1525,7 @@ void Rack::resized()
     auto area = getLocalBounds();
     auto top = area.removeFromTop (kHeading);
     chains.setBounds (top.removeFromRight (96).reduced (4, 4));
+    around.setBounds (top.removeFromRight (106).reduced (4, 4));
     picker.setBounds (top.removeFromLeft (juce::jmin (260, top.getWidth())).translated (0, 0));
     viewport.setBounds (area);
 

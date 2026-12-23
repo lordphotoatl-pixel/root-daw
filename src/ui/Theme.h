@@ -81,7 +81,8 @@ class Meter : public juce::Component
 {
 public:
     explicit Meter (bool stereo) : isStereo (stereo) {}
-    void update (float left, float right);
+    /** Peaks, and the average level if there is one to show: it fills the tube, with the peak paler above it. */
+    void update (float left, float right, float averageLeft = 0.0f, float averageRight = 0.0f);
     void setColour (juce::Colour c)    { colour = c; }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override    { clipped = false; repaint(); }
@@ -89,7 +90,7 @@ public:
 private:
     bool isStereo, clipped = false;
     juce::Colour colour;
-    std::array<float, 2> shown { -80.0f, -80.0f }, held { -80.0f, -80.0f };
+    std::array<float, 2> shown { -80.0f, -80.0f }, held { -80.0f, -80.0f }, average { -80.0f, -80.0f };
     std::array<int, 2> holdFrames {};
 };
 

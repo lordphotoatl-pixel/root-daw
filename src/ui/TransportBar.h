@@ -52,6 +52,21 @@ private:
     bool songOpen = false, overLights = false, dragging = false;
 };
 
+/** How long it takes from the microphone to the headphones, and the switch that shortens it. */
+class DelayButton : public juce::Button
+{
+public:
+    explicit DelayButton (Context context) : Button ("Low latency"), c (context)    {}
+    std::function<void()> onMenu;
+    void update();
+    void mouseDown (const juce::MouseEvent& e) override    { if (e.mods.isPopupMenu()) onMenu(); else Button::mouseDown (e); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+
+private:
+    Context c;
+    juce::String text;
+};
+
 /** Playing, recording, the clock and what the grid does. */
 class TransportBar : public juce::Component,
                      private juce::ChangeListener,
@@ -62,6 +77,7 @@ public:
     ~TransportBar() override;
 
     std::function<void()> onPlay, onStop, onRecord, onExport;
+    std::function<void (int samples)> onLatencyLimit;    // chosen from the delay button's menu
     int getCountInBars() const    { return countIn.getSelectedId() - 1; }
 
     void paint (juce::Graphics&) override;
@@ -83,6 +99,7 @@ private:
     NumberBox tempo { 20.0, 400.0, 1 };
     Project beforeTempo;
     juce::TextButton exportMix { "Export" };
+    DelayButton delay;
 
     juce::Rectangle<int> counterArea, armArea;
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> captions;

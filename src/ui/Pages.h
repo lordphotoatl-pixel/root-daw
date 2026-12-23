@@ -143,6 +143,7 @@ private:
         juce::String value;
         juce::Rectangle<int> caption;
         int device = 0;
+        bool always = false;     // even when there's no room for all of them
     };
     void changeListenerCallback (juce::ChangeBroadcaster*) override    { refresh(); }
     void timerCallback() override;

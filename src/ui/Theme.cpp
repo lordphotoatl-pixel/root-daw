@@ -305,8 +305,9 @@ void NumberBox::textWasEdited()
 }
 
 //==============================================================================
-void Meter::update (float left, float right)
+void Meter::update (float left, float right, float averageLeft, float averageRight)
 {
+    average = { juce::Decibels::gainToDecibels (averageLeft, -80.0f), juce::Decibels::gainToDecibels (averageRight, -80.0f) };
     const std::array<float, 2> input { left, right };
     bool dirty = false;
     for (size_t i = 0; i < 2; ++i)
@@ -336,8 +337,17 @@ void Meter::paint (juce::Graphics& g)
         const float level = isStereo ? shown[(size_t) i] : juce::jmax (shown[0], shown[1]);
         const float hold  = isStereo ? held[(size_t) i]  : juce::jmax (held[0], held[1]);
         const auto own = colour.isTransparent() ? accent() : colour;
-        glass::drawTube (g, area.withX (area.getX() + (float) i * (width + gap)).withWidth (width), place (level), place (hold),
-                         clipped ? Colours::record : level > -3.0f ? own.interpolatedWith (Colours::record, 0.6f) : own);
+        const auto tube = area.withX (area.getX() + (float) i * (width + gap)).withWidth (width);
+        const float mean = isStereo ? average[(size_t) i] : juce::jmax (average[0], average[1]);
+        const auto lit = clipped ? Colours::record : level > -3.0f ? own.interpolatedWith (Colours::record, 0.6f) : own;
+        glass::drawTube (g, tube, place (level), place (hold), mean > -80.0f ? lit.withMultipliedAlpha (0.45f) : lit);
+        if (mean > -60.0f)
+        {
+            const auto inside = tube.reduced (juce::jmin (1.5f, width * 0.18f));
+            const auto body = inside.withTop (inside.getBottom() - inside.getHeight() * place (juce::jmin (mean, level)));
+            g.setColour (lit);
+            g.fillRoundedRectangle (body, juce::jmin (body.getWidth(), body.getHeight()) * 0.5f);
+        }
     }
 }
 

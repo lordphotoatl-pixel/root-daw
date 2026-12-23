@@ -85,7 +85,7 @@ void PluginWindows::open (int deviceId)
         return c.session.onMessage ("This plugin isn't on this computer, or it couldn't be opened. Its settings are safe in the project.");
 
     const auto& p = c.session.getProject();
-    juce::String where = "Master";
+    juce::String where = "Mix Bus";
     for (const auto& track : p.tracks)
         for (const auto& device : track.devices)
             if (device.id == deviceId)

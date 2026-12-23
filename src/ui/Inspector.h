@@ -43,7 +43,7 @@ private:
     juce::Label volumeValue, panValue;
     struct SendLine { int group; std::unique_ptr<MenuSlider> slider; std::unique_ptr<juce::Label> value; };
     std::vector<SendLine> sends;
-    juce::TextButton output, add { "Add a machine" };
+    juce::TextButton output, vca, add { "Add a machine" };
     std::vector<std::unique_ptr<DeviceRow>> devices;
 
     MenuSlider gain, fadeIn, fadeOut;

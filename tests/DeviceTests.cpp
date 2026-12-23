@@ -300,8 +300,51 @@ void testEffectAccuracy()
         }
 }
 
+/** What every machine has besides its own knobs: how hard it's pushed, how much of it is heard, and how wide it is. */
+static void testCommonControls()
+{
+    const double rate = 48000.0;
+    const auto run = [&] (const juce::String& type, const std::function<void (DeviceState&)>& change, float right)
+    {
+        auto state = makeDeviceState (*findDevice (type));
+        change (state);
+        DeviceNode node (*findDevice (type), rate);
+        node.apply (state);
+        juce::AudioBuffer<float> sound (2, 24000);
+        for (int n = 0; n < sound.getNumSamples(); ++n)
+        {
+            sound.setSample (0, n, 0.25f * std::sin ((float) n * 0.05f));
+            sound.setSample (1, n, right * sound.getSample (0, n));
+        }
+        NoteBuffer notes;
+        for (int at = 0; at < sound.getNumSamples(); at += 480)
+            node.process (sound.getWritePointer (0, at), sound.getWritePointer (1, at), 480, PlayContext(), notes);
+        return std::pair (std::move (sound), node.latency());
+    };
+    // With none of the effect in the blend, what went in comes out, as late as the effect is.
+    int lateOnes = 0;
+    for (const auto& info : deviceCatalogue())
+        if (info.kind == DeviceKind::effect)
+        {
+            const auto [sound, late] = run (info.id, [] (DeviceState& d) { d.blend = 0.0f; }, 0.5f);
+            float worst = 0.0f;
+            for (int n = 12000; n < 24000; ++n)
+                worst = juce::jmax (worst, std::abs (sound.getSample (0, n) - 0.25f * std::sin ((float) (n - late) * 0.05f)));
+            CHECK (worst < 1.0e-4f);
+            lateOnes += late > 0;
+        }
+    CHECK (lateOnes > 0);
+    // The ducker with nothing to do lets the sound by, so the rest can be seen on its own.
+    const auto quiet = [] (DeviceState& d) { d.values[0] = 1.0f; };
+    const auto mono = run ("root.ducker", [&] (DeviceState& d) { quiet (d); d.width = 0.0f; }, 0.0f).first;
+    CHECK (near (mono.getSample (0, 20000), mono.getSample (1, 20000), 1.0e-6) && std::abs (mono.getMagnitude (0, 12000, 12000) - 0.125f) < 0.001f);
+    const auto pushed = run ("root.ducker", [&] (DeviceState& d) { quiet (d); d.inDb = 6.0f; }, 1.0f).first;
+    CHECK (std::abs (pushed.getMagnitude (0, 12000, 12000) - 0.4988f) < 0.002f);
+}
+
 void testRacks (const juce::File& folder)
 {
+    testCommonControls();
     const double rate = 48000.0;
     const auto source = folder.getChildFile ("song.wav");
     writeWav (source, testSong (rate, 1.0), rate);
@@ -369,6 +412,9 @@ void testRacks (const juce::File& folder)
         auto* state = p.findDeviceState (echo);
         state->values[0] = 0.8125f;
         state->trimDb = -3.5f;
+        state->inDb = 2.5f;
+        state->blend = 0.75f;
+        state->width = 1.5f;
         p.tracks[0].devices[0].steps[3] = 1 - p.tracks[0].devices[0].steps[3];
     });
     const auto before = session.getProject();
@@ -378,7 +424,7 @@ void testRacks (const juce::File& folder)
     for (size_t i = 0; i < 3 && i < after.tracks[0].devices.size(); ++i)
     {
         const auto &a = before.tracks[0].devices[i], &b = after.tracks[0].devices[i];
-        CHECK (a.type == b.type && a.steps == b.steps && a.bypass == b.bypass && near (a.trimDb, b.trimDb, 1.0e-6) && a.values.size() == b.values.size());
+        CHECK (a.type == b.type && a.steps == b.steps && a.bypass == b.bypass && near (a.trimDb, b.trimDb, 1.0e-6) && near (a.inDb, b.inDb, 1.0e-6) && near (a.blend, b.blend, 1.0e-6) && near (a.width, b.width, 1.0e-6) && a.values.size() == b.values.size());
         for (size_t v = 0; v < a.values.size() && v < b.values.size(); ++v)
             CHECK (near (a.values[v], b.values[v], 1.0e-6));
     }

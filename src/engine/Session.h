@@ -196,7 +196,7 @@ public:
     float takeDevicePeak (int deviceId);
     Levels getMasterLevels() const           { return masterLevels; }
     const Loudness& getLoudness() const      { return engine.loudness; }
-    Scope& getScope() const                  { return engine.scope; }
+    Scope& getScope() const                  { return engine.mixScope; }
 
     /** Something the person should know about, such as a file that couldn't be read. */
     std::function<void (const juce::String&)> onMessage;

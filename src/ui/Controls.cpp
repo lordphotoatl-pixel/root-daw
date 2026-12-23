@@ -1,4 +1,5 @@
 #include "Controls.h"
+#include "Routing.h"
 
 namespace root
 {
@@ -100,7 +101,7 @@ int addGroup (Context& c, const std::function<void (Project&, int)>& then)
 juce::String getOutputName (const Project& project, const Track& track)
 {
     const auto* group = project.findTrack (track.output);
-    return group != nullptr ? group->name : juce::String ("Master");
+    return group != nullptr ? group->name : DirectOut::is (track.output) ? getPairName (DirectOut::channelOf (track.output), false) : juce::String ("Mix Bus");
 }
 
 juce::PopupMenu makeOutputMenu (Context& c, int trackId)
@@ -114,11 +115,12 @@ juce::PopupMenu makeOutputMenu (Context& c, int trackId)
     {
         return [&c, trackId, output] { c.session.edit ([=] (Project& project) { if (auto* t = project.findTrack (trackId)) t->output = output; }); };
     };
-    menu.addItem ("Master", true, track->output == 0, choose (0));
+    menu.addItem ("Mix Bus", true, track->output == 0, choose (0));
     for (const auto& group : p.tracks)
         if (group.isGroup && group.id != trackId)
             menu.addItem (group.name, p.canRoute (trackId, group.id), track->output == group.id, choose (group.id));
     menu.addSeparator();
+    menu.addSubMenu ("Straight out, past the Mix Bus", makePairMenu (c, false, DirectOut::is (track->output) ? DirectOut::channelOf (track->output) : -1, [choose] (int channel) { choose (DirectOut::to (channel))(); }));
     menu.addItem ("New group", ! c.session.isRecording(), false, [&c, trackId]
     {
         addGroup (c, [trackId] (Project& project, int group) { if (auto* t = project.findTrack (trackId)) t->output = group; });
@@ -195,7 +197,7 @@ void TrackPicker::showTracks()
     for (const auto& track : c.session.getProject().tracks)
         add (track.name, juce::Colour (track.colour).brighter (0.2f), track.id);
     if (master)
-        add ("Master", Colours::text, Project::kMaster);
+        add ("Mix Bus", Colours::text, Project::kMaster);
     menu.addSeparator();
     menu.addItem ("New track", ! c.session.isRecording(), false, [this]
     {
@@ -210,15 +212,15 @@ void TrackPicker::paintButton (juce::Graphics& g, bool over, bool down)
 {
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     const bool isMaster = c.view.selectedTrack == Project::kMaster;
-    const auto text = track != nullptr ? track->name : isMaster ? juce::String ("Master") : juce::String ("Pick a track");
+    const auto label = track != nullptr ? track->name : isMaster ? juce::String ("Mix Bus") : juce::String ("Pick a track");
     const auto type = font (16.0f, Weight::semibold);
-    const float height = (float) getHeight(), room = (float) getWidth() - 50.0f, width = juce::jmin (room, juce::GlyphArrangement::getStringWidth (type, text) + 2.0f);
+    const float height = (float) getHeight(), room = (float) getWidth() - 50.0f, width = juce::jmin (room, juce::GlyphArrangement::getStringWidth (type, label) + 2.0f);
     if (over || down)
         glass::draw (g, { 0.0f, 1.0f, width + 48.0f, height - 2.0f }, (height - 2.0f) * 0.5f, glass::Piece::card, juce::Colours::white, down ? 0.05f : 0.12f);
     glass::drawLight (g, { 13.0f, height * 0.5f }, 10.0f, track != nullptr ? juce::Colour (track->colour) : isMaster ? Colours::text : Colours::muted, 1.0f);
     g.setColour (Colours::text);
     g.setFont (type);
-    g.drawText (text, juce::Rectangle<float> (26.0f, 0.0f, width, height), juce::Justification::centredLeft, true);
+    g.drawText (label, juce::Rectangle<float> (26.0f, 0.0f, width, height), juce::Justification::centredLeft, true);
     juce::Path arrow;
     const float x = 26.0f + width + 10.0f;
     arrow.startNewSubPath (x - 4.0f, height * 0.5f - 2.0f);

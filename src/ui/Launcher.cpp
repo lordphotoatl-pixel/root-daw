@@ -1,4 +1,5 @@
 #include "Launcher.h"
+#include "engine/Session.h"
 
 namespace root
 {
@@ -33,7 +34,9 @@ Launcher::Launcher (juce::PropertiesFile& s) : settings (s)
 
     create.setColour (juce::TextButton::buttonColourId, Colours::text);
     create.setColour (juce::TextButton::textColourOffId, Colours::ink);
-    create.onClick = [this] { onCreate (getProjectsFolder(), name.getText()); };
+    create.onClick = [this] { onCreate (getProjectsFolder(), name.getText(), templates[start.getSelectedItemIndex() - 1]); };
+    start.setTooltip ("What the new project begins with. Save one of your songs as a template from its menu");
+    addAndMakeVisible (start);
     change.onClick = [this] { chooseFolder(); };
     open.onClick = [this] { chooseProject(); };
     for (auto* button : { &create, &change, &open })
@@ -87,6 +90,13 @@ void Launcher::refresh()
     error.setText ({}, juce::dontSendNotification);
     folderLabel.setText ("Saved in " + getProjectsFolder().getFullPathName(), juce::dontSendNotification);
 
+    templates = getTemplatesFolder().findChildFiles (juce::File::findFiles, false, "*" + juce::String (Session::kTemplateSuffix));
+    templates.sort();
+    start.clear (juce::dontSendNotification);
+    start.addItem ("Start with an empty song", 1);
+    for (int i = 0; i < templates.size(); ++i)
+        start.addItem ("Start from " + templates[i].getFileNameWithoutExtension(), i + 2);
+    start.setSelectedId (1, juce::dontSendNotification);
     recents.clear();
     for (const auto& path : juce::StringArray::fromLines (settings.getValue (kRecent)))
     {
@@ -163,6 +173,8 @@ void Launcher::resized()
     newTitle.setBounds (left.removeFromTop (26));
     left.removeFromTop (12);
     name.setBounds (left.removeFromTop (42));
+    left.removeFromTop (10);
+    start.setBounds (left.removeFromTop (32));
     left.removeFromTop (12);
     folderLabel.setBounds (left.removeFromTop (20));
     left.removeFromTop (16);

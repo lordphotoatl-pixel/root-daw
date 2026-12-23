@@ -1,5 +1,6 @@
 #include "Timeline.h"
-#include "Controls.h"
+#include "Routing.h"
+#include "engine/Outside.h"
 #include <cmath>
 
 namespace root
@@ -50,7 +51,7 @@ public:
         {
             const int id = input.getSelectedId();
             if (id > 0)
-                c.session.setSwitch (trackId, [id] (Track& t) { t.stereoInput = id > 1000; t.input = (id - 1) % 1000; });
+                c.session.setSwitch (trackId, [id] (Track& t) { t.stereoInput = (id - 1) % 2 == 1; t.input = (id - 1) / 2; });
         };
         addAndMakeVisible (input);
         addAndMakeVisible (meter);
@@ -76,9 +77,15 @@ public:
             shownInputs = inputs;
             input.clear (juce::dontSendNotification);
             for (int i = 0; i < inputs.size(); ++i)
-                input.addItem (inputs[i], i + 1);
+                input.addItem (inputs[i], idOf (i, false));
             for (int i = 0; i + 1 < inputs.size(); i += 2)
-                input.addItem (juce::String (i + 1) + " + " + juce::String (i + 2) + " (stereo)", 1001 + i);
+                input.addItem (juce::String (i + 1) + " + " + juce::String (i + 2) + " (stereo)", idOf (i, true));
+            input.addSeparator();
+            input.addItem ("The finished mix", idOf (Track::kMixInput, true));
+            juce::PopupMenu bridge;
+            for (int lane = 0; lane < Outside::kBridgeChannels / 2; ++lane)
+                bridge.addItem (idOf (Outside::kBridge + lane * 2, true), "Bridge " + juce::String (lane + 1));
+            input.getRootMenu()->addSubMenu ("Another program (Root Bridge)", bridge);
         }
         const bool records = ! track->hasInstrument() && ! track->isGroup;
         input.setVisible (records);
@@ -86,7 +93,8 @@ public:
         arm.setVisible (! track->isGroup);
         lines.setToggleState (! track->automation.empty() && c.view.isShowingAutomation (trackId), juce::dontSendNotification);
         lines.setHint (! track->automation.empty());
-        input.setSelectedId (track->input + (track->stereoInput ? 1001 : 1), juce::dontSendNotification);
+        solo.setHint (track->soloSafe);
+        input.setSelectedId (idOf (track->input, track->stereoInput), juce::dontSendNotification);
         repaint();
     }
 
@@ -132,6 +140,7 @@ public:
         menu.addSubMenu ("Colour", colours);
         menu.addSubMenu ("Plays into", makeOutputMenu (c, trackId));
         menu.addSubMenu ("Automate", makeAutomationMenu (c, trackId));
+        addMixItems (c, menu, trackId);
         menu.addSeparator();
         menu.addItem (track->isGroup ? "Delete group" : "Delete track", canEdit, false, [id = trackId, &session = c.session]
         {
@@ -208,6 +217,7 @@ public:
     const int trackId;
 
 private:
+    static int idOf (int channel, bool stereo)    { return channel * 2 + (stereo ? 2 : 1); }
     Context c;
     juce::Label name;
     LetterButton arm { "R", "Arm for recording", Colours::record }, mute { "M", "Mute", Colours::mute }, solo { "S", "Solo", Colours::solo };
@@ -326,14 +336,14 @@ public:
             glass::draw (g, getLocalBounds().toFloat().reduced (3.0f, 1.0f), 11.0f, glass::Piece::card, juce::Colours::white, 0.10f);
         g.setColour (Colours::text);
         g.setFont (font (15.0f, Weight::medium));
-        g.drawText ("Master", 30, 0, 150, getHeight(), juce::Justification::centredLeft, false);
+        g.drawText ("Mix Bus", 30, 0, 150, getHeight(), juce::Justification::centredLeft, false);
         g.setColour (Colours::line);
         g.fillRect (0, getHeight() - 1, getWidth(), 1);
     }
 
 private:
     Context c;
-    IconButton hide { Icon::menu, "Hide the master's automation" };
+    IconButton hide { Icon::menu, "Hide the Mix Bus's automation" };
 };
 
 //==============================================================================
@@ -1435,15 +1445,9 @@ void Timeline::changeListenerCallback (juce::ChangeBroadcaster*)
     for (auto& header : laneHeaders)
         header->refresh();
 
-    juce::StringArray inputs;
-    if (auto* device = c.devices.getCurrentAudioDevice())
-    {
-        const auto active = device->getActiveInputChannels();
-        const auto names = device->getInputChannelNames();
-        for (int i = 0; i < names.size(); ++i)
-            if (active[i])
-                inputs.add (juce::String (inputs.size() + 1) + ": " + names[i]);
-    }
+    auto inputs = getChannelNames (c, true);
+    for (int i = 0; i < inputs.size(); ++i)
+        inputs.set (i, juce::String (i + 1) + ": " + inputs[i]);
     for (auto& header : headers)
         header->refresh (inputs);
 

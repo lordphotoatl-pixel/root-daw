@@ -1,5 +1,5 @@
 #include "Mixer.h"
-#include "Controls.h"
+#include "Routing.h"
 
 namespace root
 {
@@ -247,6 +247,9 @@ public:
         hook (arm, &Track::armed);
         hook (mute, &Track::mute);
         hook (solo, &Track::solo);
+        vca.setClickingTogglesState (false);
+        vca.onClick = [this] { makeVcaMenu (c, trackId).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (vca).withDeletionCheck (*this)); };
+        addAndMakeVisible (vca);
     }
 
     void refresh()
@@ -274,6 +277,11 @@ public:
             arm.setEnabled (! c.session.isRecording());
             mute.setToggleState (track->mute, juce::dontSendNotification);
             solo.setToggleState (track->solo, juce::dontSendNotification);
+            solo.setHint (track->soloSafe);
+            solo.setTooltip (track->soloSafe ? "Solo. This one also stays on when others are solo" : "Solo");
+            const auto* leader = p.findVca (track->vca);
+            vca.setToggleState (leader != nullptr, juce::dontSendNotification);
+            vca.setTooltip (leader != nullptr ? "Moves with " + leader->name : juce::String ("VCA: move this fader together with others"));
         }
         followAutomation();
         repaint();
@@ -294,7 +302,9 @@ public:
     {
         followAutomation();
         const auto levels = trackId == 0 ? c.session.getMasterLevels() : c.session.getLevels (trackId);
-        meter.update (levels.left, levels.right);
+        const bool before = c.view.metersBefore, average = c.view.metersAverage && ! before;
+        meter.update (before ? levels.beforeLeft : levels.left, before ? levels.beforeRight : levels.right,
+                      average ? levels.rmsLeft : 0.0f, average ? levels.rmsRight : 0.0f);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -304,6 +314,10 @@ public:
             return;
         juce::PopupMenu menu;
         menu.addSubMenu ("Automate", makeAutomationMenu (c, chainId()));
+        addMixItems (c, menu, chainId());
+        menu.addSubMenu ("Meters look", makeMeterMenu (c));
+        menu.addSeparator();
+        menu.addItem ("Add a VCA fader", ! c.session.isRecording(), false, [this] { c.session.edit ([] (Project& p) { p.addVca(); }); });
         menu.addItem ("Add a group    Ctrl+G", ! c.session.isRecording(), false, [this] { c.view.select (addGroup (c), 0); });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
     }
@@ -318,7 +332,7 @@ public:
             glass::drawLight (g, { (float) getWidth() * 0.5f, 7.0f }, 6.0f, juce::Colour (track->colour), track->mute ? 0.15f : 1.0f);
         g.setColour (Colours::text);
         g.setFont (font (14.0f, Weight::medium));
-        g.drawText (track != nullptr ? track->name : "Master", top.reduced (6, 0), juce::Justification::centred, true);
+        g.drawText (track != nullptr ? track->name : "Mix Bus", top.reduced (6, 0), juce::Justification::centred, true);
     }
 
     void resized() override
@@ -344,6 +358,7 @@ public:
             auto row = area.removeFromTop (38);
             pan.setBounds (row.withSizeKeepingCentre (38, 38));
             lines.setBounds (row.removeFromRight (18).withSizeKeepingCentre (18, 18));
+            vca.setBounds (row.removeFromLeft (18).withSizeKeepingCentre (18, 18));
         }
         level.setBounds (area.removeFromBottom (22));
         if (trackId == 0)
@@ -364,7 +379,146 @@ private:
     juce::Label level;
     Meter meter;
     LetterButton arm { "R", "Arm for recording", Colours::record }, mute { "M", "Mute", Colours::mute }, solo { "S", "Solo", Colours::solo };
-    LetterButton lines { "A", "Automation", Colours::listen };
+    LetterButton lines { "A", "Automation", Colours::listen }, vca { "V", "VCA: move this fader together with others", Colours::text };
+};
+
+//==============================================================================
+/** A fader for several tracks at once. No sound goes through it. */
+class VcaStrip : public juce::Component
+{
+public:
+    VcaStrip (Context context, int id) : vcaId (id), c (context)
+    {
+        name.setFont (font (14.0f, Weight::medium));
+        name.setJustificationType (juce::Justification::centred);
+        name.setEditable (false, true, false);
+        name.setTooltip ("Double-click to rename");
+        name.onTextChange = [this]
+        {
+            if (const auto text = name.getText().trim(); text.isNotEmpty())
+                c.session.edit ([&] (Project& p) { if (auto* v = p.findVca (vcaId)) v->name = text; });
+            else
+                refresh();
+        };
+        tracks.onClick = [this] { showTracks(); };
+        fader.setSliderStyle (juce::Slider::LinearVertical);
+        fader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+        fader.setRange (-60.0, 6.0, 0.1);
+        fader.setSkewFactorFromMidPoint (-12.0);
+        fader.setDoubleClickReturnValue (true, 0.0);
+        fader.setTitle ("VCA volume");
+        fader.onDragStart = [this] { c.session.beginGesture(); };
+        fader.onValueChange = [this]
+        {
+            c.session.adjust ([this, db = (float) fader.getValue()] (Project& p) { if (auto* v = p.findVca (vcaId)) v->gainDb = db <= -60.0f ? -100.0f : db; });
+        };
+        fader.onMenu = [this] { showMenu(); };
+        level.setFont (font (14.0f, Weight::medium));
+        level.setJustificationType (juce::Justification::centred);
+        const auto hook = [this] (LetterButton& button, bool Vca::* field)
+        {
+            button.onClick = [this, &button, field]
+            {
+                c.session.adjust ([this, field, on = button.getToggleState()] (Project& p) { if (auto* v = p.findVca (vcaId)) v->*field = on; });
+            };
+        };
+        hook (mute, &Vca::mute);
+        hook (solo, &Vca::solo);
+        for (auto* child : std::initializer_list<juce::Component*> { &name, &tracks, &fader, &level, &mute, &solo })
+            addAndMakeVisible (child);
+    }
+
+    void refresh()
+    {
+        const auto& p = c.session.getProject();
+        const auto* vca = p.findVca (vcaId);
+        if (vca == nullptr)
+            return;
+        name.setText (vca->name, juce::dontSendNotification);
+        if (! fader.isMouseButtonDown())
+            fader.setValue (juce::jmax (-60.0f, vca->gainDb), juce::dontSendNotification);
+        level.setText (formatDb (vca->gainDb), juce::dontSendNotification);
+        mute.setToggleState (vca->mute, juce::dontSendNotification);
+        solo.setToggleState (vca->solo, juce::dontSendNotification);
+        colours.clear();
+        for (const auto& track : p.tracks)
+            if (track.vca == vcaId)
+                colours.push_back (juce::Colour (track.colour));
+        tracks.show (colours.empty() ? "+ Tracks" : juce::String (colours.size()) + (colours.size() == 1 ? " track" : " tracks"), colours.empty() ? Colours::faint : Colours::text);
+        repaint();
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override    { if (e.mods.isPopupMenu()) showMenu(); }
+
+    void paint (juce::Graphics& g) override
+    {
+        glass::draw (g, getLocalBounds().toFloat().reduced (2.0f), 14.0f, glass::Piece::card, accent(), 0.10f);
+        // A light for each track it moves.
+        const auto count = juce::jmin ((size_t) 6, colours.size());
+        for (size_t i = 0; i < count; ++i)
+            glass::drawLight (g, { (float) getWidth() * 0.5f + ((float) i - (float) (count - 1) * 0.5f) * 10.0f, 60.0f }, 6.0f, colours[i], 1.0f);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced (10, 5);
+        name.setBounds (area.removeFromTop (28));
+        tracks.setBounds (area.removeFromTop (19));
+        area.removeFromTop (22);
+        auto buttons = area.removeFromTop (22);
+        mute.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).withTrimmedRight (2));
+        solo.setBounds (buttons.withTrimmedLeft (2));
+        area.removeFromBottom (3);
+        level.setBounds (area.removeFromBottom (22));
+        area.removeFromTop (6);
+        fader.setBounds (area.withSizeKeepingCentre (juce::jmin (40, area.getWidth()), area.getHeight()));
+    }
+
+    const int vcaId;
+
+private:
+    void showTracks()
+    {
+        juce::PopupMenu menu;
+        menu.addSectionHeader ("Tracks this fader moves");
+        for (const auto& track : c.session.getProject().tracks)
+        {
+            juce::PopupMenu::Item item (track.name);
+            item.colour = juce::Colour (track.colour).brighter (0.2f);
+            item.isTicked = track.vca == vcaId;
+            item.action = [&session = c.session, id = track.id, vca = track.vca == vcaId ? 0 : vcaId]
+            {
+                session.edit ([=] (Project& p) { if (auto* t = p.findTrack (id)) t->vca = vca; });
+            };
+            menu.addItem (std::move (item));
+        }
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (tracks).withDeletionCheck (*this));
+    }
+
+    void showMenu()
+    {
+        juce::PopupMenu menu;
+        menu.addItem ("Rename", [this] { name.showEditor(); });
+        menu.addItem ("Choose its tracks", [this] { showTracks(); });
+        menu.addItem ("Remove this VCA", ! c.session.isRecording(), false, [&session = c.session, id = vcaId]
+        {
+            session.edit ([id] (Project& p)
+            {
+                std::erase_if (p.vcas, [id] (const Vca& v) { return v.id == id; });
+                for (auto& track : p.tracks)
+                    if (track.vca == id)
+                        track.vca = 0;
+            });
+        });
+        menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
+    }
+
+    Context c;
+    juce::Label name, level;
+    StripButton tracks { "Which tracks this fader moves" };
+    MenuSlider fader;
+    LetterButton mute { "M", "Mute its tracks", Colours::mute }, solo { "S", "Solo its tracks", Colours::solo };
+    std::vector<juce::Colour> colours;
 };
 
 //==============================================================================
@@ -380,6 +534,16 @@ public:
     void update()
     {
         const auto& loudness = c.session.getLoudness();
+        const auto levels = c.session.getMasterLevels();
+        const float mean = juce::Decibels::gainToDecibels (juce::jmax (levels.rmsLeft, levels.rmsRight), -70.0f);
+        const float loudest = juce::Decibels::gainToDecibels (juce::jmax (levels.left, levels.right), -70.0f);
+        const bool playing = c.engine.isPlaying();
+        if (playing && ! wasPlaying)
+            peak = -70.0f;
+        wasPlaying = playing;
+        if (std::abs (std::exchange (rms, mean) - mean) > 0.05f || loudest > peak)
+            repaint();
+        peak = juce::jmax (peak, loudest);
         const std::array<float, 4> next { loudness.getMomentary(), loudness.getShortTerm(), loudness.getIntegrated(), loudness.getTruePeak() };
         if (next != shown)
         {
@@ -434,11 +598,15 @@ public:
         line ("True peak", text (shown[3], " dB"), shown[3] > -1.0f ? Colours::mute : Colours::text);
         line ("Last 3 seconds", text (shown[1], ""), Colours::text);
         line ("Right now", text (shown[0], ""), Colours::text);
+        line ("Average (RMS)", rms <= -69.9f ? juce::String ("-") : juce::String (rms, 1) + " dB", Colours::text);
+        line ("Song's loudest", peak <= -69.9f ? juce::String ("-") : juce::String (peak, 1) + " dB", peak > 0.0f ? Colours::record : Colours::text);
     }
 
 private:
     Context c;
     std::array<float, 4> shown { -70.0f, -70.0f, -70.0f, -70.0f };
+    float rms = -70.0f, peak = -70.0f;
+    bool wasPlaying = false;
 };
 
 //==============================================================================
@@ -472,6 +640,22 @@ void Mixer::changeListenerCallback (juce::ChangeBroadcaster*)
     for (size_t i = 0; same && i < tracks.size(); ++i)
         same = strips[i]->trackId == tracks[i].id;
 
+    const auto& groups = c.session.getProject().vcas;
+    bool sameVcas = groups.size() == vcas.size();
+    for (size_t i = 0; sameVcas && i < groups.size(); ++i)
+        sameVcas = vcas[i]->vcaId == groups[i].id;
+    if (! sameVcas)
+    {
+        vcas.clear();
+        for (const auto& vca : groups)
+        {
+            vcas.push_back (std::make_unique<VcaStrip> (c, vca.id));
+            content.addAndMakeVisible (*vcas.back());
+        }
+        if (same)
+            resized();
+        keepKeyboardFree (*this);
+    }
     if (! same)
     {
         strips.clear();
@@ -485,6 +669,8 @@ void Mixer::changeListenerCallback (juce::ChangeBroadcaster*)
     }
     for (auto& strip : strips)
         strip->refresh();
+    for (auto& vca : vcas)
+        vca->refresh();
     master->refresh();
 }
 
@@ -506,7 +692,7 @@ void Mixer::resized()
     master->setBounds (area.removeFromRight (kMasterWidth));
     loudness->setBounds (area.removeFromRight (kLoudnessWidth));
     area.removeFromRight (2);
-    const int width = (int) strips.size() * kStripWidth;
+    const int channels = (int) strips.size() * kStripWidth, width = channels + (vcas.empty() ? 0 : 8 + (int) vcas.size() * kStripWidth);
     // The frequencies of the whole mix, where the channels leave room.
     const int spare = area.getWidth() - width - 12;
     spectrum.setVisible (spare > 220);
@@ -517,6 +703,8 @@ void Mixer::resized()
     content.setSize (juce::jmax (1, width), juce::jmax (1, height));
     for (size_t i = 0; i < strips.size(); ++i)
         strips[i]->setBounds ((int) i * kStripWidth, 0, kStripWidth, height);
+    for (size_t i = 0; i < vcas.size(); ++i)
+        vcas[i]->setBounds (channels + 8 + (int) i * kStripWidth, 0, kStripWidth, height);
     if (onLayout)
         onLayout();
 }

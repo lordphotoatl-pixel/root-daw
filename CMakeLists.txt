@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.5.1 LANGUAGES C CXX)
+project(Root VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,6 +94,7 @@ target_sources(Root PRIVATE
     src/ui/Timeline.cpp
     src/ui/Mixer.cpp
     src/ui/Rack.cpp
+    src/ui/Routing.cpp
     src/ui/Notes.cpp
     src/ui/Display.cpp
     src/ui/PitchEditor.cpp

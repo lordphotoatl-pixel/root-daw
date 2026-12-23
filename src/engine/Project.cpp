@@ -704,6 +704,9 @@ juce::var devicesToVar (const std::vector<DeviceState>& devices)
             d->setProperty ("steps", steps);
         }
         d->setProperty ("trimDb", device.trimDb);
+        if (std::abs (device.inDb) > 1.0e-6f)            d->setProperty ("inDb", device.inDb);
+        if (std::abs (device.blend - 1.0f) > 1.0e-6f)    d->setProperty ("blend", device.blend);
+        if (std::abs (device.width - 1.0f) > 1.0e-6f)    d->setProperty ("width", device.width);
         d->setProperty ("bypass", device.bypass);
         list.add (juce::var (d));
     }
@@ -950,6 +953,9 @@ std::optional<DeviceState> deviceFromVar (const juce::var& d)
     for (int s = 0; s < juce::jmin ((int) device.steps.size(), d["steps"].size()); ++s)
         device.steps[(size_t) s] = juce::jlimit (0, info->stepNames.size(), (int) d["steps"][s]);
     device.trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
+    device.inDb = (float) readNumber (d, "inDb", 0.0, -24.0, 24.0);
+    device.blend = (float) readNumber (d, "blend", 1.0, 0.0, 1.0);
+    device.width = (float) readNumber (d, "width", 1.0, 0.0, 2.0);
     device.bypass = d["bypass"];
     device.pluginState = d["state"].toString();
     device.separate = ! d.hasProperty ("separate") || (bool) d["separate"];

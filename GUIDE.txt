@@ -1,4 +1,4 @@
-DARK TOOLS - ROOT 0.5
+DARK TOOLS - ROOT 0.6
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -7,37 +7,47 @@ Windows may warn that the publisher is unknown, because Root isn't signed.
 Choose "More info", then "Run anyway".
 
 FIRST TIME
-1. Name a project and press Create project.
+1. Name a project and press Create project. "Start from" can begin it with one of your templates.
 2. Open Settings (the slider icon, top right) and choose your interface and inputs.
    ASIO gives the shortest delay if your interface has an ASIO driver.
 3. On a track, choose the input, press R to arm it, and check the meter moves.
 4. Press R on the keyboard to record and Space to stop.
 
+The programs are down the left: Song, Kiln, Echo and Stomp. Under them are sounds and files to drag in.
+
 "Listen" plays the input back live. Use headphones, or a microphone will feed back.
 
+If you hear yourself late, look at Delay in the top bar: that's how long the sound takes to reach
+your ears. Press it for low latency, and slow machines step aside while you record. A smaller buffer
+in Settings, Audio helps the most.
+
 MACHINES (KILN)
-Open the Kiln tab (3). It lists 183 effects, 27 instruments and 11 note machines.
+Open Kiln (3). It lists 183 effects, 27 instruments and 11 note machines.
 Double-click one to add it to the selected track, or drag it where you want it in the chain.
 You can also drag a machine onto a track, or below the tracks to start a new one.
 Sound runs left to right. Drag a machine by its name to move it. The light turns it off.
 Double-click a knob to reset it. Hold Shift while dragging for fine control.
+Click a machine to see it large. There, every machine also has In (how hard it's pushed), Blend (how
+much of it you hear), Width and Out. A keeps two versions to compare, and Ideas turns the knobs for you.
+Go around switches the whole chain off and on again, to hear what it does.
+Hold on the keyboard lets notes ring on, and Touch sets how hard they're played.
 Recordings stay dry, so you can change your mind about effects later.
 
 VOCALS (ECHO)
-Open the Echo tab (4). It has three views, next to the tabs.
-Strip: the vocal machines on the track. Echo Channel is a good first one, and Echo Tune corrects
-   the pitch as you sing. Set the song's key in the Pitch view and new machines follow it.
-Pitch: double-click a recorded clip to see every sung note. Drag a note up or down to move it.
-   The sliders set how much of the voice's own movement stays, and its formant (deeper or brighter).
+Open Echo (4). The voice is at the top, with every sung note. Drag a note up or down to move it.
+   The sliders above it set how much of the voice's own movement stays, and its throat (deeper or brighter).
+Voice: every slider a singer reaches for first. Moving one puts its machine on the track.
+   Set the song's key at the top of the window and the tuning follows it.
 Takes: everything recorded on the track. Drag across the best part of a take to use it.
+Machines: the whole chain the voice goes through, with every knob.
 To record several takes, turn the loop on (L) and record. Every round is kept as a take.
 
 GUITARS, KEYS AND DRUMS (STOMP)
-Open the Stomp tab (5).
-Board: the pedals, amps and instruments on the track. Click a footswitch to turn a pedal on or off.
+Open Stomp (5).
+The board: the pedals, amps and instruments on the track. Click a footswitch to turn a pedal on or off.
    To play your own guitar, set the track's input, add pedals and an amp, and turn on Listen.
-   Compass is the tuner.
-Play: play the track's instrument with the mouse. A guitar gets strings, a drum kit gets pads.
+   Compass is the tuner. The amp has a panel of its own below.
+At the right, play the track's instrument with the mouse. A guitar gets strings, a drum kit gets pads.
    Click a chord, then drag across the strings on the right to strum it.
    The chords belong to the song's key, which you set above. Arm the track and record to keep what you play.
 
@@ -55,9 +65,26 @@ The small arrow on a machine saves its settings and loads your saved ones.
 Chains (right of the machines) saves everything on the track, and comes with 13 to start from.
 
 GROUPS AND SENDS
-Ctrl+G adds a group. Under a track's fader in the Mixer (1), "to Master" chooses the group it plays
+Ctrl+G adds a group. Under a track's fader in the Mixer (1), "to Mix Bus" chooses the group it plays
 into, so one fader and one chain of machines work on all of them.
 "+ Send" also sends some of a track to a group: put a reverb on the group and share it.
+
+THE MIXER, IN DEPTH
+VCA: press V on a channel to give it a VCA fader. One VCA turns several tracks up and down together,
+   and their own faders stay where they are.
+Right-click a channel for more. "Stays on when others are solo" is for shared echoes and rooms.
+   "Print to a new track" turns a track with all its machines into a recording, or just the loop if it's on.
+   "Meters look" shows levels before or after the faders. The bright part of a meter is the average, the
+   paler part above it is the peak.
+Sidechain: add Sidechain Ducker (under Kiln, or Add a machine, Routing) to a bass and set "Listens to"
+   to the kick, and the bass makes room for it.
+Your own gear: add Hardware Insert, choose where the sound is sent and where it comes back, and press
+   Measure the delay. "to Mix Bus" can also send a track straight out of your interface.
+Settings, Recording: 32 bit float recordings, and which outputs the mix plays on.
+
+OTHER PROGRAMS (ROOT BRIDGE)
+Put the Root Bridge plugin on a track in another music program to pass sound between it and Root.
+In Root the lanes are called Bridge 1 to 8: pick one as a track's input, or send a track to one.
 
 AUTOMATION
 Press A on a track to see its volume move along the song. Click the line to add a point, drag to move
@@ -67,12 +94,15 @@ To record your moves, turn on Write automation (the zigzag at the top), press pl
 
 FINISHING A SONG
 The Mixer shows loudness (LUFS) and true peak while you play. Streaming services play at about -14.
-Export (Ctrl+E) makes a WAV, FLAC or OGG of the mix, a file for each track, or both. Choose a loudness
-and Root sets the level for you, and holds the peaks below the limit.
+Export (Ctrl+E) makes a WAV, FLAC or OGG of the mix, and a file for each track or group if you like. Choose a loudness
+and Root sets the level for you, and holds the peaks below the limit. For film and video it can also play 0.1% slower or faster.
+Real gear can't play faster than it does, so a song with a Hardware Insert is finished by recording
+"The finished mix" on a track.
 
 IF SOMETHING GOES WRONG
 Root keeps a copy of unsaved work as you go. If it closes unexpectedly, open the song again and choose
-"Bring it back". The arrow by the song's name also has "Go back to an earlier version" and "Save a copy".
+"Bring it back". The arrow by the song's name also has "Go back to an earlier version",
+"Save a copy" and "Save as a template".
 
 NOTES
 Give a track an instrument, then double-click an empty spot on it to write notes.

@@ -1,5 +1,7 @@
 #include "Dialogs.h"
+#include "Routing.h"
 #include "devices/Plugins.h"
+#include "engine/Outside.h"
 
 namespace root
 {
@@ -31,9 +33,16 @@ public:
     ExportOptions (juce::PropertiesFile& s, const Project& p, std::function<void (ExportPlan)> callback)
         : settings (s), length (p.getLength()), loopStart (p.loopStart), loopEnd (p.loopEnd), then (std::move (callback))
     {
-        const int stems = (int) getStemTracks (p).size();
+        const int stems = (int) getStemTracks (p).size(), groups = (int) getStemGroups (p).size();
+        hardware = usesHardware (p);
         const bool hasLoop = p.loopEnd > p.loopStart;
-        add (what, "What", { "The mix", "A file for each track (" + juce::String (stems) + ")", "Both" }, "exportWhat");
+        add (what, "What", { "The mix", "A file for each track (" + juce::String (stems) + ")", "A file for each group (" + juce::String (groups) + ")",
+                             "The mix and every track", "The mix and every group", "Everything" }, "exportFiles");
+        for (const int id : { 3, 5 })
+            what.setItemEnabled (id, groups > 0);
+        if (groups == 0 && (what.getSelectedId() == 3 || what.getSelectedId() == 5))
+            what.setSelectedId (1, juce::dontSendNotification);
+        add (through, "Tracks and groups", { "On their own, for mixing elsewhere", "Through the Mix Bus's machines and fader" }, "exportThrough");
         add (range, "How much", { "The whole song", "Just the loop" }, "exportRange");
         range.setItemEnabled (2, hasLoop);
         if (! hasLoop || ! p.loopOn)
@@ -42,16 +51,18 @@ public:
         add (bits, "Quality", { "24 bit, right for most things", "16 bit, for CDs", "32 bit float, for more mixing" }, "exportBits");
         add (rate, "Sample rate", { "Same as the project", "44.1 kHz", "48 kHz", "96 kHz" }, "exportRate");
         add (loudness, "Loudness", { "As it is", "-14 LUFS, for streaming", "-16 LUFS, for podcasts", "-9 LUFS, loud" }, "exportLoudness");
-        format.onChange = what.onChange = [this] { update(); };
+        add (dither, "Dither", { "On, so quiet endings fade cleanly", "Off" }, "exportDither");
+        add (speed, "Speed", { "As it is", "Pulled down 0.1%, for film shown as video", "Pulled up 0.1%, for video shown as film" }, "exportSpeed");
+        format.onChange = bits.onChange = what.onChange = [this] { update(); };
         update();
 
         go.setColour (juce::TextButton::buttonColourId, accent());
-        go.setColour (juce::TextButton::textColourOffId, Colours::text);
+        go.setColour (juce::TextButton::textColourOffId, accent().getPerceivedBrightness() > 0.7f ? Colours::ink : Colours::text);
         go.onClick = [this] { finish(); };
         cancel.onClick = [this] { closeDialog (*this); };
         addAndMakeVisible (go);
         addAndMakeVisible (cancel);
-        setSize (500, 40 * (int) rows.size() + 116);
+        setSize (560, 38 * (int) rows.size() + 134);
     }
 
     void paint (juce::Graphics& g) override
@@ -60,9 +71,9 @@ public:
         g.setFont (font (15.0f));
         g.setColour (Colours::muted);
         for (const auto& row : rows)
-            g.drawText (row.name, 20, row.box->getY(), 120, row.box->getHeight(), juce::Justification::centredLeft, false);
+            g.drawText (row.name, 20, row.box->getY(), 140, row.box->getHeight(), juce::Justification::centredLeft, false);
         g.setFont (font (14.0f));
-        g.drawFittedText (note, 20, 40 * (int) rows.size() + 18, getWidth() - 40, 36, juce::Justification::topLeft, 2, 1.0f);
+        g.drawFittedText (note, 20, 38 * (int) rows.size() + 20, getWidth() - 40, 54, juce::Justification::topLeft, 3, 1.0f);
     }
 
     void resized() override
@@ -70,7 +81,7 @@ public:
         auto area = getLocalBounds().reduced (20, 14);
         auto buttons = area.removeFromBottom (32);
         for (auto& row : rows)
-            row.box->setBounds (area.removeFromTop (40).withTrimmedLeft (120).withSizeKeepingCentre (area.getWidth() - 120, 28));
+            row.box->setBounds (area.removeFromTop (38).withTrimmedLeft (140).withSizeKeepingCentre (area.getWidth() - 140, 28));
         go.setBounds (buttons.removeFromRight (150));
         buttons.removeFromRight (10);
         cancel.setBounds (buttons.removeFromRight (90));
@@ -90,14 +101,18 @@ private:
 
     void update()
     {
-        const bool ogg = format.getSelectedId() == 3, onlyTracks = what.getSelectedId() == 2;
+        const int files = what.getSelectedId();
+        const bool ogg = format.getSelectedId() == 3, onlyTracks = files == 2 || files == 3;
+        through.setEnabled (files != 1);
         bits.setEnabled (! ogg);
         bits.setItemEnabled (3, format.getSelectedId() == 1);
         if (bits.getSelectedId() == 3 && format.getSelectedId() != 1)
             bits.setSelectedId (1, juce::dontSendNotification);
+        dither.setEnabled (! ogg && bits.getSelectedId() != 3);
         loudness.setEnabled (! onlyTracks);
-        note = what.getSelectedId() == 1 ? "With a loudness chosen, peaks are held under -1 dBTP so nothing clips after it's compressed for streaming."
-                                         : "Each track's file is as long as the song and starts at its beginning, so they line up in any other program. The master's own machines are left out of them.";
+        note = hardware ? "This song goes out to real gear, and a file is made faster than gear can play. To have the gear in it, set a track to record The finished mix and play the song through, then export that track."
+             : files == 1 ? "With a loudness chosen, peaks are held under -1 dBTP so nothing clips after it's compressed for streaming."
+                                         : "Each track's file is as long as the song and starts at its beginning, so they line up in any other program.";
         repaint();
     }
 
@@ -106,8 +121,11 @@ private:
         for (const auto& row : rows)
             settings.setValue (row.key, row.box->getSelectedId());
         ExportPlan plan;
-        plan.mix = what.getSelectedId() != 2;
-        plan.tracks = what.getSelectedId() != 1;
+        const int files = what.getSelectedId();
+        plan.mix = files == 1 || files >= 4;
+        plan.tracks = files == 2 || files == 4 || files == 6;
+        plan.groups = files == 3 || files == 5 || files == 6;
+        plan.throughMixBus = through.getSelectedId() == 2;
         auto& e = plan.settings;
         const bool loop = range.getSelectedId() == 2;
         e.start = loop ? loopStart : 0.0;
@@ -118,6 +136,9 @@ private:
         e.bitsPerSample = kBits[bits.getSelectedId() - 1];
         static constexpr double kRates[] = { 0.0, 44100.0, 48000.0, 96000.0 };
         e.sampleRate = kRates[rate.getSelectedId() - 1];
+        e.dither = dither.getSelectedId() == 1;
+        static constexpr double kSpeeds[] = { 1.0, ExportSettings::kPullDown, ExportSettings::kPullUp };
+        e.speed = kSpeeds[speed.getSelectedId() - 1];
         static constexpr float kLoudness[] = { 0.0f, -14.0f, -16.0f, -9.0f };
         if (const int chosen = loudness.getSelectedId(); chosen > 1)
             e.loudness = kLoudness[chosen - 1];
@@ -129,7 +150,8 @@ private:
     juce::PropertiesFile& settings;
     const double length, loopStart, loopEnd;
     std::function<void (ExportPlan)> then;
-    juce::ComboBox what, range, format, bits, rate, loudness;
+    juce::ComboBox what, through, range, format, bits, rate, loudness, dither, speed;
+    bool hardware = false;
     std::vector<Row> rows;
     juce::String note;
     juce::TextButton go { "Choose a place" }, cancel { "Cancel" };
@@ -316,7 +338,82 @@ private:
     juce::ToggleButton lively;
 };
 
-void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devices, juce::PropertiesFile& settings, int page)
+//==============================================================================
+static constexpr const char *kFloatKey = "recordFloat", *kLimitKey = "lowLatencyLimit", *kOutputKey = "mainOutput";
+
+void applyRecordingSettings (Context& c, juce::PropertiesFile& settings)
+{
+    c.session.recordFloat = settings.getBoolValue (kFloatKey, false);
+    c.session.setLowLatencyLimit (settings.getIntValue (kLimitKey, 128));
+    c.engine.mainOutput = juce::jlimit (0, Outside::kInterface - 2, settings.getIntValue (kOutputKey, 0));
+}
+
+/** How recordings are made, and which outputs the mix plays on. */
+class RecordingPage : public juce::Component
+{
+public:
+    RecordingPage (Context context, juce::PropertiesFile& s) : c (context), settings (s)
+    {
+        add (depth, "Recordings", "32 bit float can't clip inside the computer, however loud it gets. The files are a third bigger.");
+        depth.addItem ("24 bit", 1);
+        depth.addItem ("32 bit float", 2);
+        depth.setSelectedId (c.session.recordFloat ? 2 : 1, juce::dontSendNotification);
+        add (limit, "Low latency", "With Delay lit in the top bar, machines slower than this step aside on the tracks you're recording.");
+        for (const int samples : { 32, 64, 128, 256, 512 })
+            limit.addItem (juce::String (samples) + " samples", samples);
+        limit.setSelectedId (c.session.getLowLatencyLimit(), juce::dontSendNotification);
+        add (output, "The mix plays on", "Any other outputs of your interface are free for headphones, real gear and tracks that go straight out.");
+        const auto names = getChannelNames (c, false);
+        for (int i = 0; i + 1 < names.size(); i += 2)
+            output.addItem (getPairName (i, false) + "    " + names[i], i + 1);
+        output.setTextWhenNoChoicesAvailable ("This device has no pair of outputs");
+        output.setSelectedId (c.engine.mainOutput + 1, juce::dontSendNotification);
+        depth.onChange = limit.onChange = output.onChange = [this]
+        {
+            settings.setValue (kFloatKey, depth.getSelectedId() == 2);
+            settings.setValue (kLimitKey, limit.getSelectedId());
+            if (output.getSelectedId() > 0)
+                settings.setValue (kOutputKey, output.getSelectedId() - 1);
+            applyRecordingSettings (c, settings);
+        };
+    }
+    void resized() override
+    {
+        int y = 20;
+        for (auto& row : rows)
+        {
+            row.box->setBounds (170, y, getWidth() - 200, 28);
+            y += 84;
+        }
+    }
+    void paint (juce::Graphics& g) override
+    {
+        for (const auto& row : rows)
+        {
+            g.setFont (font (15.0f, Weight::medium));
+            g.setColour (Colours::text);
+            g.drawText (row.name, 24, row.box->getY(), 140, 28, juce::Justification::centredLeft, false);
+            g.setFont (font (14.0f));
+            g.setColour (Colours::muted);
+            g.drawFittedText (row.note, 172, row.box->getBottom() + 5, getWidth() - 200, 38, juce::Justification::topLeft, 2, 1.0f);
+        }
+    }
+
+private:
+    struct Row { juce::ComboBox* box; juce::String name, note; };
+    void add (juce::ComboBox& box, const char* name, const char* note)
+    {
+        box.setTitle (name);
+        addAndMakeVisible (box);
+        rows.push_back ({ &box, name, note });
+    }
+    Context c;
+    juce::PropertiesFile& settings;
+    juce::ComboBox depth, limit, output;
+    std::vector<Row> rows;
+};
+
+void showSettingsWindow (juce::Component& parent, Context& c, juce::PropertiesFile& settings, int page)
 {
     struct Sheet : juce::TabbedComponent
     {
@@ -327,8 +424,9 @@ void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devi
     tabs->setTabBarDepth (34);
     tabs->setOutline (0);
     tabs->setColour (juce::TabbedComponent::backgroundColourId, juce::Colours::transparentBlack);
-    auto* audio = new juce::AudioDeviceSelectorComponent (devices, 0, 64, 1, 2, true, false, false, false);
+    auto* audio = new juce::AudioDeviceSelectorComponent (c.devices, 0, Outside::kInterface, 1, Outside::kInterface, true, false, false, false);
     tabs->addTab ("Audio", juce::Colours::transparentBlack, audio, true);
+    tabs->addTab ("Recording", juce::Colours::transparentBlack, new RecordingPage (c, settings), true);
     tabs->addTab ("Plugins", juce::Colours::transparentBlack, new PluginPage(), true);
     tabs->addTab ("Look", juce::Colours::transparentBlack, new LookPage (settings), true);
     tabs->addTab ("About Root", juce::Colours::transparentBlack, new AboutPage(), true);

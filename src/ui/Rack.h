@@ -30,7 +30,7 @@ public:
     /** Whether a machine belongs in a module's list. Echo also offers Kiln's vocal machines. */
     static bool offers (const juce::String& module, const DeviceInfo& info)
     {
-        return info.module == module || (module == "echo" && info.section == "Vocal");
+        return info.module == module || (module == "echo" && info.section == "Vocal") || (module == "kiln" && info.module == "root");
     }
 
     void paint (juce::Graphics&) override;
@@ -95,7 +95,8 @@ private:
     std::unique_ptr<Content> contentHolder;
     juce::Component& content;
     juce::Viewport viewport;
-    juce::TextButton chains { "Chains" };
+    juce::TextButton chains { "Chains" }, around { "Go around" };
+    std::set<int> silenced;      // what Go around switched off, to bring just those back
     TrackPicker picker { c, true };
     std::vector<std::unique_ptr<DevicePanel>> panels;
     int shownTrack = 0, dropIndex = -1;

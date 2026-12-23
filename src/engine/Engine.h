@@ -111,7 +111,7 @@ public:
     std::atomic<int>    beatsPerBar { 4 }, beatUnit { 4 };
     std::atomic<bool>   metronome { false }, loopOn { false };
     std::atomic<juce::int64> loopStart { 0 }, loopEnd { 0 };
-    Scope scope;                                     // the finished mix, left and right
+    Scope mixScope;                                   // the finished mix, left and right
     std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f },
                         masterBeforeL { 0.0f }, masterBeforeR { 0.0f };    // after the Mix Bus's inserts, ahead of its fader
     RmsMeter masterRms;

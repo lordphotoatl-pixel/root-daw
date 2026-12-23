@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "Routing.h"
 
 namespace root
 {
@@ -21,6 +22,10 @@ public:
     {
         const float now = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (c.getDevicePeak (deviceId), -54.0f) + 54.0f) / 54.0f);
         const float next = juce::jmax (now, level * 0.9f);
+        const auto device = c.session.getDevice (deviceId);
+        const auto state = c.session.hasCrashed (deviceId) ? juce::String ("stopped") : device != nullptr && device->suspended ? juce::String ("paused") : juce::String();
+        if (std::exchange (notice, state) != state)
+            repaint();
         if (std::abs (std::exchange (level, next) - next) > 0.004f)
             repaint();
     }
@@ -50,8 +55,8 @@ public:
         if (text.getWidth() - used > 40)
         {
             g.setFont (font (12.0f));
-            g.setColour (Colours::faint);
-            g.drawText (info.category, text.withTrimmedLeft (used), juce::Justification::centredRight, true);
+            g.setColour (notice.isNotEmpty() ? Colours::mute : Colours::faint);
+            g.drawText (notice.isNotEmpty() ? notice : info.category, text.withTrimmedLeft (used), juce::Justification::centredRight, true);
         }
     }
     const int deviceId;
@@ -61,6 +66,7 @@ private:
     Context c;
     bool on = true;
     float level = 0.0f;
+    juce::String notice;     // it stopped working, or low-latency mode has it out of the way
 };
 
 //==============================================================================
@@ -115,7 +121,10 @@ Inspector::Inspector (Context context) : c (context), liquid (context), spectrum
     output.setTooltip ("Where this track plays into");
     output.onClick = [this] { makeOutputMenu (c, c.view.selectedTrack).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (output).withDeletionCheck (*this)); };
     add.onClick = [this] { addMachine(); };
+    vca.setTooltip ("Move this fader together with others");
+    vca.onClick = [this] { makeVcaMenu (c, c.view.selectedTrack).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (vca).withDeletionCheck (*this)); };
     addAndMakeVisible (output);
+    addAndMakeVisible (vca);
     addAndMakeVisible (add);
 
     slider (gain, gainValue, -36.0, 24.0, 0.0, "Clip volume");
@@ -191,6 +200,16 @@ void Inspector::addMachine()
                 machines.addSubMenu (section, sections[section]);
         menu.addSubMenu (title, machines);
     }
+    juce::PopupMenu routing;
+    for (const auto& info : deviceCatalogue())
+        if (info.module == "root")
+        {
+            juce::PopupMenu::Item item (info.name);
+            item.shortcutKeyDescription = info.category;
+            item.action = [this, id = info.id] { c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (c.view.selectedTrack, id); }); };
+            routing.addItem (std::move (item));
+        }
+    menu.addSubMenu ("Routing", routing);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (add).withMaximumNumColumns (3).withDeletionCheck (*this));
 }
 
@@ -202,13 +221,13 @@ void Inspector::refresh()
     const auto* chain = p.findChain (id);
     const auto* clip = getClip();
     shownTrack = id;
-    name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Master") : juce::String ("No track"), juce::dontSendNotification);
+    name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Mix Bus") : juce::String ("No track"), juce::dontSendNotification);
     name.setEditable (false, track != nullptr, false);
 
     const auto colour = track != nullptr ? juce::Colour (track->colour) : accent();
     volume.setColour (juce::Slider::trackColourId, colour);
     pan.setColour (juce::Slider::trackColourId, colour);
-    for (auto* child : std::initializer_list<juce::Component*> { &mute, &solo, &pan, &panValue, &output })
+    for (auto* child : std::initializer_list<juce::Component*> { &mute, &solo, &pan, &panValue, &output, &vca })
         child->setVisible (track != nullptr);
     const bool records = track != nullptr && ! track->isGroup;
     arm.setVisible (records);
@@ -223,7 +242,10 @@ void Inspector::refresh()
         mute.setToggleState (track->mute, juce::dontSendNotification);
         solo.setToggleState (track->solo, juce::dontSendNotification);
         listen.setToggleState (track->monitor, juce::dontSendNotification);
+        solo.setHint (track->soloSafe);
         output.setButtonText ("Plays into " + getOutputName (p, *track));
+        const auto* leader = p.findVca (track->vca);
+        vca.setButtonText (leader != nullptr ? leader->name : juce::String ("VCA"));
     }
 
     // Machines
@@ -389,7 +411,9 @@ void Inspector::resized()
     area.removeFromTop (5);
     if (output.isVisible())
     {
-        output.setBounds (area.removeFromTop (27));
+        auto row = area.removeFromTop (27);
+        vca.setBounds (row.removeFromRight (62));
+        output.setBounds (row.withTrimmedRight (4));
         area.removeFromTop (8);
     }
     if (! add.isVisible())    // nothing chosen

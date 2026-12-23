@@ -514,7 +514,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
                     outputs[ch][done + n] = juce::jlimit (-1.0f, 1.0f, (mix != nullptr ? (float) mix[n] : 0.0f) + (direct != nullptr ? direct[n] : 0.0f));
             }
         }
-        scope.write (seenL.data(), seenR.data(), count);
+        mixScope.write (seenL.data(), seenR.data(), count);
         done += count;
     }
 

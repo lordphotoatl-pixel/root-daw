@@ -149,6 +149,9 @@ struct DeviceState
     std::vector<float> values;
     std::vector<int> steps;
     float trimDb = 0.0f;
+    float inDb = 0.0f;                             // turned up on the way in, to push it harder
+    float blend = 1.0f;                            // how much of an effect is heard: at 0 only what went in
+    float width = 1.0f;                            // of what comes out: 0 is mono, 2 twice as wide
     bool bypass = false;
     juce::String plugin, pluginState;              // for someone else's plugin: its name, and all it remembers
     int sidechain = 0;                             // the track it listens to, or 0 for none
@@ -206,7 +209,17 @@ private:
     std::array<bool, kMaxValues> isChoice {};
     std::array<std::atomic<float>, kMaxValues> targets {};
     std::array<std::atomic<int>, DeviceProcessor::kSteps> steps {};
-    std::atomic<float> trim { 1.0f };
+    std::atomic<float> trim { 1.0f }, gainIn { 1.0f }, blend { 1.0f }, width { 1.0f };
+
+    /** What went in, kept until the effect has caught up, so blending the two doesn't sound hollow. Made when it's first needed. */
+    struct DryLine
+    {
+        static constexpr size_t kSize = 65536;
+        std::array<float, kSize> left {}, right {};
+        size_t at = 0;
+    };
+    std::unique_ptr<DryLine> dryOwner;
+    std::atomic<DryLine*> dryLine { nullptr };
     std::atomic<bool> bypass { false };
 
     void smoothValues (int numSamples) noexcept;
@@ -214,7 +227,7 @@ private:
     // Audio thread only
     std::array<float, kMaxValues> values {}, automated {};
     std::bitset<kMaxValues> isAutomated;
-    float active = -1.0f, currentTrim = 1.0f;
+    float active = -1.0f, currentTrim = 1.0f, currentIn = 1.0f, currentBlend = 1.0f, currentWidth = 1.0f;
     bool started = false, wasOn = true;
 };
 

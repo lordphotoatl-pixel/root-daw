@@ -180,8 +180,49 @@ void TitleBar::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-TransportBar::TransportBar (Context context) : c (context)
+void DelayButton::update()
 {
+    const auto latency = c.session.getLatency (juce::jmax (0, c.view.selectedTrack));
+    const auto now = c.devices.getCurrentAudioDevice() != nullptr ? juce::String (latency.milliseconds(), latency.milliseconds() < 100.0 ? 1 : 0) + " ms" : juce::String ("-");
+    setToggleState (c.session.isLowLatencyMode(), juce::dontSendNotification);
+    if (std::exchange (text, now) == now)
+        return;
+    const auto ms = [&] (int samples) { return juce::String (samples * 1000.0 / latency.rate, 1) + " ms"; };
+    setTooltip ("From the microphone to your ears: " + ms (latency.input) + " in, " + ms (latency.inserts) + " for the machines, " + ms (latency.output)
+                + " out. Press for low latency: slow machines step aside while you record. Right-click for more");
+    repaint();
+}
+
+void DelayButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    const auto area = getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = getToggleState();
+    if (on)
+    {
+        g.setColour (Colours::listen.withAlpha (0.5f));
+        g.fillRoundedRectangle (area, area.getHeight() * 0.5f);
+    }
+    glass::draw (g, area, area.getHeight() * 0.5f, glass::Piece::pill, juce::Colours::white, down ? 0.03f : over ? 0.2f : 0.08f);
+    g.setColour (Colours::text);
+    g.setFont (font (14.0f, Weight::medium));
+    g.drawText (text, area, juce::Justification::centred, false);
+}
+
+TransportBar::TransportBar (Context context) : c (context), delay (context)
+{
+    addAndMakeVisible (delay);
+    delay.onClick = [this] { c.session.setLowLatencyMode (! c.session.isLowLatencyMode()); };
+    delay.onMenu = [this]
+    {
+        juce::PopupMenu menu;
+        menu.addItem ("Low latency while recording", true, c.session.isLowLatencyMode(), [this] { delay.onClick(); });
+        menu.addSeparator();
+        menu.addSectionHeader ("Machines step aside when slower than");
+        for (const int samples : { 32, 64, 128, 256, 512 })
+            menu.addItem (juce::String (samples) + " samples    " + juce::String (samples * 1000.0 / c.engine.getSampleRate(), 1) + " ms", true, c.session.getLowLatencyLimit() == samples,
+                          [this, samples] { onLatencyLimit (samples); });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (delay).withDeletionCheck (*this));
+    };
     for (auto* child : std::initializer_list<juce::Component*> { &toStart, &stop, &play, &record, &loop, &metronome, &automation, &countIn, &signature, &snap, &key, &scale, &tempo, &exportMix })
         addAndMakeVisible (child);
     for (auto* button : { &toStart, &stop, &loop, &metronome, &automation })
@@ -275,6 +316,7 @@ void TransportBar::timerCallback()
             level = juce::jmax (level, c.session.getLevels (track.id).input);
     inputLevel = juce::jmax (level, inputLevel * 0.85f);
 
+    delay.update();
     repaint (counterArea);
     repaint (armArea);
 }
@@ -313,9 +355,15 @@ void TransportBar::resized()
     captioned (tempo, 56, "Tempo");
     captioned (signature, 66, "Time");
     captioned (key, 62, "Key");
-    captioned (scale, tight ? 84 : 104, "Scale");
+    // In a small window the last ones go, so they're the ones that can also be reached elsewhere or wait.
+    if (! tight)
+        captioned (scale, 104, "Scale");
     captioned (snap, 80, "Snap");
-    captioned (countIn, 78, "Count-in");
+    if (! tight)
+        captioned (countIn, 78, "Count-in");
+    captioned (delay, 72, "Delay");
+    scale.setVisible (! tight);
+    countIn.setVisible (! tight);
     area.removeFromLeft (2);
     armArea = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 230), 42).withX (area.getX());
 }

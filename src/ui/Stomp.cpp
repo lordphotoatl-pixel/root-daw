@@ -7,6 +7,7 @@ namespace root
 {
 
 static constexpr int kBar = 36, kChordWidth = 168;
+static void setUpTouch (juce::Slider& touch, LetterButton& ring);
 
 /** Something to play on. Notes it starts keep sounding until it lets them go. */
 class PlayView::Surface : public juce::Component,
@@ -15,6 +16,14 @@ class PlayView::Surface : public juce::Component,
 public:
     explicit Surface (Context context) : c (context)    {}
     ~Surface() override    { releaseAll(); }
+
+    /** How hard the keys are hit, from 0 to 1, and whether notes ring on after they're let go. */
+    void setTouch (float newStrength, bool ringOn)
+    {
+        strength = newStrength;
+        if (std::exchange (sustain, ringOn) && ! ringOn)
+            releaseAll();
+    }
 
     /** A chord button was pressed, or let go of. */
     virtual void chord (const Chord& chord, bool down) = 0;
@@ -67,11 +76,13 @@ protected:
         if (held[(size_t) pitch])
             c.engine.playKey (pitch, 0.0f);
         held.set ((size_t) pitch);
-        c.engine.playKey (pitch, juce::jlimit (0.05f, 1.0f, velocity));
+        c.engine.playKey (pitch, juce::jlimit (0.05f, 1.0f, velocity * 2.0f * strength));
         repaint();
     }
     void release (int pitch)
     {
+        if (sustain)
+            return;
         if (juce::isPositiveAndBelow (pitch, 128) && held[(size_t) pitch])
         {
             held.reset ((size_t) pitch);
@@ -85,6 +96,8 @@ protected:
 
     Context c;
     std::bitset<128> held, song;
+    float strength = 0.5f;
+    bool sustain = false;
 };
 
 namespace
@@ -634,7 +647,9 @@ PlayView::PlayView (Context context) : c (context)
     lower.onClick = [this] { octave = juce::jmax (1, octave - 1); surface->setOctave (octave); repaint(); };
     higher.onClick = [this] { octave = juce::jmin (6, octave + 1); surface->setOctave (octave); repaint(); };
     find.onClick = [this] { onFindInstrument(); };
-    for (auto* child : std::initializer_list<juce::Component*> { &picker, &kind, &style, &key, &scale, &lower, &higher })
+    setUpTouch (touch, ring);
+    touch.onValueChange = ring.onClick = [this] { surface->setTouch ((float) touch.getValue(), ring.getToggleState()); };
+    for (auto* child : std::initializer_list<juce::Component*> { &picker, &kind, &style, &key, &scale, &lower, &higher, &touch, &ring })
         addAndMakeVisible (child);
     addChildComponent (find);
     for (int i = 0; i < 8; ++i)
@@ -702,6 +717,7 @@ void PlayView::changeListenerCallback (juce::ChangeBroadcaster*)
     updateChords();
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     find.setVisible (track != nullptr && ! track->hasInstrument());
+    resized();
     repaint();
     surface->repaint();
 }
@@ -734,6 +750,7 @@ void PlayView::chooseSurface()
     else
         surface = std::make_unique<Keys> (c);
     surface->setOctave (octave);
+    surface->setTouch ((float) touch.getValue(), ring.getToggleState());
     addAndMakeVisible (*surface);
     keepKeyboardFree (*surface);
     chosenChord = -1;
@@ -780,7 +797,7 @@ void PlayView::timerCallback()
 void PlayView::paint (juce::Graphics& g)
 {
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
-    auto heading = getLocalBounds().removeFromTop (kBar).withLeft (picker.getRight() + 8).withTrimmedRight (find.isVisible() ? 170 : 6);
+    auto heading = getLocalBounds().removeFromTop (kBar).withLeft (picker.getRight() + 8).withRight (find.isVisible() ? find.getX() - 10 : touch.isVisible() ? touch.getX() - 52 : getWidth() - 6);
     if (track == nullptr)
     {
         g.setColour (Colours::muted);
@@ -794,6 +811,12 @@ void PlayView::paint (juce::Graphics& g)
         g.setFont (font (14.0f));
         g.drawText ("Octave " + juce::String (octave), octaveArea, juce::Justification::centred, false);
     }
+    if (touch.isVisible())
+    {
+        g.setFont (font (13.5f));
+        g.setColour (Colours::muted);
+        g.drawText ("Touch", touch.getBounds().withX (touch.getX() - 46).withWidth (44), juce::Justification::centredLeft, false);
+    }
     g.setFont (font (14.0f));
     g.setColour (find.isVisible() ? kAccent : Colours::muted);
     g.drawText (find.isVisible() ? juce::String ("Nothing here plays notes yet") : surface->getHint(), heading, juce::Justification::centredRight, true);
@@ -804,7 +827,13 @@ void PlayView::resized()
     auto area = getLocalBounds();
     auto top = area.removeFromTop (kBar).reduced (0, 3);
     picker.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 2)));
-    find.setBounds (top.removeFromRight (160));
+    find.setBounds (top.withLeft (top.getRight() - 160));
+    const bool room = ! find.isVisible() && top.getWidth() >= 200;
+    touch.setVisible (room);
+    ring.setVisible (room);
+    ring.setBounds (top.removeFromRight (58).withSizeKeepingCentre (58, 26));
+    top.removeFromRight (6);
+    touch.setBounds (top.removeFromRight (86));
     auto bar = area.removeFromTop (kBar).reduced (0, 4);
     const int spare = juce::jmax (0, bar.getWidth() - 460);
     kind.setBounds (bar.removeFromLeft (100 + juce::jmin (30, spare / 3)));
@@ -833,6 +862,19 @@ void PlayView::resized()
 }
 
 //==============================================================================
+/** The two controls for how keys are hit. */
+static void setUpTouch (juce::Slider& touch, LetterButton& ring)
+{
+    touch.setSliderStyle (juce::Slider::LinearHorizontal);
+    touch.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    touch.setRange (0.1, 1.0);
+    touch.setValue (0.5, juce::dontSendNotification);
+    touch.setDoubleClickReturnValue (true, 0.5);
+    touch.setTitle ("Touch");
+    touch.setTooltip ("How hard the notes are played");
+    ring.setClickingTogglesState (true);
+}
+
 /** Keys all along the bottom of a page, playing the selected track. */
 class KeyStrip : public juce::Component, private juce::Timer
 {
@@ -844,6 +886,10 @@ public:
         lower.onClick = [this] { move (-1); };
         higher.onClick = [this] { move (1); };
         addAndMakeVisible (keys);
+        setUpTouch (touch, ring);
+        touch.onValueChange = ring.onClick = [this] { keys.setTouch ((float) touch.getValue(), ring.getToggleState()); };
+        addAndMakeVisible (touch);
+        addAndMakeVisible (ring);
         keys.setOctave (octave);
         keepKeyboardFree (*this);
         startTimerHz (40);
@@ -851,10 +897,22 @@ public:
     void resized() override
     {
         auto area = getLocalBounds();
-        auto side = area.removeFromLeft (44);
-        lower.setBounds (side.removeFromTop (side.getHeight() / 2).withSizeKeepingCentre (32, 32));
-        higher.setBounds (side.withSizeKeepingCentre (32, 32));
+        auto side = area.removeFromLeft (128);
+        auto top = side.removeFromTop (side.getHeight() / 2);
+        lower.setBounds (top.removeFromLeft (32).withSizeKeepingCentre (30, 30));
+        higher.setBounds (top.removeFromLeft (32).withSizeKeepingCentre (30, 30));
+        ring.setBounds (top.withTrimmedLeft (4).withSizeKeepingCentre (54, 26));
+        side.removeFromLeft (2);
+        caption = side.removeFromLeft (42);
+        touch.setBounds (side);
         keys.setBounds (area.withTrimmedLeft (4));
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.setFont (font (13.5f));
+        g.setColour (Colours::muted);
+        g.drawText ("Touch", caption, juce::Justification::centredLeft, false);
     }
 
 private:
@@ -873,6 +931,9 @@ private:
     Keys keys;
     Context c;
     IconButton lower { Icon::back, "An octave lower" }, higher { Icon::forward, "An octave higher" };
+    juce::Slider touch;
+    LetterButton ring { "Hold", "Notes ring on until they're played again, or this is off", Colours::text };
+    juce::Rectangle<int> caption;
     int octave = 3;
 };
 
