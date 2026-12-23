@@ -15,8 +15,9 @@ export class Mesh {
     music.onclose = () => { if (this.lines.get(id) === line) this.close(id); };      // they hung up, so make room for a new line
     pc.onicecandidate = ({ candidate }) => this.tell(line, { candidate: candidate?.toJSON() ?? null });
     pc.ontrack = ({ track }) => { if (this.lines.get(id) !== line) return; if (track.kind === 'audio') this.calls.voice(id, track); else { line.video = track; track.onunmute = track.onmute = () => this.calls.changed(id, 'video'); this.calls.changed(id, 'video'); }};
-    pc.onnegotiationneeded = async () => { try { line.making = true; await pc.setLocalDescription(); this.tell(line, { description: pc.localDescription.toJSON() }); } catch { /* closed meanwhile */ } finally { line.making = false; } };
-    pc.onconnectionstatechange = () => { this.calls.changed(id, pc.connectionState); if (pc.connectionState === 'failed') pc.restartIce(); if (pc.connectionState === 'connected') line.tries = 0; };
+    // The side that answers has nothing to offer before it has been asked. Two first offers that cross can leave a line that never opens.
+    pc.onnegotiationneeded = async () => { if (!line.polite && !pc.remoteDescription) return; try { line.making = true; await pc.setLocalDescription(); this.tell(line, { description: pc.localDescription.toJSON() }); } catch { /* closed meanwhile */ } finally { line.making = false; } };
+    pc.onconnectionstatechange = () => { this.calls.changed(id, pc.connectionState); if (pc.connectionState === 'failed') pc.restartIce(); if (pc.connectionState === 'connected') { line.tries = 0; line.worked = true; } };
     // The side with the smaller id offers; the other answers with the same places for voice and picture.
     if (line.polite) { line.voice = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender; line.picture = pc.addTransceiver('video', { direction: 'sendrecv' }).sender; this.fill(line); }
     return line;
@@ -24,7 +25,7 @@ export class Mesh {
   async fill(line) {
     if (!line.voice) return;
     // Each line has a copy of the microphone, so that a whisper can go to one person only.
-    if (line.micFrom !== this.mic) { line.micFrom = this.mic; line.mic?.stop(); line.mic = this.mic?.clone() ?? null; await line.voice.replaceTrack(line.mic).catch(() => {}); }
+    if (line.micFrom !== this.mic) { line.micFrom = this.mic; line.mic?.stop(); line.mic = this.mic?.clone() ?? null; if (line.mic) line.mic.enabled = false; await line.voice.replaceTrack(line.mic).catch(() => {}); }
     if (line.mic) line.mic.enabled = this.talking && (!this.whisper || this.whisper === line.id);
     if (line.screenFrom !== this.screen) { line.screenFrom = this.screen; await line.picture.replaceTrack(this.screen).catch(() => {}); }
   }
@@ -34,6 +35,9 @@ export class Mesh {
     let line = this.lines.get(id);
     if (line && data.to && data.to !== line.tag) return;
     if (line?.theirs && data.from && data.from !== line.theirs) { if (data.description?.type !== 'offer') return; this.close(id); line = null; }
+    if (data.lost) { if (line?.tag === data.lost) { this.close(id); if (me < id) this.open(id, me); } return; }
+    // Part of a line this side has already hung up, such as when they came in twice: they're waiting for an answer that won't come.
+    if (!line && 'candidate' in data) { this.say(id, { lost: data.from }); return; }
     line ??= this.open(id, me);
     line.theirs ??= data.from ?? null;
     const { pc } = line;

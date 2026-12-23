@@ -164,8 +164,8 @@ export class Core {
     }
     const wanted = new Set(near.map(p => p.id));
     for (const id of this.mesh.ids) if (!wanted.has(id) && !(room.studio.kind !== 'studio' && performance.now() - this.mesh.lines.get(id).opened < 5000 && this.person(id))) this.mesh.close(id);
-    // One side opens the line; if it doesn't, the other will be asked by its first message.
-    for (const id of wanted) { const line = this.mesh.lines.get(id); if (line && line.pc.connectionState === 'failed' && performance.now() - line.opened > 15000) this.mesh.close(id); if (!this.mesh.lines.has(id)) { if (me.id < id) this.mesh.open(id, me.id); else if (room.studio.kind !== 'studio') this.say({ t: 'signal', to: id, data: { please: 1 } }); } }
+    // One side opens the line, and tries again if it never came to anything; if it doesn't, the other will be asked by its first message.
+    for (const id of wanted) { const line = this.mesh.lines.get(id); if (line && (line.pc.connectionState === 'failed' || (!line.worked && me.id < id)) && performance.now() - line.opened > 15000) this.mesh.close(id); if (!this.mesh.lines.has(id)) { if (me.id < id) this.mesh.open(id, me.id); else if (room.studio.kind !== 'studio') this.say({ t: 'signal', to: id, data: { please: 1 } }); } }
   }
   linesChanged() {
     const from = this.state.room?.people.find(p => p.id !== this.state.me?.id && p.media.screen && this.mesh.lines.get(p.id)?.video && !this.mesh.lines.get(p.id).video.muted)?.id ?? null;

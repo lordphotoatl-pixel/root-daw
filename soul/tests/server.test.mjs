@@ -280,6 +280,9 @@ test('a full studio, a second window, and the same person twice', async () => {
   const again = await new Client(own).open();
   assert.equal((await again.enter(own.home)).people.length, 4);
   await people[0].next(m => m.t === 'moved');
+  // Asking to come in twice isn't leaving: the others would hang up.
+  people[2].got = []; assert.equal((await people[3].enter(own.home)).people.length, 4);
+  await people[2].never(m => ['left', 'joined'].includes(m.t));
   // A visitor in someone's public studio can talk, but not play music or see the desk.
   people[1].say({ t: 'media', mic: true, daw: true });
   assert.match((await people[1].next(m => m.t === 'error')).error, /can’t share/);

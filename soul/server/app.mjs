@@ -160,15 +160,18 @@ export async function createSoul(options = {}) {
     const most = s.kind === 'studio' ? settings.roomSize : settings.publicSize;
     for (const other of online.get(user.id) ?? []) if (other !== connection && other.room) { send(other, { t: 'moved' }); leave(other, true); }
     if (hereCount(s.id) - (connection.room === s.id ? 1 : 0) >= most) refuse(409, 'It’s full right now.');
-    leave(connection, true);
-    const room = roomOf(s.id);
+    const room = roomOf(s.id), tellThem = () => send(connection, { t: 'room', studio: { ...brief(s, user), layout: JSON.parse(s.layout) }, you: user.id, people: [...room.here.values()].map(presence), transport: room.transport, leader: room.leader,
+      now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
+    // Asking twice isn't leaving and coming back: that would hang up everyone's lines to them.
+    const already = room.here.get(user.id);
+    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); return; }
+    leave(connection, true); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
     const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, moved: false };
     tellRoom(s.id, { t: 'joined', person: presence(p) });
     room.here.set(user.id, p);
-    send(connection, { t: 'room', studio: { ...brief(s, user), layout: JSON.parse(s.layout) }, you: user.id, people: [...room.here.values()].map(presence), transport: room.transport, leader: room.leader,
-      now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
+    tellThem();
     tellFriends(user.id);
   }
   /** Someone's role changed or was taken away: what they're doing there has to follow. */

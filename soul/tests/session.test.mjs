@@ -12,11 +12,22 @@ import { Companion, song } from './companion.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-session-'));
 let soul, server, browser, app, a, b;
-const until = async (what, page, test_, arg, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await page.evaluate(test_, arg); if (v) return v; if (Date.now() > end) { const state = await page.evaluate(() => JSON.stringify({ ...soul.core.state, desk: undefined, settings: undefined, chat: undefined }).slice(0, 1200)); throw new Error(`${what} didn’t happen. ${state}`); } await new Promise(done => setTimeout(done, 60)); } };
+const until = async (what, page, test_, arg, ms = 15000) => {
+  for (const end = Date.now() + ms; ;) { const v = await page.evaluate(test_, arg); if (v) return v; if (Date.now() > end) throw new Error(`${what} didn’t happen.${(await Promise.all([a, b].filter(Boolean).map(async p => `${await tellLines(p)}\n  warned: ${p.warned.slice(-6).join(' / ')}`))).join('')}`); await wait(60); }
+};
+/** What the lines between people look like from this page, for when something doesn't happen. */
+const tellLines = page => page.evaluate(async () => {
+  const { state, mesh, mixer } = soul.core, lines = [];
+  for (const l of mesh.lines.values()) {
+    const says = []; (await l.pc.getStats()).forEach(s => { if (['outbound-rtp', 'inbound-rtp', 'media-source'].includes(s.type)) says.push(Object.fromEntries(['type', 'kind', 'frames', 'framesEncoded', 'framesDecoded', 'packetsSent', 'packetsReceived', 'packetsLost', 'audioLevel', 'active'].filter(k => k in s).map(k => [k, s[k]]))); });
+    lines.push({ first: l.polite, state: l.pc.connectionState, ice: l.pc.iceConnectionState, gathering: l.pc.iceGatheringState, signals: l.pc.signalingState, music: l.music.readyState, knows: !!l.theirs, waiting: l.waiting.length, age: Math.round(performance.now() - l.opened), mic: l.mic && { on: l.mic.enabled, state: l.mic.readyState }, heard: !!mixer.people.get(l.id)?.voice, says });
+  }
+  return `\n${state.me?.name}: ${JSON.stringify({ stage: state.stage, online: state.online, sound: mixer.context?.state, mic: { on: state.mic.on, talking: state.mic.talking }, status: state.status, screen: state.screen, people: state.room?.people.map(p => [p.name, p.media, p.zone, p.x, p.z]), levels: soul.app.levels, lines })}`;
+});
 const wait = ms => new Promise(done => setTimeout(done, ms));
 async function open(url, name) {
   const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } }), page = await context.newPage();
-  page.problems = []; page.on('pageerror', e => page.problems.push(e.stack)); page.on('console', m => { if (m.type() === 'error' && !/status of 4/.test(m.text())) page.problems.push(`${name}: ${m.text()}`); });
+  page.problems = []; page.warned = []; page.on('console', m => m.type() === 'warning' && page.warned.push(m.text())); page.on('pageerror', e => page.problems.push(e.stack)); page.on('console', m => { if (m.type() === 'error' && !/status of 4/.test(m.text())) page.problems.push(`${name}: ${m.text()}`); });
   await page.goto(url); await until('starting', page, () => window.soul?.core.state?.stage && soul.core.state.stage !== 'start'); await page.evaluate(() => { soul.app.ui.view = 'plan'; });
   return page;
 }
@@ -53,10 +64,13 @@ test('a guest comes in from a plain browser with a link, and the two are connect
 test('nobody is heard until they turn the microphone on and talk', async () => {
   const heard = () => a.evaluate(() => Math.max(0, ...Object.entries(soul.app.levels).filter(([id]) => id !== soul.core.state.me.id).map(([, l]) => l.voice)));
   await wait(500); assert.ok(await heard() < 0.001, 'before the microphone is on');
+  await run(b, 'settings', { cleanMic: false });      // or the test microphone's beeps are cleaned away as noise
   await run(b, 'mic', { on: true }); await wait(900); assert.ok(await heard() < 0.001, 'with the microphone on but not talking');
   await run(b, 'talk', { on: true }); await until('hearing them', a, () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02));
-  await run(b, 'talk', { on: false }); await wait(700); assert.ok(await heard() < 0.001, 'after letting go');
-  await run(b, 'status', { status: 'Do not disturb' }); await run(b, 'talk', { on: true }); await wait(600); assert.ok(await heard() < 0.001, 'while not to be disturbed'); await run(b, 'status', { status: 'Available' });
+  // Letting go cuts the microphone off here at once. What was already on its way may still be heard for a moment on a busy computer, and then nothing for longer than the test microphone's beeps are apart.
+  const cut = async why => { assert.deepEqual(await b.evaluate(() => [...soul.core.mesh.lines.values()].map(l => l.mic.enabled)), [false], why); let quiet = 0; for (const end = Date.now() + 5000; quiet < 1500; ) { assert.ok(Date.now() < end, why); await wait(50); quiet = await heard() < 0.001 ? quiet + 50 : 0; } };
+  await run(b, 'talk', { on: false }); await cut('after letting go');
+  await run(b, 'status', { status: 'Do not disturb' }); await run(b, 'talk', { on: true }); await cut('while not to be disturbed'); await run(b, 'status', { status: 'Available' });
   await run(b, 'mic', { on: false });
   assert.equal(await b.evaluate(() => soul.core.micStream), null);
 });
@@ -92,10 +106,9 @@ test('following the leader’s transport', async () => {
   const at = await until('a transport', b, () => soul.core.state.room.transport && soul.app.songNow()); assert.ok(at.playing && at.seconds > 10 && at.seconds < 13 && Math.abs(at.beats - at.seconds * 2) < 0.01, JSON.stringify(at)); await run(a, 'stopMusic'); await until('the end of it', b, () => !soul.core.state.room.transport); app.stop();
 });
 test('a shared screen shows up at the other side', async () => {
-  await a.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#d93848'; g.fillRect(0, 0, 640, 360); g.fillStyle = '#fff'; g.fillRect(Date.now() / 10 % 600, 100, 40, 40); }, 60); navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(15); });
-  await run(a, 'shareScreen'); await until('a picture', b, () => { const v = document.querySelector('.viewer video'); return v?.videoWidth > 100; }).catch(async e => {
-    const way = page => page.evaluate(async () => { const all = []; for (const l of soul.core.mesh.lines.values()) { const says = []; (await l.pc.getStats()).forEach(s => { if ((s.type === 'outbound-rtp' || s.type === 'inbound-rtp' || s.type === 'media-source') && s.kind === 'video') says.push(Object.fromEntries(['type', 'framesPerSecond', 'frames', 'framesEncoded', 'framesSent', 'framesReceived', 'framesDecoded', 'keyFramesDecoded', 'packetsSent', 'packetsReceived', 'packetsLost', 'qualityLimitationReason', 'encoderImplementation', 'decoderImplementation', 'active'].filter(k => k in s).map(k => [k, s[k]]))); }); all.push({ state: l.pc.connectionState, video: l.video && { muted: l.video.muted, state: l.video.readyState }, says }); } const v = document.querySelector('.viewer video'); return JSON.stringify({ screen: soul.core.state.screen, media: soul.core.state.room.people.map(p => p.media), viewer: v && { width: v.videoWidth, ready: v.readyState, paused: v.paused, tracks: v.srcObject?.getTracks().length }, all }); });
-    throw new Error(`${e.message.slice(0, 40)}\nsharing: ${await way(a)}\nwatching: ${await way(b)}`); });
+  // Frames made by hand: a canvas that isn't on the page gives none on some computers.
+  await a.evaluate(() => { const c = new OffscreenCanvas(640, 360), g = c.getContext('2d'); navigator.mediaDevices.getDisplayMedia = async () => { const track = new MediaStreamTrackGenerator({ kind: 'video' }), out = track.writable.getWriter(), draw = setInterval(() => { if (track.readyState !== 'live') return clearInterval(draw); g.fillStyle = '#d93848'; g.fillRect(0, 0, 640, 360); g.fillStyle = '#fff'; g.fillRect(Date.now() / 10 % 600, 100, 40, 40); return out.write(new VideoFrame(c, { timestamp: performance.now() * 1000 })).catch(() => {}); }, 60); return new MediaStream([track]); }; });
+  await run(a, 'shareScreen'); await until('a picture', b, () => { const v = document.querySelector('.viewer video'); return v?.videoWidth > 100; });
   assert.ok(await b.evaluate(() => { const v = document.querySelector('.viewer video'), c = document.createElement('canvas'); c.width = c.height = 1; c.getContext('2d').drawImage(v, 5, 5, 1, 1, 0, 0, 1, 1); const [r, g] = c.getContext('2d').getImageData(0, 0, 1, 1).data; return r > 150 && g < 110; }));
   await run(a, 'stopScreen'); await until('it going away', b, () => !document.querySelector('.viewer'));
 });
