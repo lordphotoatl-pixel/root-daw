@@ -10,6 +10,8 @@
 namespace root
 {
 
+class Outside;   // see engine/Outside.h
+
 /** What a device knows about the song while it runs. */
 struct PlayContext
 {
@@ -18,6 +20,10 @@ struct PlayContext
     bool playing = false;
     bool trackHasNotes = false;   // then step rows stay quiet and leave the playing to the notes
     int beatsPerBar = 4, beatUnit = 4;
+    const float* keyL = nullptr;  // the sidechain, if this device has one
+    const float* keyR = nullptr;
+    Outside* outside = nullptr;   // the audio interface, for devices that go out through it and back. Null in an export
+    int outsideOffset = 0;        // where in the outside's block this one begins
 };
 
 /** A note starting or ending inside a block. Velocity 0 ends it. Pitch -1 ends every note. */
@@ -58,6 +64,8 @@ public:
     virtual void reset() = 0;
     /** How many samples late the sound comes out. The mixer plays the track that much early to make up for it. */
     virtual int latency() const noexcept    { return 0; }
+    /** Message thread: told whenever its settings change, for a device whose delay depends on them. */
+    virtual void settingsChanged (const std::vector<float>& values)    { juce::ignoreUnused (values); }
     /** What the device's display shows, such as the note being sung. Written by the audio thread. */
     std::array<std::atomic<float>, 6> shown {};
     /** Up to kMaxBlock samples, in place. Values run from 0 to 1 and are already smoothed. */
@@ -115,6 +123,8 @@ struct DeviceInfo
     juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
     bool plugin = false, missing = false;          // someone else's, and not on this computer
+    bool takesKey = false;                         // it listens to a sidechain
+    bool goesOutside = false;                      // it sends the sound out of the computer and back
 
     int findParam (const juce::String& paramId) const
     {
@@ -140,6 +150,8 @@ struct DeviceState
     float trimDb = 0.0f;
     bool bypass = false;
     juce::String plugin, pluginState;              // for someone else's plugin: its name, and all it remembers
+    int sidechain = 0;                             // the track it listens to, or 0 for none
+    bool separate = true;                          // for someone else's plugin: runs in a process of its own, so it can crash without taking Root along
 };
 
 DeviceState makeDeviceState (const DeviceInfo& info);
@@ -150,7 +162,8 @@ class DeviceNode
 public:
     static constexpr int kMaxValues = 32;
 
-    DeviceNode (const DeviceInfo& info, double sampleRate, bool offline = false);
+    /** With separate, someone else's plugin gets a process of its own. */
+    DeviceNode (const DeviceInfo& info, double sampleRate, bool offline = false, bool separate = false);
     void apply (const DeviceState& state);
     void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
@@ -168,14 +181,19 @@ public:
 
     /** How late it could ever be, whether or not it's switched on. */
     int fullLatency() const noexcept         { return processor->latency(); }
-    int latency() const noexcept             { return bypass.load (std::memory_order_relaxed) ? 0 : processor->latency(); }
+    int latency() const noexcept             { return isOn() ? processor->latency() : 0; }
+    bool isOn() const noexcept               { return ! bypass.load (std::memory_order_relaxed) && ! suspended.load (std::memory_order_relaxed); }
+
+    /** Out of the way while recording, because it's too slow to play through. The project doesn't know about it. */
+    std::atomic<bool> suspended { false };
+
     float getShown (size_t index) const      { return processor->shown[index].load (std::memory_order_relaxed); }
 
     DeviceProcessor* getProcessor() const    { return processor.get(); }
 
     const juce::String type;
     const DeviceKind kind;
-    const bool missing;
+    const bool missing, goesOutside, separate;
     const double rate;
     std::atomic<float> peak { 0.0f };
 

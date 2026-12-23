@@ -119,10 +119,12 @@ void Engine::prepare (double newRate, int latencySamples, int outputLatencySampl
     clickLevel = 0.0f;
     mixer.prepare (newRate);
     loudness.prepare (newRate);
+    masterRms.prepare (newRate);
 }
 
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
+    openBridge();
     const double oldRate = sampleRate;
     const double newRate = device->getCurrentSampleRate();
     prepare (newRate, device->getInputLatencyInSamples() + device->getOutputLatencyInSamples(), device->getOutputLatencyInSamples());
@@ -157,7 +159,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int n
 }
 
 //==============================================================================
-void Engine::addClicks (juce::int64 from, int numSamples) noexcept
+void Engine::makeClicks (juce::int64 from, int numSamples) noexcept
 {
     const double beat = samplesPerBeat (sampleRate, bpm, beatUnit);
     auto index = (juce::int64) std::ceil (((double) from - 0.5) / beat);
@@ -175,32 +177,145 @@ void Engine::addClicks (juce::int64 from, int numSamples) noexcept
         }
         if (clickLevel > 1.0e-4f)
         {
-            const double value = std::sin (clickPhase) * clickLevel;
+            clicks[(size_t) n] = (float) std::sin (clickPhase) * clickLevel;
             clickPhase += clickStep;
             clickLevel *= clickDecay;
-            mixL[(size_t) n] += value;
-            mixR[(size_t) n] += value;
+            clicksUntil = kClickLine;
         }
     }
 }
 
-void Engine::record (RecordPass& pass, const float* const* inputs, int numInputs, int offset, int numSamples) noexcept
+void Engine::addClicks (int late, int numSamples) noexcept
+{
+    if (clicksUntil <= 0)
+        return;
+    clicksUntil -= numSamples;
+    late = juce::jlimit (0, kClickLine - 1, late);
+    const float gain = masterGain;
+    for (int n = 0; n < numSamples; ++n)
+    {
+        clickLine[(size_t) clickAt] = clicks[(size_t) n];
+        const double value = clickLine[(size_t) ((clickAt - late) & (kClickLine - 1))] * gain;
+        clickAt = (clickAt + 1) & (kClickLine - 1);
+        mixL[(size_t) n] += value;
+        mixR[(size_t) n] += value;
+    }
+}
+
+//==============================================================================
+void Engine::startPing (int outSlot, int inSlot)
+{
+    pingResult = kPinging;
+    pingWanted = outSlot * 1000 + inSlot;
+}
+
+/** Listens to the room for a tenth of a second, sends one click, and finds the loudest moment of the half second after it. */
+void Engine::ping (int numSamples) noexcept
+{
+    if (const int wanted = pingWanted.exchange (-1); wanted >= 0)
+    {
+        pingOut = wanted / 1000;
+        pingIn = wanted % 1000;
+        pingAt = -(int) (sampleRate * 0.1);
+        pingNoise = pingPeak = 0.0f;
+        pingBest = -1;
+        pingListening = true;
+    }
+    if (! pingListening)
+        return;
+    const float* in = outside.in (pingIn);
+    for (int n = 0; n < numSamples; ++n, ++pingAt)
+    {
+        const float heard = in != nullptr ? std::abs (in[n]) : 0.0f;
+        if (pingAt == 0)
+            outside.out (pingOut)[n] += 0.7f;
+        if (pingAt < 0)
+            pingNoise = juce::jmax (pingNoise, heard);
+        else if (heard > pingPeak)
+        {
+            pingPeak = heard;
+            pingBest = pingAt;
+        }
+    }
+    if (pingAt > (int) (sampleRate * 0.5))
+    {
+        pingListening = false;
+        pingResult = pingPeak > juce::jmax (0.003f, pingNoise * 4.0f) ? pingBest : -1;
+    }
+}
+
+//==============================================================================
+void Engine::openBridge()
+{
+    if (bridgeOwner != nullptr)
+        return;
+    bridgeIn.assign ((size_t) (kLongestBridged * Outside::kBridgeChannels), 0.0f);
+    bridgeOut.assign (bridgeIn.size(), 0.0f);
+    bridgeOwner = Bridge::open();
+    bridge = bridgeOwner.get();
+}
+
+void Engine::readBridge (Bridge& b, int numSamples) noexcept
+{
+    for (int lane = 0; lane < Bridge::kLanes; ++lane)
+    {
+        float* left = bridgeIn.data() + 2 * lane * kLongestBridged;
+        const bool alive = bridgeReaders[(size_t) lane].read (b.getRing (Bridge::toRoot, lane), left, left + kLongestBridged, numSamples, sampleRate);
+        slotsIn[(size_t) (Outside::kInterface + 2 * lane)]     = alive ? left : nullptr;
+        slotsIn[(size_t) (Outside::kInterface + 2 * lane + 1)] = alive ? left + kLongestBridged : nullptr;
+    }
+    std::fill (bridgeOut.begin(), bridgeOut.end(), 0.0f);
+}
+
+void Engine::writeBridge (Bridge& b, int numSamples) noexcept
+{
+    for (int lane = 0; lane < Bridge::kLanes; ++lane)
+        if (auto& hold = bridgeHold[(size_t) lane]; hold > 0)
+        {
+            const float* left = bridgeOut.data() + 2 * lane * kLongestBridged;
+            b.write (Bridge::fromRoot, lane, left, left + kLongestBridged, numSamples, sampleRate);
+            hold -= numSamples;
+        }
+}
+
+//==============================================================================
+void Engine::record (RecordPass& pass, int numSamples) noexcept
 {
     if (pass.startSample.load() < 0)
         pass.startSample = position;
 
     for (auto& take : pass.takes)
     {
-        const auto channel = [&] (int index) -> const float*
+        if (take.fromMix)
+            continue;   // once there is a mix
+        const auto channel = [&] (int slot) -> const float*
         {
-            return inputs != nullptr && juce::isPositiveAndBelow (index, numInputs) && inputs[index] != nullptr
-                     ? inputs[index] + offset : kSilence.data();
+            const auto* in = slot >= 0 ? outside.in (slot) : nullptr;
+            return in != nullptr ? in : kSilence.data();
         };
-        const float* data[] = { channel (take.input), channel (take.input + 1), nullptr };
+        const int slot = Outside::slotOf (take.input);
+        const float* data[] = { channel (slot), channel (slot + 1), nullptr };
         if (take.writer != nullptr && ! take.writer->write (data, numSamples))
             pass.lostAudio = true;
     }
     pass.samplesWritten += numSamples;
+}
+
+void Engine::recordMix (RecordPass& pass, int numSamples) noexcept
+{
+    std::array<float, MixRenderer::kMaxBlock> left, right;
+    for (auto& take : pass.takes)
+        if (take.fromMix && take.writer != nullptr)
+        {
+            for (int n = 0; n < numSamples; ++n)
+            {
+                left[(size_t) n]  = (float) mixL[(size_t) n];
+                right[(size_t) n] = (float) mixR[(size_t) n];
+            }
+            const float* data[] = { left.data(), right.data(), nullptr };
+            if (! take.writer->write (data, numSamples))
+                pass.lostAudio = true;
+        }
 }
 
 void Engine::process (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs, int numSamples) noexcept
@@ -216,6 +331,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         {
             position = target;
             ramp = 0.0f;
+            needsRunIn = nowPlaying;
         }
     }
     if (const auto countIn = countInRequest.exchange (-1); countIn >= 0)
@@ -230,11 +346,21 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
     {
         ramp = 0.0f;
         loudness.reset();
+        needsRunIn = true;
     }
     if (nowPlaying)
         fadeOffset = 0;
     else
+    {
         clickLevel = 0.0f;
+        needsRunIn = false;
+        runInLeft = 0;
+        if (wasPlaying)
+        {
+            std::fill (clickLine.begin(), clickLine.end(), 0.0f);
+            clicksUntil = 0;
+        }
+    }
     wasPlaying = nowPlaying;
 
     NoteBuffer keys;
@@ -245,15 +371,41 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         scope.forEach ([&] (int index) { keys.add (keyEvents[(size_t) index]); });
     }
 
-    float peakL = 0.0f, peakR = 0.0f;
+    for (int slot = 0; slot < Outside::kInterface; ++slot)
+        slotsIn[(size_t) slot] = inputs != nullptr && slot < numInputs ? inputs[slot] : nullptr;
+    auto* bridging = numSamples <= kLongestBridged ? bridge.load() : nullptr;
+    if (bridging != nullptr)
+        readBridge (*bridging, numSamples);
+    outside.inputs = slotsIn.data();
+    outside.numInputs = Outside::kSlots;
+
+    const int masterLate = current->master.latency();
+    const int needed = needsRunIn ? MixRenderer::hardwareLead (current->tracks, current->master) : 0;
+    float peakL = 0.0f, peakR = 0.0f, beforeL = 0.0f, beforeR = 0.0f;
 
     for (int done = 0; done < numSamples;)
     {
         int count = juce::jmin (numSamples - done, MixRenderer::kMaxBlock);
         const bool counting = nowPlaying && countInLeft > 0;
-        const bool rolling  = nowPlaying && ! counting;
+
+        // Hardware needs a moment before it gives anything back. That moment comes out of the end of the count-in,
+        // or else playback starts that much later. Meanwhile only what goes out to the hardware is let through.
+        if (nowPlaying && needsRunIn)
+        {
+            if (! counting || countInLeft <= needed)
+            {
+                runInLeft = counting ? (int) countInLeft : needed;
+                needsRunIn = false;
+            }
+            else
+                count = (int) juce::jmin ((juce::int64) count, countInLeft - needed);
+        }
+        const bool runningIn = nowPlaying && runInLeft > 0;
+        const bool rolling   = nowPlaying && ! counting && ! runningIn;
         if (counting)
             count = (int) juce::jmin ((juce::int64) count, countInLeft);
+        if (runningIn)
+            count = juce::jmin (count, runInLeft);
 
         // Takes go round the loop that was set when recording began, so changing it can't tear them apart.
         const auto wrapAt = recording ? pass->loopTo : loopEnd.load(), wrapTo = recording ? pass->loopFrom : loopStart.load();
@@ -263,18 +415,29 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
 
         std::fill_n (mixL.data(), count, 0.0);
         std::fill_n (mixR.data(), count, 0.0);
+        std::fill_n (clicks.data(), count, 0.0f);
+        outside.inputOffset = done;
+        outside.begin();
+        ping (count);
 
         const bool  fadingOut = ! nowPlaying && ramp > 0.0f;
-        const float step = rolling ? kStartRamp : -kStopRamp;
-        const auto heardAt = position + fadeOffset;
-        const auto context = MixRenderer::contextAt (heardAt, sampleRate, bpm, rolling, beatsPerBar, beatUnit);
-        mixer.render (current->tracks, context, heardAt, count, rolling || fadingOut, ramp, step,
-                      inputs, numInputs, done, keys, mixL.data(), mixR.data());
+        const float step = rolling ? kStartRamp : runningIn ? 0.0f : -kStopRamp;
+        const auto heardAt = position + fadeOffset - runInLeft;
+        auto context = MixRenderer::contextAt (heardAt, sampleRate, bpm, rolling || runningIn, beatsPerBar, beatUnit);
+        context.outside = &outside;
+        mixer.render (current->tracks, context, heardAt, count, rolling || fadingOut || runningIn, ramp, step,
+                      slotsIn.data(), Outside::kSlots, done, keys, mixL.data(), mixR.data(), { &current->master, &outside, runningIn });
+        if (runningIn)
+        {
+            std::fill_n (mixL.data(), count, 0.0);
+            std::fill_n (mixR.data(), count, 0.0);
+            runInLeft -= count;
+        }
         mixer.processMaster (current->master, context, heardAt, count, mixL.data(), mixR.data());
 
         if (counting)
         {
-            addClicks (countInPosition, count);
+            makeClicks (countInPosition, count);
             countInPosition += count;
             countInLeft -= count;
         }
@@ -282,17 +445,17 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         {
             if (recording)
             {
-                record (*pass, inputs, numInputs, done, count);
+                record (*pass, count);
                 for (auto& take : pass->noteTakes)
                     for (int i = 0; i < keys.count; ++i)
                         if (const int at = take->count; at < (int) take->events.size())   // what they heard as they played left Root a little earlier
                         {
-                            take->events[(size_t) at] = { pass->startSample + pass->samplesWritten - count - outputLatency, keys.events[(size_t) i].pitch, keys.events[(size_t) i].velocity };
+                            take->events[(size_t) at] = { pass->startSample + pass->samplesWritten - count - outputLatency - pass->heardLate, keys.events[(size_t) i].pitch, keys.events[(size_t) i].velocity };
                             take->count = at + 1;
                         }
             }
             if (metronome)
-                addClicks (position, count);
+                makeClicks (position, count);
             position += count;
             if (looping && position >= wrapAt)
                 position = wrapTo;
@@ -303,33 +466,62 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         if (rolling || fadingOut)
             ramp = juce::jlimit (0.0f, 1.0f, ramp + step * (float) count);
 
-        mixer.applyMasterGain (current->master, masterGain, heardAt, count, mixL.data(), mixR.data());
-        if (rolling)
-            loudness.process (mixL.data(), mixR.data(), count);
         for (int n = 0; n < count; ++n)
         {
-            const auto l = (float) mixL[(size_t) n];
-            const auto r = (float) mixR[(size_t) n];
-            peakL = juce::jmax (peakL, std::abs (l));
-            peakR = juce::jmax (peakR, std::abs (r));
+            beforeL = juce::jmax (beforeL, (float) std::abs (mixL[(size_t) n]));
+            beforeR = juce::jmax (beforeR, (float) std::abs (mixR[(size_t) n]));
+        }
+        mixer.applyMasterGain (current->master, masterGain, heardAt, count, mixL.data(), mixR.data());
+        masterRms.process (mixL.data(), mixR.data(), count);
+        if (rolling)
+            loudness.process (mixL.data(), mixR.data(), count);
+        if (rolling && recording)
+            recordMix (*pass, count);
+        addClicks (masterLate, count);
+        for (int n = 0; n < count; ++n)
+        {
+            peakL = juce::jmax (peakL, (float) std::abs (mixL[(size_t) n]));
+            peakR = juce::jmax (peakR, (float) std::abs (mixR[(size_t) n]));
+        }
 
-            if (numOutputs == 1 && outputs[0] != nullptr)
-                outputs[0][done + n] = juce::jlimit (-1.0f, 1.0f, 0.5f * (l + r));
-            if (numOutputs > 1)
+        if (bridging != nullptr)
+            for (int ch = 0; ch < Outside::kBridgeChannels; ++ch)
+                if (const int slot = Outside::kInterface + ch; outside.isUsed (slot))
+                {
+                    std::copy_n (outside.out (slot), count, bridgeOut.data() + ch * kLongestBridged + done);
+                    bridgeHold[(size_t) ch / 2] = (int) sampleRate;
+                }
+
+        // Out of the computer: the mix on its pair, and whatever goes straight out on its own.
+        if (numOutputs == 1)
+        {
+            if (outputs[0] != nullptr)
+                for (int n = 0; n < count; ++n)
+                    outputs[0][done + n] = juce::jlimit (-1.0f, 1.0f, (float) (0.5 * (mixL[(size_t) n] + mixR[(size_t) n])) + (outside.isUsed (0) ? outside.out (0)[n] : 0.0f));
+        }
+        else
+        {
+            const int main = juce::isPositiveAndBelow (mainOutput.load() + 1, numOutputs) ? juce::jmax (0, mainOutput.load()) : 0;
+            for (int ch = 0; ch < numOutputs; ++ch)
             {
-                if (outputs[0] != nullptr) outputs[0][done + n] = juce::jlimit (-1.0f, 1.0f, l);
-                if (outputs[1] != nullptr) outputs[1][done + n] = juce::jlimit (-1.0f, 1.0f, r);
+                if (outputs[ch] == nullptr)
+                    continue;
+                const double* mix = ch == main ? mixL.data() : ch == main + 1 ? mixR.data() : nullptr;
+                const float* direct = ch < Outside::kInterface && outside.isUsed (ch) ? outside.out (ch) : nullptr;
+                for (int n = 0; n < count; ++n)
+                    outputs[ch][done + n] = juce::jlimit (-1.0f, 1.0f, (mix != nullptr ? (float) mix[n] : 0.0f) + (direct != nullptr ? direct[n] : 0.0f));
             }
         }
         done += count;
     }
 
-    for (int ch = 2; ch < numOutputs; ++ch)
-        if (outputs[ch] != nullptr)
-            std::fill_n (outputs[ch], numSamples, 0.0f);
+    if (bridging != nullptr)
+        writeBridge (*bridging, numSamples);
 
     raiseMeter (masterPeakL, peakL);
     raiseMeter (masterPeakR, peakR);
+    raiseMeter (masterBeforeL, beforeL);
+    raiseMeter (masterBeforeR, beforeR);
     countingIn = nowPlaying && countInLeft > 0;
     playhead = position;
 }

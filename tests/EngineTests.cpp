@@ -1,4 +1,5 @@
 #include "Testing.h"
+#include "devices/RemotePlugin.h"
 #include "devices/Plugins.h"
 
 using namespace root;
@@ -324,8 +325,17 @@ static void testThreadHandover (const juce::File& folder)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceRuntime;
-    if (argc > 1 && juce::String (argv[1]) == root::PluginStore::kScanArgument)   // the tests look at plugins the way Root does
-        return root::PluginStore::scanOne (juce::StringArray (argv, argc)) ? 0 : 1;
+    const juce::StringArray arguments (argv, argc);
+    if (argc > 1 && arguments[1] == root::PluginStore::kScanArgument)   // the tests look at plugins the way Root does
+        return juce::SystemStats::getEnvironmentVariable ("ROOT_TEST_PLUGIN_MOOD", {}) == "shell" ? scanPretendShell (arguments)
+                                                                                                  : root::PluginStore::scanOne (arguments) ? 0 : 1;
+    if (root::PluginHostProcess::isWanted (arguments))
+    {
+        const root::PluginHostProcess host (arguments);
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        return 0;
+    }
+    setBridgeName ("-tests-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));   // not the one a real Root would use
     const auto folder = juce::File::createTempFile ("root-tests");
     folder.createDirectory();
 
@@ -354,7 +364,22 @@ int main (int argc, char** argv)
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
         { "presets",             [&] { testPresets (folder); } },
+        { "graph",               [&] { testGraph(); } },
+        { "sidechain",           [&] { testSidechain (folder); } },
+        { "vcas",                [&] { testVcas (folder); } },
+        { "direct outs",         [&] { testDirectOuts (folder); } },
+        { "low latency",         [&] { testLowLatency (folder); } },
+        { "late playing",        [&] { testLatePlaying (folder); } },
+        { "hardware insert",     [&] { testHardwareInsert (folder); } },
+        { "printing",            [&] { testPrinting (folder); } },
+        { "meters",              [&] { testMeters (folder); } },
+        { "real time",           [&] { testRealTime (folder); } },
         { "plugins",             [&] { testPlugins (folder); } },
+        { "separate plugins",    [&] { testSeparatePlugins (folder); } },
+        { "mono plugins",        [&] { testMonoPlugins (folder); } },
+        { "shells",              [&] { testShells (folder); } },
+        { "bridge",              [&] { testBridge (folder); } },
+        { "bridge plugin",       [&] { testBridgePlugin(); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)

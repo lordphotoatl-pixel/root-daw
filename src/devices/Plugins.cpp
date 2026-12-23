@@ -1,28 +1,73 @@
 #include "Plugins.h"
+#include "RemotePlugin.h"
 
 namespace root
 {
 
 static constexpr int kLongestBlock = 512;
 
-PluginProcessor::PluginProcessor (std::unique_ptr<juce::AudioPluginInstance> plugin, bool instrument, double rate, bool offline)
-    : instance (std::move (plugin)), isInstrument (instrument)
+/** Plain stereo where the plugin agrees, with its sidechain on. Otherwise it keeps its own layout. */
+static void arrange (juce::AudioPluginInstance& plugin)
+{
+    const auto stereo = juce::AudioChannelSet::stereo(), mono = juce::AudioChannelSet::mono();
+    auto layout = plugin.getBusesLayout();
+    if (! layout.inputBuses.isEmpty() && layout.getMainInputChannelSet() != juce::AudioChannelSet::disabled())
+        layout.inputBuses.getReference (0) = stereo;
+    if (! layout.outputBuses.isEmpty())
+        layout.outputBuses.getReference (0) = stereo;
+    plugin.setBusesLayout (layout);
+    for (const auto& key : { stereo, mono })
+    {
+        layout = plugin.getBusesLayout();
+        if (layout.inputBuses.size() < 2)
+            break;
+        layout.inputBuses.getReference (1) = key;
+        if (plugin.setBusesLayout (layout))
+            break;
+    }
+}
+
+std::unique_ptr<PluginProcessor> PluginProcessor::open (juce::AudioPluginFormatManager& formats, const juce::PluginDescription& description, double rate, bool offline, juce::String& error)
+{
+    auto instance = formats.createPluginInstance (description, rate, kLongestBlock, error);
+    if (instance == nullptr)
+        return nullptr;
+    arrange (*instance);
+    std::unique_ptr<juce::AudioPluginInstance> twin;
+    if (! description.isInstrument && instance->getMainBusNumInputChannels() == 1 && instance->getMainBusNumOutputChannels() == 1)
+    {
+        juce::String ignored;
+        twin = formats.createPluginInstance (description, rate, kLongestBlock, ignored);
+        if (twin != nullptr)
+            arrange (*twin);
+    }
+    return std::make_unique<PluginProcessor> (std::move (instance), std::move (twin), rate, offline);
+}
+
+PluginProcessor::PluginProcessor (std::unique_ptr<juce::AudioPluginInstance> plugin, std::unique_ptr<juce::AudioPluginInstance> other, double rate, bool offline)
+    : instance (std::move (plugin)), twin (std::move (other))
 {
     if (instance == nullptr)
         return;
-    // Plain stereo where the plugin agrees. Otherwise it keeps its own layout, and only the first two channels are used.
-    auto layout = instance->getBusesLayout();
-    if (! layout.inputBuses.isEmpty() && layout.getMainInputChannelSet() != juce::AudioChannelSet::disabled())
-        layout.inputBuses.getReference (0) = juce::AudioChannelSet::stereo();
-    if (! layout.outputBuses.isEmpty())
-        layout.outputBuses.getReference (0) = juce::AudioChannelSet::stereo();
-    instance->setBusesLayout (layout);
-    instance->setPlayHead (&playHead);
-    instance->setNonRealtime (offline);
-    instance->setRateAndBufferSizeDetails (rate, kLongestBlock);
-    instance->prepareToPlay (rate, kLongestBlock);
-    buffer.setSize (juce::jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels()), kLongestBlock);
+    for (auto* one : { instance.get(), twin.get() })
+    {
+        if (one == nullptr)
+            continue;
+        one->setPlayHead (&playHead);
+        one->setNonRealtime (offline);
+        one->setRateAndBufferSizeDetails (rate, kLongestBlock);
+        one->prepareToPlay (rate, kLongestBlock);
+    }
+    const int channels = juce::jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels());
+    buffer.setSize (channels, kLongestBlock);
+    twinBuffer.setSize (twin != nullptr ? channels : 0, kLongestBlock);
+    if (instance->getBusCount (true) > 1 && instance->getChannelCountOfBus (true, 1) > 0)
+    {
+        keyChannel = instance->getChannelIndexInProcessBlockBuffer (true, 1, 0);
+        keyChannels = instance->getChannelCountOfBus (true, 1);
+    }
     midi.ensureSize (8192);
+    twinMidi.ensureSize (8192);
     lastAutomated.assign ((size_t) instance->getParameters().size(), -1.0f);
     late = juce::jlimit (0, 1 << 18, instance->getLatencySamples());
     firstState = lastState = getState();
@@ -35,17 +80,20 @@ PluginProcessor::~PluginProcessor()
         return;
     instance->removeListener (this);
     instance->setPlayHead (nullptr);
+    if (twin != nullptr)
+        twin->setPlayHead (nullptr);
     if (! juce::MessageManager::existsAndIsCurrentThread())   // plugins expect to be taken down where they were made
-        juce::MessageManager::callAsync ([dying = std::shared_ptr<juce::AudioPluginInstance> (instance.release())] {});
+        juce::MessageManager::callAsync ([dying = std::shared_ptr<juce::AudioPluginInstance> (instance.release()),
+                                          other = std::shared_ptr<juce::AudioPluginInstance> (twin.release())] {});
 }
 
-juce::String PluginProcessor::getState() const
+juce::String PluginProcessor::getState()
 {
     if (instance == nullptr)
         return {};
     juce::MemoryBlock block;
     instance->getStateInformation (block);
-    return block.toBase64Encoding();
+    return lastState = block.toBase64Encoding();   // giving this back changes nothing
 }
 
 void PluginProcessor::setState (const juce::String& state)
@@ -59,6 +107,8 @@ void PluginProcessor::setState (const juce::String& state)
     {
         const juce::ScopedLock waiting (instance->getCallbackLock());
         instance->setStateInformation (block.getData(), (int) block.getSize());
+        if (twin != nullptr)
+            twin->setStateInformation (block.getData(), (int) block.getSize());
     }
     moves.clear();
     edited = false;
@@ -75,7 +125,13 @@ void PluginProcessor::noteEdit (Move move)
     lastEdit = juce::Time::getMillisecondCounter();
 }
 
-void PluginProcessor::audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value)      { noteEdit ({ Move::change, index, value }); }
+void PluginProcessor::audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value)
+{
+    if (twin != nullptr && juce::isPositiveAndBelow (index, twin->getParameters().size()))
+        twin->getParameters().getUnchecked (index)->setValue (value);
+    noteEdit ({ Move::change, index, value });
+}
+
 void PluginProcessor::audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index)       { noteEdit ({ Move::begin, index, 0.0f }); }
 void PluginProcessor::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int index)         { noteEdit ({ Move::end, index, 0.0f }); }
 
@@ -92,7 +148,17 @@ void PluginProcessor::audioProcessorChanged (juce::AudioProcessor*, const Change
 
 bool PluginProcessor::takeEdited()
 {
-    return edited && juce::Time::getMillisecondCounter() - lastEdit > 400 && std::exchange (edited, false);
+    if (! edited || juce::Time::getMillisecondCounter() - lastEdit <= 400)
+        return false;
+    edited = false;
+    juce::MemoryBlock block;
+    if (twin != nullptr)   // it may be something that isn't a knob
+        if (instance->getStateInformation (block); ! block.isEmpty())
+        {
+            const juce::ScopedLock waiting (instance->getCallbackLock());
+            twin->setStateInformation (block.getData(), (int) block.getSize());
+        }
+    return true;
 }
 
 void PluginProcessor::reset()
@@ -106,7 +172,11 @@ void PluginProcessor::automate (int index, float value) noexcept
         return;
     auto& last = lastAutomated[(size_t) index];
     if (std::abs (last - value) > 1.0e-5f)
+    {
         instance->getParameters().getUnchecked (index)->setValue (last = value);
+        if (twin != nullptr && index < twin->getParameters().size())
+            twin->getParameters().getUnchecked (index)->setValue (value);
+    }
 }
 
 void PluginProcessor::processWhole (float* left, float* right, int numSamples, const NoteBuffer& notes, const PlayContext& context) noexcept
@@ -117,7 +187,11 @@ void PluginProcessor::processWhole (float* left, float* right, int numSamples, c
     if (! ready.isLocked())
         return;   // its settings are being changed: a few milliseconds without it
     if (resetWanted.exchange (false))
+    {
         instance->reset();
+        if (twin != nullptr)
+            twin->reset();
+    }
 
     midi.clear();
     for (int i = 0; i < notes.count; ++i)
@@ -149,9 +223,40 @@ void PluginProcessor::processWhole (float* left, float* right, int numSamples, c
     const double bar = context.beatsPerBar * 4.0 / context.beatUnit;
     p.setPpqPositionOfLastBarStart (std::floor (context.beat / bar) * bar);
 
-    const int ins = instance->getTotalNumInputChannels(), outs = instance->getTotalNumOutputChannels();
+    const int ins = instance->getMainBusNumInputChannels(), outs = instance->getMainBusNumOutputChannels();
     juce::AudioBuffer<float> block (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), numSamples);
     block.clear();
+    if (keyChannel >= 0 && context.keyL != nullptr)
+    {
+        block.copyFrom (keyChannel, 0, context.keyL, numSamples);
+        if (keyChannels > 1)
+            block.copyFrom (keyChannel + 1, 0, context.keyR, numSamples);
+        else
+        {
+            block.addFrom (keyChannel, 0, context.keyR, numSamples);
+            block.applyGain (keyChannel, 0, numSamples, 0.5f);
+        }
+    }
+    if (twin != nullptr)   // one for each side
+    {
+        juce::AudioBuffer<float> other (twinBuffer.getArrayOfWritePointers(), twinBuffer.getNumChannels(), numSamples);
+        for (int ch = 0; ch < other.getNumChannels(); ++ch)
+            other.copyFrom (ch, 0, block, ch, 0, numSamples);
+        if (keyChannel >= 0 && keyChannels == 1 && context.keyL != nullptr)
+        {
+            block.copyFrom (keyChannel, 0, context.keyL, numSamples);
+            other.copyFrom (keyChannel, 0, context.keyR, numSamples);
+        }
+        block.copyFrom (0, 0, left, numSamples);
+        other.copyFrom (0, 0, right, numSamples);
+        twinMidi.clear();
+        twinMidi.addEvents (midi, 0, numSamples, 0);
+        instance->processBlock (block, midi);
+        twin->processBlock (other, twinMidi);
+        std::copy_n (block.getReadPointer (0), numSamples, left);
+        std::copy_n (other.getReadPointer (0), numSamples, right);
+        return;
+    }
     if (ins == 1)
         for (int n = 0; n < numSamples; ++n)
             block.setSample (0, n, 0.5f * (left[n] + right[n]));
@@ -251,6 +356,7 @@ void PluginStore::rebuild()
             info.kind = description.isInstrument ? DeviceKind::instrument : DeviceKind::effect;
             info.plugin = true;
             info.missing = false;
+            info.takesKey = one->getBoolAttribute ("key");
             info.params.clear();
             for (const auto* p : one->getChildWithTagNameIterator ("PARAM"))
                 info.params.push_back ({ p->getStringAttribute ("id"), p->getStringAttribute ("name"), 0.0f, {}, p->getIntAttribute ("steps") });
@@ -294,15 +400,43 @@ const DeviceInfo* PluginStore::expect (const juce::String& type, const juce::Str
     return &entry->info;
 }
 
-std::unique_ptr<DeviceProcessor> PluginStore::create (const DeviceInfo& info, double rate, bool offline, juce::String* error)
+std::unique_ptr<DeviceProcessor> PluginStore::create (const DeviceInfo& info, double rate, bool offline, bool separate)
 {
-    std::unique_ptr<juce::AudioPluginInstance> instance;
-    juce::String problem;
     if (const auto entry = entries.find (info.id); entry != entries.end() && ! info.missing)
-        instance = formats.createPluginInstance (entry->second->description, rate, kLongestBlock, problem);
-    if (error != nullptr)
-        *error = problem;
-    return std::make_unique<PluginProcessor> (std::move (instance), info.kind == DeviceKind::instrument, rate, offline);
+    {
+        const auto& description = entry->second->description;
+        if (separate)
+            return std::make_unique<RemotePlugin> (program, description, rate, offline);
+        juce::String problem;
+        if (auto plugin = PluginProcessor::open (formats, description, rate, offline, problem))
+            return plugin;
+    }
+    return std::make_unique<PluginProcessor> (nullptr, nullptr, rate, offline);
+}
+
+//==============================================================================
+ScanReport::ScanReport (const juce::StringArray& arguments)
+{
+    const int at = arguments.indexOf (PluginStore::kScanArgument);
+    if (at < 0 || at + 2 >= arguments.size())
+        return;
+    file = arguments[at + 1].unquoted();
+    if (at + 3 < arguments.size())
+        juce::File (arguments[at + 3].unquoted()).readLines (toSkip);
+    auto stream = std::make_unique<juce::FileOutputStream> (juce::File (arguments[at + 2].unquoted()));
+    if (stream->openedOk())
+        output = std::move (stream);
+}
+
+void ScanReport::found (const juce::XmlElement& plugin)
+{
+    write ("ONE " + plugin.toString (juce::XmlElement::TextFormat().singleLine().withoutHeader()));
+}
+
+void ScanReport::write (const juce::String& line)
+{
+    output->writeText (line + "\n", false, false, nullptr);
+    output->flush();   // whatever happens next, this much is known
 }
 
 //==============================================================================
@@ -333,8 +467,13 @@ juce::StringArray PluginStore::getFailed() const
     juce::StringArray failed;
     if (! isScanning())
         for (const auto& [path, item] : found)
-            if (! item.good)
+        {
+            if (! item.good && (item.details == nullptr || item.details->getChildByName ("BAD") == nullptr))
                 failed.add (juce::File (path).getFileNameWithoutExtension());
+            if (item.details != nullptr)
+                for (const auto* bad : item.details->getChildWithTagNameIterator ("BAD"))   // some of the plugins in the file
+                    failed.add (bad->getStringAttribute ("name"));
+        }
     return failed;
 }
 
@@ -381,26 +520,14 @@ void PluginStore::run()
         const juce::File file (files[i]);
         auto& item = next[files[i]];
         const auto changed = file.getLastModificationTime().toMilliseconds();
-        if (item.changed == changed && (item.good || ! retry))
+        const bool allGood = item.good && item.details->getChildByName ("BAD") == nullptr;
+        if (item.changed == changed && (allGood || ! retry))
             continue;
         say ("Checking " + file.getFileNameWithoutExtension() + " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
-
-        const juce::TemporaryFile answer (".xml");
-        juce::ChildProcess child;
-        bool started = child.start ({ program.getFullPathName(), kScanArgument, file.getFullPathName(), answer.getFile().getFullPathName() }, 0);
-        for (int waited = 0; started && child.isRunning() && waited < 60000 && ! threadShouldExit(); waited += 50)
-            wait (50);
-        if (child.isRunning())
-        {
-            child.kill();
-            if (threadShouldExit())
-            {
-                next.erase (files[i]);   // it's not the plugin's fault
-                break;
-            }
-        }
-        auto details = juce::parseXML (answer.getFile());
-        item = { changed, details != nullptr && details->getNumChildElements() > 0, std::shared_ptr<juce::XmlElement> (std::move (details)) };
+        item = look (file, " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
+        item.changed = changed;
+        if (threadShouldExit())
+            next.erase (files[i]);   // it wasn't finished, and that's not the plugin's fault
     }
 
     juce::MessageManager::callAsync ([this, next = std::move (next)] () mutable
@@ -412,49 +539,129 @@ void PluginStore::run()
     });
 }
 
+/** Looks at one file, with a new copy of Root for each plugin in it that turns out to crash or hang. */
+PluginStore::Found PluginStore::look (const juce::File& file, const juce::String& where)
+{
+    Found result;
+    result.details = std::make_shared<juce::XmlElement> ("FILE");
+    juce::StringArray skipped;
+    const juce::TemporaryFile skipFile (".txt");
+    for (bool finished = false; ! finished && ! threadShouldExit();)
+    {
+        skipFile.getFile().replaceWithText (skipped.joinIntoString ("\n"));
+        const juce::TemporaryFile answer (".txt");
+        juce::ChildProcess child;
+        const bool started = child.start ({ program.getFullPathName(), kScanArgument, file.getFullPathName(), answer.getFile().getFullPathName(),
+                                            skipFile.getFile().getFullPathName() }, 0);
+        // Any one plugin may take a minute. How long they all take together doesn't matter.
+        juce::int64 written = 0;
+        int count = 0;
+        for (int waited = 0; started && child.isRunning() && waited < 60000 && ! threadShouldExit(); waited += 50)
+        {
+            wait (50);
+            if (const auto now = answer.getFile().getSize(); now != written)
+            {
+                written = now;
+                waited = 0;
+                juce::StringArray lines;
+                answer.getFile().readLines (lines);
+                const int tried = (int) std::count_if (lines.begin(), lines.end(), [] (const auto& line) { return line.startsWith ("TRY "); });
+                if (tried > 1 && std::exchange (count, tried) != tried)   // a shell, with many inside
+                {
+                    {
+                        const juce::ScopedLock l (lock);
+                        progress = "Checking " + file.getFileNameWithoutExtension() + where + ", plugin " + juce::String (tried + skipped.size());
+                    }
+                    sendChangeMessage();
+                }
+            }
+        }
+        if (child.isRunning())
+            child.kill();
+
+        juce::StringArray lines;
+        answer.getFile().readLines (lines);
+        juce::String trying, tryingName;
+        for (const auto& line : lines)
+        {
+            if (line.startsWith ("TRY "))
+            {
+                trying = line.substring (4).upToFirstOccurrenceOf ("\t", false, false);
+                tryingName = line.fromFirstOccurrenceOf ("\t", false, false);
+            }
+            else if (line.startsWith ("ONE "))
+            {
+                if (auto one = juce::parseXML (line.substring (4)); one != nullptr && ! skipped.contains (trying))
+                {
+                    result.details->addChildElement (one.release());
+                    skipped.add (trying);     // no need to look at it again if a later one crashes
+                    result.good = true;
+                }
+                trying.clear();
+            }
+            else if (line == "DONE")
+                finished = true;
+        }
+        if (finished)
+            break;
+        if (trying.isEmpty() || skipped.contains (trying))
+            break;   // it went wrong before, or after, looking at any one plugin
+        skipped.add (trying);
+        auto* bad = result.details->createNewChildElement ("BAD");
+        bad->setAttribute ("id", trying);
+        bad->setAttribute ("name", tryingName);
+    }
+    return result;
+}
+
 bool PluginStore::scanOne (const juce::StringArray& arguments)
 {
-    const int at = arguments.indexOf (kScanArgument);
-    if (at < 0 || at + 2 >= arguments.size())
+    ScanReport report (arguments);
+    if (! report.isValid())
         return false;
-    const juce::File output (arguments[at + 2].unquoted());
     juce::AudioPluginFormatManager formats;
     juce::addDefaultFormatsToManager (formats);
     juce::OwnedArray<juce::PluginDescription> types;
     for (auto* format : formats.getFormats())
         if (format->getName() == "VST3")
-            format->findAllTypesForFile (types, arguments[at + 1].unquoted());
+            format->findAllTypesForFile (types, report.getFile());
 
-    juce::XmlElement xml ("FILE");
     for (const auto* type : types)
     {
+        const auto id = type->createIdentifierString();
+        if (report.skips (id))
+            continue;
+        report.trying (id, type->name);
         // Open it for real, so one that can't be used never makes the list.
         juce::String error;
-        const auto instance = formats.createPluginInstance (*type, 48000.0, kLongestBlock, error);
-        if (instance == nullptr)
+        const auto plugin = PluginProcessor::open (formats, *type, 48000.0, false, error);
+        if (plugin == nullptr)
             continue;
-        instance->prepareToPlay (48000.0, kLongestBlock);
-        auto* one = xml.createNewChildElement ("ONE");
-        one->addChildElement (type->createXml().release());
+        auto& instance = *plugin->getInstance();
+        juce::XmlElement one ("ONE");
+        one.addChildElement (type->createXml().release());
+        one.setAttribute ("latency", plugin->latency());
+        one.setAttribute ("key", instance.getBusCount (true) > 1);
+        one.setAttribute ("pair", plugin->isPair());
         // Plugins made with some toolkits end with a row of stand-ins for MIDI controllers. Those aren't knobs.
-        const auto& parameters = instance->getParameters();
+        const auto& parameters = instance.getParameters();
         int real = juce::jmin (2000, parameters.size());
         while (real > 0 && parameters[real - 1]->getName (60).startsWith ("MIDI CC "))
             --real;
-        int count = 0;
-        for (const auto* parameter : parameters)
+        for (int i = 0; i < real; ++i)
         {
-            if (++count > real)
-                break;
+            const auto* parameter = parameters[i];
             const auto* hosted = dynamic_cast<const juce::HostedAudioProcessorParameter*> (parameter);
-            auto* p = one->createNewChildElement ("PARAM");
-            p->setAttribute ("id", hosted != nullptr ? hosted->getParameterID() : juce::String (count - 1));
+            auto* p = one.createNewChildElement ("PARAM");
+            p->setAttribute ("id", hosted != nullptr ? hosted->getParameterID() : juce::String (i));
             p->setAttribute ("name", parameter->getName (60));
             p->setAttribute ("steps", parameter->isDiscrete() && parameter->getNumSteps() < 1000 ? parameter->getNumSteps() : 0);
         }
-        instance->releaseResources();
+        instance.releaseResources();
+        report.found (one);
     }
-    return xml.writeTo (output);
+    report.done();
+    return true;
 }
 
 } // namespace root

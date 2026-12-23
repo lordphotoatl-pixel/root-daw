@@ -1,6 +1,8 @@
 #pragma once
 
+#include "AudioGraph.h"
 #include "Automation.h"
+#include "Outside.h"
 #include "devices/Device.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <optional>
@@ -58,6 +60,25 @@ struct Send
     bool operator== (const Send&) const = default;
 };
 
+/** Where a track or a send can go besides a group: straight out of the computer, without passing the Mix Bus.
+    Channels are numbered as in Outside: the audio interface's from 0, the bridge to other DAWs from Outside::kBridge. */
+struct DirectOut
+{
+    static constexpr int kFirst = -1000;
+    static int to (int channel)          { return kFirst - channel; }
+    static bool is (int target)          { return target <= kFirst && Outside::slotOf (kFirst - target) >= 0 && Outside::slotOf (kFirst - target + 1) >= 0; }
+    static int channelOf (int target)    { return kFirst - target; }
+};
+
+/** A fader for several tracks at once. No sound goes through it: it turns its tracks up and down, on top of their own faders. */
+struct Vca
+{
+    int id = 0;
+    juce::String name;
+    float gainDb = 0.0f;
+    bool mute = false, solo = false;
+};
+
 struct Marker
 {
     int id = 0;
@@ -79,13 +100,16 @@ struct Track
     juce::uint32 colour = 0xffe5534b;
     float gainDb = 0.0f, pan = 0.0f;
     bool mute = false, solo = false, armed = false, monitor = false;
-    int  input = 0;
+    bool soloSafe = false;              // stays on when something else is on solo, as an echo return should
+    int  vca = 0;                       // the VCA that turns it up and down with others, or 0
+    static constexpr int kMixInput = 2000;
+    int  input = 0;                     // a channel, numbered as in Outside, or kMixInput to record the finished mix
     bool stereoInput = false;
     std::vector<Clip> clips;
     std::vector<Clip> takes;            // everything recorded here, oldest first, to pick the best parts from
     std::vector<DeviceState> devices;   // the sound passes through these in order
     bool isGroup = false;               // it carries the sound of other tracks and has no clips of its own
-    int output = 0;                     // the group it plays into, or 0 for the master
+    int output = 0;                     // the group it plays into, 0 for the Mix Bus, or a DirectOut
     std::vector<Send> sends;
     std::vector<AutoLane> automation;
 };
@@ -97,7 +121,7 @@ std::optional<DeviceState> deviceFromVar (const juce::var& saved);
 /** The whole song, as plain data. Copying it is cheap, which is what makes undo simple. */
 struct Project
 {
-    static constexpr int kVersion = 4;           // of the file format
+    static constexpr int kVersion = 5;           // of the file format
     static constexpr double kMinClip = 0.01;
     static constexpr int kMaxDevices = 12;       // per track
     static constexpr int kMaster = -1;           // stands for the master wherever a track id is expected
@@ -112,6 +136,7 @@ struct Project
     std::vector<Track> tracks;
     std::vector<DeviceState> masterDevices;
     std::vector<AutoLane> masterAutomation;
+    std::vector<Vca> vcas;
     std::vector<Marker> markers;                 // in order of time
     int nextId = 1;
 
@@ -133,8 +158,23 @@ struct Project
     Track& addGroup (const juce::String& groupName = {});
     /** Copies a track with everything on it. Returns the copy's id, or 0. */
     int duplicateTrack (int trackId);
-    /** Whether one track may play into another: only groups take sound in, and it must never come back round. */
+    Vca& addVca (const juce::String& vcaName = {});
+    Vca* findVca (int vcaId);
+    const Vca* findVca (int vcaId) const;
+    /** What a track's VCA adds to its fader, as a gain. */
+    float getVcaGain (const Track& track) const;
+
+    /** Whether one track may play into another: only groups take sound in, and it must never come back round.
+        The Mix Bus (0) and direct outs always can. */
     bool canRoute (int from, int to) const;
+    /** Whether a device on a track, or on the master, may listen to another track. */
+    bool canListen (int trackId, int to) const;
+    /** What a device listens to. 0 for nothing. False if that would go round in a circle. */
+    bool setSidechain (int deviceId, int trackId);
+    /** The track a device is on, kMaster, or 0. */
+    int findOwner (int deviceId) const;
+    /** Everything that plays into something, sidechains too. */
+    AudioGraph makeGraph (const std::function<int (const DeviceState&)>& latencyOf = {}) const;
     /** Tracks in an order where everything that plays into a group comes before it. */
     std::vector<int> getMixOrder() const;
 

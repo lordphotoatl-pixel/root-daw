@@ -1,7 +1,9 @@
 #pragma once
 
 #include "AudioData.h"
+#include "AudioGraph.h"
 #include "Automation.h"
+#include "Outside.h"
 #include "devices/Device.h"
 #include <array>
 #include <atomic>
@@ -37,7 +39,33 @@ struct RenderLane
     }
 };
 
-/** One way out of a track: to the master, or into a group. Keeps what it needs from block to block. */
+/** The average level over the last third of a second or so. Written by the audio thread, read by anyone. */
+struct RmsMeter
+{
+    void prepare (double rate) noexcept    { speed = 1.0f - std::exp (-1.0f / (0.3f * (float) rate)); }
+    template <typename Sample>
+    void process (const Sample* left, const Sample* right, int numSamples) noexcept
+    {
+        const float s = speed.load (std::memory_order_relaxed);
+        float l = squareL.load (std::memory_order_relaxed), r = squareR.load (std::memory_order_relaxed);
+        for (int n = 0; n < numSamples; ++n)
+        {
+            const auto a = (float) left[n], b = (float) right[n];
+            l += s * (a * a - l);
+            r += s * (b * b - r);
+        }
+        squareL = l < 1.0e10f ? l : 0.0f;   // written so that what isn't a number goes too
+        squareR = r < 1.0e10f ? r : 0.0f;
+    }
+    float left() const     { return std::sqrt (squareL.load (std::memory_order_relaxed)); }
+    float right() const    { return std::sqrt (squareR.load (std::memory_order_relaxed)); }
+
+private:
+    std::atomic<float> speed { 0.00007f }, squareL { 0.0f }, squareR { 0.0f };
+};
+
+/** One way out of a track: to the master, into a group, out of the computer, or to a device that listens to it.
+    Keeps what it needs from block to block. */
 struct RouteState
 {
     std::atomic<float> gain { 1.0f };
@@ -47,6 +75,7 @@ struct RouteState
     float currentL = -1.0f, currentR = -1.0f;
     std::vector<float> lateL, lateR;                 // holds sound back where another way out takes longer. A power of two long, or empty
     size_t at = 0;
+    std::array<float, 512> keyL {}, keyR {};         // this block's sound, for a device that listens to it
 };
 
 /** Live settings of one track: written by the UI, read by the audio thread, no locks. */
@@ -56,12 +85,17 @@ struct TrackChannel
     std::atomic<bool>  mute { false }, solo { false }, armed { false }, monitor { false }, stereoInput { false };
     std::atomic<int>   input { 0 };
 
+    std::atomic<float> vcaGain { 1.0f };            // from the VCA it belongs to, on top of its own fader
+    std::atomic<bool>  soloSafe { false };          // stays on when something else is on solo
+
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f }, peakIn { 0.0f };
+    std::atomic<float> beforeL { 0.0f }, beforeR { 0.0f };    // ahead of the fader
+    RmsMeter rms;
 
     std::atomic<bool> keys { false };               // plays what comes in from the keyboard
 
     /** What has been played into a group so far in this block. */
-    struct Bus { std::array<float, 512> left {}, right {}; };
+    struct Bus { std::array<double, 512> left {}, right {}; };
     std::unique_ptr<Bus> bus;
 
     // Touched only by the thread that renders this channel.
@@ -90,10 +124,22 @@ struct RenderNote
 
 struct RenderRoute
 {
-    int target = -1;                                 // where in the list of tracks, always further on. -1 is the master
+    static constexpr int kMaster = -1, kOutside = -2;
+
+    int target = kMaster;                            // where in the list of tracks, always further on. From kOutside down: a slot of the outside
+    int insert = -1;                                 // it's the sidechain of this device there, and isn't heard itself
     std::shared_ptr<RouteState> state;
     RenderLane gain;                                 // in decibels
 };
+
+/** How late a chain comes out, or its first few devices. */
+inline int latencyOf (const std::vector<DeviceNodePtr>& devices, int count = 1 << 20) noexcept
+{
+    int total = 0;
+    for (size_t i = 0; i < devices.size() && (int) i < count; ++i)
+        total += devices[i]->latency();
+    return total;
+}
 
 struct RenderTrack
 {
@@ -104,6 +150,7 @@ struct RenderTrack
     std::vector<RenderClip> clips;
     std::vector<RenderNote> notes;                   // in order of start
     std::vector<DeviceNodePtr> devices;
+    std::vector<std::shared_ptr<RouteState>> keys;   // what each device listens to. Empty if none does
     bool usesNotes = false;                          // it has something to play them with
 };
 
@@ -111,6 +158,7 @@ struct RenderTrack
 struct RenderMaster
 {
     std::vector<DeviceNodePtr> devices;
+    std::vector<std::shared_ptr<RouteState>> keys;
     RenderLane volume;
     std::vector<RenderLane> knobs;
 
@@ -118,13 +166,15 @@ struct RenderMaster
     {
         return volume.points.empty() ? byHand : Control::gainOf (volume.at (position));
     }
-    int latency() const noexcept
-    {
-        int total = 0;
-        for (const auto& device : devices)
-            total += device->latency();
-        return total;
-    }
+    int latency() const noexcept    { return latencyOf (devices); }
+};
+
+/** What a mix is part of, where it matters: the Mix Bus it goes to, and the way out of the computer. */
+struct RenderSurroundings
+{
+    const RenderMaster* master = nullptr;
+    Outside* outside = nullptr;
+    bool runningIn = false;                          // only feeding hardware inserts, so they've something to give back when playback starts
 };
 
 /** Mixes tracks into a stereo bus. Used by both the live engine and the exporter,
@@ -150,16 +200,21 @@ public:
     void render (const std::vector<RenderTrack>& tracks, const PlayContext&, juce::int64 position, int numSamples,
                  bool playClips, float rampStart, float rampStep,
                  const float* const* inputs, int numInputs, int inputOffset, const NoteBuffer& keys,
-                 double* mixL, double* mixR) noexcept;
+                 double* mixL, double* mixR, const RenderSurroundings& = {}) noexcept;
+
+    /** How far ahead tracks with a hardware insert have to run: the sound needs that long to go out and come back. */
+    static int hardwareLead (const std::vector<RenderTrack>& tracks, const RenderMaster&) noexcept;
 
 private:
     struct Input { const float* const* data = nullptr; int count = 0, offset = 0; };
     void renderTrack (const std::vector<RenderTrack>& tracks, const RenderTrack&, const PlayContext&, juce::int64 position, int numSamples,
-                      bool playClips, float rampStart, float rampStep, const Input&, const NoteBuffer& keys, bool anySolo, double* mixL, double* mixR) noexcept;
-    void preRoll (const std::vector<RenderTrack>& tracks, const PlayContext&, juce::int64 position, int longest, bool anySolo) noexcept;
-    void send (const std::vector<RenderTrack>& tracks, const RenderTrack&, int numSamples, juce::int64 heardAt, bool anySolo, double* mixL, double* mixR) noexcept;
+                      bool playClips, float rampStart, float rampStep, const Input&, const NoteBuffer& keys, bool anySolo, double* mixL, double* mixR, const RenderSurroundings&) noexcept;
+    void preRoll (const std::vector<RenderTrack>& tracks, const PlayContext&, juce::int64 position, int longest, bool anySolo, const RenderSurroundings&) noexcept;
+    void send (const std::vector<RenderTrack>& tracks, const RenderTrack&, int numSamples, juce::int64 heardAt, bool anySolo, double* mixL, double* mixR, const RenderSurroundings&) noexcept;
+    static void updateTiming (const std::vector<RenderTrack>& tracks, const RenderMaster*) noexcept;
+    static int wantedBy (const std::vector<RenderTrack>& tracks, const RenderRoute&, const RenderMaster*) noexcept;
     void applyRamp (float ramp, float step, int numSamples) noexcept;
-    void runDevices (const std::vector<DeviceNodePtr>& devices, const std::vector<RenderLane>& knobs, PlayContext, juce::int64 position, int numSamples, NoteBuffer& notes) noexcept;
+    void runDevices (const std::vector<DeviceNodePtr>& devices, const std::vector<std::shared_ptr<RouteState>>& keys, const std::vector<RenderLane>& knobs, PlayContext, juce::int64 position, int numSamples, NoteBuffer& notes) noexcept;
     static void collectNotes (const RenderTrack&, const PlayContext&, juce::int64 position, int numSamples, const NoteBuffer& keys, NoteBuffer& result) noexcept;
     static void addClip (const RenderClip&, juce::int64 position, int numSamples, float* left, float* right) noexcept;
 

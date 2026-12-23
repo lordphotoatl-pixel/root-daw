@@ -124,7 +124,7 @@ void testEveryEffect()
 
     for (const auto& info : deviceCatalogue())
     {
-        if (info.kind != DeviceKind::effect)
+        if (info.kind != DeviceKind::effect || info.goesOutside)   // with nothing connected, a hardware insert does nothing
             continue;
         const auto complain = [&info] (const juce::String& problem) { std::cout << "    " << info.id << ": " << problem << "\n"; };
 

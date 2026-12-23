@@ -111,7 +111,7 @@ void MixRenderer::applyRamp (float ramp, float step, int numSamples) noexcept
     }
 }
 
-void MixRenderer::runDevices (const std::vector<DeviceNodePtr>& devices, const std::vector<RenderLane>& knobs, PlayContext context,
+void MixRenderer::runDevices (const std::vector<DeviceNodePtr>& devices, const std::vector<std::shared_ptr<RouteState>>& keys, const std::vector<RenderLane>& knobs, PlayContext context,
                               juce::int64 position, int numSamples, NoteBuffer& notes) noexcept
 {
     for (size_t i = 0; i < devices.size(); ++i)
@@ -120,6 +120,9 @@ void MixRenderer::runDevices (const std::vector<DeviceNodePtr>& devices, const s
         for (const auto& lane : knobs)
             if (lane.device == (int) i)
                 device.automate (lane.knob, lane.at (position + numSamples / 2));
+        const auto* key = i < keys.size() ? keys[i].get() : nullptr;
+        context.keyL = key != nullptr ? key->keyL.data() : nullptr;
+        context.keyR = key != nullptr ? key->keyR.data() : nullptr;
         context.beat = (double) position / context.rate * context.bpm / 60.0;
         device.process (left.data(), right.data(), numSamples, context, notes);
         position -= device.latency();   // the sound is that much later from here on
@@ -137,7 +140,7 @@ void MixRenderer::processMaster (const RenderMaster& master, PlayContext context
         right[(size_t) n] = (float) mixR[n];
     }
     NoteBuffer none;
-    runDevices (master.devices, master.knobs, context, position, numSamples, none);
+    runDevices (master.devices, master.keys, master.knobs, context, position, numSamples, none);
     std::copy_n (left.data(),  numSamples, mixL);
     std::copy_n (right.data(), numSamples, mixR);
 }
@@ -163,11 +166,18 @@ void MixRenderer::applyMasterGain (const RenderMaster& master, float byHand, juc
 //==============================================================================
 /** Takes what's in left and right through the fader and pan, and on to wherever the track plays. */
 void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrack& track, int numSamples, juce::int64 heardAt,
-                        bool anySolo, double* mixL, double* mixR) noexcept
+                        bool anySolo, double* mixL, double* mixR, const RenderSurroundings& around) noexcept
 {
     auto& channel = *track.channel;
     const bool muted = channel.mute.load (std::memory_order_relaxed);
-    float peakL = 0.0f, peakR = 0.0f;
+    float peakL = 0.0f, peakR = 0.0f, beforeL = 0.0f, beforeR = 0.0f;
+    for (int n = 0; n < numSamples; ++n)
+    {
+        beforeL = std::max (beforeL, std::abs (left[(size_t) n]));
+        beforeR = std::max (beforeR, std::abs (right[(size_t) n]));
+    }
+    raiseMeter (channel.beforeL, beforeL);
+    raiseMeter (channel.beforeR, beforeR);
 
     for (const auto& route : track.routes)
     {
@@ -187,6 +197,7 @@ void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrac
             gain *= route.gain.points.empty() ? state.gain.load (std::memory_order_relaxed) : Control::gainOf (route.gain.at (now));
             if (! beforeFader)
             {
+                gain *= channel.vcaGain.load (std::memory_order_relaxed);
                 gain *= track.volume.points.empty() ? channel.gain.load (std::memory_order_relaxed) : Control::gainOf (track.volume.at (now));
                 pan = track.pan.points.empty() ? channel.pan.load (std::memory_order_relaxed) : track.pan.at (now);
             }
@@ -210,16 +221,19 @@ void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrac
         }
 
         if (&route == track.routes.data())
+        {
+            channel.rms.process (afterL.data(), afterR.data(), numSamples);
             for (int n = 0; n < numSamples; ++n)
             {
                 peakL = std::max (peakL, std::abs (afterL[(size_t) n]));
                 peakR = std::max (peakR, std::abs (afterR[(size_t) n]));
             }
+        }
 
         if (! state.lateL.empty())
         {
             const size_t mask = state.lateL.size() - 1;
-            const auto wait = (size_t) juce::jlimit (0, (int) mask, channel.outLead - (target != nullptr ? target->lead : 0));
+            const auto wait = (size_t) juce::jlimit (0, (int) mask, channel.outLead - wantedBy (tracks, route, around.master));
             for (int n = 0; n < numSamples; ++n)
             {
                 state.lateL[state.at] = afterL[(size_t) n];
@@ -230,7 +244,21 @@ void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrac
             }
         }
 
-        if (route.target < 0)
+        if (route.insert >= 0)
+        {
+            std::copy_n (afterL.data(), numSamples, state.keyL.data());
+            std::copy_n (afterR.data(), numSamples, state.keyR.data());
+        }
+        else if (route.target <= RenderRoute::kOutside)
+        {
+            const int slot = RenderRoute::kOutside - route.target;
+            if (around.outside != nullptr && ! around.runningIn && slot + 1 < Outside::kSlots)
+            {
+                juce::FloatVectorOperations::add (around.outside->out (slot), afterL.data(), numSamples);
+                juce::FloatVectorOperations::add (around.outside->out (slot + 1), afterR.data(), numSamples);
+            }
+        }
+        else if (route.target < 0)
             for (int n = 0; n < numSamples; ++n)
             {
                 mixL[n] += afterL[(size_t) n];
@@ -249,15 +277,18 @@ void MixRenderer::send (const std::vector<RenderTrack>& tracks, const RenderTrac
 
 void MixRenderer::renderTrack (const std::vector<RenderTrack>& tracks, const RenderTrack& track, const PlayContext& context, juce::int64 position, int numSamples,
                                bool playClips, float rampStart, float rampStep, const Input& input, const NoteBuffer& keys, bool anySolo,
-                               double* mixL, double* mixR) noexcept
+                               double* mixL, double* mixR, const RenderSurroundings& around) noexcept
 {
     auto& channel = *track.channel;
     const auto from = position + channel.lead;
 
     if (channel.bus != nullptr)
     {
-        std::copy_n (channel.bus->left.data(),  numSamples, left.data());
-        std::copy_n (channel.bus->right.data(), numSamples, right.data());
+        for (int n = 0; n < numSamples; ++n)
+        {
+            left[(size_t) n]  = (float) channel.bus->left[(size_t) n];
+            right[(size_t) n] = (float) channel.bus->right[(size_t) n];
+        }
     }
     else
     {
@@ -273,7 +304,7 @@ void MixRenderer::renderTrack (const std::vector<RenderTrack>& tracks, const Ren
     }
 
     // Live input: always metered while armed, only heard when monitoring is on.
-    const int  first  = channel.input.load (std::memory_order_relaxed);
+    const int  first  = Outside::slotOf (channel.input.load (std::memory_order_relaxed));
     const bool armed  = channel.armed.load (std::memory_order_relaxed);
     const bool listen = channel.monitor.load (std::memory_order_relaxed);
     if ((armed || listen) && input.data != nullptr && juce::isPositiveAndBelow (first, input.count) && input.data[first] != nullptr)
@@ -301,14 +332,17 @@ void MixRenderer::renderTrack (const std::vector<RenderTrack>& tracks, const Ren
         collectNotes (track, context, from, numSamples, keys, notes);
     auto playing = context;
     playing.trackHasNotes = ! track.notes.empty();
-    runDevices (track.devices, track.knobs, playing, from, numSamples, notes);
-    send (tracks, track, numSamples, position + channel.outLead, anySolo, mixL, mixR);
+    runDevices (track.devices, track.keys, track.knobs, playing, from, numSamples, notes);
+    send (tracks, track, numSamples, position + channel.outLead, anySolo, mixL, mixR, around);
 }
 
 /** Some machines need to hear a little ahead. When playback starts or jumps, this feeds them what comes just before
     the first sample that will be heard, and throws away what comes out meanwhile. Nothing before `position` is played. */
-void MixRenderer::preRoll (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int longest, bool anySolo) noexcept
+void MixRenderer::preRoll (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int longest, bool anySolo, const RenderSurroundings& around) noexcept
 {
+    auto inside = context;   // nothing goes out of the computer that isn't in time
+    inside.outside = nullptr;
+    const RenderSurroundings quiet { around.master };
     droppedL.fill (0.0);
     droppedR.fill (0.0);
     for (int toGo = longest; toGo > 0;)
@@ -322,23 +356,63 @@ void MixRenderer::preRoll (const std::vector<RenderTrack>& tracks, const PlayCon
             auto& channel = *track.channel;
             if (channel.starting && channel.lead >= toGo)
             {
-                renderTrack (tracks, track, context, position - toGo, count, true, channel.startRamp, 1.0f / 200.0f, {}, {}, anySolo, droppedL.data(), droppedR.data());
+                renderTrack (tracks, track, inside, position - toGo, count, true, channel.startRamp, 1.0f / 200.0f, {}, {}, anySolo, droppedL.data(), droppedR.data(), quiet);
                 channel.startRamp = juce::jmin (1.0f, channel.startRamp + (float) count / 200.0f);
             }
             if (channel.bus != nullptr)
             {
-                channel.bus->left.fill (0.0f);
-                channel.bus->right.fill (0.0f);
+                channel.bus->left.fill (0.0);
+                channel.bus->right.fill (0.0);
             }
+            for (const auto& key : track.keys)
+                if (key != nullptr)
+                {
+                    key->keyL.fill (0.0f);
+                    key->keyR.fill (0.0f);
+                }
         }
         toGo -= count;
     }
 }
 
+//==============================================================================
+/** How early a way out wants its sound, compared with when it's heard at the Mix Bus. */
+int MixRenderer::wantedBy (const std::vector<RenderTrack>& tracks, const RenderRoute& route, const RenderMaster* master) noexcept
+{
+    if (route.target >= 0)
+    {
+        const auto& target = tracks[(size_t) route.target];
+        return target.channel->lead - (route.insert > 0 ? latencyOf (target.devices, route.insert) : 0);
+    }
+    if (master == nullptr || (route.target == RenderRoute::kMaster && route.insert < 0))
+        return 0;
+    // Past the Mix Bus: what goes straight out has to wait for the inserts everything else goes through.
+    return -(route.insert >= 0 ? latencyOf (master->devices, route.insert) : master->latency());
+}
+
+void MixRenderer::updateTiming (const std::vector<RenderTrack>& tracks, const RenderMaster* master) noexcept
+{
+    compensate (tracks.size(),
+                [&] (size_t i, auto&& visit) { for (const auto& route : tracks[i].routes) visit (wantedBy (tracks, route, master)); },
+                [&] (size_t i) { return latencyOf (tracks[i].devices); },
+                [&] (size_t i, Timing timing) { tracks[i].channel->lead = timing.lead; tracks[i].channel->outLead = timing.outLead; });
+}
+
+int MixRenderer::hardwareLead (const std::vector<RenderTrack>& tracks, const RenderMaster& master) noexcept
+{
+    updateTiming (tracks, &master);
+    int longest = 0;
+    for (const auto& track : tracks)
+        for (const auto& device : track.devices)
+            if (device->goesOutside && device->isOn())
+                longest = std::max (longest, track.channel->lead);
+    return longest;
+}
+
 void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int numSamples,
                           bool playClips, float rampStart, float rampStep,
                           const float* const* inputs, int numInputs, int inputOffset, const NoteBuffer& keys,
-                          double* mixL, double* mixR) noexcept
+                          double* mixL, double* mixR, const RenderSurroundings& around) noexcept
 {
     jassert (numSamples <= kMaxBlock);
 
@@ -348,36 +422,30 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
         auto& channel = *track.channel;
         channel.soloBefore = channel.solo.load (std::memory_order_relaxed);
         anySolo = anySolo || channel.soloBefore;
+        channel.soloBefore = channel.soloBefore || channel.soloSafe.load (std::memory_order_relaxed);
         if (channel.bus != nullptr)
         {
-            channel.bus->left.fill (0.0f);
-            channel.bus->right.fill (0.0f);
+            channel.bus->left.fill (0.0);
+            channel.bus->right.fill (0.0);
         }
     }
     if (anySolo)
         for (const auto& track : tracks)
             for (const auto& route : track.routes)
-                if (route.target >= 0 && track.channel->soloBefore)
+                if (route.target >= 0 && route.insert < 0 && track.channel->soloBefore)
                     tracks[(size_t) route.target].channel->soloBefore = true;
 
     // From the end backwards: how early each track has to run, so that everything is heard together.
     int longest = 0;
+    updateTiming (tracks, around.master);
     for (size_t i = tracks.size(); i-- > 0;)
     {
         const auto& track = tracks[i];
         auto& channel = *track.channel;
         channel.soloAfter = channel.solo.load (std::memory_order_relaxed);
-        channel.outLead = 0;
         for (const auto& route : track.routes)
             if (route.target >= 0)
-            {
-                const auto& target = *tracks[(size_t) route.target].channel;
-                channel.outLead = std::max (channel.outLead, target.lead);
-                channel.soloAfter = channel.soloAfter || target.soloAfter;
-            }
-        channel.lead = channel.outLead;
-        for (const auto& device : track.devices)
-            channel.lead += device->latency();
+                channel.soloAfter = channel.soloAfter || tracks[(size_t) route.target].channel->soloAfter;
 
         const auto from = position + channel.lead;
         channel.starting = context.playing && playClips && channel.lead > 0 && from != channel.expectedAudio;
@@ -394,14 +462,14 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
         }
     }
     if (longest > 0)
-        preRoll (tracks, context, position, longest, anySolo);
+        preRoll (tracks, context, position, longest, anySolo, around);
 
     for (const auto& track : tracks)
     {
         // A track that runs early has faded in already.
         const bool early = track.channel->lead > 0;
         const float ramp = early && rampStep >= 0.0f ? 1.0f : rampStart;
-        renderTrack (tracks, track, context, position, numSamples, playClips, ramp, rampStep, { inputs, numInputs, inputOffset }, keys, anySolo, mixL, mixR);
+        renderTrack (tracks, track, context, position, numSamples, playClips, ramp, rampStep, { inputs, numInputs, inputOffset }, keys, anySolo, mixL, mixR, around);
     }
 }
 

@@ -58,7 +58,15 @@ PluginWindows::~PluginWindows()
     c.session.removeChangeListener (this);
 }
 
-void PluginWindows::closeAll()    { windows.clear(); }
+static HostedPlugin* pluginOf (const DeviceNodePtr& node)    { return node != nullptr ? dynamic_cast<HostedPlugin*> (node->getProcessor()) : nullptr; }
+
+void PluginWindows::closeAll()
+{
+    windows.clear();
+    for (const int id : std::exchange (elsewhere, {}))
+        if (auto* plugin = pluginOf (c.session.getDevice (id)))
+            plugin->hideWindow();
+}
 
 void PluginWindows::open (int deviceId)
 {
@@ -67,8 +75,13 @@ void PluginWindows::open (int deviceId)
             return window->toFront (true);
 
     const auto node = c.session.getDevice (deviceId);
-    auto* plugin = node != nullptr ? dynamic_cast<PluginProcessor*> (node->getProcessor()) : nullptr;
-    if (plugin == nullptr || plugin->getInstance() == nullptr)
+    auto* plugin = pluginOf (node);
+    if (plugin != nullptr && plugin->hasCrashed())
+    {
+        c.session.restartPlugin (deviceId);
+        return open (deviceId);
+    }
+    if (plugin == nullptr || ! plugin->isHere())
         return c.session.onMessage ("This plugin isn't on this computer, or it couldn't be opened. Its settings are safe in the project.");
 
     const auto& p = c.session.getProject();
@@ -77,7 +90,16 @@ void PluginWindows::open (int deviceId)
         for (const auto& device : track.devices)
             if (device.id == deviceId)
                 where = track.name;
-    windows.push_back (std::make_unique<Window> (*this, deviceId, node, *plugin->getInstance(), plugin->getInstance()->getName() + " on " + where));
+    const auto* state = p.findDeviceState (deviceId);
+    const auto title = (state != nullptr ? state->plugin : juce::String ("Plugin")) + " on " + where;
+    if (auto* instance = plugin->getInstance())
+        windows.push_back (std::make_unique<Window> (*this, deviceId, node, *instance, title));
+    else
+    {
+        elsewhere.insert (deviceId);
+        plugin->setRootInFront (true);
+        plugin->showWindow (title);
+    }
 }
 
 void PluginWindows::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -93,6 +115,9 @@ void PluginWindows::timerCallback()
     for (auto& window : windows)
         if (window->isAlwaysOnTop() != inFront)
             window->setAlwaysOnTop (inFront);
+    for (const int id : elsewhere)
+        if (auto* plugin = pluginOf (c.session.getDevice (id)))
+            plugin->setRootInFront (inFront);
 }
 
 } // namespace root
