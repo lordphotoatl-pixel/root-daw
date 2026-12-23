@@ -117,6 +117,14 @@ target_sources(Root PRIVATE
 if(APPLE)
     target_sources(Root PRIVATE src/ui/MacWindow.mm)
     target_link_libraries(Root PRIVATE "-framework AVFoundation")
+    # Plugins run in copies of Root. From inside an app of their own, they don't each get an icon in the Dock.
+    set(ROOT_HELPER "$<TARGET_BUNDLE_DIR:Root>/Contents/Helpers/Root Plugins.app/Contents")
+    configure_file(installer/mac/helper.plist.in helper.plist @ONLY)
+    add_custom_command(TARGET Root POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${ROOT_HELPER}/MacOS"
+        COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:Root>" "${ROOT_HELPER}/MacOS/Root Plugins"
+        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/helper.plist" "${ROOT_HELPER}/Info.plist"
+        VERBATIM)
 endif()
 target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})

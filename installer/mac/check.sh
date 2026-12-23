@@ -49,7 +49,21 @@ allow
 sleep 2
 running
 picture mac-song
-for key in 1 2 3 4 5; do ask "keystroke \"$key\""; sleep 2; picture "mac-page-$key"; done
+number=0
+for key in 18 19 20 21 23; do number=$((number + 1)); ask "key code $key"; sleep 2; picture "mac-page-$number"; done    # 1 to 5 on the keyboard
+
+# A plugin, and its own window.
+ask "key code 20"
+cliclick c:555,214
+ask 'keystroke "AUDelay"'
+sleep 1
+cliclick dc:555,293
+sleep 6
+picture mac-plugin
+cliclick c:814,706
+sleep 4
+picture mac-plugin-window
+running
 ask 'keystroke "s" using command down'
 sleep 1
 song=$(find ~/Documents "$out" -name '*.root' | head -1)
@@ -75,6 +89,7 @@ ask 'keystroke "q" using command down'
 sleep 4
 if pgrep -xq Root; then echo "Root is still running after Cmd+Q"; picture mac-quit; exit 1; fi
 
+echo "Opening $song"
 open "$song"    # double-clicking a song opens it in Root
 sleep 8
 running
@@ -82,4 +97,4 @@ picture mac-opened
 killall Root
 
 # Plugins, run by the app itself rather than by the tests.
-ROOT_APP=/Applications/Root.app/Contents/MacOS/Root "$(find "$build" -name RootTests -type f -perm +111 -print -quit)" "audio units"
+ROOT_APP="/Applications/Root.app/Contents/Helpers/Root Plugins.app/Contents/MacOS/Root Plugins" "$(find "$build" -name RootTests -type f -perm +111 -print -quit)" "audio units"

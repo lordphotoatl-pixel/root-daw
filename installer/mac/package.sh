@@ -15,8 +15,11 @@ copy() {
 copy "Root.app"
 copy "Root Bridge.vst3"
 copy "Root Bridge.component"
+# The names of functions inside, which nobody needs, take up a third of it.
+helper="Root.app/Contents/Helpers/Root Plugins.app"
+strip -x "$disk/Root.app/Contents/MacOS/Root" "$disk/$helper/Contents/MacOS/Root Plugins" 2>/dev/null
 # Not signed with an Apple developer account. Apple chips still want a signature of some kind.
-for item in "Root.app" "Root Bridge.vst3" "Root Bridge.component"; do
+for item in "$helper" "Root.app" "Root Bridge.vst3" "Root Bridge.component"; do
     codesign --force --deep --sign - "$disk/$item"
     codesign --verify --deep --strict "$disk/$item"
 done

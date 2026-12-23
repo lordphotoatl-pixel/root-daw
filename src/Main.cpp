@@ -141,11 +141,8 @@ public:
             SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here
        #elif JUCE_MAC
         if (isLookingAtPlugin() || isHostingPlugin())
-        {
-            juce::Process::setDockIconVisible (false);
             for (const int crash : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP })
                 std::signal (crash, [] (int) { _exit (1); });   // no messages about what goes wrong here
-        }
        #endif
         if (isHostingPlugin())
         {
@@ -169,7 +166,14 @@ public:
 
         const auto plugins = settings->getFile().getSiblingFile ("Plugins.xml");
         const bool firstTime = ! plugins.existsAsFile();
+       #if JUCE_MAC
+        // The same program again, in an app of its own that stays out of the Dock.
+        const auto helper = juce::File::getSpecialLocation (juce::File::currentApplicationFile).getChildFile ("Contents/Helpers/Root Plugins.app/Contents/MacOS/Root Plugins");
+        jassert (helper.existsAsFile());
+        PluginStore::get().open (plugins, helper);
+       #else
         PluginStore::get().open (plugins);
+       #endif
 
        #if JUCE_MAC
         window = std::make_unique<RootWindow> (devices, *settings);
@@ -186,7 +190,7 @@ public:
         window = std::make_unique<RootWindow> (devices, *settings);
         sayIfNoDevice (error);
        #endif
-        anotherInstanceStarted (commandLine);
+        anotherInstanceStarted (toOpen.isNotEmpty() ? toOpen : commandLine);
         if (firstTime)
             PluginStore::get().scan (false);
     }
@@ -194,8 +198,12 @@ public:
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
         const auto path = commandLine.trim().unquoted();
-        if (window != nullptr && path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root"))
+        if (path.isEmpty() || ! juce::File::isAbsolutePath (path) || ! juce::File (path).hasFileExtension ("root"))
+            return;
+        if (window != nullptr)
             window->view->openProject (juce::File (path));
+        else
+            toOpen = path;    // a Mac hands over the song before Root has a window for it
     }
 
     void systemRequestedQuit() override
@@ -231,6 +239,7 @@ private:
     }
 
     Theme theme;
+    juce::String toOpen;
     juce::AudioDeviceManager devices;
     std::unique_ptr<juce::PropertiesFile> settings;
     std::unique_ptr<RootWindow> window;
