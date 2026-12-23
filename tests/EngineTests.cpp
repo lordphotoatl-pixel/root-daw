@@ -333,6 +333,8 @@ int main (int argc, char** argv)
     {
         const root::PluginHostProcess host (arguments);
         juce::MessageManager::getInstance()->runDispatchLoop();
+        if (FILE* f = fopen ("/tmp/host-loop.log", "a")) { fprintf (f, "the loop came back\n"); fclose (f); }
+        while (juce::MessageManager::getInstance()->runDispatchLoopUntil (1000)) {}
         return 0;
     }
     root::PluginStore::get().findAudioUnits = false;   // the plugins that happen to be on a Mac, except where they're the test

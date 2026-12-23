@@ -20,6 +20,10 @@ auval -v aufx Rbrg Root > "$out/auval.log" 2>&1 || { tail -40 "$out/auval.log"; 
 ask() { osascript -e 'tell application "Root" to activate' ; osascript -e "tell application \"System Events\" to tell process \"Root\" to $1"; }
 picture() { screencapture -x "$out/$1.png"; }
 running() { pgrep -xq Root || { echo "Root closed by itself"; cat ~/Library/Logs/DiagnosticReports/Root* 2>/dev/null | head -80; exit 1; }; }
+# The machine's screen starts out smaller than Root's window.
+brew install --quiet displayplacer || true
+screen=$(displayplacer list | sed -n 's/^Persistent screen id: //p' | head -1)
+displayplacer "id:$screen res:1920x1080" || displayplacer list | grep 'res:' | tail -20 || true
 open /Applications/Root.app
 sleep 12
 running
