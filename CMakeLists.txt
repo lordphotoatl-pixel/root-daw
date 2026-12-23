@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.5.0 LANGUAGES C CXX)
+project(Root VERSION 0.5.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,7 +68,7 @@ juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
-    COMPANY_NAME "Root Audio"
+    COMPANY_NAME "Dark Tools"
     BUNDLE_ID "audio.root.daw"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
@@ -121,7 +121,7 @@ if(ROOT_BUILD_TESTS)
     # A small plugin to try the plugin hosting on, delays, crashes and all.
     juce_add_plugin(RootTestPlugin
         PRODUCT_NAME "Root Test Plugin"
-        COMPANY_NAME "Root Audio"
+        COMPANY_NAME "Dark Tools"
         BUNDLE_ID com.rootaudio.testplugin
         PLUGIN_MANUFACTURER_CODE Root
         PLUGIN_CODE Rtst

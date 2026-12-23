@@ -1,4 +1,4 @@
-# Root
+# Root, by Dark Tools
 
 A desktop digital audio workstation for Windows, in C++20 and [JUCE](https://juce.com).
 

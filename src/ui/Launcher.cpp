@@ -122,6 +122,7 @@ void Launcher::paint (juce::Graphics& g)
     g.drawText ("Root", titleArea, juce::Justification::topLeft, false);
     g.setFont (font (18.0f));
     g.setColour (Colours::muted);
+    g.drawText ("Dark Tools", titleArea.translated (0, -26).withHeight (26), juce::Justification::centredLeft, false);
     g.drawText ("Record, arrange and mix.", titleArea.withTrimmedTop (92), juce::Justification::topLeft, false);
 
     const std::tuple<juce::Colour, const char*, const char*> modules[] = {

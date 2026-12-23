@@ -272,7 +272,7 @@ public:
         g.drawText ("Root", area.removeFromTop (54), juce::Justification::centredLeft, false);
         g.setFont (font (16.0f));
         g.setColour (Colours::muted);
-        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING, area.removeFromTop (26), juce::Justification::centredLeft, false);
+        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ", by Dark Tools", area.removeFromTop (26), juce::Justification::centredLeft, false);
         area.removeFromTop (14);
         g.setColour (Colours::text);
         g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"

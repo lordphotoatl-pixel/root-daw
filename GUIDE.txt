@@ -1,4 +1,5 @@
-ROOT 0.5 - THE RECORDING STAGE, KILN, ECHO AND STOMP
+DARK TOOLS - ROOT 0.5
+The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
 .root file opens the song. Or use the zip: unpack it and run Root.exe, nothing to install.
