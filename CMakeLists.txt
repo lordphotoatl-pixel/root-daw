@@ -28,6 +28,25 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Machines from open-source projects. See third_party/README.md. Their own code, left as it is, so without our warnings.
+file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
+    third_party/airwindows/*.cpp
+    third_party/guitarix/*.cpp third_party/guitarix/zita/*.cc
+    third_party/ladspa/swh/*.c third_party/ladspa/swh/*/*.c third_party/ladspa/tap/*.c
+    third_party/ladspa/cmt/*.cpp third_party/ladspa/cmt/freeverb/*.cpp third_party/ladspa/wah/*.cc)
+file(GLOB ROOT_MORE_SOURCES CONFIGURE_DEPENDS src/more/*.cpp)
+add_library(RootThirdParty STATIC ${ROOT_THIRD_PARTY})
+target_include_directories(RootThirdParty PUBLIC third_party PRIVATE
+    third_party/airwindows third_party/ladspa third_party/ladspa/swh third_party/ladspa/cmt)
+target_compile_definitions(RootThirdParty PUBLIC _USE_MATH_DEFINES NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+    target_compile_options(RootThirdParty PRIVATE /w /bigobj)
+    set_source_files_properties(${ROOT_MORE_SOURCES} PROPERTIES COMPILE_OPTIONS "/w;/bigobj")
+else()
+    target_compile_options(RootThirdParty PRIVATE -w)
+    set_source_files_properties(${ROOT_MORE_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
 set(ROOT_ENGINE_SOURCES
     src/engine/AudioData.cpp
     src/engine/AudioGraph.cpp
@@ -51,7 +70,8 @@ set(ROOT_ENGINE_SOURCES
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
     src/devices/NoteMachines.cpp
-    src/devices/RootMachines.cpp)
+    src/devices/RootMachines.cpp
+    ${ROOT_MORE_SOURCES})
 
 set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
@@ -69,7 +89,8 @@ juce_add_binary_data(RootAssets SOURCES
 
 juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
     assets/data/kiln-effects.json
-    assets/data/kiln-instruments.json)
+    assets/data/kiln-instruments.json
+    assets/data/more-machines.json)
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
@@ -111,6 +132,7 @@ target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
 target_link_libraries(Root PRIVATE
     RootAssets
     RootData
+    RootThirdParty
     juce::juce_audio_utils
     juce::juce_dsp
     juce::juce_gui_extra
@@ -141,6 +163,7 @@ if(ROOT_BUILD_TESTS)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
         RootData
+        RootThirdParty
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
@@ -167,4 +190,14 @@ if(ROOT_BUILD_TESTS)
 
     enable_testing()
     add_test(NAME engine COMMAND RootTests)
+endif()
+
+# Measures the machines in third_party, for tools/more/catalogue.py. Only needed when adding to them.
+option(ROOT_BUILD_TOOLS "Build MoreTool" OFF)
+if(ROOT_BUILD_TOOLS)
+    juce_add_console_app(MoreTool PRODUCT_NAME "MoreTool")
+    target_sources(MoreTool PRIVATE ${ROOT_ENGINE_SOURCES} tools/more/MoreTool.cpp)
+    target_include_directories(MoreTool PRIVATE src)
+    target_compile_definitions(MoreTool PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(MoreTool PRIVATE RootData RootThirdParty juce::juce_audio_utils juce::juce_dsp juce::juce_events juce::juce_recommended_config_flags)
 endif()
