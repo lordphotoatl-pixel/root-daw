@@ -22,6 +22,12 @@ public:
     explicit Catalogue (const juce::String& module);
     std::function<void (const juce::String& type)> onChosen;
     void showInstruments();
+    juce::String getInvitation() const;
+    /** Whether a machine belongs in a module's list. Echo also offers Kiln's vocal machines. */
+    static bool offers (const juce::String& module, const DeviceInfo& info)
+    {
+        return info.module == module || (module == "echo" && info.section == "Vocal");
+    }
 
     void paint (juce::Graphics&) override;
     void resized() override;

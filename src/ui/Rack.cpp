@@ -1,4 +1,5 @@
 #include "Rack.h"
+#include "Display.h"
 
 namespace root
 {
@@ -287,10 +288,17 @@ public:
             addAndMakeVisible (*button);
             pads.push_back (std::move (button));
         }
+        display = makeDisplay (info.display, style);
+        if (display != nullptr)
+            addAndMakeVisible (*display);
         refresh (state);
     }
 
     int getPreferredWidth (int height) const
+    {
+        return getControlsWidth (height) + (display != nullptr ? display->getPreferredWidth() + 8 : 0);
+    }
+    int getControlsWidth (int height) const
     {
         const int columns = ((int) knobs.size() + rowsFor (height) - 1) / rowsFor (height);
         return juce::jmax (columns * kKnobWidth + 20, info.steps.empty() ? 168 : 300,
@@ -314,6 +322,13 @@ public:
     {
         if (! info.steps.empty())
             stepRow.refresh (steps, playing ? (int) ((juce::int64) std::floor (beat * 4.0) & 15) : -1);
+        if (display != nullptr)
+        {
+            std::array<float, 6> shown;
+            for (size_t i = 0; i < shown.size(); ++i)
+                shown[i] = c.session.getShown (deviceId, i);
+            display->tick (shown, power.getToggleState());
+        }
         const float db = juce::Decibels::gainToDecibels (c.session.takeDevicePeak (deviceId), -60.0f);
         const float next = juce::jmax (db, level - 1.6f, -60.0f);
         if (std::abs (next - level) > 0.05f)
@@ -427,6 +442,11 @@ public:
         meterArea = footer.withTrimmedLeft (28);
 
         area.reduce (10, 4);
+        if (display != nullptr)
+        {
+            display->setBounds (area.removeFromLeft (display->getPreferredWidth()).reduced (0, 2));
+            area.removeFromLeft (8);
+        }
         if (! info.steps.empty())
             stepRow.setBounds (area.removeFromBottom (26).withTrimmedTop (4));
         if (! pads.empty())
@@ -479,6 +499,7 @@ private:
     const ModuleStyle& style;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<PadButton>> pads;
+    std::unique_ptr<DeviceDisplay> display;
     std::vector<int> steps;
     StepRow stepRow;
     PaintedButton power, remove;
@@ -501,12 +522,12 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
 
     section.addItem ("All", 1);
     for (const auto& [kind, title] : { std::pair (DeviceKind::instrument, "Instruments"), std::pair (DeviceKind::notes, "Note machines"), std::pair (DeviceKind::effect, "Effects") })
-        if (std::any_of (deviceCatalogue().begin(), deviceCatalogue().end(), [&] (const auto& info) { return info.module == module && info.kind == kind; }))
+        if (std::any_of (deviceCatalogue().begin(), deviceCatalogue().end(), [&] (const auto& info) { return offers (module, info) && info.kind == kind; }))
             section.addItem (title, 2 + (int) kind);
     section.addSeparator();
     juce::StringArray sections;
     for (const auto& info : deviceCatalogue())
-        if (info.module == module)
+        if (offers (module, info))
             sections.addIfNotAlreadyThere (info.section);
     section.addItemList (sections, 10);
     section.setSelectedId (1, juce::dontSendNotification);
@@ -539,13 +560,14 @@ void Catalogue::filter()
             const auto all = info.name + " " + info.section + " " + info.category + " " + info.blurb;
             const bool matches = std::all_of (words.begin(), words.end(), [&] (const auto& word) { return all.containsIgnoreCase (word); });
             const int id = section.getSelectedId();
-            if (info.module == module && matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
+            if (offers (module, info) && matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
                 shown.push_back (&info);
         }
     };
     find (false);
     if (shown.empty())
         find (true);   // it may be under another heading
+    std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->module == module; });
     // Names that start with what was typed come first.
     if (! words.isEmpty())
         std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->name.startsWithIgnoreCase (words[0]); });
@@ -574,7 +596,7 @@ void Catalogue::paintListBoxItem (int row, juce::Graphics& g, int width, int hei
     const auto& info = *shown[(size_t) row];
     if (selected)
         g.fillAll (Colours::raised);
-    const auto accent = styleOf (module).accent;
+    const auto accent = styleOf (info.module).accent;
     g.setColour (accent.withAlpha (selected ? 1.0f : 0.45f));
     g.fillRect (0, 6, 2, height - 12);
     auto area = juce::Rectangle<int> (width, height).withTrimmedLeft (12).withTrimmedRight (8).reduced (0, 4);
@@ -616,6 +638,13 @@ void Catalogue::resized()
     top.removeFromRight (6);
     search.setBounds (top);
     list.setBounds (area);
+}
+
+//==============================================================================
+juce::String Catalogue::getInvitation() const
+{
+    return module == "echo" ? "Drag a vocal machine here, or double-click one in the list. Echo Channel is a good first one."
+                            : "Drag a machine here, or double-click one in the list.";
 }
 
 //==============================================================================
@@ -733,7 +762,7 @@ void Rack::paint (juce::Graphics& g)
     {
         g.setColour (Colours::muted);
         g.setFont (font (15.0f));
-        g.drawText ("Drag a machine here, or double-click one in the list.", viewport.getBounds(), juce::Justification::centred, true);
+        g.drawText (catalogue.getInvitation(), viewport.getBounds(), juce::Justification::centred, true);
     }
 }
 

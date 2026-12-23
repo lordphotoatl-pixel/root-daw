@@ -438,8 +438,8 @@ public:
         const auto hit = findHit (e.getPosition());
         if (hit.clip != 0)
         {
-            if (const auto* clip = owner.c.session.getProject().findClip (hit.clip); clip != nullptr && clip->isNotes)
-                owner.c.view.openDock (ViewState::kNotes);
+            if (const auto* clip = owner.c.session.getProject().findClip (hit.clip); clip != nullptr)
+                owner.c.view.openDock (clip->isNotes ? ViewState::kNotes : ViewState::kPitch);
         }
         else if (addNoteClipAt (owner.c, owner.c.view.selectedTrack, owner.timeAt (e.x)) != 0)
             owner.c.view.openDock (ViewState::kNotes);
@@ -492,6 +492,8 @@ private:
         {
             if (const auto* clip = owner.c.session.getProject().findClip (drag.clip); clip != nullptr && clip->isNotes)
                 menu.addItem ("Edit notes", [this] { owner.c.view.openDock (ViewState::kNotes); });
+            else
+                menu.addItem ("Edit pitch", [this] { owner.c.view.openDock (ViewState::kPitch); });
             menu.addItem ("Split at the playhead    S", canEdit, false, [this] { owner.splitAtPlayhead(); });
             menu.addItem ("Duplicate    Ctrl+D", canEdit, false, [this] { owner.duplicateSelection(); });
             menu.addItem ("Delete    Del", canEdit, false, [this] { owner.deleteSelection(); });
@@ -550,7 +552,7 @@ private:
         const auto wave = body.withTrimmedTop (17.0f).reduced (0.0f, 2.0f);
         if (clip.isNotes)
             paintNotes (g, clip, wave, colour.brighter (0.25f), dirty);
-        else if (const auto audio = owner.c.session.getAudio (clip.file))
+        else if (const auto audio = owner.c.session.getSound (clip))
         {
             juce::RectangleList<float> columns;
             const int first = juce::jmax (dirty.getX(), (int) std::floor (body.getX()) + 1);
@@ -728,6 +730,7 @@ Timeline::Timeline (Context context)
     addAndMakeVisible (vertical);
     addChildComponent (*playhead);
 
+    c.view.wheelTimeline = [this] (int x, const juce::ModifierKeys& mods, const juce::MouseWheelDetails& wheel) { moveBy (x, mods, wheel); };
     addButton.onClick = [this] { addTrack(); };
     addButton.setTooltip ("Add an empty track (Ctrl+T)");
     horizontal.setAutoHide (false);
@@ -812,8 +815,14 @@ void Timeline::timerCallback()
         double start = 0.0;
         if (recording && c.session.getRecordingStart (start))
         {
-            const int left = juce::jmax (0, (int) xFor (c.playheadSeconds()) - 40);
-            lanes->repaint (left, 0, 60, lanes->getHeight());
+            const double now = c.playheadSeconds(), before = std::exchange (drawnUpTo, now);
+            if (now < before)
+                lanes->repaint();   // round the loop again: what's drawn is the last take
+            else
+            {
+                const int left = juce::jmax (0, (int) xFor (before) - 40);
+                lanes->repaint (left, 0, (int) xFor (now) + 20 - left, lanes->getHeight());
+            }
         }
     }
 }
@@ -878,10 +887,14 @@ void Timeline::zoomToFit()
 
 void Timeline::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    const auto position = e.getEventRelativeTo (lanes.get()).getPosition();
-    if (e.mods.isCtrlDown())
-        zoom (std::pow (2.0, wheel.deltaY * 1.5), juce::jmax (0, position.x));
-    else if (e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
+    moveBy (juce::jmax (0, e.getEventRelativeTo (lanes.get()).x), e.mods, wheel);
+}
+
+void Timeline::moveBy (int x, const juce::ModifierKeys& mods, const juce::MouseWheelDetails& wheel)
+{
+    if (mods.isCtrlDown())
+        zoom (std::pow (2.0, wheel.deltaY * 1.5), x);
+    else if (mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
         scrollTo (c.view.scrollSeconds - (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY) * 400.0 / c.view.pixelsPerSecond);
     else
         vertical.setCurrentRangeStart (vertical.getCurrentRangeStart() - wheel.deltaY * 240.0);
@@ -1044,6 +1057,7 @@ void Timeline::resized()
     addButton.setBounds (12, (int) headers.size() * kTrackHeight - c.view.scrollY + 10, kHeaderWidth - 24, 26);
     updateScrollBars();
     placePlayhead();
+    c.view.lanesLeft = getX() + kHeaderWidth;
 }
 
 } // namespace root

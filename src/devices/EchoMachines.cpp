@@ -1,5 +1,6 @@
 #include "EchoMachines.h"
 #include "Ranges.h"
+#include "Scales.h"
 
 namespace root
 {
@@ -8,34 +9,6 @@ using namespace dsp;
 
 namespace
 {
-
-constexpr const char* kScaleNames = "Major|Minor|Pentatonic|Blues|All notes";
-constexpr std::array<std::uint16_t, 5> kScales { 0b101010110101, 0b010110101101, 0b010010101001, 0b010011101001, 0b111111111111 };   // bit 0 = the key itself
-
-bool inScale (int note, int key, int scale)    { return (kScales[(size_t) scale] >> (((note - key) % 12 + 12) % 12)) & 1; }
-
-int nearestInScale (float note, int key, int scale)
-{
-    int best = juce::roundToInt (note);
-    float distance = 100.0f;
-    for (int candidate = (int) note - 6; candidate <= (int) note + 7; ++candidate)
-        if (inScale (candidate, key, scale) && std::abs ((float) candidate - note) < distance)
-        {
-            distance = std::abs ((float) candidate - note);
-            best = candidate;
-        }
-    return best;
-}
-
-/** Counts notes of the scale up or down from one. */
-int stepInScale (int note, int steps, int key, int scale)
-{
-    const int direction = steps < 0 ? -1 : 1;
-    for (int left = std::abs (steps); left > 0;)
-        if (note += direction; inScale (note, key, scale))
-            --left;
-    return note;
-}
 
 float decibels (float gain)    { return 20.0f * std::log10 (std::max (gain, 1.0e-6f)); }
 float gainOf (float db)        { return std::pow (10.0f, db * 0.05f); }
@@ -90,7 +63,7 @@ public:
                     const float note = frequencyToNote (hz);
                     // Holds on to the note it chose until the voice is clearly nearer another, so it doesn't flutter between two.
                     const int nearest = nearestInScale (note, root, notes);
-                    if (target == 0 || ! inScale (target, root, notes) || std::abs (note - (float) nearest) + 0.15f < std::abs (note - (float) target))
+                    if (target == 0 || ! inScale (target, root, notes) || std::abs (note - (float) nearest) + 0.3f < std::abs (note - (float) target))
                     {
                         target = nearest;
                         settled = 0;
@@ -311,17 +284,19 @@ public:
                 {
                     const float note = frequencyToNote (hz);
                     if (const int nearest = nearestInScale (note, root, notes);
-                        sung == 0 || ! inScale (sung, root, notes) || std::abs (note - (float) nearest) + 0.2f < std::abs (note - (float) sung))
+                        sung == 0 || ! inScale (sung, root, notes) || std::abs (note - (float) nearest) + 0.3f < std::abs (note - (float) sung))
                         sung = nearest;
                     shown[0].store (note, std::memory_order_relaxed);
                     for (size_t s = 0; s < 4; ++s)
                     {
+                        shown[s + 1].store (choice[s] > 0 ? note + singers[s].move : 0.0f, std::memory_order_relaxed);
                         singers[s].drift += 0.06f * (singers[s].random.bipolar() - singers[s].drift);
                         singers[s].wanted = (float) (stepInScale (sung, kDegrees[(size_t) choice[s]], root, notes) - sung);
                     }
                 }
                 else
-                    shown[0].store (0.0f, std::memory_order_relaxed);
+                    for (auto& value : shown)
+                        value.store (0.0f, std::memory_order_relaxed);
             }
             dry[0].write (left[i]);
             dry[1].write (right[i]);

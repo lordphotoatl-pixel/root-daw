@@ -381,6 +381,20 @@ void Theme::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int he
 void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float low, float high,
                               juce::Slider::SliderStyle style, juce::Slider& slider)
 {
+    if (style == juce::Slider::LinearHorizontal)
+    {
+        // Filled from where it does nothing, so it's plain which way it has been moved.
+        const float middle = (float) y + (float) height * 0.5f, alpha = slider.isEnabled() ? 1.0f : 0.4f;
+        const float rest = slider.isDoubleClickReturnEnabled() ? (float) slider.getPositionOfValue (slider.getDoubleClickReturnValue()) : (float) x;
+        g.setColour (juce::Colour (0xff343b44).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle ((float) x, middle - 1.5f, (float) width, 3.0f, 1.5f);
+        g.fillRect (rest - 0.5f, middle - 5.0f, 1.0f, 10.0f);
+        g.setColour (slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (alpha));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (rest, position), middle - 1.5f, juce::jmax (rest, position), middle + 1.5f));
+        g.setColour (juce::Colour (0xffc9ced6).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 16.0f).withCentre ({ position, middle }), 2.0f);
+        return;
+    }
     if (style != juce::Slider::LinearVertical)
         return LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, position, low, high, style, slider);
 

@@ -455,7 +455,9 @@ void testTakes (const juce::File& folder)
     // Use the middle of an earlier take. The clip on the track gives way, and all of it is one undo step.
     const auto takes = session.getProject().findTrack (vox)->takes;
     session.edit ([&] (Project& p) { CHECK (p.useTake (vox, takes[1].id, 1.2, 1.6) != 0 && p.useTake (vox, takes[1].id, 5.0, 6.0) == 0); });
-    CHECK (session.getProject().findTrack (vox)->clips.size() >= 3);
+    CHECK (session.getProject().findTrack (vox)->clips.size() == 4);
+    session.edit ([&] (Project& p) { p.useTake (vox, takes[2].id, 1.2, 1.4); p.useTake (vox, takes[2].id, 1.4, 1.6); });   // back again: the cuts heal
+    CHECK (session.getProject().findTrack (vox)->clips.size() == 2 && near (session.getProject().findTrack (vox)->clips[1].length, 1.0, 1.0e-9));
     CHECK (session.save().wasOk() && session.openProject (session.getProjectFile()).wasOk());
     waitFor (session);
     CHECK (session.getProject().tracks[1].takes.size() == 4 && session.getAudio (session.getProject().tracks[1].takes[1].file) != nullptr);

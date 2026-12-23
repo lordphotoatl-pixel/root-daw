@@ -369,7 +369,7 @@ void MainView::globalFocusChanged (juce::Component* focused)
 
 void MainView::mouseDown (const juce::MouseEvent& e)
 {
-    notesClicked = e.originalComponent != nullptr && (e.originalComponent == &dock.getNotes() || dock.getNotes().isParentOf (e.originalComponent));
+    dockClicked = e.originalComponent != nullptr && dock.isParentOf (e.originalComponent);
 }
 
 //==============================================================================
@@ -435,7 +435,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
         if (juce::String (kTypingKeys).containsChar (letter))
             return true;
     }
-    if (notesClicked && dock.isVisible() && dock.getPage() == ViewState::kNotes && dock.getNotes().handleKey (key))
+    if (dockClicked && dock.isVisible() && dock.handleKey (key))
         return true;
 
     if (is (juce::KeyPress::spaceKey))                              togglePlay();

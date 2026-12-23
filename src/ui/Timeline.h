@@ -56,6 +56,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void scrollBarMoved (juce::ScrollBar*, double newStart) override;
     void timerCallback() override;
+    void moveBy (int x, const juce::ModifierKeys&, const juce::MouseWheelDetails&);
     void updateScrollBars();
     void scrollTo (double seconds);
     void placePlayhead();
@@ -72,7 +73,7 @@ private:
     juce::TextButton addButton { "Add track" };
     juce::ScrollBar horizontal { false }, vertical { true };
     int dropTrack = -1;
-    double dropTime = 0.0;
+    double dropTime = 0.0, drawnUpTo = 0.0;
     int ticks = 0;
 };
 

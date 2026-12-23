@@ -76,7 +76,7 @@ private:
     juce::MidiDeviceListConnection midiDevices = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
     std::map<int, int> typedKeys;                // computer key to the pitch it's playing
     int typingOctave = 4;
-    bool notesClicked = false;                   // the piano roll was the last thing clicked
+    bool dockClicked = false;                   // the bottom panel was the last thing clicked
 };
 
 } // namespace root

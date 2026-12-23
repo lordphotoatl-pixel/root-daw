@@ -13,6 +13,7 @@ struct Note
     double start = 0.0, length = 0.25;
     int pitch = 60;
     float velocity = 0.8f;
+    bool operator== (const Note&) const = default;
 };
 
 /** One sung note in a recording. Times are in seconds from the start of the file. */
@@ -70,6 +71,7 @@ struct Project
 
     juce::String name { "Untitled" };
     double bpm = 120.0;
+    int key = 0, scale = 0;                      // the song's key, for tuning: 0 is C, and see kScaleNames
     int beatsPerBar = 4, beatUnit = 4;
     bool loopOn = false;
     double loopStart = 0.0, loopEnd = 8.0;

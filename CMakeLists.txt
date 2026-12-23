@@ -78,6 +78,9 @@ target_sources(Root PRIVATE
     src/ui/Mixer.cpp
     src/ui/Rack.cpp
     src/ui/Notes.cpp
+    src/ui/Display.cpp
+    src/ui/PitchEditor.cpp
+    src/ui/Echo.cpp
     src/ui/Dock.cpp
     src/ui/MainView.cpp)
 

@@ -57,7 +57,7 @@ public:
     /** How many samples late the sound comes out. The mixer plays the track that much early to make up for it. */
     virtual int latency() const noexcept    { return 0; }
     /** What the device's display shows, such as the note being sung. Written by the audio thread. */
-    std::array<std::atomic<float>, 4> shown {};
+    std::array<std::atomic<float>, 6> shown {};
     /** Up to kMaxBlock samples, in place. Values run from 0 to 1 and are already smoothed. */
     virtual void process (float* left, float* right, int numSamples, const float* values, const int* steps, const PlayContext&) noexcept
     {

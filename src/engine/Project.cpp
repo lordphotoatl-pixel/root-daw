@@ -107,6 +107,10 @@ int Project::addDevice (int trackId, const juce::String& type, int index)
     }
     auto device = makeDeviceState (*info);
     device.id = nextId++;
+    if (info->module == "echo")   // starts in the song's key
+        for (const auto& [param, value, last] : { std::tuple ("key", key, 11), std::tuple ("scale", scale, 4) })
+            if (const int knob = info->findParam (param); knob >= 0)
+                device.values[(size_t) knob] = (float) value / (float) last;
     const int id = device.id;
     chain->insert (chain->begin() + juce::jlimit (0, (int) chain->size(), index), std::move (device));
     return id;
@@ -222,10 +226,34 @@ int Project::useTake (int trackId, int takeId, double from, double to)
             clip.gainDb = used.gainDb;
             break;
         }
-    clip.id = nextId++;
     clip.offset += from - clip.start;
     clip.start = from;
     clip.length = to - from;
+
+    // Next to more of the same take, it becomes one clip again, so trying things out doesn't leave a trail of cuts.
+    const auto carriesOn = [&] (const Clip& used)
+    {
+        return used.isNotes == clip.isNotes && used.file == clip.file && used.name == clip.name && used.notes == clip.notes && used.tuning == clip.tuning
+                && std::abs (used.gainDb - clip.gainDb) < 1.0e-4f && std::abs ((used.start - used.offset) - (clip.start - clip.offset)) < 1.0e-6
+                && used.end() > clip.start - 1.0e-6 && used.start < clip.end() + 1.0e-6;
+    };
+    for (bool grew = true; std::exchange (grew, false);)
+        for (const auto& used : track->clips)
+            if (carriesOn (used) && (used.start < clip.start - 1.0e-9 || used.end() > clip.end() + 1.0e-9))
+            {
+                const double start = juce::jmin (clip.start, used.start), end = juce::jmax (clip.end(), used.end());
+                if (used.start <= start)
+                    clip.fadeIn = used.fadeIn;
+                if (used.end() >= end)
+                    clip.fadeOut = used.fadeOut;
+                clip.offset -= clip.start - start;
+                clip.start = start;
+                clip.length = end - start;
+                clip.id = used.id;
+                grew = true;
+            }
+    if (clip.id == takeId)
+        clip.id = nextId++;
     const int id = clip.id;
     placeClip (*track, std::move (clip));
     return id;
@@ -233,22 +261,22 @@ int Project::useTake (int trackId, int takeId, double from, double to)
 
 void Project::setTempo (double newBpm)
 {
-    const double scale = bpm / newBpm;
+    const double stretch = bpm / newBpm;
     bpm = newBpm;
-    loopStart *= scale;   // the loop keeps to its bars too
-    loopEnd *= scale;
+    loopStart *= stretch;   // the loop keeps to its bars too
+    loopEnd *= stretch;
     for (auto& track : tracks)
     {
         for (auto& take : track.takes)
             if (take.isNotes)
                 for (double* time : { &take.start, &take.offset, &take.length })
-                    *time *= scale;
+                    *time *= stretch;
         std::vector<Clip> moved;
         for (auto& clip : track.clips)
             if (clip.isNotes)
             {
                 for (double* time : { &clip.start, &clip.offset, &clip.length })
-                    *time *= scale;
+                    *time *= stretch;
                 moved.push_back (clip);
             }
         if (moved.size() == track.clips.size())
@@ -357,6 +385,8 @@ juce::String Project::toJson (const juce::File& folder) const
     top->setProperty ("version", 3);
     top->setProperty ("name", name);
     top->setProperty ("bpm", bpm);
+    top->setProperty ("key", key);
+    top->setProperty ("scale", scale);
     top->setProperty ("beatsPerBar", beatsPerBar);
     top->setProperty ("beatUnit", beatUnit);
     top->setProperty ("loopOn", loopOn);
@@ -475,6 +505,8 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     Project project;
     project.name        = document["name"].toString();
     project.bpm         = readNumber (document, "bpm", 120.0, 20.0, 400.0);
+    project.key         = (int) readNumber (document, "key", 0, 0, 11);
+    project.scale       = (int) readNumber (document, "scale", 0, 0, 4);
     project.beatsPerBar = (int) readNumber (document, "beatsPerBar", 4, 1, 32);
     project.beatUnit    = juce::nextPowerOfTwo ((int) readNumber (document, "beatUnit", 4, 1, 32));
     project.loopOn      = document["loopOn"];

@@ -32,17 +32,18 @@ private:
     juce::Colour colour;
 };
 
-Dock::Dock (Context context) : mixer (context), notes (context), kiln (context, "kiln")
+Dock::Dock (Context context) : mixer (context), notes (context), kiln (context, "kiln"), echo (context)
 {
     add ("Mixer", "Levels, pan and meters (1)", Colours::muted, mixer);
     add ("Notes", "Piano roll for the selected note clip (2)", Colours::muted, notes);
     add ("Kiln", "Instruments and effects for the selected track (3)", Colours::kiln, kiln);
+    add ("Echo", "Vocals for the selected track: tuning, takes and effects (4)", Colours::echo, echo, &echo.getSwitch());
     show (0);
 }
 
 Dock::~Dock() = default;
 
-void Dock::add (const juce::String& name, const juce::String& tooltip, juce::Colour colour, juce::Component& panel)
+void Dock::add (const juce::String& name, const juce::String& tooltip, juce::Colour colour, juce::Component& panel, juce::Component* extras)
 {
     auto tab = std::make_unique<Tab> (name, tooltip, colour);
     tab->onClick = [this, index = (int) pages.size()]
@@ -53,7 +54,9 @@ void Dock::add (const juce::String& name, const juce::String& tooltip, juce::Col
     };
     addAndMakeVisible (*tab);
     addChildComponent (panel);
-    pages.push_back ({ std::move (tab), &panel });
+    if (extras != nullptr)
+        addChildComponent (extras);
+    pages.push_back ({ std::move (tab), &panel, extras });
 }
 
 void Dock::show (int page)
@@ -63,12 +66,24 @@ void Dock::show (int page)
         kiln.showInstruments();
         page = ViewState::kKiln;
     }
+    if (page == ViewState::kPitch || page == ViewState::kTakes)
+    {
+        echo.showView (page == ViewState::kPitch ? 1 : 2);
+        page = ViewState::kEcho;
+    }
     current = juce::jlimit (0, (int) pages.size() - 1, page);
     for (int i = 0; i < (int) pages.size(); ++i)
     {
         pages[(size_t) i].tab->setToggleState (i == current, juce::dontSendNotification);
         pages[(size_t) i].panel->setVisible (i == current);
+        if (auto* extras = pages[(size_t) i].extras)
+            extras->setVisible (i == current);
     }
+}
+
+bool Dock::handleKey (const juce::KeyPress& key)
+{
+    return current == ViewState::kNotes ? notes.handleKey (key) : current == ViewState::kEcho && echo.handleKey (key);
 }
 
 void Dock::paint (juce::Graphics& g)
@@ -85,6 +100,9 @@ void Dock::resized()
         page.tab->setBounds (tabs.removeFromLeft (84));
         page.panel->setBounds (area);
     }
+    for (auto& page : pages)
+        if (page.extras != nullptr)
+            page.extras->setTopLeftPosition (tabs.getX() + 20, tabs.getY());
 }
 
 } // namespace root

@@ -1,0 +1,293 @@
+#include "Display.h"
+
+namespace root
+{
+
+void drawGlow (juce::Graphics& g, const juce::Path& path, juce::Colour colour, float thickness)
+{
+    for (const auto& [width, alpha] : { std::pair (thickness * 5.0f, 0.07f), std::pair (thickness * 2.8f, 0.14f), std::pair (thickness, 1.0f) })
+    {
+        g.setColour (colour.withMultipliedAlpha (alpha));
+        g.strokePath (path, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+
+juce::String noteName (int pitch)    { return juce::MidiMessage::getMidiNoteName (pitch, true, true, 4); }
+
+static void paintGlass (juce::Graphics& g, juce::Rectangle<float> area, const ModuleStyle& style)
+{
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff05080b), 0.0f, area.getY(), style.plate.withMultipliedBrightness (0.42f), 0.0f, area.getBottom(), false));
+    g.fillRoundedRectangle (area, 3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.7f));
+    g.drawRoundedRectangle (area.reduced (0.5f), 3.0f, 1.0f);
+}
+
+/** The last few seconds of a few numbers. */
+template <size_t Lines>
+struct History
+{
+    static constexpr int kLength = 96;
+    std::array<std::array<float, kLength>, Lines> values {};
+    int at = 0;
+
+    void push (const std::array<float, Lines>& next)
+    {
+        for (size_t i = 0; i < Lines; ++i)
+            values[i][(size_t) at] = next[i];
+        at = (at + 1) % kLength;
+    }
+    float get (size_t line, int index) const    { return values[line][(size_t) ((at + index) % kLength)]; }
+};
+
+//==============================================================================
+/** Pitch over time: what was sung, faint, and what comes out, bright. With harmonies, every singer gets a line. */
+class PitchDisplay : public DeviceDisplay
+{
+public:
+    PitchDisplay (const ModuleStyle& s, bool harmony) : style (s), voices (harmony)    {}
+
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        std::array<float, 5> next {};
+        for (size_t i = 0; i < 5; ++i)
+            next[i] = on ? shown[i] : 0.0f;
+        const float sung = next[voices ? 0 : 1];
+        const bool quiet = sung <= 0.0f;
+        silence = quiet ? silence + 1 : 0;
+        if (silence > History<5>::kLength)
+            return;   // nothing left to scroll
+        history.push (next);
+        if (! quiet)
+        {
+            last = sung;
+            const float span = kSpan (voices);
+            if (centre <= 0.0f || std::abs (sung - centre) > span)
+                centre = sung;
+            centre += (std::abs (sung - centre) > span * 0.3f ? 0.12f : 0.01f) * (sung - centre);
+        }
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().toFloat();
+        paintGlass (g, area, style);
+        g.reduceClipRegion (getLocalBounds().reduced (1));
+        const float span = kSpan (voices), row = area.getHeight() / (2.0f * span);
+        const auto yFor = [&] (float note) { return area.getCentreY() - (note - centre) * row; };
+        if (centre > 0.0f)
+        {
+            g.setFont (font (11.0f));
+            for (int note = (int) std::ceil (centre - span); note <= (int) std::floor (centre + span); ++note)
+            {
+                g.setColour (style.ink.withAlpha (note % 12 == 0 ? 0.22f : 0.09f));
+                g.fillRect (area.getX(), yFor ((float) note), area.getWidth(), 1.0f);
+                if (row > 10.0f || note % 12 == 0)
+                {
+                    g.setColour (style.ink.withAlpha (0.4f));
+                    g.drawText (noteName (note), juce::Rectangle<float> (4.0f, yFor ((float) note) - 6.0f, 30.0f, 12.0f), juce::Justification::centredLeft, false);
+                }
+            }
+        }
+        const auto trace = [&] (size_t line)
+        {
+            juce::Path path;
+            float before = 0.0f;
+            for (int i = 0; i < History<5>::kLength; ++i)
+            {
+                const float note = history.get (line, i), x = area.getWidth() * (float) i / (History<5>::kLength - 1);
+                if (note > 0.0f && before > 0.0f && std::abs (note - before) < 4.0f)
+                    path.lineTo (x, yFor (note));
+                else if (note > 0.0f)
+                    path.startNewSubPath (x, yFor (note));
+                before = note;
+            }
+            return path;
+        };
+        if (voices)
+        {
+            for (size_t v = 4; v >= 1; --v)
+                drawGlow (g, trace (v), style.accent.withRotatedHue (0.05f * (float) v).withAlpha (0.75f), 1.3f);
+            drawGlow (g, trace (0), juce::Colours::white, 1.8f);
+        }
+        else
+        {
+            g.setColour (style.ink.withAlpha (0.4f));
+            g.strokePath (trace (0), juce::PathStrokeType (1.2f));
+            drawGlow (g, trace (1), style.accent, 1.8f);
+        }
+
+        const bool singing = silence < 8 && last > 0.0f;
+        const int note = juce::roundToInt (last), cents = juce::roundToInt ((last - (float) note) * 100.0f);
+        g.setFont (font (20.0f, Weight::semibold));
+        g.setColour (singing ? juce::Colours::white : style.ink.withAlpha (0.35f));
+        const auto corner = area.reduced (8.0f, 5.0f);
+        g.drawText (singing ? noteName (note) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")), corner.withHeight (20.0f), juce::Justification::topRight, false);
+        if (singing && ! voices)
+        {
+            g.setFont (font (12.0f));
+            g.setColour (style.ink.withAlpha (0.7f));
+            g.drawText ((cents > 0 ? "+" : "") + juce::String (cents) + " cents", corner.withTrimmedTop (20.0f).withHeight (14.0f), juce::Justification::topRight, false);
+        }
+    }
+
+private:
+    static float kSpan (bool many)    { return many ? 11.0f : 4.0f; }
+    const ModuleStyle& style;
+    const bool voices;
+    History<5> history;
+    float centre = 0.0f, last = 0.0f;
+    int silence = 1000;
+};
+
+//==============================================================================
+/** How far the compressor, the de-esser and the gate are turning the voice down, hanging from the top. */
+class ReductionDisplay : public DeviceDisplay
+{
+public:
+    explicit ReductionDisplay (const ModuleStyle& s) : style (s)    {}
+
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        std::array<float, 3> next {};
+        for (size_t i = 0; i < 3; ++i)
+            next[i] = on ? juce::jmin (0.0f, shown[i]) : 0.0f;
+        idle = std::any_of (next.begin(), next.end(), [] (float x) { return x < -0.05f; }) ? 0 : idle + 1;
+        if (idle > History<3>::kLength)
+            return;
+        history.push (next);
+        for (size_t i = 0; i < 3; ++i)
+            held[i] = juce::jmin (next[i], held[i] * 0.9f);
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().toFloat();
+        paintGlass (g, area, style);
+        g.reduceClipRegion (getLocalBounds().reduced (1));
+        const auto yFor = [&] (float db) { return 2.0f + std::sqrt (juce::jlimit (0.0f, 1.0f, -db / 24.0f)) * (area.getHeight() - 24.0f); };
+        g.setFont (font (11.0f));
+        for (const int db : { 3, 6, 12, 24 })
+        {
+            g.setColour (style.ink.withAlpha (0.09f));
+            g.fillRect (0.0f, yFor ((float) -db), area.getWidth(), 1.0f);
+            g.setColour (style.ink.withAlpha (0.4f));
+            g.drawText (juce::String (-db), juce::Rectangle<float> (4.0f, yFor ((float) -db) - 12.0f, 24.0f, 12.0f), juce::Justification::centredLeft, false);
+        }
+        const std::array<juce::Colour, 3> colours { style.accent, juce::Colour (0xffb99cff), style.ink.withAlpha (0.45f) };
+        for (const size_t line : { (size_t) 2, (size_t) 0, (size_t) 1 })
+        {
+            juce::Path path;
+            for (int i = 0; i < History<3>::kLength; ++i)
+            {
+                const juce::Point<float> point (area.getWidth() * (float) i / (History<3>::kLength - 1), yFor (history.get (line, i)));
+                if (i == 0) path.startNewSubPath (point); else path.lineTo (point);
+            }
+            auto fill = path;
+            fill.lineTo (area.getWidth(), 0.0f);
+            fill.lineTo (0.0f, 0.0f);
+            fill.closeSubPath();
+            g.setColour (colours[line].withMultipliedAlpha (0.14f));
+            g.fillPath (fill);
+            drawGlow (g, path, colours[line], 1.4f);
+        }
+        auto row = area.reduced (6.0f, 3.0f).removeFromBottom (16.0f);
+        const float width = row.getWidth() / 3.0f;
+        g.setFont (font (12.0f, Weight::medium));
+        for (const auto& [line, name] : { std::pair ((size_t) 0, "Comp"), std::pair ((size_t) 1, "Ess"), std::pair ((size_t) 2, "Gate") })
+        {
+            g.setColour (colours[line].withAlpha (1.0f));
+            g.drawText (juce::String (name) + " " + juce::String (juce::roundToInt (held[line])), row.removeFromLeft (width), juce::Justification::centred, false);
+        }
+    }
+
+private:
+    const ModuleStyle& style;
+    History<3> history;
+    std::array<float, 3> held {};
+    int idle = 1000;
+};
+
+//==============================================================================
+/** Rings spreading out over dark water: one for every echo, and a haze for the room. */
+class SpaceDisplay : public DeviceDisplay
+{
+public:
+    explicit SpaceDisplay (const ModuleStyle& s) : style (s)    {}
+
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        const float echo = on ? shown[0] : 0.0f, room = on ? shown[1] : 0.0f;
+        slow += 0.25f * (echo - slow);
+        if (echo > 0.004f && echo > slow * 1.12f && sinceRing > 3)
+        {
+            rings[(size_t) next] = { 0.0f, juce::jlimit (0.15f, 1.0f, std::sqrt (echo) * 1.6f), side };
+            next = (next + 1) % (int) rings.size();
+            side = -side;
+            sinceRing = 0;
+        }
+        ++sinceRing;
+        const float target = juce::jlimit (0.0f, 1.0f, std::sqrt (juce::jmax (0.0f, room)) * 1.5f);
+        haze += (target > haze ? 0.5f : 0.08f) * (target - haze);
+        bool alive = haze > 0.004f;
+        for (auto& ring : rings)
+            if (ring.level > 0.0f)
+            {
+                ring.age += 1.0f / 30.0f;
+                if (ring.age > 2.4f)
+                    ring.level = 0.0f;
+                alive = true;
+            }
+        if (alive || std::exchange (wasAlive, alive))
+            repaint();
+        wasAlive = alive;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().toFloat();
+        paintGlass (g, area, style);
+        g.reduceClipRegion (getLocalBounds().reduced (1));
+        const auto centre = area.getCentre();
+        const float size = area.getWidth() * 0.62f;
+        if (haze > 0.004f)
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto middle = centre.translated ((float) (i - 1) * size * 0.45f, (i == 1 ? -0.08f : 0.1f) * size);
+                g.setGradientFill (juce::ColourGradient (style.accent.withRotatedHue (0.06f * (float) (i - 1)).withAlpha (haze * 0.34f), middle, style.accent.withAlpha (0.0f), middle.translated (size * (0.5f + 0.25f * haze), 0.0f), true));
+                g.fillRect (area);
+            }
+        for (const auto& ring : rings)
+        {
+            if (ring.level <= 0.0f)
+                continue;
+            const float radius = size * (0.06f + 0.42f * std::sqrt (ring.age)), alpha = ring.level * std::pow (1.0f - ring.age / 2.4f, 1.6f);
+            juce::Path path;
+            path.addEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 1.15f).withCentre (centre.translated (ring.side * size * 0.2f, 0.0f)));
+            drawGlow (g, path, style.accent.brighter (0.4f).withAlpha (alpha), 1.4f);
+        }
+        g.setColour (style.accent.brighter (0.6f).withAlpha (0.35f + 0.5f * haze));
+        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (centre));
+    }
+
+private:
+    struct Ring { float age = 0.0f, level = 0.0f, side = 0.0f; };
+    const ModuleStyle& style;
+    std::array<Ring, 14> rings {};
+    int next = 0, sinceRing = 100;
+    float slow = 0.0f, haze = 0.0f, side = 1.0f;
+    bool wasAlive = false;
+};
+
+//==============================================================================
+std::unique_ptr<DeviceDisplay> makeDisplay (const juce::String& name, const ModuleStyle& style)
+{
+    if (name == "pitch")      return std::make_unique<PitchDisplay> (style, false);
+    if (name == "voices")     return std::make_unique<PitchDisplay> (style, true);
+    if (name == "reduction")  return std::make_unique<ReductionDisplay> (style);
+    if (name == "space")      return std::make_unique<SpaceDisplay> (style);
+    return {};
+}
+
+} // namespace root

@@ -766,9 +766,8 @@ void Session::finishRecording()
                         best = i;
                     track.takes.push_back (takes[i]);
                 }
-                for (const size_t i : { (size_t) 0, best })    // the first holds the run-up to the loop
-                    if (i < takes.size() && (i == best || takes[0].start < takes[best].start))
-                        p.useTake (track.id, takes[i].id, takes[i].start, takes[i].end());
+                for (size_t i = 0; i < takes.size() && i <= best; ++i)    // so what a cut-short one lacks is there from the time before
+                    p.useTake (track.id, takes[i].id, takes[i].start, takes[i].end());
             };
             for (const auto& [trackId, data] : recorded)
             {
