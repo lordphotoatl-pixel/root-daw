@@ -13,7 +13,7 @@ cmake -B build -A x64
 cmake --build build --config Release
 ```
 
-CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`. GitHub Actions builds the Windows app and runs the tests on every push to `main`. Pushing a tag such as `v0.1.0` also publishes a release.
+CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`. Pushing a tag such as `v0.1.0` makes GitHub Actions build the Windows app, run the tests, check that the app starts and publish a release. Pull requests get the same checks without the release.
 
 ## How it fits together
 
