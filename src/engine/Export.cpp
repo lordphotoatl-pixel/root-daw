@@ -134,7 +134,7 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
             const int count = (int) juce::jmin ((juce::int64) block, (inTail ? latest : playing ? last : songEnd) - position);
             mixL.fill (0.0);
             mixR.fill (0.0);
-            const auto context = MixRenderer::contextAt (position, sampleRate, mix.bpm, playing);
+            const auto context = MixRenderer::contextAt (position, sampleRate, mix.bpm, playing, mix.beatsPerBar, mix.beatUnit);
             // Without a tail, what follows the end is only there to push the last of the song through the master.
             mixer.render (mix.tracks, context, position, count, playing || settings.tail, 1.0f, 0.0f, nullptr, 0, 0, NoteBuffer(), mixL.data(), mixR.data());
             mixer.processMaster (mix.master, context, position, count, mixL.data(), mixR.data());

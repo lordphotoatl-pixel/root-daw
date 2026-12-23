@@ -21,7 +21,7 @@ struct RenderParts
 std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate, const RenderParts& parts);
 RenderMaster buildMaster (const Project& project, double sampleRate, const RenderParts& parts);
 std::shared_ptr<TrackChannel> makeChannel (const Track& track);
-DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate);   // null if the type is unknown
+DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate, bool offline = false);   // null if the type is unknown
 
 /** The whole mix with channels and devices of its own, for rendering away from the live engine. */
 struct RenderMix
@@ -30,13 +30,15 @@ struct RenderMix
     RenderMaster master;
     float masterGain = 1.0f;
     double bpm = 120.0;
+    int beatsPerBar = 4, beatUnit = 4;
 };
 RenderMix buildMix (const Project& project, const AudioPool& pool, double sampleRate);
 
 /** The open project: editing, undo, files and recording. Message thread only.
     Sends a change message whenever the project, or anything about its state, has changed. */
 class Session : public juce::ChangeBroadcaster,
-                private juce::Timer
+                private juce::Timer,
+                private juce::ChangeListener
 {
 public:
     explicit Session (Engine& engine);
@@ -120,6 +122,15 @@ public:
         return found != devices.end() ? found->second->getShown (index) : 0.0f;
     }
 
+    /** The running device itself, for opening a plugin's own window. Null if there is none. */
+    DeviceNodePtr getDevice (int deviceId) const
+    {
+        const auto found = devices.find (deviceId);
+        return found != devices.end() ? found->second : nullptr;
+    }
+    /** Brings what other companies' plugins remember into the project. Call before saving or exporting. */
+    void capturePlugins();
+
     //==== Recording ===========================================================
     juce::Result startRecording (int countInBars);
     /** The track the keyboard plays, on top of any that are armed. */
@@ -148,6 +159,7 @@ public:
 
 private:
     void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void changed();
     void rebuild();
     void pushUndo();
@@ -157,6 +169,7 @@ private:
     void finishRecording();
     void tuneVoices();
     void writeRecovery();
+    void followPlugins();
     void followTouch();
     void writePoint (int trackId, const Control& control, float value);
     void say (const juce::String& message) const    { if (onMessage) onMessage (message); }
@@ -193,6 +206,7 @@ private:
     std::map<int, std::shared_ptr<TrackChannel>> channels;
     std::map<int, DeviceNodePtr> devices;
     std::map<std::pair<int, int>, std::shared_ptr<RouteState>> routes;
+    std::map<int, int> pluginLatency;
     int keysTrack = 0;
     std::set<juce::String> missing;
     int generation = 0, voiceGeneration = 0, jobsInFlight = 0, revision = 0;

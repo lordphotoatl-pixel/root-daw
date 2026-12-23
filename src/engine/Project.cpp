@@ -1,4 +1,5 @@
 #include "Project.h"
+#include "devices/Plugins.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -357,7 +358,7 @@ juce::String Project::getControlName (int, const Control& control) const
     const auto* device = findDeviceState (control.id);
     const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
     if (info == nullptr || ! juce::isPositiveAndBelow (control.index, (int) info->params.size()))
-        return "Knob";
+        return info != nullptr ? info->name : juce::String ("Knob");
     return info->name + ": " + info->params[(size_t) control.index].label;
 }
 
@@ -609,7 +610,7 @@ double Project::getLength() const
 }
 
 //==============================================================================
-static juce::var devicesToVar (const std::vector<DeviceState>& devices)
+juce::var devicesToVar (const std::vector<DeviceState>& devices)
 {
     juce::Array<juce::var> list;
     for (const auto& device : devices)
@@ -619,6 +620,12 @@ static juce::var devicesToVar (const std::vector<DeviceState>& devices)
             continue;
         auto* d = new juce::DynamicObject();
         d->setProperty ("type", device.type);
+        if (info->plugin)
+        {
+            d->setProperty ("plugin", device.plugin);
+            d->setProperty ("instrument", info->kind == DeviceKind::instrument);
+            d->setProperty ("state", device.pluginState);
+        }
         auto* values = new juce::DynamicObject();
         for (size_t i = 0; i < info->params.size() && i < device.values.size(); ++i)
             values->setProperty (info->params[i].id, device.values[i]);
@@ -694,10 +701,14 @@ static juce::var lanesToVar (const Project& project, const std::vector<AutoLane>
                     break;
                 place += info != nullptr ? 1 : 0;
             }
-            if (info == nullptr || ! juce::isPositiveAndBelow (control.index, (int) info->params.size()))
+            const bool known = info != nullptr && juce::isPositiveAndBelow (control.index, (int) info->params.size());
+            if (info == nullptr || ! (known || info->plugin))
                 continue;
             l->setProperty ("device", place);
-            l->setProperty ("param", info->params[(size_t) control.index].id);
+            if (known)
+                l->setProperty ("param", info->params[(size_t) control.index].id);
+            if (info->plugin)
+                l->setProperty ("index", control.index);   // for when the plugin isn't here to ask
         }
         else if (control.kind == Control::Kind::send)
         {
@@ -807,28 +818,40 @@ static double readNumber (const juce::var& object, const char* key, double fallb
     return juce::jlimit (low, high, (double) value);
 }
 
+std::optional<DeviceState> deviceFromVar (const juce::var& d)
+{
+    const auto type = d["type"].toString();
+    const auto* info = findDevice (type);
+    if (info == nullptr)
+        info = PluginStore::get().expect (type, d["plugin"].toString(), d["instrument"]);   // null for anything but a plugin
+    if (info == nullptr)
+        return {};
+    auto device = makeDeviceState (*info);
+    for (size_t p = 0; p < info->params.size() && p < device.values.size(); ++p)
+        device.values[p] = (float) readNumber (d["values"], info->params[p].id.toRawUTF8(), info->params[p].initial, 0.0, 1.0);
+    for (int s = 0; s < juce::jmin ((int) device.steps.size(), d["steps"].size()); ++s)
+        device.steps[(size_t) s] = juce::jlimit (0, info->stepNames.size(), (int) d["steps"][s]);
+    device.trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
+    device.bypass = d["bypass"];
+    device.pluginState = d["state"].toString();
+    return device;
+}
+
 /** Returns the ids of the chain as it was in the file, with 0 where a machine couldn't be read. */
 static std::vector<int> readDevices (Project& project, const juce::var& list, int trackId)
 {
     std::vector<int> ids;
+    auto& chain = *project.findChain (trackId);
+    const auto* track = project.findTrack (trackId);
     for (int i = 0; i < list.size(); ++i)
     {
-        const auto& d = list[i];
-        const auto* info = findDevice (d["type"].toString());
-        auto& chain = *project.findChain (trackId);
-        const auto* track = project.findTrack (trackId);
         ids.push_back (0);
-        if (info == nullptr || (int) chain.size() >= Project::kMaxDevices || (info->kind != DeviceKind::effect && (track == nullptr || track->isGroup)))
+        auto device = deviceFromVar (list[i]);
+        if (! device.has_value() || (int) chain.size() >= Project::kMaxDevices
+             || (findDevice (device->type)->kind != DeviceKind::effect && (track == nullptr || track->isGroup)))
             continue;
-        chain.push_back (makeDeviceState (*info));   // exactly where it was saved, whatever the order
-        auto* device = &chain.back();
         ids.back() = device->id = project.nextId++;
-        for (size_t p = 0; p < info->params.size(); ++p)
-            device->values[p] = (float) readNumber (d["values"], info->params[p].id.toRawUTF8(), info->params[p].initial, 0.0, 1.0);
-        for (int s = 0; s < juce::jmin ((int) device->steps.size(), d["steps"].size()); ++s)
-            device->steps[(size_t) s] = juce::jlimit (0, info->stepNames.size(), (int) d["steps"][s]);
-        device->trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
-        device->bypass = d["bypass"];
+        chain.push_back (std::move (*device));   // exactly where it was saved, whatever the order
     }
     return ids;
 }
@@ -893,7 +916,9 @@ static void readLanes (Project& project, const juce::var& list, int trackId, con
             const int place = l["device"];
             const auto* device = juce::isPositiveAndBelow (place, (int) deviceIds.size()) ? project.findDeviceState (deviceIds[(size_t) place]) : nullptr;
             const auto* info = device != nullptr ? findDevice (device->type) : nullptr;
-            const int index = info != nullptr ? info->findParam (l["param"].toString()) : -1;
+            int index = info != nullptr ? info->findParam (l["param"].toString()) : -1;
+            if (index < 0 && info != nullptr && info->plugin && info->params.empty())
+                index = juce::jlimit (-1, 100000, l.hasProperty ("index") ? (int) l["index"] : -1);
             if (index < 0)
                 continue;
             control = Control::device (device->id, index);

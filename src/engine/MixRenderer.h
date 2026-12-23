@@ -136,9 +136,9 @@ public:
 
     void prepare (double sampleRate);
 
-    static PlayContext contextAt (juce::int64 position, double rate, double bpm, bool playing)
+    static PlayContext contextAt (juce::int64 position, double rate, double bpm, bool playing, int beatsPerBar = 4, int beatUnit = 4)
     {
-        return { rate, bpm, (double) position / rate * bpm / 60.0, playing };
+        return { rate, bpm, (double) position / rate * bpm / 60.0, playing, false, beatsPerBar, beatUnit };
     }
 
     /** Runs the master's devices over a finished mix. */

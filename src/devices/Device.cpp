@@ -3,6 +3,7 @@
 #include "Instruments.h"
 #include "KilnMachines.h"
 #include "NoteMachines.h"
+#include "Plugins.h"
 #include "StompMachines.h"
 
 namespace root
@@ -27,6 +28,8 @@ const std::vector<DeviceInfo>& deviceCatalogue()
 
 const DeviceInfo* findDevice (const juce::String& id)
 {
+    if (id.startsWith (PluginStore::kPrefix))
+        return PluginStore::get().find (id);
     for (const auto& info : deviceCatalogue())
         if (info.id == id)
             return &info;
@@ -37,6 +40,11 @@ DeviceState makeDeviceState (const DeviceInfo& info)
 {
     DeviceState state;
     state.type = info.id;
+    if (info.plugin)
+    {
+        state.plugin = info.name;
+        return state;
+    }
     for (const auto& param : info.params)
         state.values.push_back (param.initial);
     state.steps = info.steps;
@@ -44,11 +52,13 @@ DeviceState makeDeviceState (const DeviceInfo& info)
 }
 
 //==============================================================================
-DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate)
-    : type (info.id), kind (info.kind), rate (sampleRate), processor (info.create (sampleRate)), numValues ((int) info.params.size())
+DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate, bool offline)
+    : type (info.id), kind (info.kind), missing (info.missing), rate (sampleRate),
+      processor (info.plugin ? PluginStore::get().create (info, sampleRate, offline) : info.create (sampleRate)),
+      numValues (info.plugin ? 0 : (int) info.params.size()), whole (processor->takesWholeBlocks())
 {
     jassert (numValues <= kMaxValues);
-    for (size_t i = 0; i < info.params.size(); ++i)
+    for (size_t i = 0; i < (size_t) numValues; ++i)
         isChoice[i] = info.params[i].choices > 1;
 }
 
@@ -60,6 +70,8 @@ void DeviceNode::apply (const DeviceState& state)
         steps[i] = state.steps[i];
     trim = juce::Decibels::decibelsToGain (state.trimDb);
     bypass = state.bypass;
+    if (whole)
+        static_cast<PluginProcessor&> (*processor).setState (state.pluginState);
 }
 
 void DeviceNode::smoothValues (int numSamples) noexcept
@@ -121,8 +133,8 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
 
     for (int done = 0; done < numSamples;)
     {
-        int count = juce::jmin (DeviceProcessor::kMaxBlock, numSamples - done);
-        if (kind == DeviceKind::instrument)
+        int count = whole ? juce::jmin (512, numSamples - done) : juce::jmin (DeviceProcessor::kMaxBlock, numSamples - done);
+        if (kind == DeviceKind::instrument && ! whole)
         {
             for (; nextNote < notes.count && notes.events[(size_t) nextNote].offset <= done; ++nextNote)
                 processor->note (notes.events[(size_t) nextNote].pitch, notes.events[(size_t) nextNote].velocity);
@@ -133,7 +145,7 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
 
         float* l = left + done;
         float* r = right + done;
-        std::array<float, DeviceProcessor::kMaxBlock> dryL, dryR;
+        std::array<float, 512> dryL, dryR;
         std::copy_n (l, count, dryL.data());
         std::copy_n (r, count, dryR.data());
 
@@ -143,7 +155,10 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
             std::fill_n (l, count, 0.0f);
             std::fill_n (r, count, 0.0f);
         }
-        processor->process (l, r, count, values.data(), stepNow.data(), context);
+        if (whole)
+            processor->processWhole (l, r, count, done == 0 ? notes : NoteBuffer(), context);
+        else
+            processor->process (l, r, count, values.data(), stepNow.data(), context);
 
         currentTrim += dsp::smoothingFor (0.02, rate / count) * (trim.load (std::memory_order_relaxed) - currentTrim);
         bool broken = false;

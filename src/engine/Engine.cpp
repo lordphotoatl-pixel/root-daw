@@ -267,7 +267,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         const bool  fadingOut = ! nowPlaying && ramp > 0.0f;
         const float step = rolling ? kStartRamp : -kStopRamp;
         const auto heardAt = position + fadeOffset;
-        const auto context = MixRenderer::contextAt (heardAt, sampleRate, bpm, rolling);
+        const auto context = MixRenderer::contextAt (heardAt, sampleRate, bpm, rolling, beatsPerBar, beatUnit);
         mixer.render (current->tracks, context, heardAt, count, rolling || fadingOut, ramp, step,
                       inputs, numInputs, done, keys, mixL.data(), mixR.data());
         mixer.processMaster (current->master, context, heardAt, count, mixL.data(), mixR.data());

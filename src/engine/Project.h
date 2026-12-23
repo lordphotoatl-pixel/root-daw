@@ -3,6 +3,7 @@
 #include "Automation.h"
 #include "devices/Device.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <optional>
 #include <vector>
 
 namespace root
@@ -88,6 +89,10 @@ struct Track
     std::vector<Send> sends;
     std::vector<AutoLane> automation;
 };
+
+/** Devices as they're saved, in projects and presets. An empty answer: there's no such device. */
+juce::var devicesToVar (const std::vector<DeviceState>& devices);
+std::optional<DeviceState> deviceFromVar (const juce::var& saved);
 
 /** The whole song, as plain data. Copying it is cheap, which is what makes undo simple. */
 struct Project

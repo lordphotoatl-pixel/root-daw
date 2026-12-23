@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "devices/Plugins.h"
 #include <cmath>
 
 namespace root
@@ -27,12 +28,12 @@ std::shared_ptr<TrackChannel> makeChannel (const Track& track)
     return channel;
 }
 
-DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate)
+DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate, bool offline)
 {
     const auto* info = findDevice (state.type);
     if (info == nullptr)
         return nullptr;
-    auto node = std::make_shared<DeviceNode> (*info, sampleRate);
+    auto node = std::make_shared<DeviceNode> (*info, sampleRate, offline);
     node->apply (state);
     return node;
 }
@@ -90,10 +91,10 @@ RenderMaster buildMaster (const Project& project, double rate, const RenderParts
 
 RenderMix buildMix (const Project& project, const AudioPool& pool, double rate)
 {
-    const RenderParts parts { makeChannel, [rate] (const DeviceState& state) { return makeDevice (state, rate); },
+    const RenderParts parts { makeChannel, [rate] (const DeviceState& state) { return makeDevice (state, rate, true); },
                               [] (int, int) { return std::make_shared<RouteState>(); } };
     return { buildTracks (project, pool, rate, parts), buildMaster (project, rate, parts),
-             juce::Decibels::decibelsToGain (project.masterDb, -99.0f), project.bpm };
+             juce::Decibels::decibelsToGain (project.masterDb, -99.0f), project.bpm, project.beatsPerBar, project.beatUnit };
 }
 
 std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate, const RenderParts& parts)
@@ -244,12 +245,14 @@ Session::Session (Engine& e) : engine (e)
             self->sendChangeMessage();
         }
     };
+    PluginStore::get().addChangeListener (this);
     startTimerHz (30);
 }
 
 Session::~Session()
 {
     stopTimer();
+    PluginStore::get().removeChangeListener (this);
     engine.onSampleRateChanged = nullptr;
     loader.removeAllJobs (true, 20000);
     if (activePass != nullptr)
@@ -368,6 +371,7 @@ static bool writeSafely (const juce::File& file, const juce::String& text)
 
 juce::Result Session::save()
 {
+    capturePlugins();
     // Put the last saved version aside first, unless there's a very recent one.
     const auto backups = getBackups();
     if (projectFile.existsAsFile() && (backups.empty() || juce::Time::getCurrentTime() - backups.front().getLastModificationTime() > juce::RelativeTime::minutes (5)))
@@ -397,6 +401,7 @@ juce::Result Session::saveCopy (const juce::File& parentFolder, const juce::Stri
     if (const auto made = audio.createDirectory(); made.failed())
         return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
 
+    capturePlugins();
     auto copy = project;
     copy.name = name.trim();
     std::map<juce::String, juce::File> copied;
@@ -518,7 +523,8 @@ void Session::rebuild()
     {
         // A device keeps running, tails and all, while it's edited or moved.
         auto node = devices[device.id];
-        if (node == nullptr || node->type != device.type || std::abs (node->rate - rate) > 0.01)
+        const auto* info = findDevice (device.type);
+        if (node == nullptr || node->type != device.type || std::abs (node->rate - rate) > 0.01 || (info != nullptr && node->missing != info->missing))
             node = makeDevice (device, rate);
         else
             node->apply (device);
@@ -736,6 +742,72 @@ bool Session::redo()
     undoStack.push_back (project);
     restore (std::move (newer));
     return true;
+}
+
+//==============================================================================
+static PluginProcessor* pluginOf (const DeviceNodePtr& node)
+{
+    return node != nullptr ? dynamic_cast<PluginProcessor*> (node->getProcessor()) : nullptr;
+}
+
+void Session::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    // A plugin a project was waiting for may have turned up.
+    if (isOpen() && ! PluginStore::get().isScanning())
+        rebuild();
+    sendChangeMessage();
+}
+
+void Session::capturePlugins()
+{
+    for (const auto& [id, node] : devices)
+        if (auto* plugin = pluginOf (node); plugin != nullptr && plugin->getInstance() != nullptr)
+            if (auto* state = project.findDeviceState (id))
+                state->pluginState = plugin->getState();
+}
+
+/** Picks up what was done in the plugins' own windows. */
+void Session::followPlugins()
+{
+    bool late = false, changedAny = false;
+    for (const auto& [id, node] : std::map<int, DeviceNodePtr> (devices))
+    {
+        auto* plugin = pluginOf (node);
+        if (plugin == nullptr || plugin->getInstance() == nullptr)
+            continue;
+        late = std::exchange (pluginLatency[id], plugin->latency()) != plugin->latency() || late;
+
+        int trackId = 0;
+        for (const auto& track : project.tracks)
+            if (std::any_of (track.devices.begin(), track.devices.end(), [id = id] (const DeviceState& d) { return d.id == id; }))
+                trackId = track.id;
+        if (trackId == 0)
+            trackId = Project::kMaster;
+        for (const auto& move : plugin->takeMoves())
+        {
+            const auto control = Control::device (id, move.index);
+            const auto* lane = project.findLane (trackId, control);
+            const bool writes = (lane != nullptr && lane->isActive()) || (writeAutomation && engine.isPlaying() && ! engine.isCountingIn());
+            if (move.kind == PluginProcessor::Move::begin && writes)
+                beginControl (trackId, control);
+            else if (move.kind == PluginProcessor::Move::change && writes)
+                moveControl (trackId, control, move.value);
+            else if (move.kind == PluginProcessor::Move::end && touch.open && touch.control == control)
+                endControl();
+        }
+        if (plugin->takeEdited())
+            if (auto* state = project.findDeviceState (id))
+                if (const auto now = plugin->getState(); now != state->pluginState)
+                {
+                    pushUndo();
+                    project.findDeviceState (id)->pluginState = now;
+                    changedAny = true;
+                }
+    }
+    if (changedAny)
+        changed();
+    else if (late)
+        rebuild();   // so everything else waits for it
 }
 
 //==============================================================================
@@ -1229,6 +1301,7 @@ void Session::timerCallback()
     engine.collectGarbage();
     finishRecording();
     followTouch();
+    followPlugins();
 
     const bool rolling = activePass != nullptr && activePass->startSample >= 0;
     if (std::exchange (recordingNoted, rolling) != rolling

@@ -1,4 +1,5 @@
 #include "Testing.h"
+#include "devices/Plugins.h"
 
 using namespace root;
 
@@ -323,6 +324,8 @@ static void testThreadHandover (const juce::File& folder)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceRuntime;
+    if (argc > 1 && juce::String (argv[1]) == root::PluginStore::kScanArgument)   // the tests look at plugins the way Root does
+        return root::PluginStore::scanOne (juce::StringArray (argv, argc)) ? 0 : 1;
     const auto folder = juce::File::createTempFile ("root-tests");
     folder.createDirectory();
 
@@ -350,6 +353,8 @@ int main (int argc, char** argv)
         { "writing automation",  [&] { testWritingAutomation (folder); } },
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
+        { "presets",             [&] { testPresets (folder); } },
+        { "plugins",             [&] { testPlugins (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)

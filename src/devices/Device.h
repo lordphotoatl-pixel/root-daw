@@ -17,6 +17,7 @@ struct PlayContext
     double beat = 0.0;        // quarter notes from the start of the song, at the start of the block
     bool playing = false;
     bool trackHasNotes = false;   // then step rows stay quiet and leave the playing to the notes
+    int beatsPerBar = 4, beatUnit = 4;
 };
 
 /** A note starting or ending inside a block. Velocity 0 ends it. Pitch -1 ends every note. */
@@ -71,6 +72,14 @@ public:
     {
         juce::ignoreUnused (numSamples, values, steps);
     }
+
+    /** Someone else's plugins take each block in one piece, with its notes, and look after their own knobs. */
+    virtual bool takesWholeBlocks() const noexcept            { return false; }
+    virtual void automate (int knob, float value) noexcept    { juce::ignoreUnused (knob, value); }
+    virtual void processWhole (float* left, float* right, int numSamples, const NoteBuffer&, const PlayContext&) noexcept
+    {
+        juce::ignoreUnused (left, right, numSamples);
+    }
 };
 
 enum class DeviceKind { effect, instrument, notes };
@@ -105,6 +114,7 @@ struct DeviceInfo
     juce::String surface;                          // what an instrument is played on in Stomp: "keys", "strings", "bass" or "pads"
     juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
+    bool plugin = false, missing = false;          // someone else's, and not on this computer
 
     int findParam (const juce::String& paramId) const
     {
@@ -117,6 +127,7 @@ struct DeviceInfo
 
 /** Every device Root has, from all modules. Built once, on first use. */
 const std::vector<DeviceInfo>& deviceCatalogue();
+/** Finds one of Root's own, or a plugin. */
 const DeviceInfo* findDevice (const juce::String& id);
 
 /** A device in a track's chain, as saved in the project. */
@@ -128,6 +139,7 @@ struct DeviceState
     std::vector<int> steps;
     float trimDb = 0.0f;
     bool bypass = false;
+    juce::String plugin, pluginState;              // for someone else's plugin: its name, and all it remembers
 };
 
 DeviceState makeDeviceState (const DeviceInfo& info);
@@ -138,14 +150,16 @@ class DeviceNode
 public:
     static constexpr int kMaxValues = 32;
 
-    DeviceNode (const DeviceInfo& info, double sampleRate);
+    DeviceNode (const DeviceInfo& info, double sampleRate, bool offline = false);
     void apply (const DeviceState& state);
     void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
     /** Audio thread: holds a knob at a value for the next block, whatever it was set to by hand. */
     void automate (int knob, float value) noexcept
     {
-        if (juce::isPositiveAndBelow (knob, kMaxValues))
+        if (whole)
+            processor->automate (knob, value);
+        else if (juce::isPositiveAndBelow (knob, kMaxValues))
         {
             automated[(size_t) knob] = value;
             isAutomated.set ((size_t) knob);
@@ -157,14 +171,18 @@ public:
     int latency() const noexcept             { return bypass.load (std::memory_order_relaxed) ? 0 : processor->latency(); }
     float getShown (size_t index) const      { return processor->shown[index].load (std::memory_order_relaxed); }
 
+    DeviceProcessor* getProcessor() const    { return processor.get(); }
+
     const juce::String type;
     const DeviceKind kind;
+    const bool missing;
     const double rate;
     std::atomic<float> peak { 0.0f };
 
 private:
     std::unique_ptr<DeviceProcessor> processor;
     int numValues = 0;
+    bool whole = false;
     std::array<bool, kMaxValues> isChoice {};
     std::array<std::atomic<float>, kMaxValues> targets {};
     std::array<std::atomic<int>, DeviceProcessor::kSteps> steps {};

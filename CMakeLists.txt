@@ -37,6 +37,8 @@ set(ROOT_ENGINE_SOURCES
     src/engine/VoicePitch.cpp
     src/engine/Export.cpp
     src/engine/Loudness.cpp
+    src/engine/Presets.cpp
+    src/devices/Plugins.cpp
     src/devices/Device.cpp
     src/devices/KilnMachines.cpp
     src/devices/Instruments.cpp
@@ -51,6 +53,7 @@ set(ROOT_DEFINITIONS
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
     JUCE_ASIO=1
+    JUCE_PLUGINHOST_VST3=1
     JUCE_APPLICATION_NAME_STRING="Root"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
@@ -101,7 +104,7 @@ target_link_libraries(Root PRIVATE
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
@@ -109,6 +112,26 @@ if(ROOT_BUILD_TESTS)
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+    # A small plugin to try the plugin hosting on, delays, crashes and all.
+    juce_add_plugin(RootTestPlugin
+        PRODUCT_NAME "Root Test Plugin"
+        COMPANY_NAME "Root Audio"
+        BUNDLE_ID com.rootaudio.testplugin
+        PLUGIN_MANUFACTURER_CODE Root
+        PLUGIN_CODE Rtst
+        FORMATS VST3
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(RootTestPlugin PRIVATE tests/TestPlugin.cpp)
+    target_compile_definitions(RootTestPlugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(RootTestPlugin PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+    add_dependencies(RootTests RootTestPlugin_VST3)
+    get_target_property(ROOT_TEST_PLUGIN_PATH RootTestPlugin_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    target_compile_definitions(RootTests PRIVATE ROOT_TEST_PLUGIN="${ROOT_TEST_PLUGIN_PATH}")
+
     enable_testing()
     add_test(NAME engine COMMAND RootTests)
 endif()
