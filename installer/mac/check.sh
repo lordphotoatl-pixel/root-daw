@@ -34,7 +34,9 @@ allow() {
         sleep 2
     done
 }
-size() { ask 'get size of window 1'; }
+size() { ask "get size of window \"${1:-Root}\""; }
+place() { ask "get position of window \"$1\""; }
+windows() { ask 'get name of every window whose subrole is not "AXUnknown"' ; }
 allow
 sleep 3
 running
@@ -84,9 +86,56 @@ echo "Full screen: $full"
 cliclick c:66,25
 sleep 4
 echo "Back again: $(size)"
+
+# Every program in its own window, joined by their magnets.
+cliclick c:299,309
+sleep 5
+picture mac-apart
+for name in Root Kiln Echo Stomp; do echo "$name: at $(place $name), $(size $name)"; done
+root=$(place Root)
+IFS=', ' read -r x y <<< "$(place Kiln)"
+cliclick dd:$((x + 250)),$((y + 20)) w:200 dm:$((x + 230)),$((y + 40)) w:200 dm:$((x + 210)),$((y + 60)) w:200 du:$((x + 210)),$((y + 60)) w:400
+sleep 1
+picture mac-apart-moved
+echo "Dragging Kiln: Root from $root to $(place Root), Kiln from $x, $y to $(place Kiln)"
+[ "$root" != "$(place Root)" ] || { echo "Joined windows don't move together"; exit 1; }
+IFS=', ' read -r x y <<< "$(place Root)"
+cliclick c:$((x + 200)),$((y + 20))
+sleep 1
+away() { for name in Root Kiln Echo Stomp; do ask "get value of attribute \"AXMinimized\" of window \"$name\""; done | tr '\n' ' '; }
+ask 'keystroke "m" using command down'
+sleep 4
+echo "Put away with Root: $(away)"
+osascript -e 'tell application "System Events" to tell process "Root" to set value of attribute "AXMinimized" of window "Root" to false'
+sleep 4
+echo "And back: $(away)"
+picture mac-apart-back
+IFS=', ' read -r x y <<< "$(place Kiln)"
+cliclick c:$((x + 250)),$((y + 20))
+sleep 1
+osascript -e 'tell application "System Events" to keystroke "w" using command down'
+sleep 2
+running
+echo "After closing Kiln: $(windows)"
+picture mac-closed-one
+# From a window that fills the screen.
+IFS=', ' read -r x y <<< "$(place Root)"
+cliclick c:$((x + 50)),$((y + 20))
+sleep 4
+picture mac-apart-full
+cliclick c:72,228
+sleep 6
+echo "Side by side again: $(windows)"
+for name in Root Kiln Echo Stomp; do echo "$name: at $(place $name), $(size $name)"; done || true
+picture mac-apart-again
+IFS=', ' read -r x y <<< "$(place Root)"
+cliclick c:$((x + 60)),$((y + 163))
+sleep 3
+echo "All in one: $(windows)"
+picture mac-together
 ask 'keystroke "m" using command down'
 sleep 2
-[ "$(ask 'get value of attribute "AXMinimized" of window 1')" = true ] || echo "Cmd+M didn't minimise it"
+[ "$(ask 'get value of attribute "AXMinimized" of window "Root"')" = true ] || echo "Cmd+M didn't minimise it"
 ask 'keystroke "q" using command down'
 sleep 4
 if pgrep -xq Root; then echo "Root is still running after Cmd+Q"; picture mac-quit; exit 1; fi

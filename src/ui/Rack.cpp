@@ -580,7 +580,7 @@ public:
         if (size == Size::feature || e.mods.isPopupMenu() || e.getMouseDownY() > (amp ? grille.getBottom() : header()) || e.getDistanceFromDragStart() < 5)
             return;
         if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this); container != nullptr && ! container->isDragAndDropActive())
-            container->startDragging (Rack::kMoveId + juce::String (deviceId), this);
+            container->startDragging (Rack::kMoveId + juce::String (deviceId), this, juce::ScaledImage(), true);    // also onto other windows
     }
 
     void paint (juce::Graphics& g) override

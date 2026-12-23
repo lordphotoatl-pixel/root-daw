@@ -3,6 +3,7 @@
 #include "Launcher.h"
 #include "Pages.h"
 #include "PluginWindows.h"
+#include "Programs.h"
 #include "Sidebar.h"
 #include "TransportBar.h"
 #include <map>
@@ -10,9 +11,8 @@
 namespace root
 {
 
-/** The whole window: the launcher, or an open project. */
-class MainView : public juce::Component,
-                 public juce::DragAndDropContainer,
+/** Root's own window: the launcher, or an open project. Kiln, Echo and Stomp are pages in it, or in windows of their own. */
+class MainView : public GlassView,
                  private juce::FocusChangeListener,
                  private juce::ChangeListener,
                  private juce::Timer
@@ -25,12 +25,8 @@ public:
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
-    /** Clicking an empty place gives the keyboard to the shortcuts, not to the first text box there is. */
-    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override
-    {
-        struct Traverser : juce::KeyboardFocusTraverser { juce::Component* getDefaultComponent (juce::Component*) override { return nullptr; } };
-        return std::make_unique<Traverser>();
-    }
+    /** The window this is in. Its magnets work from then on. */
+    void attachTo (GlassWindow&);
     TitleBar& getTitleBar()    { return titleBar; }
     bool isProjectOpen() const    { return open; }
 
@@ -54,7 +50,20 @@ private:
     void openPart (int page);
     void placeMessage();
     void repaintGlass (bool live);
-    Page& getPage()    { return *pages[(size_t) currentApp()]; }
+    bool isApart (App app) const    { return apart[(size_t) app] != nullptr; }
+    /** Gives a program a window of its own, there or wherever it was the last time. */
+    void takeOut (App, std::optional<juce::Rectangle<int>> place = {});
+    void putBack (App);
+    void takeAllOut();
+    void putAllBack();
+    void pull (App, juce::Point<int> mouse);
+    /** Brings back the windows that were open the last time. */
+    void openWindows();
+    void closeWindows();
+    void rememberWindows();
+    juce::Rectangle<int> findPlaceFor (App) const;
+    /** What the person is working in now: this, or a program in its own window. */
+    GlassView& getActiveView();
     void togglePlay();
     void toggleRecord();
     bool save();
@@ -82,18 +91,16 @@ private:
     const std::array<Page*, 4> pages { &song, &kiln, &echo, &stomp };
     Timeline& timeline = song.timeline;
     PluginWindows pluginWindows { context };
-    glass::Backdrop backdrop;
-    std::vector<glass::Slab> slabs;
-    bool open = false, sideShown = true, wasRecording = false, coarse = false;
-    juce::uint32 lastLayout = 0;
-    juce::Rectangle<int> lastSize;
-    /** Draws the sharp picture once the window stops changing size. */
-    struct Settle : juce::Timer { std::function<void()> then; void timerCallback() override { stopTimer(); then(); } } settle;
+    bool open = false, sideShown = true, wasRecording = false;
+
+    Fleet fleet;
+    GlassWindow* window = nullptr;
+    std::array<std::unique_ptr<ProgramWindow>, 4> apart;     // the first, Root itself, never is
+    bool pulling = false;                                    // one is being dragged out of the side bar
 
     std::unique_ptr<ExportPanel> exportPanel;
     bool asking = false;                         // about unsaved work: one question at a time
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::TooltipWindow tooltips { this, 500 };
 
     juce::Label message;
     int messageTicks = 0;

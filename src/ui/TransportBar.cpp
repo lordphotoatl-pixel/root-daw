@@ -6,8 +6,6 @@
 namespace root
 {
 
-static constexpr float kLight = 13.0f, kLightGap = 21.0f, kFirstLight = 20.0f;
-
 TitleBar::TitleBar (Context context) : c (context)
 {
     title.setFont (font (15.5f, Weight::semibold));
@@ -60,63 +58,6 @@ void TitleBar::refresh()
 
 void TitleBar::timerCallback()    { repaint (deviceArea); }
 
-int TitleBar::lightAt (juce::Point<float> at)
-{
-    for (int i = 0; i < 3; ++i)
-        if (at.getDistanceFrom ({ kFirstLight + kLightGap * (float) i, kHeight * 0.5f }) < 10.0f)
-            return i + 1;
-    return 0;
-}
-
-bool TitleBar::isEmptyAt (juce::Point<int> at)
-{
-    return getLocalBounds().contains (at) && lightAt (at.toFloat()) == 0 && getComponentAt (at) == this;
-}
-
-void TitleBar::mouseMove (const juce::MouseEvent& e)
-{
-    const bool now = e.x < (int) (kFirstLight + kLightGap * 2.0f) + 12;
-    if (std::exchange (overLights, now) != now)
-        repaint (0, 0, 80, getHeight());
-}
-
-void TitleBar::mouseExit (const juce::MouseEvent&)
-{
-    if (std::exchange (overLights, false))
-        repaint (0, 0, 80, getHeight());
-}
-
-void TitleBar::mouseDown (const juce::MouseEvent& e)
-{
-    dragging = lightAt (e.position) == 0;
-    if (auto* window = getTopLevelComponent(); dragging && window != nullptr)
-        dragger.startDraggingComponent (window, e.getEventRelativeTo (window));
-}
-
-void TitleBar::mouseDrag (const juce::MouseEvent& e)
-{
-    auto* window = dynamic_cast<juce::ResizableWindow*> (getTopLevelComponent());
-    if (dragging && window != nullptr && ! window->isFullScreen())
-        dragger.dragComponent (window, e.getEventRelativeTo (window), nullptr);
-}
-
-void TitleBar::mouseUp (const juce::MouseEvent& e)
-{
-    const int light = lightAt (e.position);
-    auto* window = dynamic_cast<juce::DocumentWindow*> (getTopLevelComponent());
-    if (window == nullptr || dragging || light == 0 || light != lightAt (e.mouseDownPosition))
-        return;
-    if (light == 1)       window->closeButtonPressed();
-    else if (light == 2)  window->minimiseButtonPressed();
-    else                  window->maximiseButtonPressed();
-}
-
-void TitleBar::mouseDoubleClick (const juce::MouseEvent& e)
-{
-    if (auto* window = dynamic_cast<juce::DocumentWindow*> (getTopLevelComponent()); window != nullptr && lightAt (e.position) == 0)
-        window->maximiseButtonPressed();
-}
-
 void TitleBar::resized()
 {
     const auto put = [] (juce::Rectangle<int>& from, juce::Component& button, bool right = false)
@@ -139,33 +80,7 @@ void TitleBar::resized()
 
 void TitleBar::paint (juce::Graphics& g)
 {
-    static const juce::Colour lights[] = { juce::Colour (0xffff5a52), juce::Colour (0xffffbd3a), juce::Colour (0xff36cf55) };
-    for (int i = 0; i < 3; ++i)
-    {
-        const juce::Point<float> centre (kFirstLight + kLightGap * (float) i, kHeight * 0.5f);
-        glass::drawLight (g, centre, kLight, lights[i], 0.9f);
-        if (! overLights)
-            continue;
-        g.setColour (juce::Colours::black.withAlpha (0.65f));
-        const float r = 2.7f;
-        if (i == 0)
-        {
-            g.drawLine (centre.x - r, centre.y - r, centre.x + r, centre.y + r, 1.4f);
-            g.drawLine (centre.x + r, centre.y - r, centre.x - r, centre.y + r, 1.4f);
-        }
-        else
-        {
-            g.drawLine (centre.x - r - 0.5f, centre.y, centre.x + r + 0.5f, centre.y, 1.4f);
-            if (i == 2)
-                g.drawLine (centre.x, centre.y - r - 0.5f, centre.x, centre.y + r + 0.5f, 1.4f);
-        }
-    }
-    const auto app = currentApp();
-    drawLogo (g, app, { 88.0f, 9.0f, 22.0f, 22.0f }, lookOf (app).accent);
-    g.setColour (Colours::text);
-    g.setFont (font (18.0f, Weight::semibold));
-    g.drawText (lookOf (app).name, 116, 0, 120, getHeight(), juce::Justification::centredLeft, false);
-
+    WindowBar::paint (g);
     g.setFont (font (13.0f));
     if (auto* device = c.devices.getCurrentAudioDevice())
     {

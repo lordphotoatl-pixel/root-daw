@@ -99,4 +99,5 @@ void testLatePlaying (const juce::File& folder);
 void testHardwareInsert (const juce::File& folder);
 void testPrinting (const juce::File& folder);
 void testMeters (const juce::File& folder);
+void testMagnets();
 void testRealTime (const juce::File& folder);

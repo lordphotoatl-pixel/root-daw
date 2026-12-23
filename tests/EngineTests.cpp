@@ -376,6 +376,7 @@ int main (int argc, char** argv)
         { "hardware insert",     [&] { testHardwareInsert (folder); } },
         { "printing",            [&] { testPrinting (folder); } },
         { "meters",              [&] { testMeters (folder); } },
+        { "magnets",             [&] { testMagnets(); } },
         { "real time",           [&] { testRealTime (folder); } },
         { "plugins",             [&] { testPlugins (folder); } },
         { "separate plugins",    [&] { testSeparatePlugins (folder); } },

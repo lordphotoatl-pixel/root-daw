@@ -65,10 +65,10 @@ void drawLogo (juce::Graphics& g, App app, juce::Rectangle<float> area, juce::Co
     g.fillPath (logoPath (app), juce::AffineTransform::scale (size / 100.0f).translated (area.getCentreX() - size * 0.5f, area.getCentreY() - size * 0.5f));
 }
 
-void drawLogoTile (juce::Graphics& g, App app, juce::Rectangle<float> area)
+void drawLogoTile (juce::Graphics& g, App app, juce::Rectangle<float> area, float margin)
 {
     const auto& look = lookOf (app);
-    const float radius = area.getWidth() * 0.235f;
+    const float radius = area.getWidth() * margin;
     {
         juce::Graphics::ScopedSaveState state (g);
         juce::Path tile;
@@ -80,8 +80,8 @@ void drawLogoTile (juce::Graphics& g, App app, juce::Rectangle<float> area)
         g.fillRect (area);
     }
     glass::draw (g, area, radius, glass::Piece::knob, look.accent, 0.04f);
-    drawLogo (g, app, area.reduced (area.getWidth() * 0.235f).translated (0.0f, area.getHeight() * 0.015f), juce::Colours::black.withAlpha (0.35f));
-    drawLogo (g, app, area.reduced (area.getWidth() * 0.235f), juce::Colours::white);
+    drawLogo (g, app, area.reduced (area.getWidth() * margin).translated (0.0f, area.getHeight() * 0.015f), juce::Colours::black.withAlpha (0.35f));
+    drawLogo (g, app, area.reduced (area.getWidth() * margin), juce::Colours::white);
 }
 
 //==============================================================================

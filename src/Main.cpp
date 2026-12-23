@@ -6,7 +6,6 @@
  #define WIN32_LEAN_AND_MEAN
  #define NOMINMAX
  #include <windows.h>
- #include <dwmapi.h>
 #elif JUCE_MAC
  #include "ui/MacWindow.h"
  #include <csignal>
@@ -16,40 +15,23 @@
 namespace root
 {
 
-/** Root draws its whole window itself, title bar and all. */
-class RootWindow : public juce::DocumentWindow
+/** Root's own window. The others, Kiln's, Echo's and Stomp's, belong to what's in it. */
+class RootWindow : public GlassWindow
 {
 public:
     RootWindow (juce::AudioDeviceManager& devices, juce::PropertiesFile& s)
-        : DocumentWindow ("Root", juce::Colours::black, 0), settings (s)
+        : GlassWindow ("Root", { 1160, 700 }), view (new MainView (devices, s)), settings (s)
     {
-        setUsingNativeTitleBar (false);
-        setTitleBarHeight (0);
-        setDropShadowEnabled (true);
-        view = new MainView (devices, settings);
         const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
-        const auto room = display != nullptr ? display->userArea : juce::Rectangle<int> (1480, 880);
-        view->setSize (juce::jlimit (1160, 1480, room.getWidth()), juce::jlimit (700, 880, room.getHeight()));
-        setContentOwned (view, true);
-        setResizable (true, false);
-        setResizeLimits (1160, 700, 10000, 10000);
+        const auto room = display != nullptr ? display->userBounds.toNearestInt() : juce::Rectangle<int> (1480, 880);
+        setSize (juce::jmin (1480, room.getWidth()), juce::jmin (880, room.getHeight()));
+        setView (view, &view->getTitleBar());
         centreWithSize (getWidth(), getHeight());
         if (! restoreWindowStateFromString (settings.getValue ("window")))
             setFullScreen (false);
-        if (! juce::Desktop::getInstance().supportsBorderlessNonClientResize())   // then the system doesn't ask findControlAtPoint
-        {
-            edges = std::make_unique<juce::ResizableBorderComponent> (this, getConstrainer());
-            edges->setBorderThickness (juce::BorderSize<int> (6));
-            edges->setAlwaysOnTop (true);
-            view->addAndMakeVisible (*edges);
-        }
         setVisible (true);
-        resized();
-       #if JUCE_WINDOWS
-        const int round = 2;    // DWMWCP_ROUND: Windows 11 rounds the corners, and older ones ignore it
-        if (auto* handle = getWindowHandle())
-            DwmSetWindowAttribute ((HWND) handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof (round));
-       #endif
+        dress();
+        view->attachTo (*this);
     }
 
     ~RootWindow() override
@@ -57,70 +39,15 @@ public:
         settings.setValue ("window", getWindowStateAsString());
     }
 
-    juce::BorderSize<int> getBorderThickness() const override           { return {}; }
-    juce::BorderSize<int> getContentComponentBorder() const override    { return {}; }
-
-    int getDesktopWindowStyleFlags() const override
-    {
-        int flags = DocumentWindow::getDesktopWindowStyleFlags();
-       #if JUCE_MAC
-        // The dots are Root's own, but a Mac only minimises and fills the screen with windows that say they can.
-        flags |= juce::ComponentPeer::windowHasMinimiseButton | juce::ComponentPeer::windowHasMaximiseButton;
-       #endif
-        return flags;
-    }
-
-    void resized() override
-    {
-        DocumentWindow::resized();
-        if (edges != nullptr)
-        {
-            edges->setBounds (getLocalBounds());
-            edges->setVisible (! isFullScreen());
-        }
-       #if JUCE_MAC
-        mac::roundCorners (*this, isFullScreen() ? 0.0f : 12.0f);
-       #endif
-    }
-
     void closeButtonPressed() override
     {
         view->leaveProject ([] { juce::JUCEApplication::getInstance()->quit(); });
     }
 
-    /** Tells Windows which part is which, so that snapping, tiling and resizing work as in any other window. */
-    WindowControlKind findControlAtPoint (juce::Point<float> at) const override
-    {
-        using Kind = WindowControlKind;
-        const auto size = getLocalBounds().toFloat();
-        if (! isFullScreen())
-        {
-            constexpr float edge = 6.0f, corner = 14.0f;
-            const bool left = at.x < edge, right = at.x > size.getWidth() - edge, top = at.y < edge, bottom = at.y > size.getHeight() - edge;
-            const bool nearLeft = at.x < corner, nearRight = at.x > size.getWidth() - corner, nearTop = at.y < corner, nearBottom = at.y > size.getHeight() - corner;
-            if ((top && nearLeft) || (left && nearTop))            return Kind::sizeTopLeft;
-            if ((top && nearRight) || (right && nearTop))          return Kind::sizeTopRight;
-            if ((bottom && nearLeft) || (left && nearBottom))      return Kind::sizeBottomLeft;
-            if ((bottom && nearRight) || (right && nearBottom))    return Kind::sizeBottomRight;
-            if (left)      return Kind::sizeLeft;
-            if (right)     return Kind::sizeRight;
-            if (top)       return Kind::sizeTop;
-            if (bottom)    return Kind::sizeBottom;
-        }
-        if (view == nullptr || getNumCurrentlyModalComponents() > 0)
-            return Kind::client;
-        auto& bar = view->getTitleBar();
-        const auto inside = at - (view->getPosition() + bar.getPosition()).toFloat();
-        if (! bar.getLocalBounds().toFloat().contains (inside))
-            return Kind::client;
-        return bar.isEmptyAt (inside.toInt()) ? Kind::caption : Kind::client;
-    }
-
-    MainView* view = nullptr;
+    MainView* const view;
 
 private:
     juce::PropertiesFile& settings;
-    std::unique_ptr<juce::ResizableBorderComponent> edges;
 };
 
 class RootApplication : public juce::JUCEApplication

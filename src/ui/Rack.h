@@ -42,6 +42,7 @@ private:
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void returnKeyPressed (int row) override;
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
+    bool mayDragToExternalWindows() const override    { return true; }    // onto a track in Root, while this is in a window of its own
     juce::String getTooltipForRow (int row) override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override    { filter(); }
     std::vector<const DeviceInfo*> getOffers() const;
