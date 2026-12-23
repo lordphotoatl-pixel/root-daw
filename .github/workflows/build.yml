@@ -1,10 +1,12 @@
 name: Build
 
 on:
-  push:
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release to publish, such as v0.1.0. Leave empty to only build and test.
+        required: false
 
 permissions:
   contents: write
@@ -43,7 +45,8 @@ jobs:
           $image.Save("$pwd/Root-screenshot.png")
           Stop-Process $app
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} Root-Windows.zip Root-screenshot.png --prerelease --title "Root ${{ github.ref_name }}" --notes "Unzip and run Root.exe."
+          VERSION: ${{ inputs.version }}
+        run: gh release create "$env:VERSION" Root-Windows.zip Root-screenshot.png --prerelease --target ${{ github.sha }} --title "Root $env:VERSION" --notes "Unzip and run Root.exe."
