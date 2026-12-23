@@ -33,12 +33,16 @@ file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
     third_party/airwindows/*.cpp
     third_party/guitarix/*.cpp third_party/guitarix/zita/*.cc
     third_party/ladspa/swh/*.c third_party/ladspa/swh/*/*.c third_party/ladspa/tap/*.c
-    third_party/ladspa/cmt/*.cpp third_party/ladspa/cmt/freeverb/*.cpp third_party/ladspa/wah/*.cc)
+    third_party/ladspa/cmt/*.cpp third_party/ladspa/cmt/freeverb/*.cpp third_party/ladspa/cmt/freeverb/Components/*.cpp third_party/ladspa/wah/*.cc
+    third_party/mda/*.cpp third_party/rakarrack/*.cpp third_party/rakarrack/src/*.cpp
+    third_party/plaits_braids/*.cpp third_party/plaits_braids/*/*.cc third_party/plaits_braids/*/*/*.cc third_party/plaits_braids/*/*/*/*.cc)
 file(GLOB ROOT_MORE_SOURCES CONFIGURE_DEPENDS src/more/*.cpp)
 add_library(RootThirdParty STATIC ${ROOT_THIRD_PARTY})
 target_include_directories(RootThirdParty PUBLIC third_party PRIVATE
-    third_party/airwindows third_party/ladspa third_party/ladspa/swh third_party/ladspa/cmt)
+    third_party/airwindows third_party/ladspa third_party/ladspa/swh third_party/ladspa/cmt third_party/mda third_party/plaits_braids)
 target_compile_definitions(RootThirdParty PUBLIC _USE_MATH_DEFINES NOMINMAX _CRT_SECURE_NO_WARNINGS)
+file(GLOB_RECURSE ROOT_MODULES third_party/plaits_braids/*.cc)
+set_source_files_properties(${ROOT_MODULES} PROPERTIES COMPILE_DEFINITIONS TEST=1)
 if(MSVC)
     target_compile_options(RootThirdParty PRIVATE /w /bigobj)
     set_source_files_properties(${ROOT_MORE_SOURCES} PROPERTIES COMPILE_OPTIONS "/w;/bigobj")

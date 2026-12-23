@@ -1,3 +1,6 @@
 MORE_SOURCE (Airwindows)
 MORE_SOURCE (Guitarix)
 MORE_SOURCE (Ladspa)
+MORE_SOURCE (Mda)
+MORE_SOURCE (Modules)
+MORE_SOURCE (Rakarrack)

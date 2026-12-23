@@ -1,4 +1,5 @@
 #define set_run_adding_gain set_run_adding_gain_swh_1423
+#define waveguide_nl_new waveguide_nl_new_swh_1423
 #include <stdlib.h>
 #include <string.h>
 

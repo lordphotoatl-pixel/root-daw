@@ -33,7 +33,7 @@ SHARED = ("cleanup_Dynamics connect_port_Dynamics cos_table delete_descriptor dy
           "rms_env_reset run_Dynamics run_adding_Dynamics set_run_adding_gain set_run_adding_gain_Dynamics stereo_descriptor waveguide_nl_new chebpc sample_rate saw_tbl sin_tbl squ_tbl tri_tbl").split()
 
 def with_init(text, name, init):
-    text = "".join(f"#define {word} {word}_{name}\n" for word in SHARED if (name.startswith("tap") or "_new" not in word and "_env_" not in word) and re.search(rf"\b{word}\b", text)) + text
+    text = "".join(f"#define {word} {word}_{name}\n" for word in SHARED if (name.startswith("tap") or "_env_" not in word) and re.search(rf"\b{word}\b", text)) + text
     text = re.sub(r"(const\s+LADSPA_Descriptor\s*\*\s*)ladspa_descriptor\s*\(\s*unsigned long (\w+)\s*\)\s*\{",
                   rf"\1{name}(unsigned long \2) {{\n\tstatic int ready = 0;\n\tif (!ready) {{ ready = 1; {init}(); }}\n", text)
     assert name in text, name
