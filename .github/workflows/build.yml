@@ -82,17 +82,17 @@ jobs:
           if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3") { throw "The bridge plugin wasn't removed" }
           if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
-      - name: Keep the build for a few days
-        uses: actions/upload-artifact@v4
-        continue-on-error: true   # a full storage allowance shouldn't fail the build
-        with:
-          name: Root
-          retention-days: 3
-          path: |
-            Root-Setup.exe
-            Root-Windows.zip
-            Root-screenshot.png
-            Root-song.png
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: draft-${{ github.event.number }}
+        run: |
+          gh release delete $env:NAME --yes 2>$null
+          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          exit $LASTEXITCODE
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:
