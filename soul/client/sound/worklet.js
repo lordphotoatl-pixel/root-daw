@@ -1,0 +1,40 @@
+// The parts that run on the sound thread. They pass blocks along and never wait for anything.
+import { PlayBuffer } from './playbuffer.js';
+
+/** Hands what comes in to the page, in pieces of 960 (20 ms), each with the moment it was captured. */
+class Capture extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    this.channels = options.processorOptions?.channels ?? 2; this.size = 960; this.fill = 0; this.on = options.processorOptions?.on ?? false;
+    this.piece = this.fresh();
+    this.port.onmessage = ({ data }) => { if ('on' in data) { this.on = data.on; this.fill = 0; } };
+  }
+  fresh() { return new Float32Array(this.size * this.channels); }
+  process([input]) {
+    if (!this.on) return true;
+    const frames = input[0]?.length ?? 128;
+    for (let i = 0; i < frames; ++i) {
+      if (this.fill === 0) this.start = currentFrame + i;
+      for (let c = 0; c < this.channels; ++c) this.piece[this.fill * this.channels + c] = (input[c] ?? input[0])?.[i] ?? 0;
+      if (++this.fill === this.size) { this.port.postMessage({ start: this.start, sound: this.piece }, [this.piece.buffer]); this.piece = this.fresh(); this.fill = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('soul-capture', Capture);
+
+/** Plays someone's music as it arrives, steadily, and says which moment of their song is sounding. */
+class Player extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    this.buffer = new PlayBuffer(options.processorOptions?.delay ?? 0.12);
+    this.reports = 0;
+    this.port.onmessage = ({ data }) => { if (data.sound) this.buffer.put(data.at, data.sound); else if (data.delay) this.buffer.setDelay(data.delay); else if (data.reset) this.buffer.reset(); };
+  }
+  process(_, [output]) {
+    const at = this.buffer.take(output[0], output[1] ?? output[0]);
+    if (++this.reports % 16 === 0) this.port.postMessage({ frame: currentFrame, at, level: this.buffer.level, delay: this.buffer.held, gaps: this.buffer.gaps });
+    return true;
+  }
+}
+registerProcessor('soul-player', Player);

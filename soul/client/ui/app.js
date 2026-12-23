@@ -1,0 +1,194 @@
+// The window: title bar, sidebar, workspace and inspector. It shows the core's state and asks the core to change it.
+import { h, draw, icon } from './dom.js';
+import { Api } from '../api.js';
+import { World } from '../world/world.js';
+import { clouds } from '../world/textures.js';
+import { pages, worldPage } from './pages.js';
+import { inspector } from './inspector.js';
+import { welcome } from './welcome.js';
+import { sheets } from './sheets.js';
+
+const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
+const NAVICON = { world: 'world', friends: 'people', files: 'folder' };
+export const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
+const NARROW = 1080;
+
+export class App {
+  constructor(core, root, { kind }) {
+    this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
+    this.ui = { page: 'home', past: [], ahead: [], view: 'world', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
+    document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
+    document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
+  }
+  get state() { return this.core.state; }
+  get room() { return this.state.room; }
+  get rank() { return RANK[this.room?.studio.role] ?? 0; }
+  async start() {
+    const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
+    if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
+    core.on('state', part => { if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
+    core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
+    core.on('levels', levels => this.showLevels(levels));
+    core.on('toast', m => this.toast(m.text, m.kind));
+    core.on('said', m => { this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
+    core.on('knock', m => this.toast(`${m.name} is at the door`, 'note', [['Let in', () => this.run('answer', { id: m.id, open: true })], ['Not now', () => this.run('answer', { id: m.id, open: false })]]));
+    core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`, 'note', this.state.music.kind === 'daw' ? [[m.what === 'stop' ? 'Stop' : 'Play', () => this.run('follow', { what: m.what })]] : []));
+    core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.go('world'); this.enterWorld(); } this.change(); });
+    core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
+    addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
+    addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });
+    addEventListener('resize', () => { document.body.classList.toggle('floating', this.kind === 'browser' && innerWidth > 1150 && innerHeight > 640); this.change(); });
+    document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden; });
+    addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) this.upload([...e.dataTransfer.files]); });
+    if (this.kind === 'browser') addEventListener('beforeunload', e => { if (this.state?.record.on) e.preventDefault(); });
+    this.change();
+    await core.start();
+    this.change();
+  }
+
+  // Doing things -------------------------------------------------------------------------------------------------
+  /** Asks the core for something and says so when it can't be done. */
+  async run(name, args) { try { return await this.core.do(name, args); } catch (error) { if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') this.toast(error.message, 'bad'); return undefined; } }
+  go(page) { const { ui } = this; if (page === ui.page) return; ui.past.push(ui.page); ui.ahead = []; ui.page = page; this.change(); }
+  step(way) { const { ui } = this, from = way < 0 ? ui.past : ui.ahead, to = way < 0 ? ui.ahead : ui.past; if (from.length) { to.push(ui.page); ui.page = from.pop(); this.change(); } }
+  sheet(name, more = {}) { this.ui.sheet = name && { name, ...more }; this.change(); }
+  enter(studio) { if (this.room?.studio.id === studio) this.go('world'); else this.run('enter', { studio }); }
+  toast(text, kind = 'note', buttons = []) {
+    const box = document.getElementById('toasts'), el = document.createElement('div');
+    if (kind === 'bad') el.className = 'bad';
+    const end = () => el.remove();
+    draw(el, h('div', { class: 'row', style: 'all:unset;display:flex;gap:10px;align-items:center' }, h('span', null, text), buttons.map(([words, act]) => h('button', { class: 'button small', onClick: () => { end(); act(); } }, words))));
+    box.append(el); while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(end, buttons.length ? 25000 : kind === 'bad' ? 8000 : 4200);
+  }
+  async api() { const { base, token } = await this.core.do('access'); const api = new Api(base); api.token = token; return api; }
+  async upload(files) {
+    if (!this.room) return this.toast('Go into a studio first.', 'bad');
+    if (this.rank < 2) return this.toast('Only artists and editors can share files here.', 'bad');
+    const id = this.room.studio.id, api = await this.api();
+    for (const file of files) {
+      this.ui.busy[file.name] = 0; this.change();
+      try { await api.upload(`/studios/${id}/files?name=${encodeURIComponent(file.name)}`, file, part => { this.ui.busy[file.name] = part; this.change(); }); } catch (error) { this.toast(`${file.name}: ${error.message}`, 'bad'); }
+      delete this.ui.busy[file.name]; this.change();
+    }
+    return undefined;
+  }
+  async pick(accept, many = true) { return new Promise(done => { const el = document.createElement('input'); el.type = 'file'; el.multiple = many; el.accept = accept; el.onchange = () => done([...el.files]); el.oncancel = () => done([]); el.click(); }); }
+  async fetchFile(f) { const kept = this.waves.get(f.id); if (kept?.blob) return kept.blob; const blob = await (await this.api()).file(`/studios/${this.room.studio.id}/files/${f.id}`); this.waves.set(f.id, { ...this.waves.get(f.id), blob }); return blob; }
+  async saveFile(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  async copy(text) { try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch { this.toast('Select the text and copy it with Ctrl+C.'); } }
+
+  // Talking ------------------------------------------------------------------------------------------------------
+  hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
+  key(e, down) {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (down && e.code === 'Escape') { if (this.ui.sheet) this.sheet(null); else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
+    if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
+    if (e.code !== (this.state?.settings.talkKey ?? 'Space') || !this.room || (typing && down) || this.ui.sheet) return;
+    if (!typing) e.preventDefault();
+    if (!e.repeat) this.hold(down);
+  }
+
+  // The world ----------------------------------------------------------------------------------------------------
+  /** Gives the world its canvas once the page has one. */
+  mount(canvas) {
+    this.world?.dispose(); this.world = null;
+    const flat = this.ui.view === 'plan';
+    try {
+      this.world = new World(canvas, {
+        onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
+        onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); } }, { flat });
+      if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
+      this.enterWorld();
+    } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
+  }
+  setView(view) { this.ui.view = view; this.world?.dispose(); this.world = null; this.change(); }
+  enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.showScreen(); }
+  syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
+  through(door) { if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
+  showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
+  startEditing() { this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
+  async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return; } this.ui.editing = null; const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); this.change(); }
+  redraw(change) { Object.assign(this.ui.editing, change); this.ui.touched = true; this.world.redraw(this.ui.editing); this.change(); }
+  addItem(k) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world.choose(items.length - 1); return this.change(); }
+  removeItem() { const at = this.world.editing?.chosen ?? -1; if (at < 0) return; this.ui.editing.items.splice(at, 1); this.world.editing.chosen = -1; this.redraw({}); }
+
+  /** Meters move many times a second, so they skip the rest of the page. */
+  showLevels(levels) {
+    this.levels = levels;
+    let music = 0;
+    for (const [id, l] of Object.entries(levels)) { this.world?.levels.set(id, l.voice); music = Math.max(music, l.music); }
+    if (this.world) this.world.music = music;
+    const wide = v => v > 0.0005 ? Math.max(0, Math.min(100, (20 * Math.log10(v) + 60) / 60 * 100)) : 0;
+    for (const el of this.root.querySelectorAll('[data-level]')) { const [id, what] = el.dataset.level.split(' '), l = levels[id] ?? (id === 'me' ? levels[this.state.me?.id] : null); el.style.width = `${wide((l?.[what] ?? 0) * (what === 'voice' ? 3 : 1))}%`; }
+    for (const el of this.root.querySelectorAll('[data-voice]')) el.style.boxShadow = (levels[el.dataset.voice]?.voice ?? 0) > 0.012 ? '0 0 0 2.5px var(--good)' : '';
+    const at = this.root.querySelector('[data-song]'); if (at) at.textContent = this.songText();
+  }
+  songNow() { const t = this.room?.transport; if (!t) return null; const s = t.seconds + (t.playing ? Math.max(0, (Date.now() + (this.core.offset ?? 0) - t.at) / 1000) : 0); return { ...t, seconds: s, beats: t.beats + (s - t.seconds) * t.bpm / 60 }; }
+  songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
+
+  // Drawing the window -------------------------------------------------------------------------------------------
+  change() { if (!this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; this.render(); }); } }
+  render() {
+    const { state, ui } = this;
+    if (!state) return draw(this.root, h('div', { class: 'window' }, h('div', { class: 'empty', style: 'grid-row:3' }, h('b', null, 'Waiting for the Soul window'), 'It holds your session, and this view shows it.')));
+    if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, welcome(this)), ui.sheet && sheets(this)); }
+    const page = (NAV.find(n => n[0] === ui.page)?.[2] ?? 0) > (this.room ? this.rank >= 1 ? 2 : 1 : 0) ? 'home' : ui.page;
+    const inWorld = page === 'world', right = ui.right && (inWorld || page === 'files' || !!this.room);
+    if (this.world) { this.world.paused = document.hidden || !inWorld; if (this.world.paused) this.world.report?.(); }
+    return draw(this.root, h('div', { class: `window ${ui.left ? '' : 'no-left'} ${right ? '' : 'no-right'} ${ui.panel ? 'panel-open' : ''}`, key: 'in' },
+      this.titleBar(), this.head(), h('nav', { class: 'left', 'aria-label': 'Soul' }, this.nav(page), this.tree()),
+      h('main', { class: 'middle' }, h('div', { key: 'world', style: inWorld ? 'display:contents' : 'display:none' }, this.room && worldPage(this)), !inWorld && h('div', { key: page, style: 'display:contents' }, pages[page](this))),
+      h('aside', { class: 'right', 'aria-label': 'Details' }, right && inspector(this, page))), ui.sheet && sheets(this));
+  }
+  titleBar() {
+    const { ui } = this, win = what => () => this.core.bridge?.say({ t: 'window', what });
+    return h('header', { class: 'bar', onPointerDown: e => { if (this.kind === 'main' && !e.target.closest('button,input,.found')) win('drag')(); }, onDblClick: e => { if (this.kind === 'main' && !e.target.closest('button,input,.found')) win('max')(); } },
+      this.kind === 'main' && h('div', { class: 'dots' }, h('button', { title: 'Close', 'aria-label': 'Close', onClick: win('close') }), h('button', { title: 'Minimise', 'aria-label': 'Minimise', onClick: win('min') }), h('button', { title: 'Maximise', 'aria-label': 'Maximise', onClick: win('max') })),
+      h('button', { class: 'quiet', title: 'Sidebar', onClick: () => { ui.left = !ui.left; this.change(); } }, icon('side')), h('button', { class: 'quiet', title: 'Back', disabled: !ui.past.length, onClick: () => this.step(-1) }, icon('back')), h('button', { class: 'quiet', title: 'Forward', disabled: !ui.ahead.length, onClick: () => this.step(1) }, icon('next')),
+      h('div', { class: 'search' }, icon('search', 16), h('input', { placeholder: 'Search studios, people and files, or paste an invite', value: ui.found, 'aria-label': 'Search', onInput: e => { ui.found = e.target.value; this.change(); }, onKeyDown: e => { if (e.key === 'Escape') { ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } if (e.key === 'Enter') { const f = this.finds()[0]; if (f) { f[2](); ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } } } }), ui.found && this.found()),
+      this.room && h('button', { class: 'quiet', title: 'Details', onClick: () => { if (innerWidth <= 760) ui.panel = !ui.panel; else ui.right = !ui.right; this.change(); } }, icon('side')),
+      h('button', { class: 'quiet', title: 'Your account', onClick: () => this.sheet('me') }, h('span', { class: 'face', style: `width:28px;height:28px;${faceStyle(this.state.me)}` }, this.state.me.name[0].toUpperCase())),
+      this.kind === 'view' && h('button', { class: 'quiet', title: 'Open in the Soul window', onClick: () => this.core.bridge.say({ t: 'show' }) }, icon('out')));
+  }
+  finds() {
+    const { state, ui } = this, q = ui.found.trim().toLowerCase(), has = name => name?.toLowerCase().includes(q), out = [];
+    if (!q) return out;
+    const code = /(?:join=)?([\w-]{20})$/.exec(ui.found.trim())?.[1];
+    if (code) out.push(['door', 'Join with this invite', () => this.run('accept', { code })]);
+    for (const s of [...state.studios, ...state.places, ...state.open]) if (has(s.name)) out.push(['world', s.name, () => this.enter(s.id), s.here ? `${s.here} here` : '']);
+    for (const f of state.friends) if (has(f.name)) out.push(['people', f.name, () => this.go('friends'), f.online ? f.status : 'Offline']);
+    for (const f of state.desk?.files ?? []) if (has(f.name)) out.push(['file', f.name, () => { ui.file = f.id; this.go('files'); }, `v${f.version}`]);
+    return out.slice(0, 12);
+  }
+  found() { const list = this.finds(); return h('div', { class: 'found tree' }, list.length ? list.map(([i, name, act, more]) => h('button', { onMouseDown: e => { e.preventDefault(); this.ui.found = ''; const input = this.root.querySelector('.search input'); input.value = ''; input.blur(); act(); this.change(); } }, h('span', { class: 'red', style: 'display:flex' }, icon(i, 16)), h('span', { class: 'cut' }, name), more && h('small', null, more))) : h('p', { class: 'hint', style: 'padding:8px' }, 'Nothing by that name.')); }
+  head() {
+    const { state, room } = this, { record, screen } = state, own = room?.studio.kind === 'studio';
+    return h('div', { class: 'bar head' }, h('img', { class: 'logo', src: 'logo.svg', alt: '' }),
+      h('div', { class: 'grow' }, h('b', { class: 'cut' }, room ? `Soul: ${room.studio.name}` : 'Soul'), h('small', null, h('i', { class: `dot ${state.online ? 'on' : 'busy'}` }), state.online ? room ? `Connected, ${room.people.length} ${room.people.length === 1 ? 'person' : 'people'} here` : 'Connected' : 'Reconnecting…')),
+      record.on && h('b', { class: 'red' }, h('i', { class: 'dot rec' }), `Recording ${Math.floor(record.seconds / 60)}:${String(Math.floor(record.seconds % 60)).padStart(2, '0')}`),
+      this.ui.editing ? [h('button', { class: 'button', key: 'x', onClick: () => this.stopEditing(false) }, 'Cancel'), h('button', { class: 'button main', key: 's', onClick: () => this.stopEditing(true) }, icon('check', 16), 'Save studio')] : room ? [
+        own && this.rank >= 3 && h('button', { class: 'button', key: 'i', onClick: () => this.sheet('invite') }, icon('link', 16), 'Invite'),
+        (this.rank >= 2 || !own) && h('button', { class: `button extra ${screen.mine ? 'on' : ''}`, key: 'sc', onClick: () => this.kind === 'view' ? (this.toast('Share your screen from the Soul window.'), this.core.bridge.say({ t: 'show' })) : this.run(screen.mine ? 'stopScreen' : 'shareScreen') }, icon('screen', 16), screen.mine ? 'Stop sharing' : 'Share screen'),
+        this.rank >= 4 && own && this.ui.page === 'world' && h('button', { class: 'button extra', key: 'e', onClick: () => this.startEditing() }, icon('couch', 16), 'Rearrange'),
+        h('button', { class: 'button main', key: 'l', onClick: () => { this.run('leave'); this.go('home'); } }, icon('door', 16), 'Leave'),
+      ] : [h('button', { class: 'button', key: 'j', onClick: () => this.sheet('join') }, icon('link', 16), 'Use an invite'), !state.me.guest && h('button', { class: 'button main', key: 'n', onClick: () => this.sheet('new') }, icon('plus', 16), 'New studio')]);
+  }
+  nav(page) {
+    const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length;
+    return h('div', { class: 'nav' }, NAV.filter(n => (n[2] ?? 0) <= level && (n[0] !== 'history' || this.rank >= 3) && (n[0] !== 'friends' || !state.me.guest)).map(([id, name]) => [id === 'settings' && h('hr', { key: 'line' }), h('button', { key: id, title: name, class: page === id ? 'on' : '', 'aria-current': page === id ? 'page' : null, onClick: () => this.go(id) }, icon(NAVICON[id] ?? (id === 'projects' ? 'project' : id)), h('span', null, name), id === 'friends' && asked > 0 && h('i', { class: 'badge', style: 'font-style:normal' }, asked))]));
+  }
+  fold(id, name, more, ...inside) { const shut = this.ui.folds[id]; return [h('button', { key: 'f' + id, class: `fold ${shut ? 'shut' : ''}`, 'aria-expanded': shut ? 'false' : 'true', onClick: () => { this.ui.folds[id] = !shut; this.change(); } }, icon('down', 13), h('span', { class: 'cut' }, name), h('small', null, more)), !shut && h('div', { class: 'in', key: 'i' + id }, inside)]; }
+  tree() {
+    const { state, room, ui } = this;
+    if (!room) return h('div', { class: 'tree' }, h('hr', { style: 'border:0;border-top:1px solid var(--line);margin:12px 4px' }), this.fold('mine', 'My studios', state.studios.length, state.studios.map(s => h('button', { key: s.id, onClick: () => this.enter(s.id) }, icon('door', 15), h('span', { class: 'cut' }, s.name), s.here > 0 && h('small', null, s.here)))), this.fold('places', 'Places', state.places.length, state.places.map(s => h('button', { key: s.id, onClick: () => this.enter(s.id) }, icon('world', 15), h('span', { class: 'cut' }, s.name), s.here > 0 && h('small', null, s.here)))));
+    const files = newest(state.desk?.files ?? []), show = f => h('button', { key: f.id, class: ui.file === f.id && ui.page === 'files' ? 'chosen' : '', onClick: () => { ui.file = f.id; this.go('files'); this.change(); } }, icon(f.kind === 'take' ? 'mic' : f.kind === 'other' ? 'file' : 'sound', 15), h('span', { class: 'cut' }, f.name)), of = kind => files.filter(f => kind.includes(f.kind));
+    return h('div', { class: 'tree' }, h('hr', { style: 'border:0;border-top:1px solid var(--line);margin:12px 4px' }),
+      this.fold('here', 'Here now', room.people.length, room.people.map(p => h('button', { key: p.id, onClick: () => { ui.tab = 'people'; ui.person = p.id; ui.right = true; this.change(); } }, h('i', { class: `dot ${p.status === 'Do not disturb' ? 'rec' : p.status === 'Available' ? 'on' : 'busy'}`, style: 'margin:0 3px' }), h('span', { class: 'cut' }, p.name), p.media.mic && h('span', { style: 'margin-left:auto;display:flex' }, icon('mic', 13)), p.media.daw && h('span', { style: 'display:flex' }, icon('wave', 13))))),
+      this.rank >= 1 && [['takes', 'Takes', ['take']], ['sounds', 'Sounds', ['sound', 'midi']], ['others', 'Other files', ['other']]].map(([id, name, kind]) => this.fold(id, name, of(kind).length, of(kind).slice(0, 30).map(show))));
+  }
+}
+/** The newest version of each file. */
+export function newest(files) { const seen = new Set(); return files.filter(f => !seen.has(f.name) && seen.add(f.name)); }
+export const faceStyle = p => { const c = p?.avatar?.top ?? ['#d93848', '#4f8f86', '#7a6bd0', '#c98a3c', '#4c78b5', '#a35478'][[...p?.id ?? 'x'].reduce((n, x) => n + x.charCodeAt(0), 0) % 6]; const n = parseInt(c.slice(1), 16), light = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000; return `background:${c};color:${light > 150 ? '#1c242a' : '#fff'}`; };
+export const face = p => h('span', { class: 'face', style: faceStyle(p), 'data-voice': p.id }, p.name[0].toUpperCase());

@@ -675,7 +675,7 @@ export async function createSoul(options = {}) {
   });
 
   // The outside --------------------------------------------------------------------------------------------------
-  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
+  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
   const server = http.createServer(async (req, res) => {
     // Anyone's program may ask, since a token has to come along and there are no cookies a page could borrow.
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -687,7 +687,7 @@ export async function createSoul(options = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': 'authorization, content-type, range', 'Access-Control-Max-Age': '600' }); return res.end(); }
       if (where === '/health') { store.get('SELECT 1'); return answer(200, { ok: true, online: online.size }); }
       if (!where.startsWith('/api/')) {
-        const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|ttf|woff2)$/.test(name) ? path.join(settings.client, name) : null;
+        const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|jpg|ttf|woff2)$/.test(name) ? path.join(settings.client, name) : null;
         if (!file || !existsSync(file) || req.method !== 'GET') return answer(404, { error: 'There’s nothing here.' });
         res.writeHead(200, { 'Content-Type': TYPES[name.split('.').pop()], 'Cache-Control': 'no-cache',
           'Content-Security-Policy': "default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' ws: wss: http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
