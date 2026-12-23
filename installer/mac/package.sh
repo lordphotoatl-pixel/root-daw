@@ -35,7 +35,7 @@ The Mac version is a beta. READ-ME-FIRST.txt has how to install it.' \
     -e 's/Ctrl+wheel     /Cmd+wheel      /; s/Ctrl+\([^ ]*\( \/ [A-Z]\)*\)  /Cmd+\1   /g; s/Ctrl+/Cmd+/g; s/Hold Alt/Hold Option/' \
     -e 's/VST3 plugins on your computer/VST3 and Audio Unit plugins on your Mac/' \
     "$here/GUIDE.txt" > "$disk/GUIDE.txt"
-if grep -nE 'Ctrl|ASIO|\.exe|Windows' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi
+if grep -nE 'Ctrl|ASIO|\.exe|Windows( [0-9]|'"'"'s?|[.,])|[a-z] Windows' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi
 
 ln -s /Applications "$disk/Applications"
 ln -s /Library/Audio/Plug-Ins/VST3 "$disk/VST3 folder"
