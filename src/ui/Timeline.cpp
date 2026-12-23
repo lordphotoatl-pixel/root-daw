@@ -885,7 +885,7 @@ private:
         auto& session = owner.c.session;
         const int trackId = row.trackId, y = row.y - owner.c.view.scrollY;
         const auto control = row.control;
-        owner.c.view.select (trackId, 0);
+        owner.c.view.select (trackId != 0 ? trackId : owner.c.view.selectedTrack, 0);
         if (session.getProject().findLane (trackId, control) == nullptr)
             return;
         int index = pointAt (row, e.position);

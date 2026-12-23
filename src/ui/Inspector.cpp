@@ -213,7 +213,8 @@ void Inspector::refresh()
     const bool records = track != nullptr && ! track->isGroup;
     arm.setVisible (records);
     listen.setVisible (records && ! track->hasInstrument());
-    volume.setEnabled (chain != nullptr);
+    volume.setVisible (chain != nullptr);
+    volumeValue.setVisible (chain != nullptr);
     add.setVisible (chain != nullptr);
     if (track != nullptr)
     {
@@ -376,7 +377,8 @@ void Inspector::resized()
         value.setBounds (row.removeFromRight (58));
         control.setBounds (row);
     };
-    line (area, "Volume", volume, volumeValue);
+    if (volume.isVisible())
+        line (area, "Volume", volume, volumeValue);
     if (pan.isVisible())
         line (area, "Pan", pan, panValue);
     for (auto& send : sends)
@@ -389,6 +391,12 @@ void Inspector::resized()
     {
         output.setBounds (area.removeFromTop (27));
         area.removeFromTop (8);
+    }
+    if (! add.isVisible())    // nothing chosen
+    {
+        captions.clear();
+        captions.push_back ({ "Pick a track to see it here.", area.removeFromTop (20) });
+        return;
     }
     captions.push_back ({ "Machines", area.removeFromTop (20) });
     const int room = area.getHeight() - 32, each = devices.empty() ? 32 : juce::jlimit (0, 32, room / (int) devices.size());

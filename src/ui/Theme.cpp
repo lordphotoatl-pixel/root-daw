@@ -536,6 +536,19 @@ void Theme::drawFileBrowserRow (juce::Graphics& g, int width, int height, const 
     g.drawText (name, 24, 0, width - 28, height, juce::Justification::centredLeft, true);
 }
 
+/** What comes after four spaces is a key or a hint, and goes to the right. */
+void Theme::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted, bool isTicked, bool hasSubMenu,
+                               const juce::String& text, const juce::String& shortcut, const juce::Drawable* icon, const juce::Colour* colour)
+{
+    const auto hint = shortcut.isNotEmpty() ? shortcut : text.fromFirstOccurrenceOf ("    ", false, false).trim();
+    LookAndFeel_V4::drawPopupMenuItem (g, area, isSeparator, isActive, isHighlighted, isTicked, hasSubMenu, text.upToFirstOccurrenceOf ("    ", false, false), {}, icon, colour);
+    if (hint.isEmpty() || isSeparator)
+        return;
+    g.setFont (font (13.0f));
+    g.setColour (Colours::muted.withMultipliedAlpha (isActive ? 1.0f : 0.5f));
+    g.drawText (hint, area.withTrimmedRight (12), juce::Justification::centredRight, true);
+}
+
 void Theme::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)
 {
     const auto& look = lookOf (currentApp());
