@@ -5,8 +5,6 @@
 namespace root
 {
 
-static constexpr int kEdge = 9;    // of the background, round the window
-
 /** Covers the window while files are written, with a progress bar and Cancel. */
 class MainView::ExportPanel : public juce::Component, private juce::Thread, private juce::Timer
 {
@@ -114,9 +112,8 @@ private:
 };
 
 //==============================================================================
-MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devices (d), settings (s)
+MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : GlassView (App::root), devices (d), settings (s)
 {
-    setWantsKeyboardFocus (true);
     glass::setLively (settings.getBoolValue ("lively", true));
     addMouseListener (this, true);   // see mouseUp
     addAndMakeVisible (launcher);
@@ -128,7 +125,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
         addChildComponent (page);
         page->onLayout = [this, page] (bool live) { if (page->isVisible()) repaintGlass (live); };
     }
-    settle.then = [this] { coarse = false; repaint(); };
+    fleet.onSettled = [this] { rememberWindows(); };
 
     message.setFont (font (15.5f));
     message.setJustificationType (juce::Justification::centredLeft);
@@ -163,6 +160,26 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     titleBar.onToggleSide = [this] { sideShown = ! sideShown; resized(); };
     titleBar.onToggleDock = [this] { song.toggleDock(); resized(); };
     sidebar.onApp = [this] (App app) { showApp (app); };
+    sidebar.onPop = [this] (App app)
+    {
+        if (isApart (app))
+            putBack (app);
+        else
+            takeOut (app);
+    };
+    sidebar.onPopAll = [this]
+    {
+        if (isApart (App::kiln) && isApart (App::echo) && isApart (App::stomp))
+            putAllBack();
+        else
+            takeAllOut();
+    };
+    sidebar.onPull = [this] (App app, juce::Point<int> mouse) { pull (app, mouse); };
+    sidebar.onPullEnd = [this]
+    {
+        pulling = false;
+        fleet.endDrag();
+    };
     sidebar.getBrowser().onChosen = [this] (const juce::File& file)
     {
         if (! session.isRecording())
@@ -190,6 +207,7 @@ MainView::~MainView()
     devices.removeMidiInputDeviceCallback ({}, &engine);
     exportPanel.reset();
     pluginWindows.closeAll();
+    closeWindows();
     session.stopTransport();
     devices.removeAudioCallback (&engine);
     session.pump();   // finish a take that was still running, so its file is closed properly
@@ -244,6 +262,10 @@ void MainView::showStage (bool projectOpen)
     transport.setVisible (open);
     titleBar.setSongOpen (open);
     showApp (App::root);
+    if (open)
+        openWindows();
+    else
+        closeWindows();
     view.sendChangeMessage();
     if (projectOpen)
         grabKeyboardFocus();
@@ -253,15 +275,189 @@ void MainView::showStage (bool projectOpen)
 
 void MainView::showApp (App app)
 {
-    setCurrentApp (app);
+    if (isApart (app))
+    {
+        auto& its = *apart[(size_t) app];
+        its.setMinimised (false);
+        its.toFront (true);
+        its.program->grabKeyboardFocus();
+        return;
+    }
+    if (window != nullptr && fleet.size() > 1 && ! window->isActiveWindow())
+        window->toFront (true);
+    setApp (app);
+    setActive (app);
     for (size_t i = 0; i < pages.size(); ++i)
-        pages[i]->setVisible (open && i == (size_t) app);
+        if (! isApart ((App) i))
+            pages[i]->setVisible (open && i == (size_t) app);
     sidebar.show (app);
     resized();
     // Glass takes its light from the open program, so all of it changes.
-    if (auto* window = getTopLevelComponent())
-        window->repaint();
+    if (auto* top = getTopLevelComponent())
+        top->repaint();
     view.sendChangeMessage();
+}
+
+//==============================================================================
+static juce::String placeKey (App app)    { return "window." + juce::String (lookOf (app).name); }
+
+void MainView::attachTo (GlassWindow& w)
+{
+    window = &w;
+    fleet.add (w, 0);
+}
+
+GlassView& MainView::getActiveView()
+{
+    for (auto& its : apart)
+        if (its != nullptr && its->isActiveWindow())
+            return *its->program;
+    return *this;
+}
+
+void MainView::takeOut (App app, std::optional<juce::Rectangle<int>> place)
+{
+    if (! open || app == App::root || isApart (app) || exportPanel != nullptr)
+        return;
+    if (getApp() == app)
+        showApp (App::root);
+    auto& page = *pages[(size_t) app];
+    auto& its = apart[(size_t) app];
+    const auto where = place.value_or (findPlaceFor (app));
+    its = std::make_unique<ProgramWindow> (context, app, page, where);
+    auto& shown = *its->program;
+    shown.addMouseListener (this, true);    // see mouseUp
+    shown.onKey = [this] (const juce::KeyPress& key) { return keyPressed (key); };
+    shown.onKeyState = [this] { keyStateChanged (false); };
+    shown.bar.onPlay = [this] { togglePlay(); };
+    shown.bar.onStop = [this] { session.stopTransport(); };
+    shown.bar.onRecord = [this] { toggleRecord(); };
+    shown.bar.onBack = [this, app] { putBack (app); };
+    fleet.add (*its, (int) app);
+    sidebar.setApart (app, true);
+    view.sendChangeMessage();
+    rememberWindows();
+}
+
+void MainView::putBack (App app)
+{
+    if (! isApart (app))
+        return;
+    rememberWindows();
+    settings.setValue (placeKey (app), settings.getValue (placeKey (app)).replace ("open", "closed"));
+    fleet.remove ((int) app);
+    auto& page = *pages[(size_t) app];
+    addChildComponent (page);
+    page.onLayout = [this, &page] (bool live) { if (page.isVisible()) repaintGlass (live); };
+    page.setVisible (false);
+    // The button that was pressed may be on that window, so it goes a moment later.
+    juce::MessageManager::callAsync ([its = std::shared_ptr<ProgramWindow> (std::move (apart[(size_t) app]))] {});
+    sidebar.setApart (app, false);
+    if (message.getParentComponent() != this)
+        addChildComponent (message);
+    showApp (app);
+}
+
+void MainView::takeAllOut()
+{
+    if (! open || window == nullptr || exportPanel != nullptr)
+        return;
+    if (! window->isFullScreen() && ! settings.containsKey ("window.alone"))
+        settings.setValue ("window.alone", window->getBounds().toString());
+    const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds());
+    if (display == nullptr)
+        return;
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+        takeOut (app);
+    fleet.tile (display->userBounds.toNearestInt());
+}
+
+void MainView::putAllBack()
+{
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+        putBack (app);
+    showApp (App::root);
+    const auto before = juce::Rectangle<int>::fromString (settings.getValue ("window.alone"));
+    settings.removeValue ("window.alone");
+    if (window != nullptr && before.getWidth() > 300)
+        window->setBounds (before);
+}
+
+void MainView::pull (App app, juce::Point<int> mouse)
+{
+    if (! open)
+        return;
+    if (! std::exchange (pulling, true))
+    {
+        // It comes out under the mouse, held by the top.
+        const auto size = findPlaceFor (app);
+        takeOut (app, size.withPosition (mouse.x - juce::jmin (300, size.getWidth() / 3), mouse.y - 20));
+        if (isApart (app))
+            fleet.startDrag (*apart[(size_t) app], mouse);
+    }
+    fleet.drag (mouse);
+}
+
+juce::Rectangle<int> MainView::findPlaceFor (App app) const
+{
+    const auto& displays = juce::Desktop::getInstance().getDisplays();
+    const auto words = juce::StringArray::fromTokens (settings.getValue (placeKey (app)), " ", {});
+    if (words.size() == 5)
+    {
+        const juce::Rectangle<int> last (words[1].getIntValue(), words[2].getIntValue(), words[3].getIntValue(), words[4].getIntValue());
+        // Only where there's still a screen, and with its top in reach.
+        for (const auto& display : displays.displays)
+            if (last.getWidth() >= 300 && last.getHeight() >= 200 && display.userBounds.contains (last.toFloat().getCentreX(), (float) last.getY() + 12.0f))
+                return last;
+    }
+    const auto root = window != nullptr ? window->getBounds() : juce::Rectangle<int> (100, 100, 1480, 880);
+    const auto* display = displays.getDisplayForRect (root);
+    const auto screen = display != nullptr ? display->userBounds.toNearestInt() : root;
+    const juce::Point<int> size (juce::jmin (1180, screen.getWidth()), juce::jmin (760, screen.getHeight())), least (ProgramView::kSmallestWidth * 3 / 4, ProgramView::kSmallestHeight * 3 / 4);
+    // Against a side of Root's window that has room, or else on top of it.
+    if (const int room = screen.getRight() - root.getRight(); room >= least.x)
+        return { root.getRight(), root.getY(), juce::jmin (room, size.x), juce::jmin (root.getHeight(), screen.getBottom() - root.getY()) };
+    if (const int room = root.getX() - screen.getX(); room >= least.x)
+        return { root.getX() - juce::jmin (room, size.x), root.getY(), juce::jmin (room, size.x), juce::jmin (root.getHeight(), screen.getBottom() - root.getY()) };
+    const int step = 36 * (int) app;
+    return juce::Rectangle<int> (root.getX() + 160 + step, root.getY() + 20 + step, size.x, size.y).constrainedWithin (screen);
+}
+
+void MainView::rememberWindows()
+{
+    if (window != nullptr)
+        settings.setValue ("window", window->getWindowStateAsString());
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+        if (const auto& its = apart[(size_t) app]; its != nullptr && ! its->isFullScreen() && ! its->isMinimised())
+        {
+            const auto b = its->getBounds();
+            settings.setValue (placeKey (app), "open " + juce::String (b.getX()) + " " + juce::String (b.getY()) + " " + juce::String (b.getWidth()) + " " + juce::String (b.getHeight()));
+        }
+}
+
+void MainView::openWindows()
+{
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+        if (settings.getValue (placeKey (app)).startsWith ("open"))
+            takeOut (app);
+}
+
+void MainView::closeWindows()
+{
+    rememberWindows();
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+    {
+        if (! isApart (app))
+            continue;
+        fleet.remove ((int) app);
+        auto& page = *pages[(size_t) app];
+        addChildComponent (page);
+        page.setVisible (false);
+        page.onLayout = [this, &page] (bool live) { if (page.isVisible()) repaintGlass (live); };
+        apart[(size_t) app].reset();
+        sidebar.setApart (app, false);
+    }
+    addChildComponent (message);
 }
 
 void MainView::openPart (int page)
@@ -317,6 +513,8 @@ void MainView::leaveProject (std::function<void()> action)
 //==============================================================================
 void MainView::togglePlay()
 {
+    if (exportPanel != nullptr)
+        return;
     if (devices.getCurrentAudioDevice() == nullptr)
         return showMessage ("Root has no audio device to play through. Pick one in Audio settings.");
     if (engine.isPlaying())
@@ -329,6 +527,8 @@ void MainView::toggleRecord()
 {
     if (session.isRecording())
         return session.stopTransport();
+    if (exportPanel != nullptr)
+        return;
 
     auto* device = devices.getCurrentAudioDevice();
     const auto& tracks = session.getProject().tracks;
@@ -515,6 +715,7 @@ void MainView::showMessage (const juce::String& text)
 {
     message.setText (text, juce::dontSendNotification);
     messageTicks = juce::jlimit (20, 60, text.length() / 3);
+    getActiveView().addChildComponent (message);
     message.setVisible (true);
     message.toFront (false);
     placeMessage();
@@ -523,14 +724,25 @@ void MainView::showMessage (const juce::String& text)
 void MainView::timerCallback()
 {
     if (std::exchange (wasRecording, session.isRecording()) != session.isRecording())
+    {
         repaint();
+        for (auto& its : apart)
+            if (its != nullptr)
+                its->program->repaint();
+    }
+    hideStrayTooltip();
+    for (auto& its : apart)
+        if (its != nullptr)
+            its->program->hideStrayTooltip();
+    fleet.tick (juce::Process::isForegroundProcess());
     if (message.isVisible() && --messageTicks <= 0)
         message.setVisible (false);
     // When a dialog closes, the keyboard goes to the window around this view or to nothing at all, and the
     // shortcuts would do nothing until the next click.
     const auto* focused = getCurrentlyFocusedComponent();
-    if (open && (focused == nullptr || focused == getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
-        grabKeyboardFocus();
+    auto& active = getActiveView();
+    if (open && (focused == nullptr || focused == active.getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
+        active.grabKeyboardFocus();
 }
 
 void MainView::enableNewMidiInputs()
@@ -568,7 +780,7 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster* source)
 
 void MainView::globalFocusChanged (juce::Component* focused)
 {
-    if (focused != this)
+    if (dynamic_cast<GlassView*> (focused) == nullptr)
         releaseTypedKeys();
 
     // After typing in a box, give the keyboard back to the shortcuts.
@@ -577,9 +789,11 @@ void MainView::globalFocusChanged (juce::Component* focused)
         juce::Component::SafePointer<MainView> safe (this);
         juce::MessageManager::callAsync ([safe]
         {
-            if (safe != nullptr && juce::Component::getCurrentlyFocusedComponent() == nullptr
-                 && safe->isShowing() && safe->getPeer() != nullptr && safe->getPeer()->isFocused())
-                safe->grabKeyboardFocus();
+            if (safe == nullptr || juce::Component::getCurrentlyFocusedComponent() != nullptr)
+                return;
+            auto& active = safe->getActiveView();
+            if (active.isShowing() && active.getPeer() != nullptr && active.getPeer()->isFocused())
+                active.grabKeyboardFocus();
         });
     }
 }
@@ -602,7 +816,7 @@ void MainView::releaseTypedKeys()
 
 bool MainView::keyStateChanged (bool)
 {
-    if (! view.typeToPlay || ! open || ! hasKeyboardFocus (false))
+    if (! view.typeToPlay || ! open || dynamic_cast<GlassView*> (getCurrentlyFocusedComponent()) == nullptr)
         return false;
     const bool shortcut = juce::ModifierKeys::currentModifiers.isCtrlDown() || juce::ModifierKeys::currentModifiers.isAltDown();
     for (int i = 0; kTypingKeys[i] != 0; ++i)
@@ -625,11 +839,17 @@ bool MainView::keyStateChanged (bool)
     return false;
 }
 
-void MainView::mouseUp (const juce::MouseEvent&)
+void MainView::mouseUp (const juce::MouseEvent& e)
 {
     // Clicking anywhere but a text box keeps the shortcuts working.
     if (open && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
-        grabKeyboardFocus();
+    {
+        auto* on = dynamic_cast<GlassView*> (e.eventComponent);
+        if (on == nullptr)
+            on = e.eventComponent->findParentComponentOfClass<GlassView>();
+        if (on != nullptr)
+            on->grabKeyboardFocus();
+    }
 }
 
 bool MainView::keyPressed (const juce::KeyPress& key)
@@ -652,8 +872,10 @@ bool MainView::keyPressed (const juce::KeyPress& key)
         if (juce::String (kTypingKeys).containsChar (letter))
             return true;
     }
-    if (clicked != nullptr && getPage().handleKey (key, clicked))
-        return true;
+    if (clicked != nullptr)
+        for (auto* page : pages)
+            if (page->isShowing() && page->handleKey (key, clicked))
+                return true;
 
     if (is (juce::KeyPress::spaceKey))                              togglePlay();
     else if (is ('r'))                                              toggleRecord();
@@ -691,66 +913,45 @@ bool MainView::keyPressed (const juce::KeyPress& key)
 /** Its colour glows round the window while recording, so it's visible from across the room. */
 void MainView::paint (juce::Graphics& g)
 {
-    backdrop.paint (g, getLocalBounds(), slabs, coarse);
-    if (session.isRecording() && ! slabs.empty())
-    {
-        const auto& window = slabs.front();
-        juce::Path edge;
-        edge.addRoundedRectangle (window.area, window.radius);
-        glass::drawGlow (g, edge, Colours::record, 2.0f);
-    }
+    GlassView::paint (g);
+    if (session.isRecording())
+        paintRecording (g);
 }
 
 void MainView::repaintGlass (bool live)
 {
-    slabs.clear();
-    const auto* window = dynamic_cast<const juce::ResizableWindow*> (getTopLevelComponent());
-    const bool filled = window != nullptr && window->isFullScreen();
-    slabs.push_back ({ glass::Slab::window, getLocalBounds().toFloat().reduced (filled ? 4.0f : (float) kEdge), filled ? 16.0f : 24.0f });
-    const auto put = [this] (const juce::Component& on, const std::vector<glass::Slab>& all)
-    {
-        for (auto slab : all)
-        {
-            slab.area += on.getPosition().toFloat();
-            slabs.push_back (slab);
-        }
-    };
+    startGlass();
     if (open)
     {
         if (sidebar.isVisible())
             slabs.push_back ({ glass::Slab::panel, sidebar.getBounds().toFloat().expanded (10.0f), 18.0f });
         slabs.push_back ({ glass::Slab::pill, transport.getBounds().toFloat(), 22.0f });
-        put (getPage(), getPage().getSlabs());
+        addSlabs (*pages[(size_t) getApp()], pages[(size_t) getApp()]->getSlabs());
     }
     else
-        put (launcher, launcher.getSlabs());
-
-    // Changes of size close together mean the window is being dragged: rough pictures until it stops.
-    const auto now = juce::Time::getMillisecondCounter();
-    const bool sameSize = std::exchange (lastSize, getLocalBounds()) == getLocalBounds();
-    if (! sameSize || live)
-        coarse = live || (now - std::exchange (lastLayout, now) < 180 && isShowing());
-    if (coarse)
-        settle.startTimer (160);
-    repaint();
+        addSlabs (launcher, launcher.getSlabs());
+    finishGlass (live);
 }
 
 void MainView::placeMessage()
 {
-    const int width = juce::jmin (getWidth() - 40, 640);
+    const auto* on = message.getParentComponent();
+    if (on == nullptr)
+        return;
+    const int width = juce::jmin (on->getWidth() - 40, 640);
     const int lines = juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (message.getFont(), message.getText()) / (float) (width - 30)));
     message.setBounds (juce::Rectangle<int> (width, 16 + 20 * juce::jmax (lines, juce::StringArray::fromLines (message.getText()).size()))
-                           .withCentre ({ getWidth() / 2, 0 }).withBottomY (getHeight() - 34));
+                           .withCentre ({ on->getWidth() / 2, 0 }).withBottomY (on->getHeight() - 34));
 }
 
 void MainView::resized()
 {
     if (exportPanel != nullptr)
         exportPanel->setBounds (getLocalBounds());
-    const auto* window = dynamic_cast<const juce::ResizableWindow*> (getTopLevelComponent());
-    auto area = getLocalBounds().reduced (window != nullptr && window->isFullScreen() ? 4 : kEdge);
+    GlassView::resized();
+    auto area = getLocalBounds().reduced (fillsScreen() ? 4 : kEdge);
     titleBar.setBounds (area.removeFromTop (TitleBar::kHeight));
-    titleBar.setPanels (sideShown, song.isDockShown() && currentApp() == App::root, currentApp() == App::root);
+    titleBar.setPanels (sideShown, song.isDockShown() && getApp() == App::root, getApp() == App::root);
     area = area.reduced (10, 0).withTrimmedBottom (10);
     launcher.setBounds (area);
 
@@ -763,7 +964,7 @@ void MainView::resized()
     transport.setBounds (area.removeFromTop (TransportBar::kHeight));
     area.removeFromTop (Page::kGap);
     for (auto* page : pages)
-        if (page->isVisible())
+        if (page->isVisible() && page->getParentComponent() == this)
             page->setBounds (area);
     placeMessage();
     repaintGlass (false);

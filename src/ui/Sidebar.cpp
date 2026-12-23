@@ -25,13 +25,15 @@ public:
         }
         if (on || over)
             glass::draw (g, area, 13.0f, on ? glass::Piece::button : glass::Piece::card, juce::Colours::white, down ? 0.03f : on ? 0.08f : 0.07f);
-        auto text = getLocalBounds().withTrimmedLeft (app ? 44 : 14);
+        auto words = getLocalBounds().withTrimmedLeft (app ? 44 : 14);
+        if (canPop() || spreads)
+            drawPop (g, over);
         if (app)
             drawLogoTile (g, *app, { 9.0f, ((float) getHeight() - 26.0f) * 0.5f, 26.0f, 26.0f });
         g.setFont (font (app ? 15.5f : 14.0f, on || app ? Weight::medium : Weight::regular));
         g.setColour (on || over ? Colours::text : Colours::text.withAlpha (0.78f));
-        g.drawText (getName(), text, juce::Justification::centredLeft, true);
-        if (! app)
+        g.drawText (getName(), words, juce::Justification::centredLeft, true);
+        if (! app && ! spreads)
         {
             juce::Path arrow;
             const float x = (float) getWidth() - 14.0f, y = (float) getHeight() * 0.5f;
@@ -43,23 +45,107 @@ public:
         }
     }
 
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        popping = canPop() && popArea().contains (e.position);
+        pulling = false;
+        if (! popping)
+            Button::mouseDown (e);
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! popping)
+            Button::mouseDrag (e);
+        if (! canPop() || (apart && ! pulling))
+            return;
+        // Out of the side bar, or a good way off: it has come loose.
+        const auto at = e.getEventRelativeTo (getParentComponent()).getPosition();
+        pulling = pulling || at.x > getParentWidth() + 16 || at.x < -40 || std::abs (e.getDistanceFromDragStartY()) > 200;
+        if (pulling && onPull)
+            onPull (e.getScreenPosition());
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (std::exchange (pulling, false))
+        {
+            onPullEnd();
+            setState (buttonNormal);
+        }
+        else if (popping)
+        {
+            if (popArea().contains (e.position))
+                onPop();
+        }
+        else
+            Button::mouseUp (e);
+        popping = false;
+    }
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        Button::mouseMove (e);
+        if (std::exchange (overPop, canPop() && popArea().contains (e.position)) != overPop)
+            repaint();
+    }
+    juce::String getTooltip() override
+    {
+        if (canPop() && popArea().contains (getMouseXYRelative().toFloat()))
+            return apart ? "Put it back into Root's window" : "Give it a window of its own. You can also drag it out";
+        return Button::getTooltip();
+    }
+
+    std::function<void()> onPop, onPullEnd;
+    std::function<void (juce::Point<int>)> onPull;
+    bool apart = false, spreads = false;    // spreads: the line that takes all of them apart
+
 private:
+    bool canPop() const                        { return app && *app != App::root; }
+    juce::Rectangle<float> popArea() const     { return getLocalBounds().toFloat().removeFromRight (36.0f); }
+    /** A small window with an arrow out of it, or into it. */
+    void drawPop (juce::Graphics& g, bool over) const
+    {
+        const auto box = popArea().withSizeKeepingCentre (13.0f, 11.0f);
+        g.setColour (apart ? (app ? lookOf (*app).accent : accent()).withAlpha (overPop || ! app ? 1.0f : 0.85f) : Colours::text.withAlpha (overPop ? 1.0f : over ? 0.75f : 0.4f));
+        juce::Path line;
+        line.startNewSubPath (box.getX() + 5.0f, box.getY());
+        line.lineTo (box.getTopLeft());
+        line.lineTo (box.getBottomLeft());
+        line.lineTo (box.getBottomRight());
+        line.lineTo (box.getRight(), box.getY() + 6.0f);
+        const auto inner = box.getCentre().translated (-1.0f, 1.0f), outer = box.getTopRight().translated (1.0f, -1.5f);
+        line.startNewSubPath (inner);
+        line.lineTo (outer);
+        const auto tip = apart ? inner : outer;
+        const float way = apart ? 1.0f : -1.0f;
+        line.startNewSubPath (tip.translated (way * 4.0f, 0.0f));
+        line.lineTo (tip);
+        line.lineTo (tip.translated (0.0f, -way * 4.0f));
+        g.strokePath (line, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
     const std::optional<App> app;
+    bool popping = false, pulling = false, overPop = false;
 };
 
 static constexpr const char* kGroups[] = { "Drums", "Bass", "Keys and synths", "Vocals", "Guitars", "My sounds" };
 
 Sidebar::Sidebar (Context context) : c (context), browser (context)
 {
-    static constexpr std::array<const char*, 4> kHints { "Record, arrange and mix", "Instruments, effects and plugins (3)", "Tuning, takes and vocal sound (4)", "Pedals, amps and instruments to play (5)" };
-    static constexpr std::array<const char*, 4> kNames { "Song", "Kiln", "Echo", "Stomp" };
+    static constexpr std::array<const char*, 4> kHints { "The song: record, arrange and mix", "Instruments, effects and plugins (3)", "Tuning, takes and vocal sound (4)", "Pedals, amps and instruments to play (5)" };
+    static constexpr std::array<const char*, 4> kNames { "Root", "Kiln", "Echo", "Stomp" };
     for (int i = 0; i < 4; ++i)
     {
         auto item = std::make_unique<Item> (kNames[(size_t) i], kHints[(size_t) i], (App) i);
         item->onClick = [this, i] { onApp ((App) i); };
+        item->onPop = [this, i] { onPop ((App) i); };
+        item->onPull = [this, i] (juce::Point<int> mouse) { onPull ((App) i, mouse); };
+        item->onPullEnd = [this] { onPullEnd(); };
         addAndMakeVisible (*item);
         apps.push_back (std::move (item));
     }
+    popAll = std::make_unique<Item> ("All side by side", "Every program in a window of its own, to see all of them at once");
+    popAll->spreads = true;
+    popAll->onClick = [this] { onPopAll(); };
+    addAndMakeVisible (*popAll);
     for (int i = 0; i < (int) std::size (kGroups); ++i)
     {
         auto item = std::make_unique<Item> (kGroups[i], "Pick a sound for the chosen track");
@@ -77,6 +163,15 @@ void Sidebar::show (App app)
 {
     for (size_t i = 0; i < apps.size(); ++i)
         apps[i]->setToggleState (i == (size_t) app, juce::dontSendNotification);
+    repaint();
+}
+
+void Sidebar::setApart (App app, bool apart)
+{
+    apps[(size_t) app]->apart = apart;
+    popAll->apart = std::all_of (apps.begin() + 1, apps.end(), [] (const auto& item) { return item->apart; });
+    popAll->setName (popAll->apart ? "All in one window" : "All side by side");
+    popAll->setTooltip (popAll->apart ? "Put every program back into Root's window" : "Every program in a window of its own, to see all of them at once");
     repaint();
 }
 
@@ -232,6 +327,7 @@ void Sidebar::resized()
     auto area = getLocalBounds();
     for (auto& item : apps)
         item->setBounds (area.removeFromTop (40));
+    popAll->setBounds (area.removeFromTop (30));
     outputArea = area.removeFromBottom (124);
     area.removeFromTop (8);
     const bool roomy = area.getHeight() > 420;

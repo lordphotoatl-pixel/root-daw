@@ -63,8 +63,10 @@ jobs:
           foreach ($file in 'Root.exe', 'GUIDE.txt', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Root.lnk")) { throw "No Start menu entry" }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3" -Recurse -Filter "Root Bridge.vst3" -File)) { throw "The bridge plugin wasn't installed" }
-          # Double-clicking a song starts Root.
-          Set-Content song.root '{}'
+          # Double-clicking a song starts Root, with every program in the window it had.
+          Copy-Item tests/check.root song.root
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "The screen stays as it is" }
+          Set-Content "$env:APPDATA/Root/Root.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="window" val="60 40 880 480"/><VALUE name="window.Kiln" val="open 940 40 880 480"/><VALUE name="window.Echo" val="open 60 520 880 480"/><VALUE name="window.Stomp" val="open 940 520 880 480"/></PROPERTIES>'
           Start-Process "$pwd/song.root"
           Start-Sleep 8
           $app = Get-Process Root -ErrorAction SilentlyContinue
@@ -75,6 +77,16 @@ jobs:
           $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
           $image.Save("$pwd/Root-song.png")
+          # Dragging one of them by its top takes the others along.
+          Add-Type -Name Mouse -Namespace Root -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, System.UIntPtr extra);'
+          [Root.Mouse]::SetCursorPos(1150, 62); Start-Sleep -Milliseconds 300
+          [Root.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+          foreach ($x in 1140, 1120, 1100) { Start-Sleep -Milliseconds 300; [Root.Mouse]::SetCursorPos($x, 42) | Out-Null }
+          Start-Sleep -Milliseconds 300
+          [Root.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep 2
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd/Root-moved.png")
           Stop-Process $app
           Start-Sleep 2
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
@@ -91,7 +103,7 @@ jobs:
           NAME: draft-${{ github.event.number }}
         run: |
           gh release delete $env:NAME --yes 2>$null
-          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
           exit $LASTEXITCODE
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''

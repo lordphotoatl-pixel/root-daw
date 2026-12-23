@@ -1,4 +1,4 @@
-DARK TOOLS - ROOT 0.6
+DARK TOOLS - ROOT 0.7
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -13,7 +13,20 @@ FIRST TIME
 3. On a track, choose the input, press R to arm it, and check the meter moves.
 4. Press R on the keyboard to record and Space to stop.
 
-The programs are down the left: Song, Kiln, Echo and Stomp. Under them are sounds and files to drag in.
+The programs are down the left: Root, Kiln, Echo and Stomp. Under them are sounds and files to drag in.
+
+EACH PROGRAM IN ITS OWN WINDOW
+Press the small window next to Kiln, Echo or Stomp on the left, or drag its name out, and it gets a
+window of its own. "All side by side" opens all four and fills the screen with them.
+It's still one song: play, record and choose a track in any window and the others follow.
+Every window has a magnet in the middle of each side. Bring two sides close and they snap together,
+and the magnets light up. Windows that hang together move together, and share the room when you drag
+the edge between them.
+Click a lit magnet to let go of that side, or hold Shift and drag a window by its top to pull it off the others.
+A window made very small shrinks everything in it to fit.
+"Back into Root" (or the red light) puts a program back, and "All in one window" puts them all back.
+You can drag a machine from Kiln's or Stomp's window onto a track in Root's.
+Root opens the way you left it, and minimising Root puts the others away with it.
 
 "Listen" plays the input back live. Use headphones, or a microphone will feed back.
 

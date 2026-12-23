@@ -25,7 +25,7 @@ inline juce::Colour accent()    { return lookOf (currentApp()).accent; }
 /** A program's logo, filled with one colour. */
 void drawLogo (juce::Graphics&, App, juce::Rectangle<float> area, juce::Colour);
 /** The logo on its own square of coloured glass, as on the launcher. */
-void drawLogoTile (juce::Graphics&, App, juce::Rectangle<float> area);
+void drawLogoTile (juce::Graphics&, App, juce::Rectangle<float> area, float margin = 0.235f);
 
 namespace glass
 {

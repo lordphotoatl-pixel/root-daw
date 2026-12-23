@@ -1,12 +1,13 @@
 #pragma once
 
+#include "GlassWindow.h"
 #include "View.h"
 
 namespace root
 {
 
-/** The very top of the window: its three lights, the program's name, the song's, and what there's always need of. */
-class TitleBar : public juce::Component,
+/** The top of Root's own window: also the song's name, and what there's always need of. */
+class TitleBar : public WindowBar,
                  private juce::ChangeListener,
                  private juce::Timer
 {
@@ -20,21 +21,8 @@ public:
     /** On the launcher there's no song. */
     void setSongOpen (bool open);
 
-    /** Which light is here: 1 closes the window, 2 puts it away, 3 fills the screen. 0 is none. */
-    static int lightAt (juce::Point<float> inBar);
-    /** Whether dragging here moves the window. */
-    bool isEmptyAt (juce::Point<int> inBar);
-
     void paint (juce::Graphics&) override;
     void resized() override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-    static constexpr int kHeight = 40;
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override    { refresh(); }
@@ -48,8 +36,7 @@ private:
     IconButton side { Icon::browser, "Show or hide the side bar" }, dock { Icon::mixer, "Show or hide the mixer and notes" };
     IconButton settings { Icon::settings, "Audio devices, plugins and about Root" };
     juce::Rectangle<int> deviceArea;
-    juce::ComponentDragger dragger;
-    bool songOpen = false, overLights = false, dragging = false;
+    bool songOpen = false;
 };
 
 /** How long it takes from the microphone to the headphones, and the switch that shortens it. */
