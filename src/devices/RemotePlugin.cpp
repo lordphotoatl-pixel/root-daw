@@ -1,5 +1,6 @@
 #include "RemotePlugin.h"
 #include <execinfo.h>
+#include <unistd.h>
 #include <csignal>
 
 namespace root

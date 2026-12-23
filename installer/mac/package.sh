@@ -6,7 +6,12 @@ build=$(cd "$1" && pwd)
 disk=$(mktemp -d)/Root
 mkdir "$disk"
 
-copy() { ditto "$(find "$build" -type d -name "$1" -path '*_artefacts*' -print -quit)" "$disk/$1"; }
+copy() {
+    local made
+    made=$(find "$build" -type d -name "$1" -path '*_artefacts*' -print -quit)
+    [ -e "$made/Contents/MacOS/${1%.*}" ] || { echo "$1 wasn't built"; exit 1; }
+    ditto "$made" "$disk/$1"
+}
 copy "Root.app"
 copy "Root Bridge.vst3"
 copy "Root Bridge.component"
