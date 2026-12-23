@@ -93,7 +93,7 @@ private:
 
 juce::String getExtension (ExportSettings::Format format)
 {
-    return format == ExportSettings::Format::flac ? "flac" : format == ExportSettings::Format::ogg ? "ogg" : "wav";
+    return format == ExportSettings::Format::flac ? ".flac" : format == ExportSettings::Format::ogg ? ".ogg" : ".wav";
 }
 
 ExportResult exportMix (RenderMix mix, double sampleRate,

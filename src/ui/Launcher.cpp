@@ -125,9 +125,9 @@ void Launcher::paint (juce::Graphics& g)
     g.drawText ("Record, arrange and mix.", titleArea.withTrimmedTop (92), juce::Justification::topLeft, false);
 
     const std::tuple<juce::Colour, const char*, const char*> modules[] = {
-        { Colours::kiln,  "Kiln",  "Plugins and effects" },
-        { Colours::echo,  "Echo",  "Vocals" },
-        { Colours::stomp, "Stomp", "Instruments and pedals" } };
+        { Colours::kiln,  "Kiln",  "Instruments, effects and plugins" },
+        { Colours::echo,  "Echo",  "Tuning and vocal sound" },
+        { Colours::stomp, "Stomp", "Pedals, amps and instruments" } };
     auto row = moduleArea;
     const int width = (row.getWidth() - 24) / 3;
     for (const auto& [colour, title, purpose] : modules)
@@ -143,8 +143,6 @@ void Launcher::paint (juce::Graphics& g)
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
         g.drawText (purpose, cell.removeFromTop (18), juce::Justification::centredLeft);
-        g.setColour (Colours::faint);
-        g.drawText ("Not built yet", cell.removeFromTop (18), juce::Justification::centredLeft);
     }
 }
 

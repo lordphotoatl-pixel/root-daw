@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.4.0 LANGUAGES C CXX)
+project(Root VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,6 +77,9 @@ target_sources(Root PRIVATE
     ${ROOT_ENGINE_SOURCES}
     src/Main.cpp
     src/ui/Theme.cpp
+    src/ui/Controls.cpp
+    src/ui/Dialogs.cpp
+    src/ui/PluginWindows.cpp
     src/ui/Launcher.cpp
     src/ui/TransportBar.cpp
     src/ui/Browser.cpp

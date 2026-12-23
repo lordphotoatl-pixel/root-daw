@@ -1018,7 +1018,7 @@ void Session::importFiles (const juce::Array<juce::File>& files, int trackId, do
                     for (const auto& item : imported)
                     {
                         auto* track = first ? p.findTrack (trackId) : nullptr;
-                        if (track == nullptr)
+                        if (track == nullptr || track->isGroup)
                             track = &p.addTrack (item.name);
                         first = false;
 

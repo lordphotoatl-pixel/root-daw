@@ -6,7 +6,7 @@ namespace root
 
 TransportBar::TransportBar (Context context) : c (context)
 {
-    for (auto* child : std::initializer_list<juce::Component*> { &home, &title, &undo, &redo, &toStart, &stop, &play, &record, &loop, &metronome,
+    for (auto* child : std::initializer_list<juce::Component*> { &home, &title, &more, &undo, &redo, &toStart, &stop, &play, &record, &loop, &metronome, &automation,
                                                                  &countIn, &signature, &snap, &tempo, &save, &exportMix, &browser, &mixer, &settings })
         addAndMakeVisible (child);
 
@@ -19,6 +19,8 @@ TransportBar::TransportBar (Context context) : c (context)
     record.onClick    = [this] { onRecord(); };
     loop.onClick      = [this] { c.session.adjust ([] (Project& p) { p.loopOn = ! p.loopOn; }); };
     metronome.onClick = [this] { c.engine.metronome = ! c.engine.metronome; refresh(); };
+    automation.onClick = [this] { c.session.setWritingAutomation (! c.session.isWritingAutomation()); };
+    more.onClick      = [this] { onMenu(); };
     save.onClick      = [this] { onSave(); };
     exportMix.onClick = [this] { onExport(); };
     settings.onClick  = [this] { onSettings(); };
@@ -60,7 +62,7 @@ TransportBar::TransportBar (Context context) : c (context)
     tempo.onNumber    = [this] (double value)
     {
         // Always from where the drag began, so passing through a tempo leaves no mark on the clips.
-        c.session.adjust ([&] (Project& p) { p.tracks = beforeTempo.tracks; p.loopStart = beforeTempo.loopStart; p.loopEnd = beforeTempo.loopEnd; p.bpm = beforeTempo.bpm; p.setTempo (value); });
+        c.session.adjust ([&] (Project& p) { p.tracks = beforeTempo.tracks; p.loopStart = beforeTempo.loopStart; p.loopEnd = beforeTempo.loopEnd; p.markers = beforeTempo.markers; p.masterAutomation = beforeTempo.masterAutomation; p.bpm = beforeTempo.bpm; p.setTempo (value); });
     };
 
     setPanels (true, true);
@@ -91,6 +93,7 @@ void TransportBar::refresh()
     save.setEnabled (c.session.hasUnsavedChanges());
     loop.setToggleState (p.loopOn, juce::dontSendNotification);
     metronome.setToggleState (c.engine.metronome, juce::dontSendNotification);
+    automation.setToggleState (c.session.isWritingAutomation(), juce::dontSendNotification);
     signature.setText (juce::String (p.beatsPerBar) + "/" + juce::String (p.beatUnit), juce::dontSendNotification);
     tempo.setNumber (p.bpm);
     record.setToggleState (c.session.isRecording(), juce::dontSendNotification);
@@ -134,6 +137,7 @@ void TransportBar::resized()
 
     icon (area, home, 32);
     title.setBounds (area.removeFromLeft (juce::jlimit (90, 220, getWidth() / 9)));
+    icon (area, more, 22);
     icon (area, undo, 28);
     icon (area, redo, 28);
     area.removeFromLeft (10);
@@ -149,6 +153,7 @@ void TransportBar::resized()
     icon (area, record, 42);
     icon (area, loop, 34);
     icon (area, metronome, 34);
+    icon (area, automation, 34);
     area.removeFromLeft (8);
     counterArea = area.removeFromLeft (158).withSizeKeepingCentre (158, 48);
     area.removeFromLeft (10);

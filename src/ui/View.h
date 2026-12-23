@@ -2,6 +2,7 @@
 
 #include "engine/Session.h"
 #include "Theme.h"
+#include <set>
 
 namespace root
 {
@@ -14,20 +15,43 @@ struct ViewState : juce::ChangeBroadcaster
     int scrollY = 0;
     double snapBeats = 1.0;          // 0 = off, -1 = whole bars
     int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
+    std::set<int> selectedClips;                 // all of them, selectedClip among them
+    std::set<int> automationShown;               // tracks whose automation is open in the timeline
     enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its views
     int lanesLeft = 236;                         // how far from the window's left edge the timeline's lanes begin
     std::function<void (int x, const juce::ModifierKeys&, const juce::MouseWheelDetails&)> wheelTimeline;   // scrolls or zooms it from elsewhere
     std::function<void (int page)> openDock;     // brings up a panel at the bottom
+    std::function<void (int deviceId)> openPlugin;    // shows a plugin's own window
+    std::function<void()> showPlugins;           // the list of plugins, and where to look for them
     bool typeToPlay = false;                     // the computer keyboard plays notes instead of being shortcuts
 
     void select (int trackId, int clipId)
     {
-        if (selectedTrack != trackId || selectedClip != clipId)
+        const auto clips = clipId != 0 ? std::set<int> { clipId } : std::set<int>();
+        if (selectedTrack != trackId || selectedClip != clipId || selectedClips != clips)
         {
             selectedTrack = trackId;
             selectedClip = clipId;
+            selectedClips = clips;
             sendChangeMessage();
         }
+    }
+    void selectClips (std::set<int> clips)
+    {
+        selectedClips = std::move (clips);
+        if (! selectedClips.contains (selectedClip))
+            selectedClip = selectedClips.empty() ? 0 : *selectedClips.begin();
+        sendChangeMessage();
+    }
+
+    bool isShowingAutomation (int trackId) const    { return automationShown.contains (trackId); }
+    void showAutomation (int trackId, bool show)
+    {
+        if (show)
+            automationShown.insert (trackId);
+        else
+            automationShown.erase (trackId);
+        sendChangeMessage();
     }
 
     double snap (double time, const Project& project) const

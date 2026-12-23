@@ -3,6 +3,7 @@
 #include "Browser.h"
 #include "Dock.h"
 #include "Launcher.h"
+#include "PluginWindows.h"
 #include "Timeline.h"
 #include "TransportBar.h"
 #include <map>
@@ -47,8 +48,10 @@ private:
     void toggleRecord();
     bool save();
     void chooseExport();
-    void startExport (double start, double end);
-    void showSettings();
+    void startExport (const struct ExportPlan& plan, const juce::File& file);
+    void showSettings (int page = 0);
+    void showProjectMenu();
+    void showOpened (const juce::Result& result, const juce::File& file);
 
     juce::AudioDeviceManager& devices;
     juce::PropertiesFile& settings;
@@ -62,11 +65,13 @@ private:
     Browser browser { context };
     Timeline timeline { context };
     Dock dock { context };
+    PluginWindows pluginWindows { context };
     juce::StretchableLayoutManager columns, rows;
     juce::StretchableLayoutResizerBar columnBar { &columns, 1, true }, rowBar { &rows, 1, false };
     bool browserShown = true, dockShown = true, wasRecording = false;
 
     std::unique_ptr<ExportPanel> exportPanel;
+    bool asking = false;                         // about unsaved work: one question at a time
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TooltipWindow tooltips { this, 500 };
 

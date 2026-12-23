@@ -452,7 +452,7 @@ void testLoudness (const juce::File& folder)
     for (const auto& [format, bits, rate] : { std::tuple (ExportSettings::Format::wav, 24, 0.0), std::tuple (ExportSettings::Format::flac, 16, 44100.0),
                                               std::tuple (ExportSettings::Format::ogg, 16, 48000.0), std::tuple (ExportSettings::Format::wav, 32, 96000.0) })
     {
-        ExportSettings settings { folder.getChildFile ("loud." + getExtension (format)), 0.0, 12.0, bits };
+        ExportSettings settings { folder.getChildFile ("loud" + getExtension (format)), 0.0, 12.0, bits };
         settings.format = format;
         settings.sampleRate = rate;
         settings.loudness = -14.0f;

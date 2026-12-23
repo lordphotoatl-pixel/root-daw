@@ -16,11 +16,14 @@ const ModuleStyle& styleOf (const juce::String& module);
 
 /** A module's machines, searchable. Double-click one to add it, or drag it where it should go. */
 class Catalogue : public juce::Component,
+                  private juce::ChangeListener,
                   private juce::ListBoxModel
 {
 public:
     explicit Catalogue (const juce::String& module);
+    ~Catalogue() override;
     std::function<void (const juce::String& type)> onChosen;
+    std::function<void()> onPlugins;
     void showInstruments();
     juce::String getInvitation() const;
     /** Whether a machine belongs in a module's list. Echo also offers Kiln's vocal machines. */
@@ -39,11 +42,15 @@ private:
     void returnKeyPressed (int row) override;
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
     juce::String getTooltipForRow (int row) override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override    { filter(); }
+    std::vector<const DeviceInfo*> getOffers() const;
     void filter();
+    static constexpr const char* kPluginSection = "Your plugins";
 
     const juce::String module;
     juce::TextEditor search;
     juce::ComboBox section;
+    juce::TextButton plugins { "Plugins" };
     juce::ListBox list { {}, this };
     std::vector<const DeviceInfo*> shown;
 };
@@ -79,6 +86,7 @@ private:
     int indexAt (int x) const;
     int xOfGap (int index) const;
     void add (const juce::String& type, int index);
+    void showChains();
 
     class Content;
     const int gap;   // between devices
@@ -87,6 +95,7 @@ private:
     std::unique_ptr<Content> contentHolder;
     juce::Component& content;
     juce::Viewport viewport;
+    juce::TextButton chains { "Chains" };
     std::vector<std::unique_ptr<DevicePanel>> panels;
     int shownTrack = 0, dropIndex = -1;
 };

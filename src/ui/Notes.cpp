@@ -17,7 +17,7 @@ int addNoteClipAt (Context& c, int trackId, double time)
 {
     const auto& p = c.session.getProject();
     const auto* track = p.findTrack (trackId);
-    if (track == nullptr || c.session.isRecording())
+    if (track == nullptr || track->isGroup || c.session.isRecording())
         return 0;
     const double bar = p.secondsPerBar();
     double start = std::floor (time / bar + 1.0e-6) * bar, end = start + bar;

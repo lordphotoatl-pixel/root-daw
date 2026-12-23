@@ -1,5 +1,8 @@
 #include "Rack.h"
+#include "Controls.h"
+#include "devices/Plugins.h"
 #include "Display.h"
+#include "engine/Presets.h"
 
 namespace root
 {
@@ -38,7 +41,7 @@ static const juce::Image& brushedMetal()
 
 //==============================================================================
 /** A knob with its name and value written underneath. */
-class Knob : public juce::Slider
+class Knob : public MenuSlider
 {
 public:
     Knob (const DeviceParam& p, juce::Colour accent) : param (p)
@@ -57,7 +60,14 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         setMouseDragSensitivity (e.mods.isShiftDown() ? 1400 : 180);
-        Slider::mouseDown (e);
+        MenuSlider::mouseDown (e);
+    }
+
+    /** Automated knobs wear a dot, because they'll move by themselves. */
+    void setAutomated (bool now)
+    {
+        if (std::exchange (automated, now) != now)
+            repaint();
     }
 
     juce::String getTextFromValue (double value) override    { return param.text ((float) value); }
@@ -92,6 +102,12 @@ public:
         g.setColour (juce::Colours::white.withAlpha (0.92f));
         g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre));
 
+        if (automated)
+        {
+            g.setColour (Colours::listen);
+            g.fillEllipse (centre.x + radius - 1.0f, centre.y - radius - 1.0f, 7.0f, 7.0f);
+        }
+
         auto text = getLocalBounds().withTrimmedTop ((int) size + 1);
         g.setFont (font (13.0f, Weight::medium));
         g.setColour (ink.withAlpha (0.95f));
@@ -103,6 +119,7 @@ public:
 
 private:
     const DeviceParam& param;
+    bool automated = false;
 };
 
 /** Sixteen steps. Click one to turn it on, or to move it to the next effect. */
@@ -197,17 +214,10 @@ public:
     DevicePanel (Context context, const DeviceState& state, const DeviceInfo& deviceInfo)
         : deviceId (state.id), info (deviceInfo), c (context), style (makeStyle (deviceInfo)), stepRow (style.accent, deviceInfo.stepNames)
     {
-        for (size_t i = 0; i < info.params.size(); ++i)
+        for (size_t i = 0; i < info.params.size() && ! info.plugin; ++i)
         {
             auto knob = std::make_unique<Knob> (info.params[i], style.accent);
-            knob->onDragStart = [this] { dragging = true; c.session.beginGesture(); };
-            knob->onDragEnd = [this] { dragging = false; };
-            knob->onValueChange = [this, i, slider = knob.get()]
-            {
-                if (! dragging)
-                    c.session.beginGesture();
-                change ([i, value = (float) slider->getValue()] (DeviceState& d) { d.values[i] = value; });
-            };
+            connectSlider (c, *knob, [this] { return findTrack(); }, Control::device (deviceId, (int) i));
             if (pedal)
                 knob->setColour (juce::Slider::textBoxTextColourId, style.ink);
             addAndMakeVisible (*knob);
@@ -255,6 +265,27 @@ public:
             g.drawLine ({ cross.getTopRight(), cross.getBottomLeft() }, 1.5f);
         };
         addAndMakeVisible (remove);
+
+        presets.setTooltip ("Presets: save these settings, or bring back others");
+        presets.onClick = [this] { showPresets(); };
+        presets.paint = [this] (juce::Graphics& g, bool over)
+        {
+            const auto centre = presets.getLocalBounds().toFloat().getCentre();
+            juce::Path arrow;
+            arrow.startNewSubPath (centre.x - 5.0f, centre.y - 2.5f);
+            arrow.lineTo (centre.x, centre.y + 2.5f);
+            arrow.lineTo (centre.x + 5.0f, centre.y - 2.5f);
+            g.setColour (style.ink.withAlpha (over ? 1.0f : 0.6f));
+            g.strokePath (arrow, juce::PathStrokeType (1.8f));
+        };
+        addAndMakeVisible (presets);
+
+        if (info.plugin)
+        {
+            open.setTooltip ("Open the plugin's own window");
+            open.onClick = [this] { c.view.openPlugin (deviceId); };
+            addAndMakeVisible (open);
+        }
 
         trim.setTooltip ("Output level. Drag up or down, or double-click to type");
         trim.setFont (font (13.0f, Weight::medium));
@@ -308,16 +339,19 @@ public:
     {
         const int columns = ((int) knobs.size() + rowsFor (height) - 1) / rowsFor (height);
         if (pedal)
-            return juce::jmax (columns * kKnobWidth + 24, 164, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (17.0f, Weight::semibold), info.name)) + 56);
+            return juce::jmax (columns * kKnobWidth + 24, 164, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (17.0f, Weight::semibold), info.name)) + 78);
+        if (info.plugin)
+            return juce::jlimit (210, 330, juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), info.name)) + 100);
         return juce::jmax (columns * kKnobWidth + 20, info.steps.empty() ? 168 : 300,
                            (int) pads.size() * 64 + 20,
-                           juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), info.name)) + 84);
+                           juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), info.name)) + 106);
     }
 
     void refresh (const DeviceState& state)
     {
-        for (size_t i = 0; i < knobs.size() && i < state.values.size(); ++i)
-            knobs[i]->setValue (state.values[i], juce::dontSendNotification);
+        values = state.values;
+        followAutomation();
+        open.setVisible (! info.missing);
         trim.setNumber (state.trimDb);
         steps = state.steps;
         power.setToggleState (! state.bypass, juce::dontSendNotification);
@@ -326,8 +360,25 @@ public:
         repaint();
     }
 
+    void followAutomation()
+    {
+        const auto& p = c.session.getProject();
+        const int track = findTrack();
+        const auto* lanes = p.findAutomation (track);
+        for (size_t i = 0; i < knobs.size() && i < values.size(); ++i)
+        {
+            const auto control = Control::device (deviceId, (int) i);
+            const auto* lane = lanes != nullptr && ! lanes->empty() ? p.findLane (track, control) : nullptr;
+            const bool moves = lane != nullptr && lane->isActive();
+            knobs[i]->setAutomated (moves);
+            if (! knobs[i]->isMouseButtonDown())
+                knobs[i]->setValue (moves ? c.session.getControlNow (track, control) : values[i], juce::dontSendNotification);
+        }
+    }
+
     void tick (double beat, bool playing)
     {
+        followAutomation();
         if (! info.steps.empty())
             stepRow.refresh (steps, playing ? (int) ((juce::int64) std::floor (beat * 4.0) & 15) : -1);
         if (display != nullptr)
@@ -363,6 +414,9 @@ public:
                 });
             };
         };
+        if (info.plugin && ! info.missing)
+            menu.addItem ("Open its window", [this] { c.view.openPlugin (deviceId); });
+        menu.addItem ("Presets...", [this] { showPresets(); });
         menu.addItem ("Reset its settings", edit ([] (Project&, std::vector<DeviceState>&, DeviceState& d)
         {
             auto fresh = makeDeviceState (*findDevice (d.type));
@@ -397,6 +451,12 @@ public:
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
     }
 
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        if (info.plugin && ! info.missing)
+            c.view.openPlugin (deviceId);
+    }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu() || e.getMouseDownY() > (amp ? grille.getBottom() : header()) || e.getDistanceFromDragStart() < 5)
@@ -429,8 +489,18 @@ public:
         g.fillRect (band.removeFromTop (2).reduced (3, 0));
         g.setFont (font (15.0f, Weight::semibold));
         g.setColour (style.ink.withAlpha (power.getToggleState() ? 1.0f : 0.5f));
-        g.drawText (info.name, band.withTrimmedLeft (28).withTrimmedRight (26), juce::Justification::centredLeft, true);
+        g.drawText (info.name, band.withTrimmedLeft (28).withTrimmedRight (48), juce::Justification::centredLeft, true);
 
+        if (info.plugin)
+        {
+            auto area = getLocalBounds().withTrimmedTop (header()).withTrimmedBottom (footer()).reduced (14, 8);
+            g.setFont (font (14.0f));
+            g.setColour (style.ink.withAlpha (0.75f));
+            g.drawText (info.category, area.removeFromTop (20), juce::Justification::centred, true);
+            if (info.missing)
+                g.drawFittedText (juce::String ("This plugin isn't on this computer. ") + (info.kind == DeviceKind::instrument ? "It stays silent" : "Sound passes through")
+                                      + ", and its settings are kept.", area, juce::Justification::centred, 4);
+        }
         paintMeter (g);
     }
 
@@ -463,7 +533,7 @@ public:
         g.drawRoundedRectangle (box, 10.0f, 1.2f);
         g.setFont (font (17.0f, Weight::semibold));
         g.setColour (style.ink.withAlpha (on ? 1.0f : 0.6f));
-        g.drawText (info.name, getLocalBounds().removeFromTop (header()).withTrimmedLeft (14).withTrimmedRight (30).withTrimmedTop (5), juce::Justification::centredLeft, true);
+        g.drawText (info.name, getLocalBounds().removeFromTop (header()).withTrimmedLeft (14).withTrimmedRight (52).withTrimmedTop (5), juce::Justification::centredLeft, true);
 
         // The light beside the switch glows with what comes out of the pedal.
         const auto lamp = meterArea.toFloat().withSizeKeepingCentre (9.0f, 9.0f);
@@ -569,6 +639,7 @@ public:
         if (pedal)
         {
             remove.setBounds (top.removeFromRight (28).withTrimmedTop (4));
+            presets.setBounds (top.removeFromRight (22).withTrimmedTop (4));
             bottom.removeFromBottom (5);
             power.setBounds (bottom.withSizeKeepingCentre (38, 36));
             meterArea = bottom.withWidth (24).withX (power.getX() - 34);
@@ -582,6 +653,7 @@ public:
             meterArea = bottom.withTrimmedLeft (28);
             power.setBounds (top.removeFromLeft (28).withTrimmedTop (2));
             remove.setBounds (top.removeFromRight (26).withTrimmedTop (2));
+            presets.setBounds (top.removeFromRight (22).withTrimmedTop (2));
         }
         if (amp)
         {
@@ -591,10 +663,13 @@ public:
             grille = area;
             power.setBounds (juce::Rectangle<int> (28, 28).withPosition (grille.getX() + 3, grille.getY() + 5));
             remove.setBounds (juce::Rectangle<int> (26, 26).withPosition (grille.getRight() - 28, grille.getY() + 3));
+            presets.setBounds (remove.getBounds().translated (-24, 0));
             area = controls;
         }
 
         area.reduce (10, 4);
+        if (info.plugin)
+            open.setBounds (area.withTrimmedTop (22).withSizeKeepingCentre (120, 32));
         if (display != nullptr)
         {
             display->setBounds (area.removeFromLeft (display->getPreferredWidth()).reduced (0, 2));
@@ -672,6 +747,63 @@ private:
         const int room = height - header() - footer() - 8 - (info.steps.empty() ? 0 : 26) - (pads.empty() ? 0 : 32);
         return room >= 144 && knobs.size() > 2 ? 2 : 1;
     }
+    /** The track this device is on now: it can be moved. */
+    int findTrack() const
+    {
+        for (const auto& track : c.session.getProject().tracks)
+            for (const auto& device : track.devices)
+                if (device.id == deviceId)
+                    return track.id;
+        return Project::kMaster;
+    }
+
+    void showPresets()
+    {
+        juce::PopupMenu menu, gone;
+        const auto names = Presets::list (info);
+        for (const auto& name : names)
+        {
+            menu.addItem (name, [this, name]
+            {
+                if (auto loaded = Presets::load (info, name))
+                    c.session.edit ([&] (Project& p)
+                    {
+                        if (auto* device = p.findDeviceState (deviceId))
+                        {
+                            loaded->id = deviceId;
+                            loaded->bypass = device->bypass;
+                            *device = *loaded;
+                        }
+                    });
+                else
+                    c.session.onMessage ("That preset couldn't be read.");
+            });
+            gone.addItem (name, [this, name] { Presets::remove (info, name); });
+        }
+        if (names.isEmpty())
+            menu.addItem ("No presets of your own yet", false, false, [] {});
+        menu.addSeparator();
+        menu.addItem ("Save these settings...", ! info.missing, false, [this]
+        {
+            askForText (this, "Save " + info.name + "'s settings as", {}, "Save", [safe = SafePointer<DevicePanel> (this)] (const juce::String& name)
+            {
+                if (safe == nullptr)
+                    return;
+                auto& session = safe->c.session;
+                session.capturePlugins();
+                if (const auto* device = session.getProject().findDeviceState (safe->deviceId))
+                {
+                    const auto result = Presets::save (*device, name);
+                    session.onMessage (result.wasOk() ? "Saved. It's under the arrow on every " + safe->info.name + "." : result.getErrorMessage());
+                }
+            });
+        });
+        if (! names.isEmpty())
+            menu.addSubMenu ("Delete", gone);
+        menu.addItem ("Show the presets folder", [] { Presets::getFolder().createDirectory(); Presets::getFolder().startAsProcess(); });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presets).withDeletionCheck (*this));
+    }
+
     void change (const std::function<void (DeviceState&)>& apply)
     {
         c.session.adjust ([&] (Project& p) { if (auto* device = p.findDeviceState (deviceId)) apply (*device); });
@@ -686,16 +818,40 @@ private:
     std::unique_ptr<DeviceDisplay> display;
     std::vector<int> steps;
     StepRow stepRow;
-    PaintedButton power, remove;
+    PaintedButton power, remove, presets;
+    juce::TextButton open { "Open" };
+    std::vector<float> values;
     NumberBox trim { -24.0, 24.0, 1 };
     juce::Rectangle<int> meterArea;
     float level = -60.0f;
-    bool dragging = false;
 };
 
 //==============================================================================
+std::vector<const DeviceInfo*> Catalogue::getOffers() const
+{
+    std::vector<const DeviceInfo*> all;
+    for (const auto& info : deviceCatalogue())
+        if (offers (module, info))
+            all.push_back (&info);
+    if (module == "kiln")
+        for (const auto* info : PluginStore::get().getAll())
+            all.push_back (info);
+    return all;
+}
+
+Catalogue::~Catalogue()
+{
+    PluginStore::get().removeChangeListener (this);
+}
+
 Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
 {
+    PluginStore::get().addChangeListener (this);
+    plugins.setTooltip ("Find VST3 plugins on this computer");
+    plugins.onClick = [this] { onPlugins(); };
+    if (module == "kiln")
+        addAndMakeVisible (plugins);
+
     search.setTextToShowWhenEmpty ("Search", Colours::faint);
     search.setFont (font (15.0f));
     search.setIndents (8, 5);
@@ -713,6 +869,8 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     for (const auto& info : deviceCatalogue())
         if (offers (module, info))
             sections.addIfNotAlreadyThere (info.section);
+    if (module == "kiln")
+        sections.insert (0, kPluginSection);
     section.addItemList (sections, 10);
     section.setSelectedId (1, juce::dontSendNotification);
     section.setTooltip ("Show one kind of machine, or machines made for one kind of music");
@@ -739,17 +897,18 @@ void Catalogue::filter()
     const auto find = [&] (bool everywhere)
     {
         shown.clear();
-        for (const auto& info : deviceCatalogue())
+        for (const auto* offered : getOffers())
         {
+            const auto& info = *offered;
             const auto all = info.name + " " + info.section + " " + info.category + " " + info.blurb;
             const bool matches = std::all_of (words.begin(), words.end(), [&] (const auto& word) { return all.containsIgnoreCase (word); });
             const int id = section.getSelectedId();
-            if (offers (module, info) && matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
+            if (matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
                 shown.push_back (&info);
         }
     };
     find (false);
-    if (shown.empty())
+    if (shown.empty() && ! words.isEmpty())
         find (true);   // it may be under another heading
     std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->module == module; });
     // Names that start with what was typed come first.
@@ -769,7 +928,7 @@ void Catalogue::paint (juce::Graphics& g)
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.5f));
-        g.drawFittedText ("Nothing matches \"" + search.getText() + "\".", list.getBounds().removeFromTop (50).reduced (12, 0), juce::Justification::centredLeft, 2);
+        g.drawFittedText (search.isEmpty() ? juce::String ("No plugins yet. Press Plugins below to look for them.") : "Nothing matches \"" + search.getText() + "\".", list.getBounds().removeFromTop (50).reduced (12, 0), juce::Justification::centredLeft, 2);
     }
 }
 
@@ -790,7 +949,7 @@ void Catalogue::paintListBoxItem (int row, juce::Graphics& g, int width, int hei
     g.drawText (info.category, top, juce::Justification::centredRight, false);
     g.setFont (font (15.0f, Weight::medium));
     g.setColour (Colours::text);
-    g.drawText (info.name, top.withTrimmedRight (54), juce::Justification::centredLeft, true);
+    g.drawText (info.name, top.withTrimmedRight (juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (12.5f), info.category)) + 6), juce::Justification::centredLeft, true);
     g.setFont (font (12.5f));
     g.setColour (Colours::muted);
     g.drawText (info.blurb, area, juce::Justification::centredLeft, true);
@@ -821,6 +980,8 @@ void Catalogue::resized()
     section.setBounds (top.removeFromRight (112));
     top.removeFromRight (6);
     search.setBounds (top);
+    if (plugins.isVisible())
+        plugins.setBounds (area.removeFromBottom (34).reduced (8, 4));
     list.setBounds (area);
 }
 
@@ -884,7 +1045,11 @@ private:
 Rack::Rack (Context context, const juce::String& module) : gap (module == "stomp" ? 24 : 6), c (context), catalogue (module), contentHolder (std::make_unique<Content> (*this)), content (*contentHolder)
 {
     catalogue.onChosen = [this] (const juce::String& type) { add (type, 1000); };
+    catalogue.onPlugins = [this] { c.view.showPlugins(); };
     addAndMakeVisible (catalogue);
+    chains.setTooltip ("Whole chains of machines: ones to start from, and your own");
+    chains.onClick = [this] { showChains(); };
+    addChildComponent (chains);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (9);
@@ -914,8 +1079,9 @@ void Rack::add (const juce::String& type, int index)
         return c.session.onMessage ("Pick a track first, then add the machine to it.");
     if ((int) chain->size() >= Project::kMaxDevices)
         return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
-    if (const auto* info = findDevice (type); target == Project::kMaster && info != nullptr && info->kind != DeviceKind::effect)
-        return c.session.onMessage (info->name + " plays notes, so it goes on a track. The master only takes effects.");
+    const auto* track = c.session.getProject().findTrack (target);
+    if (const auto* info = findDevice (type); (track == nullptr || track->isGroup) && info != nullptr && info->kind != DeviceKind::effect)
+        return c.session.onMessage (info->name + " plays notes, so it goes on a track. " + (track != nullptr ? "A group" : "The master") + " only takes effects.");
     int added = 0;
     c.session.edit ([&] (Project& p) { added = p.addDevice (target, type, index); });
     changeListenerCallback (nullptr);
@@ -956,9 +1122,78 @@ void Rack::changeListenerCallback (juce::ChangeBroadcaster*)
     }
     for (size_t i = 0; i < panels.size() && i < devices.size(); ++i)
         panels[i]->refresh (devices[i]);
+    chains.setVisible (chain != nullptr);
     if (std::exchange (shownTrack, c.view.selectedTrack) != shownTrack)
         viewport.setViewPosition (0, 0);
     repaint();
+}
+
+void Rack::showChains()
+{
+    const int trackId = c.view.selectedTrack;
+    const auto* track = c.session.getProject().findTrack (trackId);
+    const auto* chain = c.session.getProject().findChain (trackId);
+    if (chain == nullptr)
+        return;
+    const bool effectsOnly = track == nullptr || track->isGroup;
+    juce::PopupMenu menu, gone;
+    const auto all = Presets::listChains();
+    for (const bool builtIn : { false, true })
+    {
+        if (std::none_of (all.begin(), all.end(), [=] (const auto& item) { return item.builtIn == builtIn; }))
+            continue;
+        menu.addSectionHeader (builtIn ? "To start from" : "Yours");
+        for (const auto& item : all)
+        {
+            if (item.builtIn != builtIn)
+                continue;
+            menu.addItem (item.name, ! (item.instrument && effectsOnly), false, [this, trackId, item]
+            {
+                auto loaded = Presets::loadChain (item.name, item.builtIn);
+                if (loaded.empty())
+                    return c.session.onMessage ("That chain couldn't be read.");
+                c.session.edit ([&] (Project& p)
+                {
+                    if (auto* target = p.findChain (trackId))
+                    {
+                        // An instrument that's there stays, unless the chain brings its own.
+                        const auto* t = p.findTrack (trackId);
+                        if (t != nullptr && t->hasInstrument() && ! item.instrument)
+                            std::erase_if (*target, [] (const DeviceState& d) { const auto* info = findDevice (d.type); return info != nullptr && info->kind == DeviceKind::effect; });
+                        else
+                            target->clear();
+                        for (auto& device : loaded)
+                            if ((int) target->size() < Project::kMaxDevices)
+                            {
+                                device.id = p.nextId++;
+                                target->push_back (device);
+                            }
+                    }
+                });
+            });
+            if (! builtIn)
+                gone.addItem (item.name, [name = item.name] { Presets::removeChain (name); });
+        }
+    }
+    menu.addSeparator();
+    menu.addItem ("Save this chain...", ! chain->empty(), false, [this, trackId]
+    {
+        askForText (this, "Save this chain as", {}, "Save", [safe = SafePointer<Rack> (this), trackId] (const juce::String& name)
+        {
+            if (safe == nullptr)
+                return;
+            auto& session = safe->c.session;
+            session.capturePlugins();
+            if (const auto* devices = session.getProject().findChain (trackId))
+            {
+                const auto result = Presets::saveChain (*devices, name);
+                session.onMessage (result.wasOk() ? "Saved. You'll find it under Chains on any track." : result.getErrorMessage());
+            }
+        });
+    });
+    if (gone.getNumItems() > 0)
+        menu.addSubMenu ("Delete", gone);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (chains).withDeletionCheck (*this));
 }
 
 void Rack::timerCallback()
@@ -1064,7 +1299,7 @@ void Rack::resized()
 {
     auto area = getLocalBounds();
     catalogue.setBounds (area.removeFromLeft (kCatalogueWidth));
-    area.removeFromTop (kHeading);
+    chains.setBounds (area.removeFromTop (kHeading).removeFromRight (96).reduced (6, 3));
     viewport.setBounds (area);
 
     const auto layOut = [&] (int height)

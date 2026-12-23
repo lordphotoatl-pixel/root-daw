@@ -1,15 +1,19 @@
 #include "MainView.h"
-#include "engine/Export.h"
+#include "Controls.h"
+#include "Dialogs.h"
 
 namespace root
 {
 
-/** Covers the window while the mix is written, with a progress bar and Cancel. */
+/** Covers the window while files are written, with a progress bar and Cancel. */
 class MainView::ExportPanel : public juce::Component, private juce::Thread, private juce::Timer
 {
 public:
-    ExportPanel (RenderMix m, double sampleRate, ExportSettings e, std::function<void (ExportResult)> callback)
-        : Thread ("Root export"), mix (std::move (m)), rate (sampleRate), settings (std::move (e)), onDone (std::move (callback))
+    /** One file to write. Its mix is put together on the message thread just before, because plugins insist on that. */
+    struct Job { ExportSettings settings; std::function<RenderMix()> make; };
+
+    ExportPanel (std::vector<Job> j, double sampleRate, std::function<void (std::vector<ExportResult>)> callback)
+        : Thread ("Root export"), jobs (std::move (j)), rate (sampleRate), onDone (std::move (callback))
     {
         addAndMakeVisible (bar);
         addAndMakeVisible (cancel);
@@ -28,9 +32,18 @@ public:
         g.fillRoundedRectangle (box.toFloat(), 8.0f);
         g.setColour (Colours::line);
         g.drawRoundedRectangle (box.toFloat(), 8.0f, 1.0f);
+        auto area = box.reduced (20, 16);
         g.setColour (Colours::text);
         g.setFont (font (18.0f, Weight::semibold));
-        g.drawText ("Exporting " + settings.file.getFileName(), box.reduced (20, 16).removeFromTop (24), juce::Justification::centredLeft, true);
+        const auto& now = jobs[(size_t) juce::jlimit (0, (int) jobs.size() - 1, current.load())];
+        if (jobs.size() > 1)
+        {
+            g.setFont (font (14.0f));
+            g.drawText (juce::String (shownJob + 1) + " of " + juce::String (jobs.size()), area.withHeight (24), juce::Justification::centredRight, false);
+            area.removeFromRight (60);
+            g.setFont (font (18.0f, Weight::semibold));
+        }
+        g.drawText ("Exporting " + now.settings.file.getFileName(), area.removeFromTop (24), juce::Justification::centredLeft, true);
     }
 
     void resized() override
@@ -41,34 +54,60 @@ public:
     }
 
 private:
-    juce::Rectangle<int> getBox() const    { return getLocalBounds().withSizeKeepingCentre (400, 150); }
+    juce::Rectangle<int> getBox() const    { return getLocalBounds().withSizeKeepingCentre (440, 150); }
 
     void run() override
     {
-        result = exportMix (std::move (mix), rate, settings, [this] (double value)
+        for (size_t i = 0; i < jobs.size() && ! threadShouldExit(); ++i)
         {
-            progress = value;
-            return ! threadShouldExit();
-        });
+            current = (int) i;
+            struct Made { std::optional<RenderMix> mix; juce::WaitableEvent ready; };
+            const auto made = std::make_shared<Made>();
+            juce::MessageManager::callAsync ([made, make = jobs[i].make]
+            {
+                made->mix.emplace (make());
+                made->ready.signal();
+            });
+            while (! made->ready.wait (50))
+                if (threadShouldExit())
+                    break;
+            if (threadShouldExit())
+                break;
+            auto result = exportMix (std::move (*made->mix), rate, jobs[i].settings, [this, i] (double value)
+            {
+                progress = ((double) i + value) / (double) jobs.size();
+                return ! threadShouldExit();
+            });
+            const bool failed = result.result.failed();
+            results.push_back (std::move (result));
+            if (failed)
+                break;
+        }
+        if (results.empty())
+            results.push_back ({ juce::Result::fail ("Export cancelled.") });
         finished = true;
     }
 
     void timerCallback() override
     {
+        if (std::exchange (shownJob, current.load()) != current)
+            repaint();
         if (finished)
         {
             stopTimer();
+            stopThread (10000);
             const auto done = std::move (onDone);   // done deletes this panel, so it mustn't live inside it
-            done (std::move (result));
+            done (std::move (results));
         }
     }
 
-    RenderMix mix;
+    const std::vector<Job> jobs;
     double rate, progress = 0.0;
-    ExportSettings settings;
-    std::function<void (ExportResult)> onDone;
-    ExportResult result;
+    std::function<void (std::vector<ExportResult>)> onDone;
+    std::vector<ExportResult> results;
     std::atomic<bool> finished { false };
+    std::atomic<int> current { 0 };
+    int shownJob = 0;
     juce::ProgressBar bar { progress };
     juce::TextButton cancel { "Cancel" };
 };
@@ -87,7 +126,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     columns.setItemLayout (2, 400, -1.0, -1.0);
     rows.setItemLayout (0, 200, -1.0, -1.0);
     rows.setItemLayout (1, 5, 5, 5);
-    rows.setItemLayout (2, 304, 560, 312);
+    rows.setItemLayout (2, 304, 600, 346);
 
     message.setFont (font (15.5f));
     message.setJustificationType (juce::Justification::centredLeft);
@@ -113,6 +152,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     transport.onSave = [this] { save(); };
     transport.onExport = [this] { chooseExport(); };
     transport.onSettings = [this] { showSettings(); };
+    transport.onMenu = [this] { showProjectMenu(); };
     transport.onToggleBrowser = [this] { browserShown = ! browserShown; resized(); };
     transport.onToggleMixer = [this] { dockShown = ! dockShown; resized(); };
     browser.onChosen = [this] (const juce::File& file)
@@ -126,6 +166,8 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
         dockShown = true;
         resized();
     };
+    view.openPlugin = [this] (int device) { pluginWindows.open (device); };
+    view.showPlugins = [this] { showSettings (1); };
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
 
     devices.addAudioCallback (&engine);
@@ -144,6 +186,7 @@ MainView::~MainView()
     devices.removeChangeListener (this);
     devices.removeMidiInputDeviceCallback ({}, &engine);
     exportPanel.reset();
+    pluginWindows.closeAll();
     session.stopTransport();
     devices.removeAudioCallback (&engine);
     session.pump();   // finish a take that was still running, so its file is closed properly
@@ -153,20 +196,42 @@ void MainView::openProject (const juce::File& file)
 {
     leaveProject ([this, file]
     {
-        if (const auto result = session.openProject (file); result.failed())
+        if (! Session::getRecoveryFile (file).existsAsFile())
+            return showOpened (session.openProject (file), file);
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::NoIcon)
+                                          .withTitle ("Bring back your unsaved work?")
+                                          .withMessage ("Root closed before the latest changes to " + file.getFileNameWithoutExtension() + " were saved. It kept a copy.")
+                                          .withButton ("Bring it back")
+                                          .withButton ("Open the last saved version")
+                                          .withButton ("Cancel")
+                                          .withAssociatedComponent (this),
+                                      [safe = SafePointer<MainView> (this), file] (int button)
         {
-            showStage (false);
-            return launcher.showError (result.getErrorMessage());
-        }
-        launcher.remember (file);
-        showStage (true);
+            if (safe != nullptr && button != 0)
+                safe->showOpened (safe->session.openProject (file, button == 1), file);
+        });
     });
+}
+
+void MainView::showOpened (const juce::Result& result, const juce::File& file)
+{
+    if (result.failed())
+    {
+        showStage (false);
+        return launcher.showError (result.getErrorMessage());
+    }
+    launcher.remember (file);
+    showStage (true);
 }
 
 void MainView::showStage (bool projectOpen)
 {
     session.stopTransport();
+    pluginWindows.closeAll();
     view.selectedClip = 0;
+    view.selectedClips.clear();
+    view.automationShown.clear();
     view.selectedTrack = projectOpen && ! session.getProject().tracks.empty() ? session.getProject().tracks.front().id : 0;
     view.scrollSeconds = 0.0;
     view.scrollY = 0;
@@ -183,8 +248,12 @@ void MainView::leaveProject (std::function<void()> action)
 {
     if (session.isRecording())
         return showMessage ("Stop recording first.");
+    if (exportPanel != nullptr || asking)
+        return;
+    session.capturePlugins();
     if (! transport.isVisible() || ! session.hasUnsavedChanges())
         return action();
+    asking = true;
 
     juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::NoIcon)
@@ -196,6 +265,9 @@ void MainView::leaveProject (std::function<void()> action)
                                       .withAssociatedComponent (this),
                                   [this, action] (int button)
     {
+        asking = false;
+        if (button == 2)
+            session.discardRecovery();
         if (button == 2 || (button == 1 && save()))
             action();
     });
@@ -244,58 +316,137 @@ void MainView::chooseExport()
         return showMessage ("Some audio is still loading. Try again in a moment.");
     if (p.getLength() <= 0.0)
         return showMessage ("There is nothing to export yet.");
-    if (! p.loopOn || p.loopEnd <= p.loopStart)
-        return startExport (0.0, p.getLength());
 
-    juce::PopupMenu menu;
-    menu.addItem ("Export the whole song", [this] { startExport (0.0, session.getProject().getLength()); });
-    menu.addItem ("Export just the loop", [this] { startExport (session.getProject().loopStart, session.getProject().loopEnd); });
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
-}
-
-void MainView::startExport (double start, double end)
-{
-    const auto suggested = session.getProjectFile().getSiblingFile (session.getProjectFile().getFileNameWithoutExtension() + " mix.wav");
-    chooser = std::make_unique<juce::FileChooser> ("Export the mix", suggested, "*.wav");
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this, start, end] (const juce::FileChooser& result)
+    showExportOptions (*this, settings, p, [safe = SafePointer<MainView> (this)] (ExportPlan plan)
     {
-        if (result.getResult() == juce::File())
+        if (safe == nullptr)
             return;
-        session.stopTransport();
-        const auto file = result.getResult().withFileExtension ("wav");
-        const auto& p = session.getProject();
-        exportPanel = std::make_unique<ExportPanel> (buildMix (p, session.getPool(), engine.getSampleRate()), engine.getSampleRate(),
-                                                     ExportSettings { file, start, end, 24, end >= p.getLength() },
-                                                     [this, file] (ExportResult outcome)
+        auto& self = *safe;
+        const auto extension = getExtension (plan.settings.format);
+        const auto folder = self.session.getProjectFile().getParentDirectory();
+        const auto songName = self.session.getProjectFile().getFileNameWithoutExtension();
+        if (plan.mix)
         {
-            const auto text = outcome.result.failed() ? outcome.result.getErrorMessage()
-                            : outcome.peak > 1.0f ? "Exported " + file.getFileName() + ", but it clips: the mix peaks "
-                                                      + juce::String (juce::Decibels::gainToDecibels (outcome.peak), 1) + " dB over the limit. Turn the master down and export again."
-                            : "Exported to " + file.getFullPathName();
-            exportPanel.reset();
-            showMessage (text);
-        });
-        addAndMakeVisible (*exportPanel);
-        exportPanel->setBounds (getLocalBounds());
+            self.chooser = std::make_unique<juce::FileChooser> ("Export the mix", folder.getChildFile (songName + " mix" + extension), "*" + extension);
+            self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                       [&self, plan, extension] (const juce::FileChooser& result)
+            {
+                // Added rather than replaced, so "Song v1.2" keeps its ".2".
+                const auto file = result.getResult();
+                if (file != juce::File())
+                    self.startExport (plan, file.hasFileExtension (extension) ? file : file.getSiblingFile (file.getFileName() + extension));
+            });
+        }
+        else
+        {
+            self.chooser = std::make_unique<juce::FileChooser> ("Where should the folder of tracks go?", folder);
+            self.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [&self, plan, songName, extension] (const juce::FileChooser& result)
+            {
+                if (result.getResult() != juce::File())
+                    self.startExport (plan, result.getResult().getChildFile (songName + extension));
+            });
+        }
     });
 }
 
-void MainView::showSettings()
+void MainView::startExport (const ExportPlan& plan, const juce::File& file)
+{
+    session.stopTransport();
+    session.capturePlugins();
+    const auto song = std::make_shared<const Project> (session.getProject());
+    const double rate = engine.getSampleRate();
+    std::vector<ExportPanel::Job> jobs;
+    if (plan.mix)
+    {
+        auto e = plan.settings;
+        e.file = file;
+        jobs.push_back ({ e, [this, song, rate] { return buildMix (*song, session.getPool(), rate); } });
+    }
+    juce::File folder;
+    if (plan.tracks)
+    {
+        folder = file.getSiblingFile (file.getFileNameWithoutExtension() + " tracks");
+        if (const auto made = folder.createDirectory(); made.failed())
+            return showMessage ("Root couldn't make a folder for the tracks. " + made.getErrorMessage());
+        int number = 0;
+        for (const int id : getStemTracks (*song))
+        {
+            auto e = plan.settings;
+            e.loudness.reset();
+            e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (song->findTrack (id)->name) + getExtension (e.format));
+            jobs.push_back ({ e, [this, song, rate, id] { return buildMix (isolateTrack (*song, id), session.getPool(), rate); } });
+        }
+    }
+    if (jobs.empty())
+        return showMessage ("There's nothing to export: every track is empty or muted.");
+
+    exportPanel = std::make_unique<ExportPanel> (std::move (jobs), rate, [this, plan, file, folder] (std::vector<ExportResult> outcomes)
+    {
+        juce::String text;
+        const auto& first = outcomes.front();
+        const auto& last = outcomes.back();
+        if (last.result.failed())
+            text = last.result.getErrorMessage();
+        else
+        {
+            if (plan.mix)
+            {
+                text = "Exported to " + file.getFullPathName() + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
+                if (! plan.settings.loudness.has_value() && first.peak > 1.0f && plan.settings.bitsPerSample != 32)
+                    text = "Exported " + file.getFileName() + ", but it clips: the mix peaks " + juce::String (juce::Decibels::gainToDecibels (first.peak), 1)
+                             + " dB over the limit. Turn the master down, or choose a loudness when you export.";
+            }
+            if (plan.tracks)
+                text += (text.isEmpty() ? "" : "\n") + juce::String ("The tracks are in ") + folder.getFullPathName();
+        }
+        exportPanel.reset();
+        showMessage (text);
+    });
+    addAndMakeVisible (*exportPanel);
+    exportPanel->setBounds (getLocalBounds());
+}
+
+void MainView::showSettings (int page)
 {
     if (session.isRecording())
         return showMessage ("Stop recording first.");
+    showSettingsWindow (*this, devices, page);
+}
 
-    auto selector = std::make_unique<juce::AudioDeviceSelectorComponent> (devices, 0, 64, 1, 2, true, false, false, false);
-    selector->setSize (560, 480);
-    juce::DialogWindow::LaunchOptions options;
-    options.dialogTitle = "Audio settings";
-    options.dialogBackgroundColour = Colours::panel;
-    options.content.setOwned (selector.release());
-    options.componentToCentreAround = this;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    options.launchAsync();
+void MainView::showProjectMenu()
+{
+    const bool canEdit = ! session.isRecording();
+    juce::PopupMenu menu, versions;
+    menu.addItem ("Save    Ctrl+S", session.hasUnsavedChanges(), false, [this] { save(); });
+    menu.addItem ("Save a copy...", canEdit, false, [this]
+    {
+        askForText (this, "Name the copy", session.getProject().name + " 2", "Save a copy", [safe = SafePointer<MainView> (this)] (const juce::String& name)
+        {
+            if (safe == nullptr)
+                return;
+            const auto folder = safe->session.getProjectFile().getParentDirectory().getParentDirectory();
+            const auto result = safe->session.saveCopy (folder, name);
+            safe->showMessage (result.wasOk() ? "Saved a copy in " + folder.getChildFile (name).getFullPathName() + ". You're still working on the original." : result.getErrorMessage());
+        });
+    });
+    for (const auto& backup : session.getBackups())
+    {
+        const auto when = backup.getLastModificationTime();
+        versions.addItem (when.toString (true, true, false), canEdit, false, [this, backup]
+        {
+            const auto result = session.restoreBackup (backup);
+            showMessage (result.wasOk() ? "This is the song as it was then. Undo brings back where you were." : result.getErrorMessage());
+        });
+        if (versions.getNumItems() >= 20)
+            break;
+    }
+    menu.addSubMenu ("Go back to an earlier version", versions, versions.getNumItems() > 0);
+    menu.addItem ("Show the project's folder", [this] { session.getProjectFile().revealToUser(); });
+    menu.addSeparator();
+    menu.addItem ("Keyboard shortcuts    F1", [this] { showShortcuts (*this); });
+    menu.addItem ("Settings", canEdit, false, [this] { showSettings(); });
+    menu.addItem ("About Root", canEdit, false, [this] { showSettings (2); });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (transport.getMenuButton()).withDeletionCheck (*this));
 }
 
 //==============================================================================
@@ -314,6 +465,11 @@ void MainView::timerCallback()
         repaint();
     if (message.isVisible() && --messageTicks <= 0)
         message.setVisible (false);
+    // When a dialog closes, the keyboard goes to the window around this view or to nothing at all, and the
+    // shortcuts would do nothing until the next click.
+    const auto* focused = getCurrentlyFocusedComponent();
+    if (transport.isVisible() && (focused == nullptr || focused == getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
+        grabKeyboardFocus();
 }
 
 void MainView::enableNewMidiInputs()
@@ -444,6 +600,16 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     else if (is ('k'))                                              { engine.metronome = ! engine.metronome; session.sendChangeMessage(); }
     else if (is ('s'))                                              timeline.splitAtPlayhead();
     else if (is ('f'))                                              timeline.zoomToFit();
+    else if (is ('m'))                                              timeline.addMarkerAtPlayhead();
+    else if (is ('a'))                                              session.setWritingAutomation (! session.isWritingAutomation());
+    else if (key.getTextCharacter() == ',')                         timeline.jumpToMarker (-1);
+    else if (key.getTextCharacter() == '.')                         timeline.jumpToMarker (1);
+    else if (is (juce::KeyPress::F1Key))                            showShortcuts (*this);
+    else if (is ('c', ctrl))                                        timeline.copySelection (false);
+    else if (is ('x', ctrl))                                        { if (! session.isRecording()) timeline.copySelection (true); }
+    else if (is ('v', ctrl))                                        timeline.paste();
+    else if (is ('a', ctrl))                                        timeline.selectAll();
+    else if (is ('g', ctrl))                                        timeline.addGroupTrack();
     else if (is (juce::KeyPress::homeKey))                          { if (! session.isRecording()) engine.seek (0); }
     else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))  timeline.deleteSelection();
     else if (key.getKeyCode() >= '1' && key.getKeyCode() < '1' + dock.getNumPages() && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');

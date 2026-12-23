@@ -247,7 +247,7 @@ void PluginStore::rebuild()
             info.module = "kiln";
             info.section = "Your plugins";
             info.category = description.manufacturerName;
-            info.blurb = description.category.isNotEmpty() ? description.category.replaceCharacter ('|', ',') : description.descriptiveName;
+            info.blurb = description.category.isNotEmpty() ? description.category.replace ("|", ", ") : description.descriptiveName;
             info.kind = description.isInstrument ? DeviceKind::instrument : DeviceKind::effect;
             info.plugin = true;
             info.missing = false;
@@ -394,7 +394,10 @@ void PluginStore::run()
         {
             child.kill();
             if (threadShouldExit())
-                break;   // it's not the plugin's fault
+            {
+                next.erase (files[i]);   // it's not the plugin's fault
+                break;
+            }
         }
         auto details = juce::parseXML (answer.getFile());
         item = { changed, details != nullptr && details->getNumChildElements() > 0, std::shared_ptr<juce::XmlElement> (std::move (details)) };
@@ -433,10 +436,15 @@ bool PluginStore::scanOne (const juce::StringArray& arguments)
         instance->prepareToPlay (48000.0, kLongestBlock);
         auto* one = xml.createNewChildElement ("ONE");
         one->addChildElement (type->createXml().release());
+        // Plugins made with some toolkits end with a row of stand-ins for MIDI controllers. Those aren't knobs.
+        const auto& parameters = instance->getParameters();
+        int real = juce::jmin (2000, parameters.size());
+        while (real > 0 && parameters[real - 1]->getName (60).startsWith ("MIDI CC "))
+            --real;
         int count = 0;
-        for (const auto* parameter : instance->getParameters())
+        for (const auto* parameter : parameters)
         {
-            if (++count > 2000)
+            if (++count > real)
                 break;
             const auto* hosted = dynamic_cast<const juce::HostedAudioProcessorParameter*> (parameter);
             auto* p = one->createNewChildElement ("PARAM");

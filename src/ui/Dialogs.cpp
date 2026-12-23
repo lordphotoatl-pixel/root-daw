@@ -1,0 +1,351 @@
+#include "Dialogs.h"
+#include "devices/Plugins.h"
+
+namespace root
+{
+
+static juce::DialogWindow* launch (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
+{
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = title;
+    options.dialogBackgroundColour = Colours::panel;
+    options.content.setOwned (content.release());
+    options.componentToCentreAround = &parent;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    return options.launchAsync();
+}
+
+static void closeDialog (juce::Component& inside)
+{
+    if (auto* window = inside.findParentComponentOfClass<juce::DialogWindow>())
+        window->exitModalState (0);
+}
+
+//==============================================================================
+class ExportOptions : public juce::Component
+{
+public:
+    ExportOptions (juce::PropertiesFile& s, const Project& p, std::function<void (ExportPlan)> callback)
+        : settings (s), length (p.getLength()), loopStart (p.loopStart), loopEnd (p.loopEnd), then (std::move (callback))
+    {
+        const int stems = (int) getStemTracks (p).size();
+        const bool hasLoop = p.loopEnd > p.loopStart;
+        add (what, "What", { "The mix", "A file for each track (" + juce::String (stems) + ")", "Both" }, "exportWhat");
+        add (range, "How much", { "The whole song", "Just the loop" }, "exportRange");
+        range.setItemEnabled (2, hasLoop);
+        if (! hasLoop || ! p.loopOn)
+            range.setSelectedId (1, juce::dontSendNotification);
+        add (format, "Kind of file", { "WAV", "FLAC, smaller with nothing lost", "Ogg Vorbis, small, for sending around" }, "exportFormat");
+        add (bits, "Quality", { "24 bit, right for most things", "16 bit, for CDs", "32 bit float, for more mixing" }, "exportBits");
+        add (rate, "Sample rate", { "Same as the project", "44.1 kHz", "48 kHz", "96 kHz" }, "exportRate");
+        add (loudness, "Loudness", { "As it is", "-14 LUFS, for streaming", "-16 LUFS, for podcasts", "-9 LUFS, loud" }, "exportLoudness");
+        format.onChange = what.onChange = [this] { update(); };
+        update();
+
+        go.setColour (juce::TextButton::buttonColourId, Colours::text);
+        go.setColour (juce::TextButton::textColourOffId, Colours::ground);
+        go.onClick = [this] { finish(); };
+        cancel.onClick = [this] { closeDialog (*this); };
+        addAndMakeVisible (go);
+        addAndMakeVisible (cancel);
+        setSize (500, 40 * (int) rows.size() + 116);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Colours::panel);
+        g.setFont (font (15.0f));
+        g.setColour (Colours::muted);
+        for (const auto& row : rows)
+            g.drawText (row.name, 20, row.box->getY(), 120, row.box->getHeight(), juce::Justification::centredLeft, false);
+        g.setFont (font (14.0f));
+        g.drawFittedText (note, 20, 40 * (int) rows.size() + 18, getWidth() - 40, 36, juce::Justification::topLeft, 2);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced (20, 14);
+        auto buttons = area.removeFromBottom (32);
+        for (auto& row : rows)
+            row.box->setBounds (area.removeFromTop (40).withTrimmedLeft (120).withSizeKeepingCentre (area.getWidth() - 120, 28));
+        go.setBounds (buttons.removeFromRight (150));
+        buttons.removeFromRight (10);
+        cancel.setBounds (buttons.removeFromRight (90));
+    }
+
+private:
+    struct Row { juce::String name; juce::ComboBox* box; const char* key; };
+
+    void add (juce::ComboBox& box, const juce::String& name, const juce::StringArray& choices, const char* key)
+    {
+        box.addItemList (choices, 1);
+        box.setSelectedId (juce::jlimit (1, choices.size(), settings.getIntValue (key, 1)), juce::dontSendNotification);
+        box.setTitle (name);
+        addAndMakeVisible (box);
+        rows.push_back ({ name, &box, key });
+    }
+
+    void update()
+    {
+        const bool ogg = format.getSelectedId() == 3, onlyTracks = what.getSelectedId() == 2;
+        bits.setEnabled (! ogg);
+        bits.setItemEnabled (3, format.getSelectedId() == 1);
+        if (bits.getSelectedId() == 3 && format.getSelectedId() != 1)
+            bits.setSelectedId (1, juce::dontSendNotification);
+        loudness.setEnabled (! onlyTracks);
+        note = what.getSelectedId() == 1 ? "With a loudness chosen, peaks are held under -1 dBTP so nothing clips after it's compressed for streaming."
+                                         : "Each track's file is as long as the song and starts at its beginning, so they line up in any other program. The master's own machines are left out of them.";
+        repaint();
+    }
+
+    void finish()
+    {
+        for (const auto& row : rows)
+            settings.setValue (row.key, row.box->getSelectedId());
+        ExportPlan plan;
+        plan.mix = what.getSelectedId() != 2;
+        plan.tracks = what.getSelectedId() != 1;
+        auto& e = plan.settings;
+        const bool loop = range.getSelectedId() == 2;
+        e.start = loop ? loopStart : 0.0;
+        e.end = loop ? loopEnd : length;
+        e.tail = ! loop || loopEnd >= length;
+        e.format = (ExportSettings::Format) (format.getSelectedId() - 1);
+        static constexpr int kBits[] = { 24, 16, 32 };
+        e.bitsPerSample = kBits[bits.getSelectedId() - 1];
+        static constexpr double kRates[] = { 0.0, 44100.0, 48000.0, 96000.0 };
+        e.sampleRate = kRates[rate.getSelectedId() - 1];
+        static constexpr float kLoudness[] = { 0.0f, -14.0f, -16.0f, -9.0f };
+        if (const int chosen = loudness.getSelectedId(); chosen > 1)
+            e.loudness = kLoudness[chosen - 1];
+        const auto callback = then;   // closing deletes this
+        closeDialog (*this);
+        juce::MessageManager::callAsync ([callback, plan] { callback (plan); });
+    }
+
+    juce::PropertiesFile& settings;
+    const double length, loopStart, loopEnd;
+    std::function<void (ExportPlan)> then;
+    juce::ComboBox what, range, format, bits, rate, loudness;
+    std::vector<Row> rows;
+    juce::String note;
+    juce::TextButton go { "Choose a place" }, cancel { "Cancel" };
+};
+
+void showExportOptions (juce::Component& parent, juce::PropertiesFile& settings, const Project& project, std::function<void (ExportPlan)> then)
+{
+    launch (parent, "Export " + project.name, std::make_unique<ExportOptions> (settings, project, std::move (then)));
+}
+
+//==============================================================================
+/** Which plugins Root has found, and where it looks. */
+class PluginPage : public juce::Component, private juce::ChangeListener, private juce::ListBoxModel
+{
+public:
+    PluginPage() : store (PluginStore::get())
+    {
+        folders.setRowHeight (24);
+        folders.setColour (juce::ListBox::backgroundColourId, Colours::ground);
+        addAndMakeVisible (folders);
+        status.setFont (font (15.0f));
+        status.setBorderSize ({});
+        status.setJustificationType (juce::Justification::topLeft);
+        addAndMakeVisible (status);
+        for (auto* button : { &add, &remove, &scan, &retry })
+            addAndMakeVisible (button);
+        add.onClick = [this]
+        {
+            chooser = std::make_unique<juce::FileChooser> ("Where else are there VST3 plugins?");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& result)
+            {
+                if (result.getResult() == juce::File())
+                    return;
+                auto extra = store.getExtraFolders();
+                extra.addIfNotAlreadyThere (result.getResult().getFullPathName());
+                store.setExtraFolders (extra);
+                store.scan (false);
+            });
+        };
+        remove.onClick = [this]
+        {
+            auto extra = store.getExtraFolders();
+            extra.remove (folders.getSelectedRow() - store.getFolders().size());
+            store.setExtraFolders (extra);
+        };
+        scan.onClick = [this] { store.isScanning() ? store.stopScan() : store.scan (false); };
+        retry.onClick = [this] { store.scan (true); };
+        retry.setTooltip ("Give plugins that didn't work another chance, after updating them for example");
+        store.addChangeListener (this);
+        changeListenerCallback (nullptr);
+    }
+
+    ~PluginPage() override    { store.removeChangeListener (this); }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Colours::panel);
+        g.setColour (Colours::text);
+        g.setFont (font (16.0f, Weight::semibold));
+        g.drawText ("Folders with VST3 plugins", 20, 14, 400, 22, juce::Justification::centredLeft, false);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced (20, 14);
+        area.removeFromTop (28);
+        folders.setBounds (area.removeFromTop (120));
+        area.removeFromTop (8);
+        auto row = area.removeFromTop (30);
+        add.setBounds (row.removeFromLeft (120));
+        row.removeFromLeft (8);
+        remove.setBounds (row.removeFromLeft (120));
+        area.removeFromTop (18);
+        row = area.removeFromTop (30);
+        scan.setBounds (row.removeFromLeft (160));
+        row.removeFromLeft (8);
+        retry.setBounds (row.removeFromLeft (190));
+        area.removeFromTop (12);
+        status.setBounds (area);
+    }
+
+private:
+    juce::StringArray getRows() const
+    {
+        auto all = store.getFolders();
+        all.addArray (store.getExtraFolders());
+        return all;
+    }
+    int getNumRows() override    { return getRows().size(); }
+    void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
+    {
+        if (selected)
+            g.fillAll (Colours::raised);
+        g.setFont (font (14.5f));
+        g.setColour (row < store.getFolders().size() ? Colours::muted : Colours::text);
+        g.drawText (getRows()[row], 8, 0, width - 16, height, juce::Justification::centredLeft, true);
+    }
+    void selectedRowsChanged (int row) override    { remove.setEnabled (row >= store.getFolders().size() && ! store.isScanning()); }
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override
+    {
+        const bool busy = store.isScanning();
+        folders.updateContent();
+        folders.repaint();
+        add.setEnabled (! busy);
+        remove.setEnabled (! busy && folders.getSelectedRow() >= store.getFolders().size());
+        scan.setButtonText (busy ? "Stop" : "Look for plugins");
+        const auto failed = store.getFailed();
+        retry.setEnabled (! busy && ! failed.isEmpty());
+        const int count = (int) store.getAll().size();
+        status.setText (busy ? store.getProgress() + "\n\nEach plugin is tried in a separate copy of Root first, so one that crashes can't take your song with it."
+                             : (count == 0 ? juce::String ("No plugins yet. Root runs VST3 plugins, 64 bit.") : juce::String (count) + (count == 1 ? " plugin is" : " plugins are") + " ready to use, in Kiln under Your plugins.")
+                                 + (failed.isEmpty() ? juce::String() : "\n\nThese didn't work and are left alone: " + failed.joinIntoString (", ")),
+                        juce::dontSendNotification);
+    }
+
+    PluginStore& store;
+    juce::ListBox folders { {}, this };
+    juce::Label status;
+    juce::TextButton add { "Add a folder" }, remove { "Remove" }, scan { "Look for plugins" }, retry { "Try the failed ones again" };
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+class AboutPage : public juce::Component
+{
+public:
+    AboutPage()
+    {
+        licence.setFont (font (15.0f), false, juce::Justification::centredLeft);
+        licence.setColour (juce::HyperlinkButton::textColourId, Colours::listen);
+        addAndMakeVisible (licence);
+    }
+    void resized() override    { licence.setBounds (20, 222, 400, 24); }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Colours::panel);
+        auto area = getLocalBounds().reduced (24, 20);
+        g.setColour (Colours::text);
+        g.setFont (font (48.0f, Weight::semibold));
+        g.drawText ("Root", area.removeFromTop (54), juce::Justification::centredLeft, false);
+        g.setFont (font (16.0f));
+        g.setColour (Colours::muted);
+        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING, area.removeFromTop (26), juce::Justification::centredLeft, false);
+        area.removeFromTop (14);
+        g.setColour (Colours::text);
+        g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"
+                          "Root is shared under the GNU Affero General Public License, version 3. You may use it, study it, change it and pass it on under the same terms. It comes with no warranty.",
+                          area.removeFromTop (84), juce::Justification::topLeft, 7);
+        area.removeFromTop (56);
+        g.setColour (Colours::faint);
+        g.setFont (font (14.0f));
+        g.drawFittedText ("Made with JUCE. Lettering in Barlow, by Jeremy Tribby. VST is a trademark of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
+    }
+
+private:
+    juce::HyperlinkButton licence { "Read the licence", juce::URL ("https://www.gnu.org/licenses/agpl-3.0.html") };
+};
+
+void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devices, int page)
+{
+    auto tabs = std::make_unique<juce::TabbedComponent> (juce::TabbedButtonBar::TabsAtTop);
+    tabs->setTabBarDepth (34);
+    tabs->setOutline (0);
+    tabs->setColour (juce::TabbedComponent::backgroundColourId, Colours::panel);
+    auto* audio = new juce::AudioDeviceSelectorComponent (devices, 0, 64, 1, 2, true, false, false, false);
+    tabs->addTab ("Audio", Colours::panel, audio, true);
+    tabs->addTab ("Plugins", Colours::panel, new PluginPage(), true);
+    tabs->addTab ("About Root", Colours::panel, new AboutPage(), true);
+    tabs->setSize (580, 540);
+    tabs->setCurrentTabIndex (page);
+    launch (parent, "Settings", std::move (tabs));
+}
+
+//==============================================================================
+class ShortcutList : public juce::Component
+{
+public:
+    ShortcutList()    { setSize (700, 540); }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Colours::panel);
+        struct Group { const char* title; std::vector<std::pair<const char*, const char*>> keys; };
+        static const std::vector<Group> left {
+            { "Playing", { { "Space", "Play or stop" }, { "R", "Record" }, { "Home", "Back to the start" }, { "L", "Loop on or off" }, { "K", "Metronome" }, { "A", "Write automation while playing" } } },
+            { "Finding your way", { { "M", "Drop a marker" }, { ", and .", "To the marker before or after" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "Shift+wheel", "Move along the song" }, { "F", "See the whole song" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" } } } };
+        static const std::vector<Group> right {
+            { "Editing", { { "S", "Split at the playhead" }, { "Ctrl+C, X, V", "Copy, cut, paste at the playhead" }, { "Ctrl+D", "Duplicate" }, { "Ctrl+A", "Select every clip" }, { "Ctrl+click", "Add a clip to the selection" }, { "Delete", "Delete" }, { "Alt while dragging", "Ignore the grid" }, { "Shift on a knob", "Fine steps" } } },
+            { "The project", { { "Ctrl+T", "Add a track" }, { "Ctrl+G", "Add a group" }, { "Ctrl+Z, Ctrl+Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" } } } };
+        const auto column = [&] (const std::vector<Group>& groups, int x)
+        {
+            int y = 18;
+            for (const auto& group : groups)
+            {
+                g.setColour (Colours::text);
+                g.setFont (font (17.0f, Weight::semibold));
+                g.drawText (group.title, x, y, 300, 24, juce::Justification::centredLeft, false);
+                y += 30;
+                for (const auto& [key, meaning] : group.keys)
+                {
+                    g.setFont (font (14.5f, Weight::medium));
+                    g.setColour (Colours::text);
+                    g.drawText (key, x, y, 116, 24, juce::Justification::centredLeft, false);
+                    g.setFont (font (14.5f));
+                    g.setColour (Colours::muted);
+                    g.drawText (meaning, x + 118, y, 200, 24, juce::Justification::centredLeft, true);
+                    y += 25;
+                }
+                y += 16;
+            }
+        };
+        column (left, 24);
+        column (right, 364);
+    }
+};
+
+void showShortcuts (juce::Component& parent)
+{
+    launch (parent, "Keyboard shortcuts", std::make_unique<ShortcutList>());
+}
+
+} // namespace root

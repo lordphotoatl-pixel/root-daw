@@ -133,6 +133,14 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
             if (icon == Icon::redo)
                 line.applyTransform (juce::AffineTransform (-1.0f, 0.0f, 20.0f, 0.0f, 1.0f, 0.0f));
             break;
+        case Icon::automation:
+            line.startNewSubPath (3.0f, 15.0f); line.lineTo (7.0f, 6.0f); line.lineTo (12.0f, 12.0f); line.lineTo (17.0f, 4.5f);
+            for (const auto& [x, y] : { std::pair (7.0f, 6.0f), std::pair (12.0f, 12.0f) })
+                fill.addEllipse (x - 2.1f, y - 2.1f, 4.2f, 4.2f);
+            break;
+        case Icon::menu:
+            line.startNewSubPath (5.0f, 8.0f); line.lineTo (10.0f, 13.0f); line.lineTo (15.0f, 8.0f);
+            break;
         case Icon::home:
             line.startNewSubPath (3.0f, 10.0f); line.lineTo (10.0f, 3.5f); line.lineTo (17.0f, 10.0f);
             line.startNewSubPath (5.0f, 8.8f); line.lineTo (5.0f, 16.5f); line.lineTo (15.0f, 16.5f); line.lineTo (15.0f, 8.8f);
@@ -412,6 +420,19 @@ void Theme::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int he
     g.fillRoundedRectangle (cap, 3.0f);
     g.setColour (Colours::ground);
     g.fillRect (cap.getX() + 2.0f, position - 0.75f, cap.getWidth() - 4.0f, 1.5f);
+}
+
+void Theme::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool over, bool)
+{
+    const bool front = button.isFrontTab();
+    if (front)
+    {
+        g.setColour (Colours::text);
+        g.fillRect (8, button.getHeight() - 2, button.getWidth() - 16, 2);
+    }
+    g.setColour (front ? Colours::text : over ? Colours::text.withAlpha (0.8f) : Colours::muted);
+    g.setFont (font (15.0f, Weight::semibold));
+    g.drawText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, false);
 }
 
 void Theme::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)

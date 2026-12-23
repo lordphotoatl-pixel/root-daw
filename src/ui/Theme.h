@@ -20,7 +20,7 @@ juce::Font font (float height, Weight weight = Weight::regular);
 /** Draws digits in equal-width cells, so a running counter doesn't wobble. */
 void drawCounter (juce::Graphics&, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour);
 
-enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home };
+enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu };
 
 class IconButton : public juce::Button
 {
@@ -96,6 +96,16 @@ public:
     void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
     int getSliderThumbRadius (juce::Slider&) override                    { return 12; }
+    void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool over, bool down) override;
+    int getTabButtonBestWidth (juce::TabBarButton& button, int) override
+    {
+        return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (15.0f, Weight::semibold), button.getButtonText())) + 32;
+    }
+    void drawTabAreaBehindFrontButton (juce::TabbedButtonBar&, juce::Graphics& g, int w, int h) override
+    {
+        g.setColour (Colours::line);
+        g.fillRect (0, h - 1, w, 1);
+    }
     void drawTooltip (juce::Graphics&, const juce::String&, int, int) override;
 };
 

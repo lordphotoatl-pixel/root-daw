@@ -6,6 +6,7 @@ namespace root
 {
 
 class ChannelStrip;
+class LoudnessPanel;
 
 class Mixer : public juce::Component,
               private juce::ChangeListener,
@@ -27,6 +28,7 @@ private:
     juce::Component content;
     std::vector<std::unique_ptr<ChannelStrip>> strips;
     std::unique_ptr<ChannelStrip> master;
+    std::unique_ptr<LoudnessPanel> loudness;
 };
 
 } // namespace root
