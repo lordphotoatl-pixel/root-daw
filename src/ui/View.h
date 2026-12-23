@@ -14,7 +14,9 @@ struct ViewState : juce::ChangeBroadcaster
     int scrollY = 0;
     double snapBeats = 1.0;          // 0 = off, -1 = whole bars
     int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
-    std::function<void (int page)> openDock;     // brings up a panel at the bottom: 0 = mixer, 1 = Kiln
+    enum Page { kMixer, kNotes, kKiln, kInstruments = 100 };     // the last is Kiln, showing only instruments
+    std::function<void (int page)> openDock;     // brings up a panel at the bottom
+    bool typeToPlay = false;                     // the computer keyboard plays notes instead of being shortcuts
 
     void select (int trackId, int clipId)
     {

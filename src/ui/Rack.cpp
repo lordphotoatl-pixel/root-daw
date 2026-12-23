@@ -107,9 +107,9 @@ class StepRow : public juce::Component,
                 public juce::SettableTooltipClient
 {
 public:
-    StepRow (juce::Colour colour, bool cycles) : accent (colour), cycle (cycles)
+    StepRow (juce::Colour colour, const juce::StringArray& stepNames) : accent (colour), names (stepNames)
     {
-        setTooltip (cycle ? "Click a step to change its effect: Stutter, Reverse, Half speed, Brake, rIse, Crush, Mute. Right-click clears it."
+        setTooltip (names.size() > 1 ? "Click a step to change it: " + names.joinIntoString (", ") + ". Right-click clears it."
                           : "Click or drag across steps to turn them on or off");
     }
     std::function<void (int step, int value, bool newGesture)> onStep;
@@ -126,7 +126,7 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         const int step = stepAt (e.x), now = values[(size_t) step];
-        brush = e.mods.isPopupMenu() ? 0 : cycle ? (now + 1) % 8 : 1 - now;
+        brush = e.mods.isPopupMenu() ? 0 : (now + 1) % (names.size() + 1);
         onStep (step, brush, true);
     }
     void mouseDrag (const juce::MouseEvent& e) override
@@ -148,11 +148,11 @@ public:
                 g.setColour (juce::Colours::white.withAlpha (0.85f));
                 g.drawRect (cell, 1.0f);
             }
-            if (value > 0 && cycle)
+            if (value > 0 && names.size() > 1)
             {
                 g.setColour (juce::Colours::black.withAlpha (0.85f));
                 g.setFont (font (13.0f, Weight::semibold));
-                g.drawText (juce::String::charToString ("SRHBICM"[juce::jlimit (0, 6, value - 1)]), cell, juce::Justification::centred, false);
+                g.drawText (names[value - 1].substring (0, 1), cell, juce::Justification::centred, false);
             }
         }
     }
@@ -165,7 +165,7 @@ private:
         return { (float) i * width + 0.5f, 0.0f, width - 1.5f, (float) getHeight() };
     }
     juce::Colour accent;
-    bool cycle;
+    const juce::StringArray names;
     int playing = -1, brush = 0;
     std::vector<int> values = std::vector<int> (16, 0);
 };
@@ -192,7 +192,7 @@ class DevicePanel : public juce::Component
 {
 public:
     DevicePanel (Context context, const DeviceState& state, const DeviceInfo& deviceInfo)
-        : deviceId (state.id), info (deviceInfo), c (context), style (styleOf (deviceInfo.module)), stepRow (style.accent, deviceInfo.cycleSteps)
+        : deviceId (state.id), info (deviceInfo), c (context), style (styleOf (deviceInfo.module)), stepRow (style.accent, deviceInfo.stepNames)
     {
         for (size_t i = 0; i < info.params.size(); ++i)
         {
@@ -500,13 +500,17 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     addAndMakeVisible (search);
 
     section.addItem ("All", 1);
+    for (const auto& [kind, title] : { std::pair (DeviceKind::instrument, "Instruments"), std::pair (DeviceKind::notes, "Note machines"), std::pair (DeviceKind::effect, "Effects") })
+        if (std::any_of (deviceCatalogue().begin(), deviceCatalogue().end(), [&] (const auto& info) { return info.module == module && info.kind == kind; }))
+            section.addItem (title, 2 + (int) kind);
+    section.addSeparator();
     juce::StringArray sections;
     for (const auto& info : deviceCatalogue())
         if (info.module == module)
             sections.addIfNotAlreadyThere (info.section);
-    section.addItemList (sections, 2);
+    section.addItemList (sections, 10);
     section.setSelectedId (1, juce::dontSendNotification);
-    section.setTooltip ("Show one kind of music");
+    section.setTooltip ("Show one kind of machine, or machines made for one kind of music");
     section.onChange = [this] { filter(); };
     addAndMakeVisible (section);
 
@@ -517,17 +521,31 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     filter();
 }
 
+void Catalogue::showInstruments()
+{
+    search.clear();
+    section.setSelectedId (2 + (int) DeviceKind::instrument, juce::dontSendNotification);
+    filter();
+}
+
 void Catalogue::filter()
 {
     const auto words = juce::StringArray::fromTokens (search.getText().trim(), true);
-    shown.clear();
-    for (const auto& info : deviceCatalogue())
+    const auto find = [&] (bool everywhere)
     {
-        const auto all = info.name + " " + info.section + " " + info.category + " " + info.blurb;
-        const bool matches = std::all_of (words.begin(), words.end(), [&] (const auto& word) { return all.containsIgnoreCase (word); });
-        if (info.module == module && matches && (section.getSelectedId() == 1 || section.getText() == info.section))
-            shown.push_back (&info);
-    }
+        shown.clear();
+        for (const auto& info : deviceCatalogue())
+        {
+            const auto all = info.name + " " + info.section + " " + info.category + " " + info.blurb;
+            const bool matches = std::all_of (words.begin(), words.end(), [&] (const auto& word) { return all.containsIgnoreCase (word); });
+            const int id = section.getSelectedId();
+            if (info.module == module && matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
+                shown.push_back (&info);
+        }
+    };
+    find (false);
+    if (shown.empty())
+        find (true);   // it may be under another heading
     // Names that start with what was typed come first.
     if (! words.isEmpty())
         std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->name.startsWithIgnoreCase (words[0]); });
@@ -594,7 +612,7 @@ void Catalogue::resized()
 {
     auto area = getLocalBounds().withTrimmedRight (1);
     auto top = area.removeFromTop (38).reduced (8, 5);
-    section.setBounds (top.removeFromRight (84));
+    section.setBounds (top.removeFromRight (112));
     top.removeFromRight (6);
     search.setBounds (top);
     list.setBounds (area);
@@ -634,9 +652,14 @@ void Rack::add (const juce::String& type, int index)
         return c.session.onMessage ("Pick a track first, then add the machine to it.");
     if ((int) chain->size() >= Project::kMaxDevices)
         return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
-    c.session.edit ([&] (Project& p) { p.addDevice (target, type, index); });
-    if (index >= 1000)
-        viewport.setViewPosition (content.getWidth(), 0);
+    if (const auto* info = findDevice (type); target == Project::kMaster && info != nullptr && info->kind != DeviceKind::effect)
+        return c.session.onMessage (info->name + " plays notes, so it goes on a track. The master only takes effects.");
+    int added = 0;
+    c.session.edit ([&] (Project& p) { added = p.addDevice (target, type, index); });
+    changeListenerCallback (nullptr);
+    for (const auto& panel : panels)   // bring it into view
+        if (panel->deviceId == added)
+            viewport.setViewPosition (juce::jmax (0, panel->getRight() + kGap - viewport.getWidth()), 0);
 }
 
 void Rack::changeListenerCallback (juce::ChangeBroadcaster*)

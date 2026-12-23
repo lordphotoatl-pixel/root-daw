@@ -41,6 +41,66 @@ void MixRenderer::addClip (const RenderClip& clip, juce::int64 position, int num
     }
 }
 
+void MixRenderer::collectNotes (const RenderTrack& track, const PlayContext& context, juce::int64 position, int numSamples,
+                                const NoteBuffer& keys, NoteBuffer& result) noexcept
+{
+    auto& channel = *track.channel;
+
+    // The keyboard. Moving to another track lets go of whatever is still down on this one.
+    if (channel.keys.load (std::memory_order_relaxed))
+    {
+        for (int i = 0; i < keys.count; ++i)
+        {
+            const auto& event = keys.events[(size_t) i];
+            result.add (event);
+            if (event.pitch < 0)
+                channel.keysDown.reset();
+            else
+                channel.keysDown[(size_t) event.pitch] = event.velocity > 0.0f;
+        }
+    }
+    else if (channel.keysDown.any())
+    {
+        for (int pitch = 0; pitch < 128; ++pitch)
+            if (channel.keysDown[(size_t) pitch])
+                result.add ({ 0, pitch, 0.0f });
+        channel.keysDown.reset();
+    }
+
+    // The clips. After a stop, a jump or a loop, end what was sounding.
+    const bool jumped = position != channel.expected;
+    const auto blockEnd = position + numSamples;
+    for (int pitch = 0; pitch < 128; ++pitch)
+    {
+        auto& until = channel.soundingUntil[(size_t) pitch];
+        if (until < 0 || (context.playing && ! jumped && until >= blockEnd))
+            continue;
+        result.add ({ context.playing && ! jumped ? (int) std::max ((juce::int64) 0, until - position) : 0, pitch, 0.0f });
+        until = -1;
+    }
+    channel.expected = context.playing ? blockEnd : -1;
+    if (! context.playing)
+        return;
+
+    const auto play = [&] (const RenderNote& note, int offset)
+    {
+        auto& until = channel.soundingUntil[(size_t) note.pitch];
+        if (until >= 0)
+            result.add ({ offset, note.pitch, 0.0f });
+        result.add ({ offset, note.pitch, note.velocity });
+        until = note.end;
+        if (until < blockEnd)
+            result.add ({ (int) (std::exchange (until, -1) - position), note.pitch, 0.0f });
+    };
+    const auto first = std::lower_bound (track.notes.begin(), track.notes.end(), position, [] (const RenderNote& n, juce::int64 t) { return n.start < t; });
+    if (jumped)   // pick up long notes that began before this point
+        for (auto note = track.notes.begin(); note != first; ++note)
+            if (note->end - position > (juce::int64) (context.rate * 0.1))
+                play (*note, 0);
+    for (auto note = first; note != track.notes.end() && note->start < blockEnd; ++note)
+        play (*note, (int) (note->start - position));
+}
+
 void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, const PlayContext& context, int numSamples,
                                  double* mixL, double* mixR) noexcept
 {
@@ -51,15 +111,16 @@ void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, cons
         left[(size_t) n]  = (float) mixL[n];
         right[(size_t) n] = (float) mixR[n];
     }
+    NoteBuffer none;
     for (const auto& device : devices)
-        device->process (left.data(), right.data(), numSamples, context);
+        device->process (left.data(), right.data(), numSamples, context, none);
     std::copy_n (left.data(),  numSamples, mixL);
     std::copy_n (right.data(), numSamples, mixR);
 }
 
 void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayContext& context, juce::int64 position, int numSamples,
                           bool playClips, float rampStart, float rampStep,
-                          const float* const* inputs, int numInputs, int inputOffset,
+                          const float* const* inputs, int numInputs, int inputOffset, const NoteBuffer& keys,
                           double* mixL, double* mixR) noexcept
 {
     jassert (numSamples <= kMaxBlock);
@@ -115,8 +176,13 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
             raiseMeter (channel.peakIn, peak);
         }
 
+        NoteBuffer notes;
+        if (track.usesNotes)
+            collectNotes (track, context, position, numSamples, keys, notes);
+        auto trackContext = context;
+        trackContext.trackHasNotes = ! track.notes.empty();
         for (const auto& device : track.devices)
-            device->process (left.data(), right.data(), numSamples, context);
+            device->process (left.data(), right.data(), numSamples, trackContext, notes);
 
         // Constant-power pan, unity at centre.
         const bool  silent = channel.mute.load (std::memory_order_relaxed)

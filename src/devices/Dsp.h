@@ -179,6 +179,17 @@ struct Shaper
     void reset()    { fresh[0] = fresh[1] = true; }
 };
 
+/** Three ways to round off a peak: 0 smooth, 1 gentle, 2 folding. */
+struct ClipCurve
+{
+    static double value (double x, int c)      { return c == 0 ? std::tanh (x) : c == 1 ? x / (1.0 + std::abs (x)) : std::sin (x * 1.15); }
+    static double integral (double x, int c)
+    {
+        const double a = std::abs (x);
+        return c == 0 ? a + std::log1p (std::exp (-2.0 * a)) : c == 1 ? a - std::log1p (a) : -std::cos (x * 1.15) / 1.15;
+    }
+};
+
 /** Follows the pitch of a single voice or instrument (YIN on a 12 kHz copy of the signal). */
 class PitchTracker
 {
@@ -362,6 +373,17 @@ private:
     bool pitched = false;
     std::array<Delay, 2> lines;
 };
+
+/** The mouth's resonances for one of six vowels: A E I O U and a dark OO. */
+constexpr std::array<std::array<float, 4>, 6> kVowels {{ { 730, 1090, 2440, 3600 }, { 530, 1840, 2480, 3700 }, { 270, 2290, 3010, 3900 },
+                                                         { 570, 840, 2410, 3300 }, { 440, 1020, 2240, 3200 }, { 325, 700, 2530, 3500 } }};
+/** position runs from 0 to 1 through all six. */
+inline float vowelFormant (float position, int index)
+{
+    const float x = position * 5.0f;
+    const auto first = (size_t) std::clamp ((int) x, 0, 4);
+    return mixLinear (kVowels[first][(size_t) index], kVowels[first + 1][(size_t) index], x - (float) first);
+}
 
 /** Nearest note of a major or minor scale, as a MIDI note number. */
 inline float snapToScale (float note, int root, bool minor)

@@ -129,7 +129,10 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
 
     devices.addAudioCallback (&engine);
+    devices.addMidiInputDeviceCallback ({}, &engine);
+    enableNewMidiInputs();
     devices.addChangeListener (this);
+    view.addChangeListener (this);
     juce::Desktop::getInstance().addFocusChangeListener (this);
     startTimerHz (4);
 }
@@ -137,7 +140,9 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
 MainView::~MainView()
 {
     juce::Desktop::getInstance().removeFocusChangeListener (this);
+    view.removeChangeListener (this);
     devices.removeChangeListener (this);
+    devices.removeMidiInputDeviceCallback ({}, &engine);
     exportPanel.reset();
     session.stopTransport();
     devices.removeAudioCallback (&engine);
@@ -213,7 +218,10 @@ void MainView::toggleRecord()
         return session.stopTransport();
 
     auto* device = devices.getCurrentAudioDevice();
-    if (device == nullptr || device->getActiveInputChannels().isZero())
+    const auto& tracks = session.getProject().tracks;
+    const bool needsInput = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed && ! t.hasInstrument(); })
+                         || std::none_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed; });
+    if (device == nullptr || (needsInput && device->getActiveInputChannels().isZero()))
         return showMessage ("Root has no input to record from. Turn one on in Audio settings.");
     if (const auto result = session.startRecording (transport.getCountInBars()); result.failed())
         showMessage (result.getErrorMessage());
@@ -278,7 +286,7 @@ void MainView::showSettings()
     if (session.isRecording())
         return showMessage ("Stop recording first.");
 
-    auto selector = std::make_unique<juce::AudioDeviceSelectorComponent> (devices, 0, 64, 1, 2, false, false, false, false);
+    auto selector = std::make_unique<juce::AudioDeviceSelectorComponent> (devices, 0, 64, 1, 2, true, false, false, false);
     selector->setSize (560, 480);
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle = "Audio settings";
@@ -308,8 +316,32 @@ void MainView::timerCallback()
         message.setVisible (false);
 }
 
-void MainView::changeListenerCallback (juce::ChangeBroadcaster*)
+void MainView::enableNewMidiInputs()
 {
+    // Every keyboard works as soon as it's plugged in. One that was turned off in the settings stays off.
+    auto known = juce::StringArray::fromLines (settings.getValue ("midiInputs"));
+    bool added = false;
+    for (const auto& input : juce::MidiInput::getAvailableDevices())
+        if (! known.contains (input.identifier))
+        {
+            known.add (input.identifier);
+            devices.setMidiInputDeviceEnabled (input.identifier, true);
+            added = true;
+        }
+    if (added)
+        settings.setValue ("midiInputs", known.joinIntoString ("\n"));
+}
+
+void MainView::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (source == &view)
+    {
+        session.setKeysTrack (view.selectedTrack);
+        if (! view.typeToPlay)
+            releaseTypedKeys();
+        return;
+    }
+
     if (auto state = devices.createStateXml())
     {
         settings.setValue ("audioDevice", state.get());
@@ -319,6 +351,9 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void MainView::globalFocusChanged (juce::Component* focused)
 {
+    if (focused != this)
+        releaseTypedKeys();
+
     // After typing in a box, give the keyboard back to the shortcuts.
     if (focused == nullptr && transport.isVisible())
     {
@@ -330,6 +365,47 @@ void MainView::globalFocusChanged (juce::Component* focused)
                 safe->grabKeyboardFocus();
         });
     }
+}
+
+void MainView::mouseDown (const juce::MouseEvent& e)
+{
+    notesClicked = e.originalComponent != nullptr && (e.originalComponent == &dock.getNotes() || dock.getNotes().isParentOf (e.originalComponent));
+}
+
+//==============================================================================
+/** The bottom two rows of a piano on the letters, as most music software lays them out. */
+static constexpr const char* kTypingKeys = "awsedftgyhujkolp";
+
+void MainView::releaseTypedKeys()
+{
+    for (const auto& [key, pitch] : typedKeys)
+        engine.playKey (pitch, 0.0f);
+    typedKeys.clear();
+}
+
+bool MainView::keyStateChanged (bool)
+{
+    if (! view.typeToPlay || ! transport.isVisible() || ! hasKeyboardFocus (false))
+        return false;
+    const bool shortcut = juce::ModifierKeys::currentModifiers.isCtrlDown() || juce::ModifierKeys::currentModifiers.isAltDown();
+    for (int i = 0; kTypingKeys[i] != 0; ++i)
+    {
+        const int key = kTypingKeys[i];
+        const bool down = juce::KeyPress::isKeyCurrentlyDown (key) || juce::KeyPress::isKeyCurrentlyDown (juce::CharacterFunctions::toUpperCase ((char) key));
+        const auto found = typedKeys.find (key);
+        if (down && found == typedKeys.end() && ! shortcut)
+        {
+            const int pitch = 12 * (typingOctave + 1) + i;
+            typedKeys[key] = pitch;
+            engine.playKey (pitch, 0.8f);
+        }
+        else if (! down && found != typedKeys.end())
+        {
+            engine.playKey (found->second, 0.0f);
+            typedKeys.erase (found);
+        }
+    }
+    return false;
 }
 
 void MainView::mouseUp (const juce::MouseEvent&)
@@ -346,6 +422,21 @@ bool MainView::keyPressed (const juce::KeyPress& key)
 
     const auto is = [&key] (int code, int modifiers = 0) { return key == juce::KeyPress (code, modifiers, 0); };
     constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+
+    if (view.typeToPlay && ! key.getModifiers().isCtrlDown() && ! key.getModifiers().isAltDown())
+    {
+        const auto letter = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) key.getKeyCode());
+        if (letter == 'z' || letter == 'x')
+        {
+            typingOctave = juce::jlimit (0, 8, typingOctave + (letter == 'z' ? -1 : 1));
+            showMessage ("Your keyboard now starts at C" + juce::String (typingOctave) + ".");
+            return true;
+        }
+        if (juce::String (kTypingKeys).containsChar (letter))
+            return true;
+    }
+    if (notesClicked && dock.isVisible() && dock.getPage() == ViewState::kNotes && dock.getNotes().handleKey (key))
+        return true;
 
     if (is (juce::KeyPress::spaceKey))                              togglePlay();
     else if (is ('r'))                                              toggleRecord();

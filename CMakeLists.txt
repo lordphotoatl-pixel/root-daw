@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.1.0 LANGUAGES C CXX)
+project(Root VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,7 +36,10 @@ set(ROOT_ENGINE_SOURCES
     src/engine/Session.cpp
     src/engine/Export.cpp
     src/devices/Device.cpp
-    src/devices/KilnMachines.cpp)
+    src/devices/KilnMachines.cpp
+    src/devices/Instruments.cpp
+    src/devices/WestFold.cpp
+    src/devices/NoteMachines.cpp)
 
 set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
@@ -52,7 +55,8 @@ juce_add_binary_data(RootAssets SOURCES
     assets/fonts/Barlow-SemiBold.ttf)
 
 juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
-    assets/data/kiln-effects.json)
+    assets/data/kiln-effects.json
+    assets/data/kiln-instruments.json)
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
@@ -71,6 +75,7 @@ target_sources(Root PRIVATE
     src/ui/Timeline.cpp
     src/ui/Mixer.cpp
     src/ui/Rack.cpp
+    src/ui/Notes.cpp
     src/ui/Dock.cpp
     src/ui/MainView.cpp)
 
@@ -87,7 +92,7 @@ target_link_libraries(Root PRIVATE
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE

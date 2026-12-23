@@ -70,6 +70,8 @@ public:
 
     //==== Recording ===========================================================
     juce::Result startRecording (int countInBars);
+    /** The track the keyboard plays, on top of any that are armed. */
+    void setKeysTrack (int trackId);
     void stopTransport();
     bool isRecording() const                 { return activePass != nullptr; }
     /** False if the pass isn't running yet, for example during the count-in. */
@@ -112,6 +114,7 @@ private:
     std::vector<Project> undoStack, redoStack;
     std::map<int, std::shared_ptr<TrackChannel>> channels;
     std::map<int, DeviceNodePtr> devices;
+    int keysTrack = 0;
     std::set<juce::String> missing;
     int generation = 0, jobsInFlight = 0, revision = 0;
 

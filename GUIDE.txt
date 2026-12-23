@@ -1,4 +1,4 @@
-ROOT 0.1 - THE RECORDING STAGE
+ROOT 0.2 - THE RECORDING STAGE AND KILN
 
 Run Root.exe. Nothing needs installing.
 Windows may warn that the publisher is unknown, because this test version isn't signed.
@@ -13,6 +13,22 @@ FIRST TIME
 
 "Listen" plays the input back live. Use headphones, or a microphone will feed back.
 
+MACHINES (KILN)
+Open the Kiln tab (3). It lists 183 effects, 27 instruments and 11 note machines.
+Double-click one to add it to the selected track, or drag it where you want it in the chain.
+You can also drag a machine onto a track, or below the tracks to start a new one.
+Sound runs left to right. Drag a machine by its name to move it. The light turns it off.
+Double-click a knob to reset it. Hold Shift while dragging for fine control.
+Recordings stay dry, so you can change your mind about effects later.
+
+NOTES
+Give a track an instrument, then double-click an empty spot on it to write notes.
+In the Notes tab (2): click to add a note, drag its end to lengthen it, right-click to delete it.
+Hold Shift and drag to select several. Drag in the strip below to set how hard each is hit.
+Any MIDI keyboard plays the selected track as soon as it's plugged in. Without one, turn on
+"Type to play" and use the keys A to P. Z and X change octave.
+To record what you play, arm the track with R and press record.
+
 SHORTCUTS
 Space           Play or stop             Ctrl+S       Save
 R               Record armed tracks      Ctrl+E       Export a WAV
@@ -22,6 +38,12 @@ K               Metronome                Ctrl+D       Duplicate the clip
 S               Split at the playhead    Delete       Delete the clip
 F               Fit the song on screen   + / -        Zoom
 Ctrl+wheel      Zoom                     Shift+wheel  Scroll sideways
+1, 2, 3         Mixer, Notes, Kiln
+
+In the piano roll, after clicking in it
+Arrows          Move the notes           Shift+up/down  Move by an octave
+Ctrl+A          Select all               Ctrl+C / X / V Copy, cut, paste
+Ctrl+D          Duplicate the notes      Q              Snap them to the grid
 
 MOUSE
 Drag a clip to move it, its edges to trim it, and the dots in its top corners to fade it.

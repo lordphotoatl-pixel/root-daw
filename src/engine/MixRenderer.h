@@ -4,6 +4,7 @@
 #include "devices/Device.h"
 #include <array>
 #include <atomic>
+#include <bitset>
 
 namespace root
 {
@@ -24,8 +25,13 @@ struct TrackChannel
 
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f }, peakIn { 0.0f };
 
+    std::atomic<bool> keys { false };               // plays what comes in from the keyboard
+
     // Touched only by the thread that renders this channel.
     float currentL = -1.0f, currentR = -1.0f;
+    std::array<juce::int64, 128> soundingUntil = [] { std::array<juce::int64, 128> none; none.fill (-1); return none; }();
+    std::bitset<128> keysDown;
+    juce::int64 expected = -1;                      // where playback carries on from if nothing jumps
 };
 
 struct RenderClip
@@ -36,11 +42,20 @@ struct RenderClip
     float gain = 1.0f;
 };
 
+struct RenderNote
+{
+    juce::int64 start = 0, end = 0;                  // in samples
+    int pitch = 60;
+    float velocity = 0.8f;
+};
+
 struct RenderTrack
 {
     std::shared_ptr<TrackChannel> channel;
     std::vector<RenderClip> clips;
+    std::vector<RenderNote> notes;                   // in order of start
     std::vector<DeviceNodePtr> devices;
+    bool usesNotes = false;                          // it has something to play them with
 };
 
 /** Mixes tracks into a stereo bus. Used by both the live engine and the exporter,
@@ -63,10 +78,11 @@ public:
     /** Adds up to kMaxBlock samples to the mix. rampStart/rampStep fade the clips, not the live inputs. */
     void render (const std::vector<RenderTrack>& tracks, const PlayContext&, juce::int64 position, int numSamples,
                  bool playClips, float rampStart, float rampStep,
-                 const float* const* inputs, int numInputs, int inputOffset,
+                 const float* const* inputs, int numInputs, int inputOffset, const NoteBuffer& keys,
                  double* mixL, double* mixR) noexcept;
 
 private:
+    static void collectNotes (const RenderTrack&, const PlayContext&, juce::int64 position, int numSamples, const NoteBuffer& keys, NoteBuffer& result) noexcept;
     static void addClip (const RenderClip&, juce::int64 position, int numSamples, float* left, float* right) noexcept;
 
     float smoothing = 0.005f;

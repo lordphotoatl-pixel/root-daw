@@ -64,4 +64,7 @@ struct FakeDevice
 void testCatalogue();
 void testEveryEffect();
 void testEffectAccuracy();
+void testInstruments();
+void testNoteMachines();
+void testNotes (const juce::File& folder);
 void testRacks (const juce::File& folder);

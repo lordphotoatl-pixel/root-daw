@@ -69,8 +69,50 @@ juce::int64 Engine::getPlayhead() const
 }
 
 //==============================================================================
-void Engine::prepare (double newRate, int latencySamples)
+void Engine::playKey (int pitch, float velocity) noexcept
 {
+    const juce::SpinLock::ScopedLockType lock (keyLock);
+    const auto scope = keyFifo.write (1);
+    if (scope.blockSize1 + scope.blockSize2 == 0)
+        keysLost = true;   // nothing is listening. Let go of everything when it does.
+    scope.forEach ([&] (int index) { keyEvents[(size_t) index] = { 0, pitch, velocity }; });
+}
+
+void Engine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+{
+    const auto pitch = message.getNoteNumber();
+    if (message.isNoteOn())
+    {
+        keysHeld.set ((size_t) pitch);
+        keysSustained.reset ((size_t) pitch);
+        playKey (pitch, juce::jmax (0.01f, message.getFloatVelocity()));
+    }
+    else if (message.isNoteOff())
+    {
+        keysHeld.reset ((size_t) pitch);
+        if (pedal)
+            keysSustained.set ((size_t) pitch);
+        else
+            playKey (pitch, 0.0f);
+    }
+    else if (message.isSustainPedalOn())
+        pedal = true;
+    else if (message.isSustainPedalOff())
+    {
+        pedal = false;
+        for (size_t i = 0; i < 128; ++i)
+            if (keysSustained[i] && ! keysHeld[i])
+                playKey ((int) i, 0.0f);
+        keysSustained.reset();
+    }
+    else if (message.isAllNotesOff() || message.isAllSoundOff())
+        playKey (-1, 0.0f);
+}
+
+//==============================================================================
+void Engine::prepare (double newRate, int latencySamples, int outputLatencySamples)
+{
+    outputLatency = juce::jmax (0, outputLatencySamples);
     sampleRate = newRate;
     latency = juce::jmax (0, latencySamples);
     masterSmoothing = 1.0f - std::exp (-1.0f / (0.005f * (float) newRate));
@@ -83,7 +125,7 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     const double oldRate = sampleRate;
     const double newRate = device->getCurrentSampleRate();
-    prepare (newRate, device->getInputLatencyInSamples() + device->getOutputLatencyInSamples());
+    prepare (newRate, device->getInputLatencyInSamples() + device->getOutputLatencyInSamples(), device->getOutputLatencyInSamples());
 
     if (std::abs (oldRate - newRate) > 0.01)
     {
@@ -192,6 +234,14 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         clickLevel = 0.0f;
     wasPlaying = nowPlaying;
 
+    NoteBuffer keys;
+    if (keysLost.exchange (false))
+        keys.add ({ 0, -1, 0.0f });
+    {
+        const auto scope = keyFifo.read (juce::jmin (keyFifo.getNumReady(), 64));
+        scope.forEach ([&] (int index) { keys.add (keyEvents[(size_t) index]); });
+    }
+
     float peakL = 0.0f, peakR = 0.0f;
     const float masterTarget = masterGain;
     if (masterCurrent < 0.0f)
@@ -217,7 +267,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         const float step = rolling ? kStartRamp : -kStopRamp;
         const auto context = MixRenderer::contextAt (position + fadeOffset, sampleRate, bpm, rolling);
         mixer.render (current->tracks, context, position + fadeOffset, count, rolling || fadingOut, ramp, step,
-                      inputs, numInputs, done, mixL.data(), mixR.data());
+                      inputs, numInputs, done, keys, mixL.data(), mixR.data());
         mixer.processMaster (current->masterDevices, context, count, mixL.data(), mixR.data());
 
         if (counting)
@@ -229,13 +279,23 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         else if (rolling)
         {
             if (recording)
+            {
                 record (*pass, inputs, numInputs, done, count);
+                for (auto& take : pass->noteTakes)
+                    for (int i = 0; i < keys.count; ++i)
+                        if (const int at = take->count; at < (int) take->events.size())   // what they heard as they played left Root a little earlier
+                        {
+                            take->events[(size_t) at] = { position - outputLatency, keys.events[(size_t) i].pitch, keys.events[(size_t) i].velocity };
+                            take->count = at + 1;
+                        }
+            }
             if (metronome)
                 addClicks (position, count);
             position += count;
             if (looping && position >= wrapAt)
                 position = wrapTo;
         }
+        keys.count = 0;   // only the first part of the block plays them
         if (fadingOut)
             fadeOffset += count;
         if (rolling || fadingOut)

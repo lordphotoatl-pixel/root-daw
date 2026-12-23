@@ -36,8 +36,8 @@ static void testProjectEditing()
     Project p;
     auto& track = p.addTrack();
     const juce::File file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("x.wav");
-    p.placeClip (track, { 0, "a", file, 0.0, 0.0, 10.0 });
-    p.placeClip (track, { 0, "b", file, 4.0, 0.0, 2.0 });
+    p.placeClip (track, { 0, "a", file, 0.0, 0.0, 10.0, 0.0f, false, {} });
+    p.placeClip (track, { 0, "b", file, 4.0, 0.0, 2.0, 0.0f, false, {} });
     CHECK (track.clips.size() == 3);
     CHECK (near (track.clips[0].end(), 4.0, 1e-9));
     CHECK (near (track.clips[2].start, 6.0, 1e-9) && near (track.clips[2].offset, 6.0, 1e-9) && near (track.clips[2].end(), 10.0, 1e-9));
@@ -335,6 +335,9 @@ int main (int argc, char** argv)
         { "catalogue",           [&] { testCatalogue(); } },
         { "every effect",        [&] { testEveryEffect(); } },
         { "effect accuracy",     [&] { testEffectAccuracy(); } },
+        { "instruments",         [&] { testInstruments(); } },
+        { "note machines",       [&] { testNoteMachines(); } },
+        { "notes",               [&] { testNotes (folder); } },
         { "racks",               [&] { testRacks (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };

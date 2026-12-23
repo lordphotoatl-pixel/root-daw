@@ -41,6 +41,15 @@ const Clip* Project::findClip (int clipId) const
     return const_cast<Project*> (this)->findClip (clipId);
 }
 
+bool Track::hasInstrument() const
+{
+    return std::any_of (devices.begin(), devices.end(), [] (const DeviceState& device)
+    {
+        const auto* info = findDevice (device.type);
+        return info != nullptr && info->kind == DeviceKind::instrument;
+    });
+}
+
 std::vector<DeviceState>* Project::findChain (int trackId)
 {
     if (trackId == kMaster)
@@ -86,6 +95,16 @@ int Project::addDevice (int trackId, const juce::String& type, int index)
     const auto* info = findDevice (type);
     if (chain == nullptr || info == nullptr || (int) chain->size() >= kMaxDevices)
         return 0;
+    if (trackId == kMaster && info->kind != DeviceKind::effect)
+        return 0;   // no notes reach the master
+    if (index >= (int) chain->size())
+    {
+        // Added without saying where: notes, then instruments, then effects, so it makes sense straight away.
+        const auto order = [] (DeviceKind kind) { return kind == DeviceKind::notes ? 0 : kind == DeviceKind::instrument ? 1 : 2; };
+        for (index = (int) chain->size(); index > 0; --index)
+            if (const auto* before = findDevice ((*chain)[(size_t) index - 1].type); before == nullptr || order (before->kind) <= order (info->kind))
+                break;
+    }
     auto device = makeDeviceState (*info);
     device.id = nextId++;
     const int id = device.id;
@@ -182,6 +201,46 @@ int Project::splitClip (int clipId, double time)
     return newId;
 }
 
+void Project::setTempo (double newBpm)
+{
+    const double scale = bpm / newBpm;
+    bpm = newBpm;
+    loopStart *= scale;   // the loop keeps to its bars too
+    loopEnd *= scale;
+    for (auto& track : tracks)
+    {
+        std::vector<Clip> moved;
+        for (auto& clip : track.clips)
+            if (clip.isNotes)
+            {
+                for (double* time : { &clip.start, &clip.offset, &clip.length })
+                    *time *= scale;
+                moved.push_back (clip);
+            }
+        if (moved.size() == track.clips.size())
+            track.clips = std::move (moved);
+        else
+            for (auto& clip : moved)   // moving past recorded audio on the same track must not leave an overlap
+                placeClip (track, std::move (clip));
+    }
+}
+
+int Project::addNoteClip (int trackId, double start, double length)
+{
+    auto* track = findTrack (trackId);
+    if (track == nullptr)
+        return 0;
+    Clip clip;
+    clip.id = nextId++;
+    clip.name = track->name;
+    clip.isNotes = true;
+    clip.start = start;
+    clip.length = length;
+    const int id = clip.id;
+    placeClip (*track, std::move (clip));
+    return id;
+}
+
 double Project::getLength() const
 {
     double length = 0.0;
@@ -225,7 +284,7 @@ juce::String Project::toJson (const juce::File& folder) const
     auto* top = new juce::DynamicObject();
     const juce::var document (top);
     top->setProperty ("format", "root-project");
-    top->setProperty ("version", 1);
+    top->setProperty ("version", 2);
     top->setProperty ("name", name);
     top->setProperty ("bpm", bpm);
     top->setProperty ("beatsPerBar", beatsPerBar);
@@ -254,7 +313,8 @@ juce::String Project::toJson (const juce::File& folder) const
         {
             auto* c = new juce::DynamicObject();
             c->setProperty ("name", clip.name);
-            c->setProperty ("file", clip.file.isAChildOf (folder)
+            if (! clip.isNotes)
+                c->setProperty ("file", clip.file.isAChildOf (folder)
                                        ? clip.file.getRelativePathFrom (folder).replaceCharacter ('\\', '/')
                                        : clip.file.getFullPathName());
             c->setProperty ("start", clip.start);
@@ -263,6 +323,13 @@ juce::String Project::toJson (const juce::File& folder) const
             c->setProperty ("fadeIn", clip.fadeIn);
             c->setProperty ("fadeOut", clip.fadeOut);
             c->setProperty ("gainDb", clip.gainDb);
+            if (clip.isNotes)
+            {
+                juce::Array<juce::var> notes;
+                for (const auto& note : clip.notes)
+                    notes.add (juce::Array<juce::var> { note.start, note.length, note.pitch, note.velocity });
+                c->setProperty ("notes", notes);
+            }
             clipList.add (juce::var (c));
         }
         t->setProperty ("clips", clipList);
@@ -294,7 +361,7 @@ static void readDevices (Project& project, const juce::var& list, int trackId)
         for (size_t p = 0; p < info->params.size(); ++p)
             device->values[p] = (float) readNumber (d["values"], info->params[p].id.toRawUTF8(), info->params[p].initial, 0.0, 1.0);
         for (int s = 0; s < juce::jmin ((int) device->steps.size(), d["steps"].size()); ++s)
-            device->steps[(size_t) s] = juce::jlimit (0, info->cycleSteps ? 7 : 1, (int) d["steps"][s]);
+            device->steps[(size_t) s] = juce::jlimit (0, info->stepNames.size(), (int) d["steps"][s]);
         device->trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
         device->bypass = d["bypass"];
     }
@@ -305,7 +372,7 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     juce::var document;
     if (juce::JSON::parse (text, document).failed() || document["format"].toString() != "root-project")
         return juce::Result::fail ("This is not a Root project, or the file is damaged.");
-    if ((int) document["version"] > 1)
+    if ((int) document["version"] > 2)
         return juce::Result::fail ("This project was saved by a newer version of Root.");
 
     constexpr double longest = 24.0 * 3600.0;
@@ -347,7 +414,16 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
                     clip.fadeIn  = readNumber (c, "fadeIn", 0.0, 0.0, clip.length);
                     clip.fadeOut = readNumber (c, "fadeOut", 0.0, 0.0, clip.length);
                     clip.gainDb  = (float) readNumber (c, "gainDb", 0.0, -100.0, 24.0);
-                    if (clip.length > 0.0 && c["file"].toString().isNotEmpty())
+                    if (const auto* notes = c["notes"].getArray())
+                    {
+                        clip.isNotes = true;
+                        clip.file = juce::File();
+                        for (const auto& n : *notes)
+                            if (n.size() == 4)
+                                clip.notes.push_back ({ juce::jlimit (0.0, 1.0e6, (double) n[0]), juce::jlimit (0.001, 1.0e6, (double) n[1]),
+                                                        juce::jlimit (0, 127, (int) n[2]), juce::jlimit (0.01f, 1.0f, (float) n[3]) });
+                    }
+                    if (clip.length > 0.0 && (clip.isNotes || c["file"].toString().isNotEmpty()))
                         track.clips.push_back (std::move (clip));
                 }
             }

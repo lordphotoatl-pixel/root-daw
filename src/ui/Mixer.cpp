@@ -59,7 +59,7 @@ public:
         chain.onClick = [this]
         {
             c.view.select (chainId(), 0);
-            c.view.openDock (1);
+            c.view.openDock (ViewState::kKiln);
         };
         addAndMakeVisible (chain);
 

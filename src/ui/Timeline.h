@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Browser.h"
+#include "Notes.h"
+#include "Rack.h"
 
 namespace root
 {
@@ -36,8 +38,8 @@ public:
     void fileDragMove (const juce::StringArray&, int x, int y) override     { showDrop ({ x, y }); }
     void fileDragExit (const juce::StringArray&) override                   { hideDrop(); }
     void filesDropped (const juce::StringArray& files, int x, int y) override;
-    bool isInterestedInDragSource (const SourceDetails& details) override   { return details.description == Browser::kDragId; }
-    void itemDragMove (const SourceDetails& details) override               { showDrop (details.localPosition); }
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
     void itemDragExit (const SourceDetails&) override                       { hideDrop(); }
     void itemDropped (const SourceDetails&) override;
 

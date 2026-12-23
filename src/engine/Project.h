@@ -7,7 +7,15 @@
 namespace root
 {
 
-/** A piece of an audio file on the timeline. All times are in seconds. */
+/** One note in a clip. Times are in quarter notes, so notes follow the tempo. */
+struct Note
+{
+    double start = 0.0, length = 0.25;
+    int pitch = 60;
+    float velocity = 0.8f;
+};
+
+/** A piece of an audio file, or a run of notes, on the timeline. All times are in seconds. */
 struct Clip
 {
     int id = 0;
@@ -16,12 +24,15 @@ struct Clip
     double start = 0.0, offset = 0.0, length = 0.0;   // offset: where in the file the clip begins
     double fadeIn = 0.0, fadeOut = 0.0;
     float  gainDb = 0.0f;
+    bool   isNotes = false;                           // then there is no file
+    std::vector<Note> notes {};                       // timed from where the clip's start would be with no offset
 
     double end() const    { return start + length; }
 };
 
 struct Track
 {
+    bool hasInstrument() const;
     int id = 0;
     juce::String name;
     juce::uint32 colour = 0xffe5534b;
@@ -70,6 +81,11 @@ struct Project
     bool removeClip (int clipId);
     /** Splits a clip in two. Returns the id of the right-hand part, or 0 if the time isn't inside the clip. */
     int splitClip (int clipId, double time);
+
+    /** Changes the tempo. Notes keep their place in the bar. Recorded audio stays where it is in seconds. */
+    void setTempo (double newBpm);
+    /** Adds an empty clip for notes. Returns its id, or 0. */
+    int addNoteClip (int trackId, double start, double length);
 
     double getLength() const;
     double secondsPerBeat() const    { return 60.0 / bpm * 4.0 / beatUnit; }

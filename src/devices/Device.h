@@ -15,6 +15,34 @@ struct PlayContext
     double rate = 48000.0, bpm = 120.0;
     double beat = 0.0;        // quarter notes from the start of the song, at the start of the block
     bool playing = false;
+    bool trackHasNotes = false;   // then step rows stay quiet and leave the playing to the notes
+};
+
+/** A note starting or ending inside a block. Velocity 0 ends it. Pitch -1 ends every note. */
+struct NoteEvent
+{
+    int offset = 0, pitch = 0;
+    float velocity = 0.0f;
+};
+
+/** The notes passing down a track's chain in one block, in order of time. */
+struct NoteBuffer
+{
+    std::array<NoteEvent, 256> events;
+    int count = 0;
+
+    void add (NoteEvent event) noexcept
+    {
+        if (count == (int) events.size())
+        {
+            events.back() = { events.back().offset, -1, 0.0f };   // far too many: silence beats a stuck note
+            return;
+        }
+        int at = count++;
+        for (; at > 0 && events[(size_t) at - 1].offset > event.offset; --at)
+            events[(size_t) at] = events[(size_t) at - 1];
+        events[(size_t) at] = event;
+    }
 };
 
 /** The sound of one device. Created on the message thread, then used only by the thread that renders it. */
@@ -27,8 +55,20 @@ public:
     virtual ~DeviceProcessor() = default;
     virtual void reset() = 0;
     /** Up to kMaxBlock samples, in place. Values run from 0 to 1 and are already smoothed. */
-    virtual void process (float* left, float* right, int numSamples, const float* values, const int* steps, const PlayContext&) noexcept = 0;
+    virtual void process (float* left, float* right, int numSamples, const float* values, const int* steps, const PlayContext&) noexcept
+    {
+        juce::ignoreUnused (left, right, numSamples, values, steps);
+    }
+    /** Instruments: a note starts, or ends if the velocity is 0. Pitch -1 ends them all. */
+    virtual void note (int pitch, float velocity) noexcept    { juce::ignoreUnused (pitch, velocity); }
+    /** Note machines: rewrites a block of notes, of any length. */
+    virtual void processNotes (NoteBuffer&, int numSamples, const float* values, const int* steps, const PlayContext&) noexcept
+    {
+        juce::ignoreUnused (numSamples, values, steps);
+    }
 };
+
+enum class DeviceKind { effect, instrument, notes };
 
 struct DeviceParam
 {
@@ -48,10 +88,12 @@ struct DevicePad
 struct DeviceInfo
 {
     juce::String id, name, module, section, category, blurb;
+    DeviceKind kind = DeviceKind::effect;
     int number = 0;
+    int octave = 4;                                // where an instrument sounds best
     std::vector<DeviceParam> params;
     std::vector<int> steps;                        // empty if it has no step sequencer
-    bool cycleSteps = false;                       // steps choose an effect instead of on or off
+    juce::StringArray stepNames { "" };             // what a step can be when it's on. One name means on or off.
     std::vector<DevicePad> pads;
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
 
@@ -85,13 +127,14 @@ DeviceState makeDeviceState (const DeviceInfo& info);
 class DeviceNode
 {
 public:
-    static constexpr int kMaxValues = 24;
+    static constexpr int kMaxValues = 32;
 
     DeviceNode (const DeviceInfo& info, double sampleRate);
     void apply (const DeviceState& state);
-    void process (float* left, float* right, int numSamples, PlayContext context) noexcept;
+    void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
     const juce::String type;
+    const DeviceKind kind;
     const double rate;
     std::atomic<float> peak { 0.0f };
 
@@ -103,10 +146,12 @@ private:
     std::atomic<float> trim { 1.0f };
     std::atomic<bool> bypass { false };
 
+    void smoothValues (int numSamples) noexcept;
+
     // Audio thread only
     std::array<float, kMaxValues> values {};
     float active = -1.0f, currentTrim = 1.0f;
-    bool started = false;
+    bool started = false, wasOn = true;
 };
 
 using DeviceNodePtr = std::shared_ptr<DeviceNode>;

@@ -70,9 +70,22 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
                     && std::abs (first.offset + first.length - second.offset) < 1.0e-6;
         };
 
+        renderTrack.usesNotes = std::any_of (renderTrack.devices.begin(), renderTrack.devices.end(), [] (const auto& node) { return node->kind != DeviceKind::effect; });
+
         for (size_t i = 0; i < track.clips.size(); ++i)
         {
             const auto& clip = track.clips[i];
+            if (clip.isNotes)
+            {
+                const double beat = 60.0 / project.bpm, origin = clip.start - clip.offset;
+                for (const auto& note : clip.notes)
+                {
+                    const double start = origin + note.start * beat, end = juce::jmin (clip.end(), start + note.length * beat);
+                    if (start >= clip.start - 1.0e-6 && start < clip.end() - 1.0e-6)
+                        renderTrack.notes.push_back ({ toSamples (start, rate), juce::jmax (toSamples (start, rate) + 1, toSamples (end, rate)), note.pitch, note.velocity });
+                }
+                continue;
+            }
             auto data = pool.get (clip.file);
             if (data == nullptr || std::abs (data->sampleRate - rate) > 0.01)
                 continue;
@@ -96,6 +109,8 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
             if (cutEnd && ! joinsNext)        out.fadeOut = juce::jmax (out.fadeOut, declick);
             renderTrack.clips.push_back (std::move (out));
         }
+        std::sort (renderTrack.notes.begin(), renderTrack.notes.end(), [] (const RenderNote& a, const RenderNote& b)
+                   { return a.start != b.start ? a.start < b.start : a.pitch < b.pitch; });
         result.push_back (std::move (renderTrack));
     }
     return result;
@@ -232,6 +247,7 @@ void Session::rebuild()
             channel = makeChannel (track);
         else
             applySettings (track, *channel);
+        channel->keys = track.id == keysTrack || (track.armed && track.hasInstrument());
         return kept[track.id] = channel;
     }, deviceFor);
     channels = std::move (kept);
@@ -239,6 +255,14 @@ void Session::rebuild()
     devices = std::move (keptDevices);
     state->recording = activePass;
     engine.setState (std::move (state));
+}
+
+void Session::setKeysTrack (int trackId)
+{
+    if (std::exchange (keysTrack, trackId) != trackId)
+        for (const auto& track : project.tracks)
+            if (const auto found = channels.find (track.id); found != channels.end())
+                found->second->keys = track.id == keysTrack || (track.armed && track.hasInstrument());
 }
 
 void Session::changed()
@@ -328,7 +352,7 @@ void Session::loadProjectAudio()
     std::set<juce::String> wanted;
     for (const auto& track : project.tracks)
         for (const auto& clip : track.clips)
-            if (pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
+            if (! clip.isNotes && pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
                 wanted.insert (clip.file.getFullPathName());
 
     if (wanted.empty())
@@ -477,6 +501,12 @@ juce::Result Session::startRecording (int countInBars)
     {
         if (! track.armed)
             continue;
+        if (track.hasInstrument())
+        {
+            pass->noteTakes.push_back (std::make_unique<RecordPass::NoteTake>());
+            pass->noteTakes.back()->trackId = track.id;
+            continue;
+        }
 
         RecordPass::Take take;
         take.trackId  = track.id;
@@ -502,7 +532,7 @@ juce::Result Session::startRecording (int countInBars)
         pass->takes.push_back (std::move (take));
     }
 
-    if (pass->takes.empty())
+    if (pass->takes.empty() && pass->noteTakes.empty())
         return juce::Result::fail ("Arm a track first: press R on the track you want to record.");
 
     liveWaveforms.clear();
@@ -558,7 +588,46 @@ void Session::finishRecording()
             say (error);
     }
 
-    if (! recorded.empty())
+    std::vector<std::pair<int, Clip>> played;
+    const double beat = 60.0 / project.bpm;
+    for (const auto& take : pass->noteTakes)
+    {
+        Clip clip;
+        clip.isNotes = true;
+        clip.start = juce::jmax (0.0, (double) start / rate);
+        clip.length = (double) pass->samplesWritten / rate;
+        std::map<int, Note> down;
+        const auto finish = [&] (int pitch, double time)
+        {
+            if (const auto found = down.find (pitch); found != down.end())
+            {
+                found->second.length = juce::jmax (0.02, time - found->second.start);
+                clip.notes.push_back (found->second);
+                down.erase (found);
+            }
+        };
+        for (int i = 0; i < take->count; ++i)
+        {
+            const auto& event = take->events[(size_t) i];
+            const double time = juce::jmax (0.0, ((double) event.time / rate - clip.start) / beat);
+            if (event.pitch < 0)
+                while (! down.empty())
+                    finish (down.begin()->first, time);
+            else
+            {
+                finish (event.pitch, time);
+                if (event.velocity > 0.0f)
+                    down[event.pitch] = { time, 0.1, event.pitch, event.velocity };
+            }
+        }
+        while (! down.empty())
+            finish (down.begin()->first, clip.length / beat);
+        std::sort (clip.notes.begin(), clip.notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        if (start >= 0 && ! clip.notes.empty())
+            played.emplace_back (take->trackId, std::move (clip));
+    }
+
+    if (! recorded.empty() || ! played.empty())
     {
         edit ([&] (Project& p)
         {
@@ -576,6 +645,12 @@ void Session::finishRecording()
                 clip.length = data->getLengthSeconds() - clip.offset;
                 p.placeClip (*track, std::move (clip));
             }
+            for (auto& [trackId, clip] : played)
+                if (auto* track = p.findTrack (trackId))
+                {
+                    clip.name = track->name;
+                    p.placeClip (*track, std::move (clip));
+                }
         });
     }
     if (pass->lostAudio)

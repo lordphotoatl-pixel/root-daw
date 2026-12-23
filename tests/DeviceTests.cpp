@@ -124,6 +124,8 @@ void testEveryEffect()
 
     for (const auto& info : deviceCatalogue())
     {
+        if (info.kind != DeviceKind::effect)
+            continue;
         const auto complain = [&info] (const juce::String& problem) { std::cout << "    " << info.id << ": " << problem << "\n"; };
 
         // As it comes out of the box
@@ -159,7 +161,7 @@ void testEveryEffect()
                 value = pass == 0 ? 0.0f : pass == 1 ? 1.0f : random.nextFloat();
             auto steps = info.steps;
             for (auto& step : steps)
-                step = random.nextInt (info.cycleSteps ? 8 : 2);
+                step = random.nextInt (info.stepNames.size() + 1);
             const double rate = pass % 3 == 0 ? 44100.0 : pass % 3 == 1 ? 96000.0 : 48000.0;
             auto wild = testSong (rate, 0.8);
             wild.applyGain (2.0f);
@@ -363,9 +365,9 @@ void testRacks (const juce::File& folder)
     // Knobs, steps, order and trim survive a save. Undo brings a removed device back.
     session.edit ([&] (Project& p)
     {
-        auto* device = p.findDeviceState (echo);
-        device->values[0] = 0.8125f;
-        device->trimDb = -3.5f;
+        auto* state = p.findDeviceState (echo);
+        state->values[0] = 0.8125f;
+        state->trimDb = -3.5f;
         p.tracks[0].devices[0].steps[3] = 1 - p.tracks[0].devices[0].steps[3];
     });
     const auto before = session.getProject();

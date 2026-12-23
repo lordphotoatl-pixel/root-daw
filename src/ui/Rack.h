@@ -21,6 +21,7 @@ class Catalogue : public juce::Component,
 public:
     explicit Catalogue (const juce::String& module);
     std::function<void (const juce::String& type)> onChosen;
+    void showInstruments();
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -50,6 +51,8 @@ class Rack : public juce::Component,
 public:
     Rack (Context context, const juce::String& module);
     ~Rack() override;
+
+    void showInstruments()    { catalogue.showInstruments(); }
 
     static constexpr const char *kAddId = "root-device:", *kMoveId = "root-device-move:";
 

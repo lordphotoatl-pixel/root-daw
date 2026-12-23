@@ -75,6 +75,9 @@ public:
             for (int i = 0; i + 1 < inputs.size(); i += 2)
                 input.addItem (juce::String (i + 1) + " + " + juce::String (i + 2) + " (stereo)", 1001 + i);
         }
+        const bool plays = track->hasInstrument();
+        input.setVisible (! plays);
+        listen.setVisible (! plays);
         input.setSelectedId (track->input + (track->stereoInput ? 1001 : 1), juce::dontSendNotification);
         repaint();
     }
@@ -127,6 +130,12 @@ public:
         }
         g.setFont (font (15.0f, Weight::semibold));
         g.drawText (juce::String (number), 8, 8, 24, 22, juce::Justification::centred, false);
+        if (track->hasInstrument())
+        {
+            g.setColour (Colours::muted);
+            g.setFont (font (14.0f));
+            g.drawText ("Plays from your keyboard", input.getBounds(), juce::Justification::centredLeft, true);
+        }
         g.setColour (Colours::line);
         g.fillRect (0, getHeight() - 1, getWidth(), 1);
     }
@@ -382,7 +391,7 @@ public:
         auto clip = *original;
         int targetIndex = -1;
         const auto audio = session.getAudio (clip.file);
-        const double fileLength = audio != nullptr ? audio->getLengthSeconds() : clip.offset + clip.length;
+        const double fileLength = clip.isNotes ? 1.0e6 : audio != nullptr ? audio->getLengthSeconds() : clip.offset + clip.length;
 
         switch (drag.zone)
         {
@@ -424,6 +433,18 @@ public:
         revision = session.getRevision();
     }
 
+    void mouseDoubleClick (const juce::MouseEvent& e) override
+    {
+        const auto hit = findHit (e.getPosition());
+        if (hit.clip != 0)
+        {
+            if (const auto* clip = owner.c.session.getProject().findClip (hit.clip); clip != nullptr && clip->isNotes)
+                owner.c.view.openDock (ViewState::kNotes);
+        }
+        else if (addNoteClipAt (owner.c, owner.c.view.selectedTrack, owner.timeAt (e.x)) != 0)
+            owner.c.view.openDock (ViewState::kNotes);
+    }
+
     void mouseUp (const juce::MouseEvent&) override
     {
         drag = {};
@@ -450,7 +471,7 @@ private:
             if (x < left || x > right)
                 continue;
             const float width = right - left;
-            if (inTrack < 18 && width > 50.0f)
+            if (inTrack < 18 && width > 50.0f && ! clip.isNotes)
             {
                 if (std::abs (x - owner.xFor (clip.start + clip.fadeIn) - 5.0f) < 7.0f)   return { clip.id, Zone::fadeIn };
                 if (std::abs (x - owner.xFor (clip.end() - clip.fadeOut) + 5.0f) < 7.0f)  return { clip.id, Zone::fadeOut };
@@ -469,12 +490,22 @@ private:
         const bool canEdit = ! owner.c.session.isRecording();
         if (drag.clip != 0)
         {
+            if (const auto* clip = owner.c.session.getProject().findClip (drag.clip); clip != nullptr && clip->isNotes)
+                menu.addItem ("Edit notes", [this] { owner.c.view.openDock (ViewState::kNotes); });
             menu.addItem ("Split at the playhead    S", canEdit, false, [this] { owner.splitAtPlayhead(); });
             menu.addItem ("Duplicate    Ctrl+D", canEdit, false, [this] { owner.duplicateSelection(); });
             menu.addItem ("Delete    Del", canEdit, false, [this] { owner.deleteSelection(); });
         }
         else
+        {
+            const double time = owner.timeAt (getMouseXYRelative().x);
+            menu.addItem ("Add a note clip", canEdit && owner.c.view.selectedTrack > 0, false, [this, time]
+            {
+                if (addNoteClipAt (owner.c, owner.c.view.selectedTrack, time) != 0)
+                    owner.c.view.openDock (ViewState::kNotes);
+            });
             menu.addItem ("Add track    Ctrl+T", canEdit, false, [this] { owner.addTrack(); });
+        }
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
     }
 
@@ -510,14 +541,16 @@ private:
 
         const auto body = juce::Rectangle<float>::leftTopRightBottom (left, (float) y + 2.0f, juce::jmax (left + 2.0f, right - 1.0f), (float) y + kTrackHeight - 3.0f);
         const bool selected = clip.id == owner.c.view.selectedClip;
-        const bool missing = owner.c.session.isMissing (clip.file);
+        const bool missing = ! clip.isNotes && owner.c.session.isMissing (clip.file);
         const auto colour = missing ? Colours::record : juce::Colour (track.colour).withMultipliedSaturation (track.mute ? 0.2f : 1.0f).withMultipliedBrightness (track.mute ? 0.5f : 1.0f);
 
         g.setColour (colour.withMultipliedBrightness (selected ? 0.48f : 0.34f));
         g.fillRoundedRectangle (body, 3.0f);
 
         const auto wave = body.withTrimmedTop (17.0f).reduced (0.0f, 2.0f);
-        if (const auto audio = owner.c.session.getAudio (clip.file))
+        if (clip.isNotes)
+            paintNotes (g, clip, wave, colour.brighter (0.25f), dirty);
+        else if (const auto audio = owner.c.session.getAudio (clip.file))
         {
             juce::RectangleList<float> columns;
             const int first = juce::jmax (dirty.getX(), (int) std::floor (body.getX()) + 1);
@@ -571,11 +604,11 @@ private:
         {
             g.setColour (juce::Colours::black.withAlpha (0.85f));
             g.setFont (font (13.0f, Weight::medium));
-            const juce::String note = missing ? "  (file missing)" : owner.c.session.getAudio (clip.file) == nullptr ? "  (loading)" : "";
+            const juce::String note = missing ? "  (file missing)" : ! clip.isNotes && owner.c.session.getAudio (clip.file) == nullptr ? "  (loading)" : "";
             g.drawText (clip.name + note, label, juce::Justification::centredLeft, true);
         }
 
-        if ((hovered == clip.id || selected) && body.getWidth() > 50.0f)
+        if ((hovered == clip.id || selected) && body.getWidth() > 50.0f && ! clip.isNotes)
         {
             g.setColour (Colours::text);
             g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ owner.xFor (clip.start + clip.fadeIn) + 5.0f, strip.getCentreY() }));
@@ -586,6 +619,27 @@ private:
             g.setColour (Colours::text);
             g.drawRoundedRectangle (body.reduced (0.5f), 3.0f, 1.4f);
         }
+    }
+
+    /** The notes in miniature, spread over at least an octave and a half. */
+    void paintNotes (juce::Graphics& g, const Clip& clip, juce::Rectangle<float> area, juce::Colour colour, juce::Rectangle<int> dirty) const
+    {
+        if (clip.notes.empty())
+            return;
+        const auto [lowest, highest] = std::minmax_element (clip.notes.begin(), clip.notes.end(), [] (const Note& a, const Note& b) { return a.pitch < b.pitch; });
+        const int spare = juce::jmax (0, 18 - (highest->pitch - lowest->pitch)) / 2, low = lowest->pitch - spare, range = highest->pitch + spare - low + 1;
+        const float row = area.getHeight() / (float) range;
+        const double beat = 60.0 / owner.c.session.getProject().bpm;
+        juce::RectangleList<float> shapes;
+        for (const auto& note : clip.notes)
+        {
+            const double start = clip.start - clip.offset + note.start * beat, end = juce::jmin (clip.end(), start + note.length * beat);
+            const float left = owner.xFor (start), right = owner.xFor (end);
+            if (start >= clip.start - 1.0e-6 && start < clip.end() && right >= (float) dirty.getX() && left <= (float) dirty.getRight())
+                shapes.addWithoutMerging ({ left, area.getBottom() - (float) (note.pitch - low + 1) * row, juce::jmax (1.5f, right - left - 1.0f), juce::jmax (1.5f, row - 0.5f) });
+        }
+        g.setColour (colour);
+        g.fillRectList (shapes);
     }
 
     void paintRecording (juce::Graphics& g, const Track& track, int y) const
@@ -620,10 +674,10 @@ private:
         area = area.withSizeKeepingCentre (juce::jmin (460, area.getWidth() - 20), 70);
         g.setColour (Colours::muted);
         g.setFont (font (18.0f, Weight::medium));
-        g.drawText ("Drop audio here, or press R on a track to record", area.removeFromTop (28), juce::Justification::centred);
+        g.drawText ("Drop audio here, or arm a track and press R to record", area.removeFromTop (28), juce::Justification::centred);
         g.setColour (Colours::faint);
         g.setFont (font (15.0f));
-        g.drawText ("Files are copied into your project folder.", area.removeFromTop (22), juce::Justification::centred);
+        g.drawText ("Double-click a track to write notes. Drag in a Kiln instrument to play.", area.removeFromTop (22), juce::Justification::centred);
     }
 
     Timeline& owner;
@@ -918,8 +972,43 @@ void Timeline::filesDropped (const juce::StringArray& paths, int x, int y)
     drop (files, { x, y });
 }
 
+bool Timeline::isInterestedInDragSource (const SourceDetails& details)
+{
+    return details.description == Browser::kDragId || details.description.toString().startsWith (Rack::kAddId);
+}
+
+void Timeline::itemDragMove (const SourceDetails& details)
+{
+    showDrop (details.localPosition);
+    if (details.description != Browser::kDragId)
+        dropTime = c.view.scrollSeconds;   // a machine goes on the whole track
+}
+
 void Timeline::itemDropped (const SourceDetails& details)
 {
+    if (const auto text = details.description.toString(); text.startsWith (Rack::kAddId))
+    {
+        showDrop (details.localPosition);
+        const auto type = text.fromFirstOccurrenceOf (":", false, false);
+        const auto* info = findDevice (type);
+        const auto& tracks = c.session.getProject().tracks;
+        int trackId = juce::isPositiveAndBelow (dropTrack, (int) tracks.size()) ? tracks[(size_t) dropTrack].id : 0;
+        hideDrop();
+        if (info == nullptr || c.session.isRecording())
+            return;
+        int added = 0;
+        c.session.edit ([&] (Project& p)
+        {
+            if (trackId == 0)
+                trackId = p.addTrack (info->kind == DeviceKind::instrument ? info->name : juce::String()).id;
+            added = p.addDevice (trackId, type);
+        });
+        if (added == 0)
+            c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
+        c.view.select (trackId, 0);
+        return;
+    }
+
     if (auto* browser = details.sourceComponent != nullptr ? details.sourceComponent->findParentComponentOfClass<Browser>() : nullptr)
         drop (browser->getSelectedFiles(), details.localPosition);
     else

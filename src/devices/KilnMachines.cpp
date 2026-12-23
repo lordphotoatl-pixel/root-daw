@@ -197,16 +197,6 @@ struct ShapeStage : Rated
     std::array<float, 2> blocker {};
 };
 
-struct ClipCurve
-{
-    static double value (double x, int c)      { return c == 0 ? std::tanh (x) : c == 1 ? x / (1.0 + std::abs (x)) : std::sin (x * 1.15); }
-    static double integral (double x, int c)
-    {
-        const double a = std::abs (x);
-        return c == 0 ? a + std::log1p (std::exp (-2.0 * a)) : c == 1 ? a - std::log1p (a) : -std::cos (x * 1.15) / 1.15;
-    }
-};
-
 struct ClipStage : Rated
 {
     ClipStage (double sr, const var& params, const var& step)
@@ -302,11 +292,7 @@ struct FilterBankStage : Rated
             }
             else if (kind == Kind::formant)
             {
-                static constexpr float kVowels[6][4] = { { 730, 1090, 2440, 3600 }, { 530, 1840, 2480, 3700 }, { 270, 2290, 3010, 3900 },
-                                                         { 570, 840, 2410, 3300 }, { 440, 1020, 2240, 3200 }, { 325, 700, 2530, 3500 } };
-                const float x = a * 5.0f;
-                const int first = juce::jmin (4, (int) x);
-                const float hz = mixLinear (kVowels[first][i], kVowels[first + 1][i], x - (float) first) * (0.65f + b * 0.7f);
+                const float hz = vowelFormant (a, i) * (0.65f + b * 0.7f);
                 f.set (FilterType::bandpass, std::clamp (hz, 80.0f, 8000.0f), mixLinear (3.0f, 14.0f, c), 0.0, rate);
             }
             else if (kind == Kind::harmonics)
@@ -1370,7 +1356,8 @@ void addKilnMachines (std::vector<DeviceInfo>& list)
         if (const auto* steps = machine["steps"].getArray())
             for (const auto& step : *steps)
                 info.steps.push_back (step);
-        info.cycleSteps = machine["stepMode"].toString() == "cycle";
+        if (machine["stepMode"].toString() == "cycle")
+            info.stepNames = { "Stutter", "Reverse", "Half speed", "Brake", "Rise", "Crush", "Mute" };
         if (const auto* pads = machine["pads"].getArray())
             for (const auto& pad : *pads)
                 info.pads.push_back ({ pad["label"].toString(), pad["param"].toString(), (float) pad["on"] });

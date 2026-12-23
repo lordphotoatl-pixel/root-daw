@@ -56,8 +56,12 @@ TransportBar::TransportBar (Context context) : c (context)
 
     tempo.setFont (font (19.0f, Weight::medium));
     tempo.setTooltip ("Tempo. Drag up or down, or double-click to type");
-    tempo.onDragStart = [this] { c.session.beginGesture(); };
-    tempo.onNumber    = [this] (double value) { c.session.adjust ([value] (Project& p) { p.bpm = value; }); };
+    tempo.onDragStart = [this] { c.session.beginGesture(); beforeTempo = c.session.getProject(); };
+    tempo.onNumber    = [this] (double value)
+    {
+        // Always from where the drag began, so passing through a tempo leaves no mark on the clips.
+        c.session.adjust ([&] (Project& p) { p.tracks = beforeTempo.tracks; p.loopStart = beforeTempo.loopStart; p.loopEnd = beforeTempo.loopEnd; p.bpm = beforeTempo.bpm; p.setTempo (value); });
+    };
 
     setPanels (true, true);
     keepKeyboardFree (*this);

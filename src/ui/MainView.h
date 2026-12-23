@@ -5,6 +5,7 @@
 #include "Launcher.h"
 #include "Timeline.h"
 #include "TransportBar.h"
+#include <map>
 
 namespace root
 {
@@ -29,12 +30,16 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool) override;
 
 private:
     class ExportPanel;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void enableNewMidiInputs();
+    void releaseTypedKeys();
     void timerCallback() override;
     void globalFocusChanged (juce::Component*) override;
     void showStage (bool projectOpen);
@@ -67,6 +72,11 @@ private:
 
     juce::Label message;
     int messageTicks = 0;
+
+    juce::MidiDeviceListConnection midiDevices = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
+    std::map<int, int> typedKeys;                // computer key to the pitch it's playing
+    int typingOctave = 4;
+    bool notesClicked = false;                   // the piano roll was the last thing clicked
 };
 
 } // namespace root

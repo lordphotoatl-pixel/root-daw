@@ -32,10 +32,11 @@ private:
     juce::Colour colour;
 };
 
-Dock::Dock (Context context) : mixer (context), kiln (context, "kiln")
+Dock::Dock (Context context) : mixer (context), notes (context), kiln (context, "kiln")
 {
     add ("Mixer", "Levels, pan and meters (1)", Colours::muted, mixer);
-    add ("Kiln", "Effects for the selected track (2)", Colours::kiln, kiln);
+    add ("Notes", "Piano roll for the selected note clip (2)", Colours::muted, notes);
+    add ("Kiln", "Instruments and effects for the selected track (3)", Colours::kiln, kiln);
     show (0);
 }
 
@@ -57,6 +58,11 @@ void Dock::add (const juce::String& name, const juce::String& tooltip, juce::Col
 
 void Dock::show (int page)
 {
+    if (page == ViewState::kInstruments)
+    {
+        kiln.showInstruments();
+        page = ViewState::kKiln;
+    }
     current = juce::jlimit (0, (int) pages.size() - 1, page);
     for (int i = 0; i < (int) pages.size(); ++i)
     {

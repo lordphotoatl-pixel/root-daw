@@ -16,7 +16,17 @@ struct RecordPass
         std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
     };
 
+    /** What was played on the keyboard, for a track with an instrument. */
+    struct NoteTake
+    {
+        struct Event { juce::int64 time; int pitch; float velocity; };
+        int trackId = 0;
+        std::vector<Event> events = std::vector<Event> (65536);
+        std::atomic<int> count { 0 };
+    };
+
     std::vector<Take> takes;
+    std::vector<std::unique_ptr<NoteTake>> noteTakes;
     std::atomic<bool> active { true };
     std::atomic<bool> lostAudio { false };           // the disk could not keep up
     std::atomic<juce::int64> startSample { -1 };     // where on the timeline recording began
@@ -36,7 +46,8 @@ struct RenderState
 
     The audio thread never locks, allocates or frees memory. New RenderStates are handed over through
     an atomic pointer, and old ones come back through a FIFO to be deleted on the message thread. */
-class Engine : public juce::AudioIODeviceCallback
+class Engine : public juce::AudioIODeviceCallback,
+               public juce::MidiInputCallback
 {
 public:
     Engine();
@@ -56,6 +67,10 @@ public:
     void setCountIn (juce::int64 samples)    { countInRequest = samples; }
     bool isCountingIn() const                { return countingIn; }
 
+    /** A key going down, or up if the velocity is 0. Call from any thread but the audio thread. */
+    void playKey (int pitch, float velocity) noexcept;
+    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
+
     double getSampleRate() const             { return sampleRate; }
     int    getLatencySamples() const         { return latency; }
 
@@ -74,7 +89,7 @@ public:
     std::function<void()> onSampleRateChanged;
 
     //==== Audio thread ========================================================
-    void prepare (double newRate, int latencySamples);
+    void prepare (double newRate, int latencySamples, int outputLatencySamples = 0);
     void process (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs, int numSamples) noexcept;
 
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
@@ -88,7 +103,7 @@ private:
     void record (RecordPass&, const float* const* inputs, int numInputs, int offset, int numSamples) noexcept;
 
     std::atomic<double> sampleRate { 48000.0 };
-    std::atomic<int>    latency { 0 };
+    std::atomic<int>    latency { 0 }, outputLatency { 0 };
     std::atomic<bool>   running { false };
 
     // State handover
@@ -96,6 +111,14 @@ private:
     RenderState* current = nullptr;
     juce::AbstractFifo retiredFifo { 64 };
     std::array<RenderState*, 64> retired {};
+
+    // Keys on their way to the audio thread. The lock is only between the threads that send them.
+    juce::SpinLock keyLock;
+    juce::AbstractFifo keyFifo { 256 };
+    std::array<NoteEvent, 256> keyEvents {};
+    std::atomic<bool> keysLost { false };
+    std::bitset<128> keysHeld, keysSustained;
+    bool pedal = false;
 
     // Transport
     std::atomic<bool> playing { false }, countingIn { false };

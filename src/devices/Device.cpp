@@ -1,5 +1,7 @@
 #include "Device.h"
+#include "Instruments.h"
 #include "KilnMachines.h"
+#include "NoteMachines.h"
 
 namespace root
 {
@@ -10,6 +12,9 @@ const std::vector<DeviceInfo>& deviceCatalogue()
     {
         std::vector<DeviceInfo> list;
         addKilnMachines (list);
+        addInstruments (list);
+        addNoteMachines (list);
+        addWestFold (list);
         return list;
     }();
     return all;
@@ -35,7 +40,7 @@ DeviceState makeDeviceState (const DeviceInfo& info)
 
 //==============================================================================
 DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate)
-    : type (info.id), rate (sampleRate), processor (info.create (sampleRate)), numValues ((int) info.params.size())
+    : type (info.id), kind (info.kind), rate (sampleRate), processor (info.create (sampleRate)), numValues ((int) info.params.size())
 {
     jassert (numValues <= kMaxValues);
 }
@@ -50,42 +55,70 @@ void DeviceNode::apply (const DeviceState& state)
     bypass = state.bypass;
 }
 
-void DeviceNode::process (float* left, float* right, int numSamples, PlayContext context) noexcept
+void DeviceNode::smoothValues (int numSamples) noexcept
+{
+    const float smoothing = dsp::smoothingFor (0.02, rate / numSamples);
+    for (int i = 0; i < numValues; ++i)
+    {
+        auto& value = values[(size_t) i];
+        const float target = targets[(size_t) i].load (std::memory_order_relaxed);
+        value += smoothing * (target - value);
+        if (std::abs (target - value) < 1.0e-5f)
+            value = target;
+    }
+}
+
+void DeviceNode::process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept
 {
     const bool wanted = ! bypass.load (std::memory_order_relaxed);
     if (! started)
     {
         started = true;
+        wasOn = wanted;
         active = wanted ? 1.0f : 0.0f;
         currentTrim = trim;
         for (int i = 0; i < numValues; ++i)
             values[(size_t) i] = targets[(size_t) i];
     }
-    if (! wanted && active <= 0.0f)
-        return;
-    if (wanted && active <= 0.0f)
-        processor->reset();   // nothing old should ring out when it comes back
 
     std::array<int, DeviceProcessor::kSteps> stepNow;
     for (size_t i = 0; i < stepNow.size(); ++i)
         stepNow[i] = steps[i].load (std::memory_order_relaxed);
 
+    if (kind == DeviceKind::notes)
+    {
+        if (std::exchange (wasOn, wanted) != wanted)
+        {
+            processor->reset();
+            notes.add ({ 0, -1, 0.0f });   // notes it had started must not hang
+        }
+        smoothValues (numSamples);
+        if (wanted)
+            processor->processNotes (notes, numSamples, values.data(), stepNow.data(), context);
+        return;
+    }
+
+    if (! wanted && active <= 0.0f)
+        return;
+    if (wanted && active <= 0.0f)
+        processor->reset();   // nothing old should ring out when it comes back
+
     const float fade = (float) (1.0 / (0.01 * rate));
     const double startBeat = context.beat;
     float loudest = 0.0f;
+    int nextNote = 0;
 
     for (int done = 0; done < numSamples;)
     {
-        const int count = juce::jmin (DeviceProcessor::kMaxBlock, numSamples - done);
-        const float smoothing = dsp::smoothingFor (0.02, rate / count);
-        for (int i = 0; i < numValues; ++i)
+        int count = juce::jmin (DeviceProcessor::kMaxBlock, numSamples - done);
+        if (kind == DeviceKind::instrument)
         {
-            auto& value = values[(size_t) i];
-            const float target = targets[(size_t) i].load (std::memory_order_relaxed);
-            value += smoothing * (target - value);
-            if (std::abs (target - value) < 1.0e-5f)
-                value = target;
+            for (; nextNote < notes.count && notes.events[(size_t) nextNote].offset <= done; ++nextNote)
+                processor->note (notes.events[(size_t) nextNote].pitch, notes.events[(size_t) nextNote].velocity);
+            if (nextNote < notes.count)
+                count = juce::jmin (count, notes.events[(size_t) nextNote].offset - done);   // so notes start on the exact sample
         }
+        smoothValues (count);
 
         float* l = left + done;
         float* r = right + done;
@@ -94,18 +127,26 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         std::copy_n (r, count, dryR.data());
 
         context.beat = startBeat + done / rate * context.bpm / 60.0;
+        if (kind == DeviceKind::instrument)
+        {
+            std::fill_n (l, count, 0.0f);
+            std::fill_n (r, count, 0.0f);
+        }
         processor->process (l, r, count, values.data(), stepNow.data(), context);
 
-        currentTrim += smoothing * (trim.load (std::memory_order_relaxed) - currentTrim);
+        currentTrim += dsp::smoothingFor (0.02, rate / count) * (trim.load (std::memory_order_relaxed) - currentTrim);
         bool broken = false;
         for (int n = 0; n < count; ++n)
         {
             active = juce::jlimit (0.0f, 1.0f, active + (wanted ? fade : -fade));
-            l[n] = dryL[(size_t) n] + active * (l[n] * currentTrim - dryL[(size_t) n]);
-            r[n] = dryR[(size_t) n] + active * (r[n] * currentTrim - dryR[(size_t) n]);
-            const float size = juce::jmax (std::abs (l[n]), std::abs (r[n]));
+            const float wetL = l[n] * currentTrim, wetR = r[n] * currentTrim;
+            const float size = juce::jmax (std::abs (wetL), std::abs (wetR));
             broken = broken || ! (size < 100.0f);
             loudest = juce::jmax (loudest, size);
+            // An instrument adds to what's already on the track. An effect replaces it.
+            const float dry = kind == DeviceKind::instrument ? 1.0f : 1.0f - active;
+            l[n] = dryL[(size_t) n] * dry + wetL * active;
+            r[n] = dryR[(size_t) n] * dry + wetR * active;
         }
         if (broken)   // never let a runaway filter reach the speakers
         {

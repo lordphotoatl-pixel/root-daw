@@ -48,7 +48,7 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
             mixL.fill (0.0);
             mixR.fill (0.0);
             const auto context = MixRenderer::contextAt (position, sampleRate, mix.bpm, ! inTail);
-            mixer.render (mix.tracks, context, position, count, true, 1.0f, 0.0f, nullptr, 0, 0, mixL.data(), mixR.data());
+            mixer.render (mix.tracks, context, position, count, true, 1.0f, 0.0f, nullptr, 0, 0, NoteBuffer(), mixL.data(), mixR.data());
             mixer.processMaster (mix.masterDevices, context, count, mixL.data(), mixR.data());
             for (int n = 0; n < count; ++n)
             {
