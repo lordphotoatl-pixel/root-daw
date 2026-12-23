@@ -45,7 +45,9 @@ YOUR OWN PLUGINS
 Root finds the VST3 plugins on your computer the first time it starts. They're at the top of the
 Kiln list. Add one like any machine and press Open for its own window.
 Settings, Plugins: look again after installing one, or add a folder of your own.
-Each plugin is tried out in a separate program first, so a broken one can't take your song down.
+Each plugin runs in a program of its own. If one stops working, your song plays on without it, and
+pressing Open starts it again with the settings it had. Files that hold many plugins, such as
+Waves' WaveShell, take a while to look through the first time.
 Older VST2 plugins don't work in Root.
 
 PRESETS AND CHAINS

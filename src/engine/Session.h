@@ -14,13 +14,13 @@ struct RenderParts
 {
     std::function<std::shared_ptr<TrackChannel> (const Track&)> channelFor;
     std::function<DeviceNodePtr (const DeviceState&)> deviceFor;
-    std::function<std::shared_ptr<RouteState> (int from, int to)> routeFor;    // to is 0 for the master
+    std::function<std::shared_ptr<RouteState> (int from, int to)> routeFor;    // to is 0 for the master, a DirectOut, or the device that listens
 };
 
 /** Builds what the renderer needs from a project. Clips whose audio isn't loaded are skipped. */
-std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate, const RenderParts& parts);
-RenderMaster buildMaster (const Project& project, double sampleRate, const RenderParts& parts);
-std::shared_ptr<TrackChannel> makeChannel (const Track& track);
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate, const RenderParts& parts, RenderMaster& master);
+RenderMaster buildMaster (const Project& project, double sampleRate, const RenderParts& parts);     // comes first: the tracks are fitted to it
+std::shared_ptr<TrackChannel> makeChannel (const Project& project, const Track& track, double sampleRate);
 DeviceNodePtr makeDevice (const DeviceState& state, double sampleRate, bool offline = false);   // null if the type is unknown
 
 /** The whole mix with channels and devices of its own, for rendering away from the live engine. */
@@ -46,7 +46,10 @@ public:
 
     //==== Project files =======================================================
     /** Creates <folder>/<name>/<name>.root with an Audio folder next to it. */
-    juce::Result createProject (const juce::File& parentFolder, const juce::String& name);
+    juce::Result createProject (const juce::File& parentFolder, const juce::String& name, const juce::File& fromTemplate = {});
+    /** Everything but the music: tracks, routing, inserts and levels, to start other songs from. */
+    juce::Result saveTemplate (const juce::File& file);
+    static constexpr const char* kTemplateSuffix = ".roottemplate";
     /** With recover, opens what was there when Root last closed without saving. */
     juce::Result openProject (const juce::File& file, bool recover = false);
     juce::Result save();
@@ -130,9 +133,47 @@ public:
     }
     /** Brings what other companies' plugins remember into the project. Call before saving or exporting. */
     void capturePlugins();
+    /** A plugin that runs in a process of its own (DeviceState::separate) can stop working while the song plays on without it. */
+    bool hasCrashed (int deviceId) const;
+    /** Starts a plugin afresh, with the settings it last had. */
+    void restartPlugin (int deviceId);
+
+    //==== Delays ===============================================================
+    /** While tracks are armed or monitored, machines slower than the limit are taken out of the way between them and
+        the speakers, the Mix Bus's included. Everything else is lined up again around that. Exports aren't affected. */
+    void setLowLatencyMode (bool on);
+    bool isLowLatencyMode() const            { return lowLatency; }
+    void setLowLatencyLimit (int samples);   // 128 to start with
+    int getLowLatencyLimit() const           { return lowLatencyLimit; }
+    /** Taken out of the way by low-latency mode at this moment. */
+    bool isSuspended (int deviceId) const    { const auto device = getDevice (deviceId); return device != nullptr && device->suspended; }
+
+    struct Latency
+    {
+        int input = 0, output = 0;           // the audio interface
+        int inserts = 0;                     // everything from the track to the end of the Mix Bus
+        double rate = 48000.0;
+        int samples() const                  { return input + inserts + output; }
+        double milliseconds() const          { return samples() * 1000.0 / rate; }
+    };
+    /** From the microphone to the headphones, by way of a track. With no track, by way of an empty one. */
+    Latency getLatency (int trackId = 0) const;
+    /** How late one device makes the sound now, in samples. */
+    int getDeviceLatency (int deviceId) const    { const auto device = getDevice (deviceId); return device != nullptr ? device->latency() : 0; }
+
+    /** Sends a click out through a hardware insert and listens for it to come back, then sets the insert's delay to match.
+        done gets the delay in samples, or -1 if nothing came back. Takes about a second. */
+    void measureInsert (int deviceId, std::function<void (int samples)> done);
+
+    //==== Printing ============================================================
+    /** Renders a track, a group, or the Mix Bus (kMaster) between two times into a new track, inserts and all.
+        A print of the Mix Bus starts out muted, or it would be heard twice. */
+    void print (int trackId, double start, double end);
 
     //==== Recording ===========================================================
     juce::Result startRecording (int countInBars);
+    /** Recordings are 24-bit, or 32-bit floating point, which can't clip once it's in the computer. */
+    bool recordFloat = false;
     /** The track the keyboard plays, on top of any that are armed. */
     void setKeysTrack (int trackId);
     void stopTransport();
@@ -144,7 +185,12 @@ public:
     static constexpr double kLiveInterval = 1.0 / 30.0;
 
     //==== Meters, refreshed 30 times a second =================================
-    struct Levels { float left = 0.0f, right = 0.0f, input = 0.0f; };
+    struct Levels
+    {
+        float left = 0.0f, right = 0.0f, input = 0.0f;          // peaks, after the fader
+        float beforeLeft = 0.0f, beforeRight = 0.0f;            // peaks, ahead of the fader
+        float rmsLeft = 0.0f, rmsRight = 0.0f;                  // average level, after the fader
+    };
     Levels getLevels (int trackId) const;
     /** The loudest sample a device has put out since the last call. */
     float takeDevicePeak (int deviceId);
@@ -163,6 +209,9 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void changed();
     void rebuild();
+    void suspendSlowDevices();
+    void followMeasurement();
+    AudioGraph getTimedGraph() const;
     void pushUndo();
     void restore (Project);
     void resetFor (Project, const juce::File& file);
@@ -209,6 +258,10 @@ private:
     std::map<std::pair<int, int>, std::shared_ptr<RouteState>> routes;
     std::map<int, int> pluginLatency;
     int keysTrack = 0;
+    bool lowLatency = false;
+    int lowLatencyLimit = 128;
+    int measuring = 0;                       // the device being measured
+    std::function<void (int)> measured;
     std::set<juce::String> missing;
     int generation = 0, voiceGeneration = 0, jobsInFlight = 0, revision = 0;
 

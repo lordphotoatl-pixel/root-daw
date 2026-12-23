@@ -30,8 +30,10 @@ endif()
 
 set(ROOT_ENGINE_SOURCES
     src/engine/AudioData.cpp
+    src/engine/AudioGraph.cpp
     src/engine/MixRenderer.cpp
     src/engine/Engine.cpp
+    src/engine/Bridge.cpp
     src/engine/Project.cpp
     src/engine/Session.cpp
     src/engine/VoicePitch.cpp
@@ -39,6 +41,8 @@ set(ROOT_ENGINE_SOURCES
     src/engine/Loudness.cpp
     src/engine/Presets.cpp
     src/devices/Plugins.cpp
+    src/devices/RemotePlugin.cpp
+    src/devices/SharedMemory.cpp
     src/devices/Device.cpp
     src/devices/KilnMachines.cpp
     src/devices/Instruments.cpp
@@ -46,7 +50,8 @@ set(ROOT_ENGINE_SOURCES
     src/devices/EchoMachines.cpp
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
-    src/devices/NoteMachines.cpp)
+    src/devices/NoteMachines.cpp
+    src/devices/RootMachines.cpp)
 
 set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
@@ -111,10 +116,26 @@ target_link_libraries(Root PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
+# The Root Bridge: goes into other DAWs, and carries sound between them and Root.
+juce_add_plugin(RootBridge
+    PRODUCT_NAME "Root Bridge"
+    COMPANY_NAME "Dark Tools"
+    BUNDLE_ID audio.root.bridge
+    PLUGIN_MANUFACTURER_CODE Root
+    PLUGIN_CODE Rbrg
+    FORMATS VST3
+    VST3_CATEGORIES Fx Tools
+    VST3_AUTO_MANIFEST FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+target_sources(RootBridge PRIVATE src/bridge/RootBridge.cpp src/engine/Bridge.cpp src/devices/SharedMemory.cpp)
+target_include_directories(RootBridge PRIVATE src)
+target_compile_definitions(RootBridge PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
@@ -138,9 +159,10 @@ if(ROOT_BUILD_TESTS)
     target_sources(RootTestPlugin PRIVATE tests/TestPlugin.cpp)
     target_compile_definitions(RootTestPlugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(RootTestPlugin PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
-    add_dependencies(RootTests RootTestPlugin_VST3)
+    add_dependencies(RootTests RootTestPlugin_VST3 RootBridge_VST3)
+    get_target_property(ROOT_BRIDGE_PATH RootBridge_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
     get_target_property(ROOT_TEST_PLUGIN_PATH RootTestPlugin_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
-    target_compile_definitions(RootTests PRIVATE ROOT_TEST_PLUGIN="${ROOT_TEST_PLUGIN_PATH}")
+    target_compile_definitions(RootTests PRIVATE ROOT_TEST_PLUGIN="${ROOT_TEST_PLUGIN_PATH}" ROOT_BRIDGE_PLUGIN="${ROOT_BRIDGE_PATH}")
 
     enable_testing()
     add_test(NAME engine COMMAND RootTests)

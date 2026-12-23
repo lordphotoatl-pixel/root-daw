@@ -1,6 +1,7 @@
 #include "Export.h"
 #include <cmath>
 #include <deque>
+#include <set>
 
 namespace root
 {
@@ -136,7 +137,7 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
             mixR.fill (0.0);
             const auto context = MixRenderer::contextAt (position, sampleRate, mix.bpm, playing, mix.beatsPerBar, mix.beatUnit);
             // Without a tail, what follows the end is only there to push the last of the song through the master.
-            mixer.render (mix.tracks, context, position, count, playing || settings.tail, 1.0f, 0.0f, nullptr, 0, 0, NoteBuffer(), mixL.data(), mixR.data());
+            mixer.render (mix.tracks, context, position, count, playing || settings.tail, 1.0f, 0.0f, nullptr, 0, 0, NoteBuffer(), mixL.data(), mixR.data(), { &mix.master });
             mixer.processMaster (mix.master, context, position, count, mixL.data(), mixR.data());
             mixer.applyMasterGain (mix.master, mix.masterGain, position, count, mixL.data(), mixR.data());
 
@@ -170,12 +171,12 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
 
     // Then the sample rate.
     const double rate = settings.sampleRate > 0.0 ? settings.sampleRate : sampleRate;
-    if (std::abs (rate - sampleRate) > 0.01)
+    if (std::abs (rate - sampleRate * settings.speed) > 0.01)
     {
         auto converted = std::make_unique<RoughFile> (settings.file);
         if (! converted->isOpen())
             return fail (full);
-        const RateConverter converter (sampleRate, rate);
+        const RateConverter converter (sampleRate * settings.speed, rate);
         const auto length = converter.getLength (rough->getLength());
         for (juce::int64 at = 0; at < length; at += block)
         {
@@ -271,13 +272,15 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
 
         juce::AudioBuffer<float> output (2, block);
         juce::Random random (1);
-        const float dither = bits == 16 && ! ogg ? 1.0f / 32768.0f : 0.0f;
+        const float step = ogg ? 0.0f : bits == 16 ? 1.0f / 32768.0f : bits == 24 ? 1.0f / 8388608.0f : 0.0f;
+        const float dither = settings.dither ? step : 0.0f;
+        // JUCE's writers cut off what doesn't fit in the last bit, so half a step more makes that rounding.
         bool wrote = true;
         const bool finished = runThrough ([&] (int count, juce::int64 at)
         {
             for (int ch = 0; ch < 2; ++ch)
-                for (int n = 0; n < count; ++n)   // a trace of noise, so quiet endings fade away instead of breaking up
-                    output.setSample (ch, n, pairs[(size_t) (n * 2 + ch)] + (dither > 0.0f ? dither * (random.nextFloat() - random.nextFloat()) : 0.0f));
+                for (int n = 0; n < count; ++n)
+                    output.setSample (ch, n, pairs[(size_t) (n * 2 + ch)] + step * 0.5f + (dither > 0.0f ? dither * (random.nextFloat() - random.nextFloat()) : 0.0f));
             wrote = writer->writeFromAudioSampleBuffer (output, 0, count);
             return wrote && progress (0.94 + 0.06 * (double) at / (double) length);
         });
@@ -293,17 +296,86 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
 }
 
 //==============================================================================
-Project isolateTrack (const Project& project, int trackId)
+Project isolateTrack (const Project& project, int trackId, bool throughMaster)
 {
     auto alone = project;
-    std::erase_if (alone.tracks, [trackId] (const Track& track) { return track.id != trackId && ! track.isGroup; });
+    auto plain = project;                        // only the ways that sound goes, not what sets off what
+    for (auto& track : plain.tracks)
+        for (auto& device : track.devices)
+            device.sidechain = 0;
+    const auto graph = plain.makeGraph();
+    // canConnect says no exactly when the far end leads back to the near one.
+    const auto leadsTo = [&] (int from, int to) { return from != to && ! graph.canConnect (to, from); };
+
+    std::set<int> feeding, after, listenedTo;
+    for (const auto& track : project.tracks)
+    {
+        if (leadsTo (track.id, trackId))
+            feeding.insert (track.id);
+        if (leadsTo (trackId, track.id))
+            after.insert (track.id);
+    }
+
+    // Whatever sets off a device that's still in use stays too, but isn't heard.
+    std::vector<int> toCheck { trackId };
+    toCheck.insert (toCheck.end(), feeding.begin(), feeding.end());
+    toCheck.insert (toCheck.end(), after.begin(), after.end());
+    const auto listen = [&] (const std::vector<DeviceState>& chain)
+    {
+        for (const auto& device : chain)
+            if (device.sidechain != 0 && listenedTo.insert (device.sidechain).second)
+                for (const auto& track : project.tracks)
+                    if (track.id == device.sidechain || leadsTo (track.id, device.sidechain))
+                    {
+                        listenedTo.insert (track.id);
+                        toCheck.push_back (track.id);
+                    }
+    };
+    if (throughMaster)
+        listen (project.masterDevices);
+    for (size_t i = 0; i < toCheck.size(); ++i)
+        if (const auto* track = project.findTrack (toCheck[i]))
+            listen (track->devices);
+
+    std::erase_if (alone.tracks, [&] (const Track& t) { return t.id != trackId && feeding.count (t.id) == 0 && after.count (t.id) == 0 && listenedTo.count (t.id) == 0; });
     for (auto& track : alone.tracks)
+    {
         track.solo = false;
-    alone.masterDevices.clear();
-    alone.masterAutomation.clear();
-    alone.masterDb = 0.0f;
+        if (track.id == trackId || after.count (track.id) > 0)
+            continue;
+        const auto stays = [&] (int target) { return target == trackId || feeding.count (target) > 0 || (listenedTo.count (target) > 0 && after.count (target) == 0); };
+        if (! stays (track.output))
+            track.output = DirectOut::to (0);    // out of the mix: nothing in a file goes there
+        std::erase_if (track.sends, [&] (const Send& send) { return ! stays (send.target); });
+    }
+    for (auto& vca : alone.vcas)
+        vca.solo = false;
+    if (! throughMaster)
+    {
+        alone.masterDevices.clear();
+        alone.masterAutomation.clear();
+        alone.masterDb = 0.0f;
+    }
     alone.tidy();
     return alone;
+}
+
+std::vector<int> getStemGroups (const Project& project)
+{
+    std::vector<int> ids;
+    for (const auto& group : project.tracks)
+        if (group.isGroup && ! group.mute && std::any_of (project.tracks.begin(), project.tracks.end(), [&] (const Track& t) { return t.output == group.id || t.findSend (group.id) != nullptr; }))
+            ids.push_back (group.id);
+    return ids;
+}
+
+bool usesHardware (const Project& project)
+{
+    const auto goesOut = [] (const std::vector<DeviceState>& chain)
+    {
+        return std::any_of (chain.begin(), chain.end(), [] (const DeviceState& d) { const auto* info = findDevice (d.type); return ! d.bypass && info != nullptr && info->goesOutside; });
+    };
+    return goesOut (project.masterDevices) || std::any_of (project.tracks.begin(), project.tracks.end(), [&] (const Track& t) { return ! t.mute && goesOut (t.devices); });
 }
 
 std::vector<int> getStemTracks (const Project& project)

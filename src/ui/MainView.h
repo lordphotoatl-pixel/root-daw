@@ -25,6 +25,12 @@ public:
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
+    /** Clicking an empty place gives the keyboard to the shortcuts, not to the first text box there is. */
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override
+    {
+        struct Traverser : juce::KeyboardFocusTraverser { juce::Component* getDefaultComponent (juce::Component*) override { return nullptr; } };
+        return std::make_unique<Traverser>();
+    }
     TitleBar& getTitleBar()    { return titleBar; }
     bool isProjectOpen() const    { return open; }
 

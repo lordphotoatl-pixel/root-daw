@@ -1,4 +1,5 @@
 #include "devices/Plugins.h"
+#include "devices/RemotePlugin.h"
 #include "ui/MainView.h"
 
 #if JUCE_WINDOWS
@@ -91,15 +92,24 @@ public:
     const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
     /** Root starts a second copy of itself to look at a plugin, so a plugin that crashes can't take a song down with it. */
     bool isLookingAtPlugin() const                         { return getCommandLineParameterArray().contains (PluginStore::kScanArgument); }
-    bool moreThanOneInstanceAllowed() override             { return isLookingAtPlugin(); }
+    /** The same goes for running one. */
+    bool isHostingPlugin() const                           { return PluginHostProcess::isWanted (getCommandLineParameterArray()); }
+    bool moreThanOneInstanceAllowed() override             { return isLookingAtPlugin() || isHostingPlugin(); }
 
     void initialise (const juce::String& commandLine) override
     {
+       #if JUCE_WINDOWS
+        if (isLookingAtPlugin() || isHostingPlugin())
+            SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here
+       #endif
+        if (isHostingPlugin())
+        {
+            PluginHostProcess::onWindow = [] (juce::TopLevelWindow& pluginWindow) { darkenTitleBar (pluginWindow); };
+            host = std::make_unique<PluginHostProcess> (getCommandLineParameterArray());
+            return;
+        }
         if (isLookingAtPlugin())
         {
-           #if JUCE_WINDOWS
-            SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here
-           #endif
             setApplicationReturnValue (PluginStore::scanOne (getCommandLineParameterArray()) ? 0 : 1);
             return quit();
         }
@@ -117,7 +127,7 @@ public:
         PluginStore::get().open (plugins);
 
         const auto saved = settings->getXmlValue ("audioDevice");
-        const auto error = devices.initialise (2, 2, saved.get(), true);
+        const auto error = devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
 
         window = std::make_unique<RootWindow> (devices, *settings);
         if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
@@ -145,6 +155,7 @@ public:
 
     void shutdown() override
     {
+        host.reset();
         window.reset();
         PluginStore::get().close();
         devices.closeAudioDevice();
@@ -157,6 +168,7 @@ private:
     juce::AudioDeviceManager devices;
     std::unique_ptr<juce::PropertiesFile> settings;
     std::unique_ptr<RootWindow> window;
+    std::unique_ptr<PluginHostProcess> host;
 };
 
 } // namespace root
