@@ -249,8 +249,9 @@ private:
             return;
         }
 
-        std::array<float, kMaxLag> d;
+        std::array<float, kMaxLag> d, raw;
         d[0] = 1.0f;
+        raw[0] = 0.0f;
         float running = 0.0f;
         for (int lag = 1; lag < kMaxLag; ++lag)
         {
@@ -262,30 +263,57 @@ private:
                 sum += diff * diff;
             }
             running += sum;
+            raw[(size_t) lag] = sum;
             d[(size_t) lag] = running > 0.0f ? sum * (float) lag / running : 1.0f;
         }
 
         const int shortest = std::max (3, (int) (lowRate / 1100.0));
-        int best = 0;
-        for (int lag = shortest; lag < kMaxLag - 1; ++lag)
+        const auto dip = [] (const std::array<float, kMaxLag>& of, int lag)    // where between the samples the bottom is, and how deep
         {
-            if (d[(size_t) lag] < 0.15f)
-            {
-                while (lag + 1 < kMaxLag - 1 && d[(size_t) lag + 1] < d[(size_t) lag])
-                    ++lag;
-                best = lag;
-                break;
-            }
-        }
-        if (best == 0)
+            const float left = of[(size_t) lag - 1], mid = of[(size_t) lag], right = of[(size_t) lag + 1], curve = left - 2.0f * mid + right;
+            const float shift = curve > 1.0e-9f ? std::clamp (0.5f * (left - right) / curve, -0.5f, 0.5f) : 0.0f;
+            return std::pair (shift, mid - 0.25f * (left - right) * shift);
+        };
+        double cycle = 0.0;
+        for (int lag = shortest; lag < kMaxLag - 1 && cycle <= 0.0; ++lag)
+            // Between two samples a short cycle can look shallow, so for those go by the curve, if two cycles agree.
+            if (d[(size_t) lag] <= d[(size_t) lag - 1] && d[(size_t) lag] <= d[(size_t) lag + 1]
+                 && (d[(size_t) lag] < 0.15f || (lag < 32 && dip (d, lag).second < 0.15f && std::min ({ d[(size_t) lag * 2 - 1], d[(size_t) lag * 2], d[(size_t) lag * 2 + 1] }) < 0.15f)))
+                cycle = lag + dip (raw, lag).first;
+        if (cycle <= 0.0)
         {
             frequency = 0.0f;
             return;
         }
-        const float left = d[(size_t) best - 1], mid = d[(size_t) best], right = d[(size_t) best + 1];
-        const float curve = left - 2.0f * mid + right;
-        const float shift = std::abs (curve) > 1.0e-9f ? std::clamp (0.5f * (left - right) / curve, -0.5f, 0.5f) : 0.0f;
-        frequency = (float) (lowRate / ((double) best + shift));
+        // Look again between the samples, then across several cycles, which is that many times finer.
+        const auto refine = [&x] (double around, double step)
+        {
+            std::array<float, 7> depth;
+            int lowest = 1;
+            for (int k = 0; k < 7; ++k)
+            {
+                const double lag = around + (k - 3) * step;
+                const int whole = (int) lag;
+                const float t = (float) (lag - whole);
+                float sum = 0.0f;
+                for (int i = 1; i < kWindow - 2; ++i)
+                {
+                    const float x0 = x[(size_t) (i + whole - 1)], x1 = x[(size_t) (i + whole)], x2 = x[(size_t) (i + whole + 1)], x3 = x[(size_t) (i + whole + 2)];
+                    const float c1 = 0.5f * (x2 - x0), c2 = x0 - 2.5f * x1 + 2.0f * x2 - 0.5f * x3, c3 = 0.5f * (x3 - x0) + 1.5f * (x1 - x2);
+                    const float diff = x[(size_t) i] - (((c3 * t + c2) * t + c1) * t + x1);
+                    sum += diff * diff;
+                }
+                depth[(size_t) k] = sum;
+                if (k > 0 && k < 6 && sum < depth[(size_t) lowest])
+                    lowest = k;
+            }
+            const float left = depth[(size_t) lowest - 1], mid = depth[(size_t) lowest], right = depth[(size_t) lowest + 1], curve = left - 2.0f * mid + right;
+            return around + (lowest - 3 + (curve > 1.0e-12f ? std::clamp (0.5f * (left - right) / curve, -0.5f, 0.5f) : 0.0f)) * step;
+        };
+        cycle = refine (cycle, 0.25);
+        if (const int cycles = std::min (4, (int) ((kMaxLag - 5) / cycle)); cycles > 1)
+            cycle = refine (cycle * cycles, 0.25) / cycles;
+        frequency = (float) (lowRate / cycle);
     }
 
     double rate = 48000.0, lowRate = 12000.0;
@@ -372,6 +400,218 @@ private:
     int fadeLeft = 0, fadeLength = 1;
     bool pitched = false;
     std::array<Delay, 2> lines;
+};
+
+/** Changes the pitch of a single voice while leaving the shape of the mouth alone, or the other way round.
+    Cuts the sound into grains two cycles long and lays them down closer together or further apart.
+    Everything comes out latency() samples late, whether it's being shifted or not. */
+class VoiceShifter
+{
+public:
+    void prepare (double newRate)
+    {
+        rate = newRate;
+        lag = (int) (0.014 * rate);
+        for (auto& line : lines)
+            line.prepare (0.12, rate);
+        reset();
+    }
+    void reset()
+    {
+        for (auto& line : lines)
+            line.clear();
+        for (auto& g : grains)
+            g.active = false;
+        now = 0;
+        next = 0.0;
+        lastPeriod = 0.0;
+    }
+    int latency() const    { return lag; }
+
+    /** frequency: the voice's pitch now, or 0 for breath and consonants, which pass through as they are. */
+    void process (float& left, float& right, double pitchRatio, double formantRatio, float frequency)
+    {
+        lines[0].write (left);
+        lines[1].write (right);
+        const double out = (double) (now - lag);
+
+        const double period = frequency > 0.0f ? std::clamp (rate / (double) frequency, rate / 1200.0, rate / 66.0) : 0.0;
+        const double reach = period > 0.0 ? period / std::clamp (formantRatio, 0.5, 2.0) : 0.006 * rate;
+        if (out >= next - reach)
+            launch (out, period, reach, std::clamp (pitchRatio, 0.25, 4.0), std::clamp (formantRatio, 0.5, 2.0));
+
+        left = right = 0.0f;
+        float weight = 0.0f;
+        for (auto& g : grains)
+        {
+            if (! g.active)
+                continue;
+            const double u = out - g.centre;
+            if (u >= g.reach)
+            {
+                g.active = false;
+                continue;
+            }
+            const float window = u <= -g.reach ? 0.0f : 0.5f + 0.5f * (float) std::cos (kPi * u / g.reach);
+            const double behind = (double) now - (g.source + u * g.speed);
+            left  += lines[0].read (behind) * window * g.gain;
+            right += lines[1].read (behind) * window * g.gain;
+            weight += window;
+        }
+        // Where grains lie far apart the gaps are part of the sound. Where they pile up, keep the level.
+        if (weight > 1.2f)
+        {
+            const float level = 1.0f / std::sqrt (weight / 1.2f);
+            left *= level;
+            right *= level;
+        }
+        ++now;
+    }
+
+private:
+    struct Grain { bool active = false; double centre = 0.0, source = 0.0, reach = 1.0, speed = 1.0; float gain = 1.0f; };
+
+    void launch (double out, double period, double reach, double pitchRatio, double formantRatio)
+    {
+        const double centre = std::max (next, out - reach);
+        double source = centre, speed = 1.0, step = 0.006 * rate;
+        if (period > 0.0)
+        {
+            speed = formantRatio;
+            step = period / pitchRatio;
+            if (lastPeriod > 0.0)
+            {
+                // Stay a whole number of cycles from the last grain, then line up exactly.
+                source = lastSource + std::round ((centre - lastSource) / period) * period;
+                source = align (source, period, period * 0.12);
+            }
+            else
+            {
+                lastSource = source;
+                source = align (source, period, period * 0.5);
+            }
+        }
+        lastSource = source;
+        lastPeriod = period;
+        next = centre + step;
+        for (auto& g : grains)
+            if (! g.active)
+            {
+                g = { true, centre, source, reach, speed, period > 0.0 && pitchRatio < 1.0 ? (float) std::sqrt (1.0 / std::max (0.4, pitchRatio)) : 1.0f };
+                return;
+            }
+    }
+
+    /** Finds the spot near a guess that matches the last grain best and has the loudest part of the cycle in the middle.
+        Grains overlap where they're quiet then, so moving them apart doesn't cancel anything. */
+    double align (double guess, double period, double search) const
+    {
+        const int width = (int) (period * 0.5), hop = std::max (1, width / 40);
+        const bool first = lastPeriod <= 0.0;
+        constexpr int kSide = 16;
+        const double stride = search / kSide;
+        std::array<double, 2 * kSide + 1> scores;
+        int best = 0;
+        for (int k = 0; k <= 2 * kSide; ++k)
+        {
+            const double shift = (k - kSide) * stride;
+            float both = 0.0f, power = 1.0e-9f, reference = 1.0e-9f, middle = 0.0f;
+            for (int i = -width; i <= width; i += hop)
+            {
+                const float a = lines[0].read ((double) now - lastSource - i), b = lines[0].read ((double) now - guess - shift - i);
+                both += a * b;
+                power += b * b;
+                reference += a * a;
+                middle += b * b * std::max (0.0f, 1.0f - 2.0f * (float) std::abs (i) / (float) width);
+            }
+            scores[(size_t) k] = (first ? 0.0 : both / std::sqrt (power * reference)) + (first ? 1.0 : 0.25) * middle / power - 1.0e-6 * std::abs (shift);
+            if (scores[(size_t) k] > scores[(size_t) best])
+                best = k;
+        }
+        double between = 0.0;
+        if (best > 0 && best < 2 * kSide)
+        {
+            const double left = scores[(size_t) best - 1], right = scores[(size_t) best + 1], curve = left - 2.0 * scores[(size_t) best] + right;
+            if (curve < -1.0e-12)
+                between = std::clamp (0.5 * (left - right) / curve, -0.5, 0.5);
+        }
+        return guess + (best - kSide + between) * stride;
+    }
+
+    double rate = 48000.0, next = 0.0, lastSource = 0.0, lastPeriod = 0.0;
+    std::int64_t now = 0;
+    int lag = 672;
+    std::array<Delay, 2> lines;
+    std::array<Grain, 24> grains;
+};
+
+/** Six prime-length delays feeding each other, with two all-passes in front to thicken the start. */
+class Reverb
+{
+public:
+    void prepare (double newRate)
+    {
+        rate = newRate;
+        for (auto& line : lines)
+            line.prepare (0.25, rate);
+        for (auto& line : diffusers)
+            line.prepare (0.03, rate);
+        size.prepare (0.15, rate);
+    }
+    void reset()
+    {
+        for (auto& line : lines) line.clear();
+        for (auto& line : diffusers) line.clear();
+        for (auto& f : filters) f.state = 0.0f;
+    }
+    /** scale: room size, 0.7 to 1.7. seconds: time to fall 60 dB. */
+    void set (float scale, float seconds, float cutoffHz)
+    {
+        size.set (scale);
+        for (size_t i = 0; i < 6; ++i)
+        {
+            gain[i] = std::pow (10.0f, -3.0f * kPrimes[i] / 48000.0f * size.target / seconds);
+            filters[i].setCutoff (cutoffHz, rate);
+        }
+    }
+    void process (float& left, float& right)
+    {
+        const float scale = size.next() * (float) (rate / 48000.0);
+        float in[2] { left, right };
+        for (size_t ch = 0; ch < 2; ++ch)
+            for (size_t k = 0; k < 2; ++k)
+            {
+                auto& line = diffusers[ch * 2 + k];
+                const float old = line.read ((k == 0 ? 241.0 : 556.0) * rate / 48000.0 + (double) ch * 17.0);
+                const float x = in[ch] - 0.6f * old;
+                line.write (x);
+                in[ch] = old + 0.6f * x;
+            }
+        std::array<float, 6> out;
+        float sum = 0.0f;
+        wander += 0.4 / rate;
+        wander -= std::floor (wander);
+        for (size_t k = 0; k < 6; ++k)
+        {
+            const double drift = k < 2 ? std::sin ((wander + (double) k * 0.5) * 2.0 * kPi) * 6.0 : 0.0;
+            out[k] = filters[k].process (lines[k].read (kPrimes[k] * scale + drift)) * gain[k];
+            sum += out[k];
+        }
+        sum *= 1.0f / 3.0f;
+        for (size_t k = 0; k < 6; ++k)
+            lines[k].write (in[k & 1] * 0.5f + out[k] - sum);
+        left  = 0.75f * (out[0] - out[2] + out[4] + 0.3f * out[5]);
+        right = 0.75f * (out[1] - out[3] + out[5] + 0.3f * out[4]);
+    }
+
+private:
+    static constexpr std::array<float, 6> kPrimes { 1553, 1861, 2203, 2593, 2903, 3301 };
+    double rate = 48000.0, wander = 0.0;
+    Smooth size;
+    std::array<float, 6> gain {};
+    std::array<OnePole, 6> filters;
+    std::array<Delay, 6> lines;
+    std::array<Delay, 4> diffusers;
 };
 
 /** The mouth's resonances for one of six vowels: A E I O U and a dark OO. */

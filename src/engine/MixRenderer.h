@@ -31,7 +31,7 @@ struct TrackChannel
     float currentL = -1.0f, currentR = -1.0f;
     std::array<juce::int64, 128> soundingUntil = [] { std::array<juce::int64, 128> none; none.fill (-1); return none; }();
     std::bitset<128> keysDown;
-    juce::int64 expected = -1;                      // where playback carries on from if nothing jumps
+    juce::int64 expected = -1, expectedAudio = -1;  // where playback carries on from if nothing jumps
 };
 
 struct RenderClip
@@ -82,6 +82,8 @@ public:
                  double* mixL, double* mixR) noexcept;
 
 private:
+    void applyRamp (float ramp, float step, int numSamples) noexcept;
+    void runDevices (const RenderTrack&, PlayContext, juce::int64 position, int numSamples, const NoteBuffer& keys) noexcept;
     static void collectNotes (const RenderTrack&, const PlayContext&, juce::int64 position, int numSamples, const NoteBuffer& keys, NoteBuffer& result) noexcept;
     static void addClip (const RenderClip&, juce::int64 position, int numSamples, float* left, float* right) noexcept;
 

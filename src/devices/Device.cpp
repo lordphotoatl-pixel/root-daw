@@ -1,4 +1,5 @@
 #include "Device.h"
+#include "EchoMachines.h"
 #include "Instruments.h"
 #include "KilnMachines.h"
 #include "NoteMachines.h"
@@ -15,6 +16,7 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addInstruments (list);
         addNoteMachines (list);
         addWestFold (list);
+        addEchoMachines (list);
         return list;
     }();
     return all;
@@ -43,6 +45,8 @@ DeviceNode::DeviceNode (const DeviceInfo& info, double sampleRate)
     : type (info.id), kind (info.kind), rate (sampleRate), processor (info.create (sampleRate)), numValues ((int) info.params.size())
 {
     jassert (numValues <= kMaxValues);
+    for (size_t i = 0; i < info.params.size(); ++i)
+        isChoice[i] = info.params[i].choices > 1;
 }
 
 void DeviceNode::apply (const DeviceState& state)
@@ -63,7 +67,7 @@ void DeviceNode::smoothValues (int numSamples) noexcept
         auto& value = values[(size_t) i];
         const float target = targets[(size_t) i].load (std::memory_order_relaxed);
         value += smoothing * (target - value);
-        if (std::abs (target - value) < 1.0e-5f)
+        if (isChoice[(size_t) i] || std::abs (target - value) < 1.0e-5f)   // a choice doesn't pass through its neighbours
             value = target;
     }
 }

@@ -67,4 +67,5 @@ void testEffectAccuracy();
 void testInstruments();
 void testNoteMachines();
 void testNotes (const juce::File& folder);
+void testEcho (const juce::File& folder);
 void testRacks (const juce::File& folder);

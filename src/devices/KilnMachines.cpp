@@ -487,77 +487,28 @@ struct PhaserStage : Rated
     std::array<Biquad, 4> filters;
 };
 
-/** Six prime-length delays feeding each other, with two all-passes in front to thicken the start. */
 struct ReverbStage : Rated
 {
     ReverbStage (double sr, const var& params, const var& step)
         : Rated (sr), decay (params, step["decay"], 0, 1, Setting::Law::linear, 0.4f), damp (params, step["damp"], 0, 1, Setting::Law::linear, 0.5f)
     {
         dampIsDark = step["damp"].toString() == "damp";   // a knob called Damp should darken as it goes up
-        for (auto& line : lines)
-            line.prepare (0.25, sr);
-        for (auto& line : diffusers)
-            line.prepare (0.03, sr);
-        size.prepare (0.15, sr);
+        reverb.prepare (sr);
     }
-    void reset() override
-    {
-        for (auto& line : lines) line.clear();
-        for (auto& line : diffusers) line.clear();
-        for (auto& f : filters) f.state = 0.0f;
-    }
+    void reset() override    { reverb.reset(); }
     void update (const float* v, const int*, const PlayContext&) override
     {
         const float d = decay.get (v), tone = damp.get (v);
-        size.set (mixLinear (0.7f, 1.7f, d));
-        const float seconds = mapExp (d, 0.35f, 9.0f);
-        for (size_t i = 0; i < 6; ++i)
-        {
-            gain[i] = std::pow (10.0f, -3.0f * kPrimes[i] / 48000.0f * size.target / seconds);
-            filters[i].setCutoff (mapExp (dampIsDark ? 1.0f - tone : tone, 1200.0f, 14000.0f), rate);
-        }
+        reverb.set (mixLinear (0.7f, 1.7f, d), mapExp (d, 0.35f, 9.0f), mapExp (dampIsDark ? 1.0f - tone : tone, 1200.0f, 14000.0f));
     }
     void process (float* l, float* r, int n) override
     {
         for (int i = 0; i < n; ++i)
-        {
-            const float scale = size.next() * (float) (rate / 48000.0);
-            float in[2] { l[i], r[i] };
-            for (size_t ch = 0; ch < 2; ++ch)
-                for (size_t k = 0; k < 2; ++k)
-                {
-                    auto& line = diffusers[ch * 2 + k];
-                    const float old = line.read ((k == 0 ? 241.0 : 556.0) * rate / 48000.0 + (double) ch * 17.0);
-                    const float x = in[ch] - 0.6f * old;
-                    line.write (x);
-                    in[ch] = old + 0.6f * x;
-                }
-            std::array<float, 6> out;
-            float sum = 0.0f;
-            wander += 0.4 / rate;
-            wander -= std::floor (wander);
-            for (size_t k = 0; k < 6; ++k)
-            {
-                const double drift = k < 2 ? std::sin ((wander + (double) k * 0.5) * 2.0 * kPi) * 6.0 : 0.0;
-                out[k] = filters[k].process (lines[k].read (kPrimes[k] * scale + drift)) * gain[k];
-                sum += out[k];
-            }
-            sum *= 1.0f / 3.0f;
-            for (size_t k = 0; k < 6; ++k)
-                lines[k].write (in[k & 1] * 0.5f + out[k] - sum);
-            l[i] = 0.75f * (out[0] - out[2] + out[4] + 0.3f * out[5]);
-            r[i] = 0.75f * (out[1] - out[3] + out[5] + 0.3f * out[4]);
-        }
+            reverb.process (l[i], r[i]);
     }
-    static constexpr std::array<float, 6> kPrimes { 1553, 1861, 2203, 2593, 2903, 3301 };
     Setting decay, damp;
     bool dampIsDark = false;
-    Smooth size;
-    double wander = 0.0;
-    std::array<float, 6> gain {};
-    std::array<OnePole, 6> filters;
-    std::array<Delay, 6> lines;
-    std::array<Delay, 4> diffusers;
+    Reverb reverb;
 };
 
 //==============================================================================

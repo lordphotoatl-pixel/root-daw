@@ -1,4 +1,5 @@
 #include "Instruments.h"
+#include "Ranges.h"
 
 namespace root
 {
@@ -12,26 +13,19 @@ namespace
 enum Knob { ratio, index, am, shape, symmetry, fold, envFold, envFm, mode, cutoff, resonance, ring, strike,
             rise1, fall1, cycle1, rise2, fall2, cycle2, randomRate, randomFold, randomSmooth, spring, springDecay, kCount };
 
-struct Range { const char *id, *label; float low, high, skew, initial; const char* unit; };
-constexpr std::array<Range, kCount> kRanges {{
+constexpr std::array<ParamRange, kCount> kRanges {{
     { "ratio", "Ratio", 0.25f, 12.0f, 0.45f, 2.0f, "x" },          { "index", "FM", 0.0f, 4.0f, 0.5f, 0.25f, "" },
     { "am", "AM", 0.0f, 1.0f, 1.0f, 0.0f, "%" },                   { "shape", "Shape", 0.0f, 1.0f, 1.0f, 0.0f, "%" },
     { "symmetry", "Symmetry", -0.8f, 0.8f, 1.0f, 0.0f, "" },       { "fold", "Fold", 0.0f, 1.0f, 1.0f, 0.35f, "%" },
     { "envfold", "Env > Fold", -1.0f, 1.0f, 1.0f, 0.4f, "%" },     { "envfm", "Env > FM", 0.0f, 1.0f, 1.0f, 0.2f, "%" },
-    { "mode", "Gate", 0.0f, 2.0f, 1.0f, 1.0f, "mode" },            { "cutoff", "Cutoff", 40.0f, 16000.0f, 0.25f, 1400.0f, "Hz" },
+    { "mode", "Gate", 0.0f, 2.0f, 1.0f, 1.0f, "Filter|Both|Volume" },            { "cutoff", "Cutoff", 40.0f, 16000.0f, 0.25f, 1400.0f, "Hz" },
     { "resonance", "Reso", 0.0f, 0.85f, 1.0f, 0.35f, "%" },        { "ring", "Ring", 0.0f, 1.0f, 1.0f, 0.45f, "%" },
     { "strike", "Strike", 0.0f, 1.0f, 1.0f, 0.8f, "%" },           { "rise1", "Amp rise", 0.001f, 4.0f, 0.3f, 0.005f, "s" },
-    { "fall1", "Amp fall", 0.005f, 6.0f, 0.3f, 0.35f, "s" },       { "cycle1", "Amp loop", 0.0f, 1.0f, 1.0f, 0.0f, "switch" },
+    { "fall1", "Amp fall", 0.005f, 6.0f, 0.3f, 0.35f, "s" },       { "cycle1", "Amp loop", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On" },
     { "rise2", "Env rise", 0.001f, 4.0f, 0.3f, 0.02f, "s" },       { "fall2", "Env fall", 0.005f, 6.0f, 0.3f, 0.22f, "s" },
-    { "cycle2", "Env loop", 0.0f, 1.0f, 1.0f, 0.0f, "switch" },    { "randomrate", "Chance", 0.1f, 30.0f, 0.4f, 3.5f, "Hz" },
+    { "cycle2", "Env loop", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On" },    { "randomrate", "Chance", 0.1f, 30.0f, 0.4f, 3.5f, "Hz" },
     { "randomfold", "Ch > Fold", 0.0f, 1.0f, 1.0f, 0.0f, "%" },    { "randomsmooth", "Smooth", 0.0f, 1.0f, 1.0f, 0.5f, "%" },
     { "spring", "Spring", 0.0f, 1.0f, 1.0f, 0.18f, "%" },          { "springdecay", "Boing", 0.0f, 1.0f, 1.0f, 0.45f, "%" } }};
-
-float toValue (int knob, float t)
-{
-    const auto& r = kRanges[(size_t) knob];
-    return r.low + (r.high - r.low) * std::pow (t, 1.0f / r.skew);
-}
 
 /** Five folding stages in a row, tabulated with their integral so they can be driven hard without aliasing. */
 struct FoldCurve
@@ -197,7 +191,7 @@ public:
     {
         std::array<float, kCount> k;
         for (int i = 0; i < kCount; ++i)
-            k[(size_t) i] = toValue (i, knobs[i]);
+            k[(size_t) i] = kRanges[(size_t) i].get (knobs[i]);
         strikeAmount = k[strike];
         for (auto& v : voices)
             if (v.active)
@@ -321,27 +315,7 @@ void addWestFold (std::vector<DeviceInfo>& list)
     info.kind = DeviceKind::instrument;
     info.number = 221;
     info.octave = 3;
-    for (int i = 0; i < kCount; ++i)
-    {
-        const auto& r = kRanges[(size_t) i];
-        const juce::String unit (r.unit);
-        DeviceParam param;
-        param.id = r.id;
-        param.label = r.label;
-        param.initial = std::pow ((r.initial - r.low) / (r.high - r.low), r.skew);
-        param.choices = unit == "mode" ? 3 : unit == "switch" ? 2 : 0;
-        param.text = [i, unit] (float t)
-        {
-            const float v = toValue (i, t);
-            if (unit == "mode")    return juce::String (juce::StringArray { "Filter", "Both", "Volume" }[juce::roundToInt (v)]);
-            if (unit == "switch")  return juce::String (v > 0.5f ? "On" : "Off");
-            if (unit == "%")       return juce::String (juce::roundToInt (v * 100.0f)) + "%";
-            if (unit == "s")       return v < 1.0f ? juce::String (v * 1000.0f, v < 0.01f ? 1 : 0) + " ms" : juce::String (v, 2) + " s";
-            if (unit == "Hz")      return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (v, v < 20.0f ? 1 : 0) + " Hz";
-            return juce::String (v, 2) + unit;
-        };
-        info.params.push_back (std::move (param));
-    }
+    addParams (info, kRanges);
     info.create = [] (double rate) { return std::make_unique<WestFold> (rate); };
     list.push_back (std::move (info));
 }

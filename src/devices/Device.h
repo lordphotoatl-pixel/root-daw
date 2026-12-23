@@ -54,6 +54,10 @@ public:
 
     virtual ~DeviceProcessor() = default;
     virtual void reset() = 0;
+    /** How many samples late the sound comes out. The mixer plays the track that much early to make up for it. */
+    virtual int latency() const noexcept    { return 0; }
+    /** What the device's display shows, such as the note being sung. Written by the audio thread. */
+    std::array<std::atomic<float>, 4> shown {};
     /** Up to kMaxBlock samples, in place. Values run from 0 to 1 and are already smoothed. */
     virtual void process (float* left, float* right, int numSamples, const float* values, const int* steps, const PlayContext&) noexcept
     {
@@ -95,6 +99,7 @@ struct DeviceInfo
     std::vector<int> steps;                        // empty if it has no step sequencer
     juce::StringArray stepNames { "" };             // what a step can be when it's on. One name means on or off.
     std::vector<DevicePad> pads;
+    juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
 
     int findParam (const juce::String& paramId) const
@@ -133,6 +138,9 @@ public:
     void apply (const DeviceState& state);
     void process (float* left, float* right, int numSamples, PlayContext context, NoteBuffer& notes) noexcept;
 
+    int latency() const noexcept             { return bypass.load (std::memory_order_relaxed) ? 0 : processor->latency(); }
+    float getShown (size_t index) const      { return processor->shown[index].load (std::memory_order_relaxed); }
+
     const juce::String type;
     const DeviceKind kind;
     const double rate;
@@ -141,6 +149,7 @@ public:
 private:
     std::unique_ptr<DeviceProcessor> processor;
     int numValues = 0;
+    std::array<bool, kMaxValues> isChoice {};
     std::array<std::atomic<float>, kMaxValues> targets {};
     std::array<std::atomic<int>, DeviceProcessor::kSteps> steps {};
     std::atomic<float> trim { 1.0f };

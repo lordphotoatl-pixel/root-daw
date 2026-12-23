@@ -101,6 +101,30 @@ void MixRenderer::collectNotes (const RenderTrack& track, const PlayContext& con
         play (*note, (int) (note->start - position));
 }
 
+void MixRenderer::applyRamp (float ramp, float step, int numSamples) noexcept
+{
+    for (int n = 0; n < numSamples; ++n)
+    {
+        left[(size_t) n]  *= ramp;
+        right[(size_t) n] *= ramp;
+        ramp = juce::jlimit (0.0f, 1.0f, ramp + step);
+    }
+}
+
+void MixRenderer::runDevices (const RenderTrack& track, PlayContext context, juce::int64 position, int numSamples, const NoteBuffer& keys) noexcept
+{
+    NoteBuffer notes;
+    if (track.usesNotes)
+        collectNotes (track, context, position, numSamples, keys, notes);
+    context.trackHasNotes = ! track.notes.empty();
+    for (const auto& device : track.devices)
+    {
+        context.beat = (double) position / context.rate * context.bpm / 60.0;
+        device->process (left.data(), right.data(), numSamples, context, notes);
+        position -= device->latency();   // the sound is that much later from here on
+    }
+}
+
 void MixRenderer::processMaster (const std::vector<DeviceNodePtr>& devices, const PlayContext& context, int numSamples,
                                  double* mixL, double* mixR) noexcept
 {
@@ -132,24 +156,40 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
     for (const auto& track : tracks)
     {
         auto& channel = *track.channel;
+
+        // Some machines need to hear a little ahead. Their track runs that much early, so it still comes out in time.
+        int early = 0;
+        for (const auto& device : track.devices)
+            early += device->latency();
+        const auto from = position + early;
+        const bool starting = context.playing && playClips && early > 0 && from != channel.expectedAudio;
+        if (starting)
+        {
+            // Fill the machines with what comes just before, and throw away what they put out meanwhile.
+            float ramp = 0.0f;
+            for (int done = 0; done < early;)
+            {
+                const int count = std::min (early - done, kMaxBlock);
+                std::fill_n (left.data(),  count, 0.0f);
+                std::fill_n (right.data(), count, 0.0f);
+                for (const auto& clip : track.clips)
+                    addClip (clip, position + done, count, left.data(), right.data());
+                applyRamp (ramp, 1.0f / 200.0f, count);
+                ramp = juce::jmin (1.0f, ramp + (float) count / 200.0f);
+                runDevices (track, context, position + done, count, {});
+                done += count;
+            }
+        }
+        channel.expectedAudio = context.playing ? from + numSamples : -1;
+
         std::fill_n (left.data(),  numSamples, 0.0f);
         std::fill_n (right.data(), numSamples, 0.0f);
-
         if (playClips)
         {
             for (const auto& clip : track.clips)
-                addClip (clip, position, numSamples, left.data(), right.data());
-
-            if (rampStart < 1.0f || rampStep < 0.0f)
-            {
-                float ramp = rampStart;
-                for (int n = 0; n < numSamples; ++n)
-                {
-                    left[(size_t) n]  *= ramp;
-                    right[(size_t) n] *= ramp;
-                    ramp = juce::jlimit (0.0f, 1.0f, ramp + rampStep);
-                }
-            }
+                addClip (clip, from, numSamples, left.data(), right.data());
+            if (rampStep < 0.0f || (rampStart < 1.0f && early == 0))
+                applyRamp (rampStart, rampStep, numSamples);
         }
 
         // Live input: always metered while armed, only heard when monitoring is on.
@@ -176,13 +216,7 @@ void MixRenderer::render (const std::vector<RenderTrack>& tracks, const PlayCont
             raiseMeter (channel.peakIn, peak);
         }
 
-        NoteBuffer notes;
-        if (track.usesNotes)
-            collectNotes (track, context, position, numSamples, keys, notes);
-        auto trackContext = context;
-        trackContext.trackHasNotes = ! track.notes.empty();
-        for (const auto& device : track.devices)
-            device->process (left.data(), right.data(), numSamples, trackContext, notes);
+        runDevices (track, context, from, numSamples, keys);
 
         // Constant-power pan, unity at centre.
         const bool  silent = channel.mute.load (std::memory_order_relaxed)

@@ -39,6 +39,7 @@ set(ROOT_ENGINE_SOURCES
     src/devices/KilnMachines.cpp
     src/devices/Instruments.cpp
     src/devices/WestFold.cpp
+    src/devices/EchoMachines.cpp
     src/devices/NoteMachines.cpp)
 
 set(ROOT_DEFINITIONS
@@ -92,7 +93,7 @@ target_link_libraries(Root PRIVATE
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp)
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE

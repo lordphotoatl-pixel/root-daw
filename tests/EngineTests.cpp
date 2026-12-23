@@ -338,6 +338,7 @@ int main (int argc, char** argv)
         { "instruments",         [&] { testInstruments(); } },
         { "note machines",       [&] { testNoteMachines(); } },
         { "notes",               [&] { testNotes (folder); } },
+        { "echo",                [&] { testEcho (folder); } },
         { "racks",               [&] { testRacks (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
