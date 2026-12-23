@@ -5,6 +5,8 @@
 namespace root
 {
 
+static constexpr int kEdge = 9;    // of the background, round the window
+
 /** Covers the window while files are written, with a progress bar and Cancel. */
 class MainView::ExportPanel : public juce::Component, private juce::Thread, private juce::Timer
 {
@@ -26,12 +28,11 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::ground.withAlpha (0.8f));
+        g.fillAll (juce::Colours::black.withAlpha (0.55f));
         const auto box = getBox();
-        g.setColour (Colours::panel);
-        g.fillRoundedRectangle (box.toFloat(), 8.0f);
-        g.setColour (Colours::line);
-        g.drawRoundedRectangle (box.toFloat(), 8.0f, 1.0f);
+        g.setColour (lookOf (currentApp()).dark);
+        g.fillRoundedRectangle (box.toFloat(), 22.0f);
+        glass::draw (g, box.toFloat(), 22.0f, glass::Piece::pedal, juce::Colours::white, 0.06f);
         auto area = box.reduced (20, 16);
         g.setColour (Colours::text);
         g.setFont (font (18.0f, Weight::semibold));
@@ -116,22 +117,23 @@ private:
 MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devices (d), settings (s)
 {
     setWantsKeyboardFocus (true);
+    glass::setLively (settings.getBoolValue ("lively", true));
     addMouseListener (this, true);   // see mouseUp
     addAndMakeVisible (launcher);
-    for (auto* child : std::initializer_list<juce::Component*> { &transport, &browser, &timeline, &dock, &columnBar, &rowBar })
-        addChildComponent (child);
-
-    columns.setItemLayout (0, 180, 520, 240);
-    columns.setItemLayout (1, 5, 5, 5);
-    columns.setItemLayout (2, 400, -1.0, -1.0);
-    rows.setItemLayout (0, 200, -1.0, -1.0);
-    rows.setItemLayout (1, 5, 5, 5);
-    rows.setItemLayout (2, 304, 600, 346);
+    addAndMakeVisible (titleBar);
+    addChildComponent (transport);
+    addChildComponent (sidebar);
+    for (auto* page : pages)
+    {
+        addChildComponent (page);
+        page->onLayout = [this, page] (bool live) { if (page->isVisible()) repaintGlass (live); };
+    }
+    settle.then = [this] { coarse = false; repaint(); };
 
     message.setFont (font (15.5f));
     message.setJustificationType (juce::Justification::centredLeft);
-    message.setColour (juce::Label::backgroundColourId, Colours::raised);
-    message.setColour (juce::Label::outlineColourId, Colours::muted);
+    message.setColour (juce::Label::backgroundColourId, juce::Colour (0xf20c1211));
+    message.setColour (juce::Label::outlineColourId, juce::Colours::white.withAlpha (0.35f));
     message.setBorderSize ({ 6, 14, 6, 14 });
     message.setInterceptsMouseClicks (true, false);
     addChildComponent (message);
@@ -145,27 +147,22 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : devi
     };
     launcher.onOpen = [this] (const juce::File& file) { openProject (file); };
 
-    transport.onHome = [this] { leaveProject ([this] { showStage (false); }); };
     transport.onPlay = [this] { togglePlay(); };
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
-    transport.onSave = [this] { save(); };
     transport.onExport = [this] { chooseExport(); };
-    transport.onSettings = [this] { showSettings(); };
-    transport.onMenu = [this] { showProjectMenu(); };
-    transport.onToggleBrowser = [this] { browserShown = ! browserShown; resized(); };
-    transport.onToggleMixer = [this] { dockShown = ! dockShown; resized(); };
-    browser.onChosen = [this] (const juce::File& file)
+    titleBar.onSave = [this] { save(); };
+    titleBar.onSettings = [this] { showSettings(); };
+    titleBar.onMenu = [this] { showProjectMenu(); };
+    titleBar.onToggleSide = [this] { sideShown = ! sideShown; resized(); };
+    titleBar.onToggleDock = [this] { song.toggleDock(); resized(); };
+    sidebar.onApp = [this] (App app) { showApp (app); };
+    sidebar.getBrowser().onChosen = [this] (const juce::File& file)
     {
         if (! session.isRecording())
             session.importFiles ({ file }, view.selectedTrack, context.playheadSeconds());
     };
-    view.openDock = [this] (int page)
-    {
-        dock.show (page);
-        dockShown = true;
-        resized();
-    };
+    view.openDock = [this] (int page) { openPart (page); };
     view.openPlugin = [this] (int device) { pluginWindows.open (device); };
     view.showPlugins = [this] { showSettings (1); };
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
@@ -236,12 +233,48 @@ void MainView::showStage (bool projectOpen)
     view.scrollSeconds = 0.0;
     view.scrollY = 0;
     launcher.refresh();
-    launcher.setVisible (! projectOpen);
-    transport.setVisible (projectOpen);
-    resized();
+    open = projectOpen;
+    launcher.setVisible (! open);
+    transport.setVisible (open);
+    titleBar.setSongOpen (open);
+    showApp (App::root);
     view.sendChangeMessage();
     if (projectOpen)
         grabKeyboardFocus();
+}
+
+void MainView::showApp (App app)
+{
+    setCurrentApp (app);
+    for (size_t i = 0; i < pages.size(); ++i)
+        pages[i]->setVisible (open && i == (size_t) app);
+    sidebar.show (app);
+    resized();
+    // Glass takes its light from the open program, so all of it changes.
+    if (auto* window = getTopLevelComponent())
+        window->repaint();
+    view.sendChangeMessage();
+}
+
+void MainView::openPart (int page)
+{
+    if (! open)
+        return;
+    switch (page)
+    {
+        case ViewState::kMixer: case ViewState::kNotes:
+            song.showDock (page);
+            return showApp (App::root);
+        case ViewState::kInstruments:
+            kiln.showInstruments();
+            return showApp (App::kiln);
+        case ViewState::kKiln:    return showApp (App::kiln);
+        case ViewState::kStomp:   return showApp (App::stomp);
+        case ViewState::kTakes:
+            echo.showTakes();
+            return showApp (App::echo);
+        default:                  return showApp (App::echo);
+    }
 }
 
 void MainView::leaveProject (std::function<void()> action)
@@ -251,7 +284,7 @@ void MainView::leaveProject (std::function<void()> action)
     if (exportPanel != nullptr || asking)
         return;
     session.capturePlugins();
-    if (! transport.isVisible() || ! session.hasUnsavedChanges())
+    if (! open || ! session.hasUnsavedChanges())
         return action();
     asking = true;
 
@@ -441,12 +474,19 @@ void MainView::showProjectMenu()
             break;
     }
     menu.addSubMenu ("Go back to an earlier version", versions, versions.getNumItems() > 0);
+    menu.addItem ("Close this song", canEdit, false, [this] { leaveProject ([this] { showStage (false); }); });
     menu.addItem ("Show the project's folder", [this] { session.getProjectFile().revealToUser(); });
     menu.addSeparator();
     menu.addItem ("Keyboard shortcuts    F1", [this] { showShortcuts (*this); });
+    menu.addItem ("Moving liquid", true, glass::isLively(), [this]
+    {
+        glass::setLively (! glass::isLively());
+        settings.setValue ("lively", glass::isLively());
+        repaint();
+    });
     menu.addItem ("Settings", canEdit, false, [this] { showSettings(); });
     menu.addItem ("About Root", canEdit, false, [this] { showSettings (2); });
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (transport.getMenuButton()).withDeletionCheck (*this));
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (titleBar.getMenuButton()).withDeletionCheck (*this));
 }
 
 //==============================================================================
@@ -456,7 +496,7 @@ void MainView::showMessage (const juce::String& text)
     messageTicks = juce::jlimit (20, 60, text.length() / 3);
     message.setVisible (true);
     message.toFront (false);
-    resized();
+    placeMessage();
 }
 
 void MainView::timerCallback()
@@ -468,7 +508,7 @@ void MainView::timerCallback()
     // When a dialog closes, the keyboard goes to the window around this view or to nothing at all, and the
     // shortcuts would do nothing until the next click.
     const auto* focused = getCurrentlyFocusedComponent();
-    if (transport.isVisible() && (focused == nullptr || focused == getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
+    if (open && (focused == nullptr || focused == getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
         grabKeyboardFocus();
 }
 
@@ -511,7 +551,7 @@ void MainView::globalFocusChanged (juce::Component* focused)
         releaseTypedKeys();
 
     // After typing in a box, give the keyboard back to the shortcuts.
-    if (focused == nullptr && transport.isVisible())
+    if (focused == nullptr && open)
     {
         juce::Component::SafePointer<MainView> safe (this);
         juce::MessageManager::callAsync ([safe]
@@ -525,7 +565,7 @@ void MainView::globalFocusChanged (juce::Component* focused)
 
 void MainView::mouseDown (const juce::MouseEvent& e)
 {
-    dockClicked = e.originalComponent != nullptr && dock.isParentOf (e.originalComponent);
+    clicked = e.originalComponent;
 }
 
 //==============================================================================
@@ -541,7 +581,7 @@ void MainView::releaseTypedKeys()
 
 bool MainView::keyStateChanged (bool)
 {
-    if (! view.typeToPlay || ! transport.isVisible() || ! hasKeyboardFocus (false))
+    if (! view.typeToPlay || ! open || ! hasKeyboardFocus (false))
         return false;
     const bool shortcut = juce::ModifierKeys::currentModifiers.isCtrlDown() || juce::ModifierKeys::currentModifiers.isAltDown();
     for (int i = 0; kTypingKeys[i] != 0; ++i)
@@ -567,13 +607,13 @@ bool MainView::keyStateChanged (bool)
 void MainView::mouseUp (const juce::MouseEvent&)
 {
     // Clicking anywhere but a text box keeps the shortcuts working.
-    if (transport.isVisible() && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
+    if (open && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) == nullptr)
         grabKeyboardFocus();
 }
 
 bool MainView::keyPressed (const juce::KeyPress& key)
 {
-    if (! transport.isVisible() || exportPanel != nullptr)
+    if (! open || exportPanel != nullptr)
         return false;
 
     const auto is = [&key] (int code, int modifiers = 0) { return key == juce::KeyPress (code, modifiers, 0); };
@@ -591,7 +631,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
         if (juce::String (kTypingKeys).containsChar (letter))
             return true;
     }
-    if (dockClicked && dock.isVisible() && dock.handleKey (key))
+    if (clicked != nullptr && getPage().handleKey (key, clicked))
         return true;
 
     if (is (juce::KeyPress::spaceKey))                              togglePlay();
@@ -612,7 +652,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     else if (is ('g', ctrl))                                        timeline.addGroupTrack();
     else if (is (juce::KeyPress::homeKey))                          { if (! session.isRecording()) engine.seek (0); }
     else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))  timeline.deleteSelection();
-    else if (key.getKeyCode() >= '1' && key.getKeyCode() < '1' + dock.getNumPages() && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');
+    else if (key.getKeyCode() >= '1' && key.getKeyCode() <= '5' && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');
     else if (is ('s', ctrl))                                        save();
     else if (is ('e', ctrl))                                        chooseExport();
     else if (is ('d', ctrl))                                        timeline.duplicateSelection();
@@ -627,55 +667,83 @@ bool MainView::keyPressed (const juce::KeyPress& key)
 }
 
 //==============================================================================
+/** Its colour glows round the window while recording, so it's visible from across the room. */
 void MainView::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::ground);
+    backdrop.paint (g, getLocalBounds(), slabs, coarse);
+    if (session.isRecording() && ! slabs.empty())
+    {
+        const auto& window = slabs.front();
+        juce::Path edge;
+        edge.addRoundedRectangle (window.area, window.radius);
+        glass::drawGlow (g, edge, Colours::record, 2.0f);
+    }
 }
 
-void MainView::paintOverChildren (juce::Graphics& g)
+void MainView::repaintGlass (bool live)
 {
-    // The whole window wears a red edge while recording, so it's visible from across the room.
-    if (session.isRecording())
+    slabs.clear();
+    const auto* window = dynamic_cast<const juce::ResizableWindow*> (getTopLevelComponent());
+    const bool filled = window != nullptr && window->isFullScreen();
+    slabs.push_back ({ glass::Slab::window, getLocalBounds().toFloat().reduced (filled ? 4.0f : (float) kEdge), filled ? 16.0f : 24.0f });
+    const auto put = [this] (const juce::Component& on, const std::vector<glass::Slab>& all)
     {
-        g.setColour (Colours::record);
-        g.drawRect (getLocalBounds(), 2);
+        for (auto slab : all)
+        {
+            slab.area += on.getPosition().toFloat();
+            slabs.push_back (slab);
+        }
+    };
+    if (open)
+    {
+        if (sidebar.isVisible())
+            slabs.push_back ({ glass::Slab::panel, sidebar.getBounds().toFloat().expanded (10.0f), 18.0f });
+        slabs.push_back ({ glass::Slab::pill, transport.getBounds().toFloat(), 22.0f });
+        put (getPage(), getPage().getSlabs());
     }
+    else
+        put (launcher, launcher.getSlabs());
+
+    // A few changes close together mean something is being dragged: rough pictures until it stops.
+    const auto now = juce::Time::getMillisecondCounter();
+    coarse = live || (now - std::exchange (lastLayout, now) < 180 && isShowing());
+    if (coarse)
+        settle.startTimer (160);
+    repaint();
+}
+
+void MainView::placeMessage()
+{
+    const int width = juce::jmin (getWidth() - 40, 640);
+    const int lines = juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (message.getFont(), message.getText()) / (float) (width - 30)));
+    message.setBounds (juce::Rectangle<int> (width, 16 + 20 * juce::jmax (lines, juce::StringArray::fromLines (message.getText()).size()))
+                           .withCentre ({ getWidth() / 2, 0 }).withBottomY (getHeight() - 34));
 }
 
 void MainView::resized()
 {
-    const bool open = transport.isVisible();
-    launcher.setBounds (getLocalBounds());
     if (exportPanel != nullptr)
         exportPanel->setBounds (getLocalBounds());
+    const auto* window = dynamic_cast<const juce::ResizableWindow*> (getTopLevelComponent());
+    auto area = getLocalBounds().reduced (window != nullptr && window->isFullScreen() ? 4 : kEdge);
+    titleBar.setBounds (area.removeFromTop (TitleBar::kHeight));
+    titleBar.setPanels (sideShown, song.isDockShown() && currentApp() == App::root, currentApp() == App::root);
+    area = area.reduced (10, 0).withTrimmedBottom (10);
+    launcher.setBounds (area);
 
-    timeline.setVisible (open);
-    browser.setVisible (open && browserShown);
-    columnBar.setVisible (open && browserShown);
-    dock.setVisible (open && dockShown);
-    rowBar.setVisible (open && dockShown);
-    transport.setPanels (browserShown, dockShown);
-
-    auto area = getLocalBounds();
-    transport.setBounds (area.removeFromTop (60));
-    if (dockShown)
+    sidebar.setVisible (open && sideShown);
+    if (sideShown)
     {
-        juce::Component* parts[] = { nullptr, &rowBar, &dock };
-        rows.layOutComponents (parts, 3, area.getX(), area.getY(), area.getWidth(), area.getHeight(), true, true);
-        area = area.withBottom (rowBar.getY());
+        sidebar.setBounds (area.removeFromLeft (Sidebar::kWidth).reduced (10));
+        area.removeFromLeft (Page::kGap);
     }
-    if (browserShown)
-    {
-        juce::Component* parts[] = { &browser, &columnBar, &timeline };
-        columns.layOutComponents (parts, 3, area.getX(), area.getY(), area.getWidth(), area.getHeight(), false, true);
-    }
-    else
-        timeline.setBounds (area);
-
-    const int width = juce::jmin (getWidth() - 40, 640);
-    const int lines = juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (message.getFont(), message.getText()) / (float) (width - 30)));
-    message.setBounds (juce::Rectangle<int> (width, 16 + 20 * juce::jmax (lines, juce::StringArray::fromLines (message.getText()).size()))
-                           .withCentre ({ getWidth() / 2, 0 }).withBottomY (dockShown && open ? dock.getY() - 14 : getHeight() - 24));
+    transport.setBounds (area.removeFromTop (TransportBar::kHeight));
+    area.removeFromTop (Page::kGap);
+    for (auto* page : pages)
+        if (page->isVisible())
+            page->setBounds (area);
+    placeMessage();
+    repaintGlass (false);
 }
 
 } // namespace root

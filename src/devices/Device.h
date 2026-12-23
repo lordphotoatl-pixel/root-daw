@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Dsp.h"
+#include "Scope.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
 #include <bitset>
@@ -178,6 +179,7 @@ public:
     const bool missing;
     const double rate;
     std::atomic<float> peak { 0.0f };
+    Scope scope;                                   // what goes in, and what comes out
 
 private:
     std::unique_ptr<DeviceProcessor> processor;

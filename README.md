@@ -45,4 +45,4 @@ The audio thread never locks, allocates or touches files. `Session` builds an im
 
 ## Licence
 
-Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT). The Barlow font is under the [SIL Open Font License](assets/fonts/OFL.txt).
+Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT). The Inter font is under the [SIL Open Font License](assets/fonts/OFL.txt).

@@ -181,6 +181,12 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
             std::copy_n (dryR.data(), count, r);
             loudest = 0.0f;
         }
+        for (int n = 0; n < count; ++n)
+        {
+            dryL[(size_t) n] = 0.5f * (dryL[(size_t) n] + dryR[(size_t) n]);
+            dryR[(size_t) n] = 0.5f * (l[n] + r[n]);
+        }
+        scope.write (dryL.data(), dryR.data(), count);
         done += count;
     }
     isAutomated.reset();   // it's asked for again with every block

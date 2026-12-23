@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Glass.h"
 #include "Theme.h"
 
 namespace root
@@ -18,6 +19,9 @@ public:
     void refresh();
     void showError (const juce::String& message);
 
+    /** The panels it lies on, which the window draws. */
+    const std::vector<glass::Slab>& getSlabs() const    { return slabs; }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -33,6 +37,7 @@ private:
     juce::OwnedArray<juce::TextButton> recents;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> titleArea, moduleArea;
+    std::vector<glass::Slab> slabs;
 };
 
 } // namespace root

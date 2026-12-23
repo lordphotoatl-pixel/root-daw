@@ -18,8 +18,7 @@ public:
     }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        g.setColour (over ? Colours::line : Colours::ground);
-        g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 3.0f);
+        glass::draw (g, getLocalBounds().toFloat().reduced (0.5f), 9.0f, glass::Piece::pill, juce::Colours::white, over ? 0.18f : 0.05f);
         g.setColour (over && colour == Colours::faint ? Colours::muted : colour);
         g.setFont (font (13.0f, Weight::medium));
         g.drawText (text, getLocalBounds().reduced (4, 0), juce::Justification::centred, true);
@@ -257,7 +256,7 @@ public:
         if (const auto* devices = p.findChain (chainId()))
         {
             const auto count = (int) devices->size();
-            chain.show (count > 0 ? juce::String (count) + (count == 1 ? " machine" : " machines") : "+ Machine", count > 0 ? Colours::kiln : Colours::faint);
+            chain.show (count > 0 ? juce::String (count) + (count == 1 ? " machine" : " machines") : "+ Machine", count > 0 ? accent() : Colours::faint);
         }
         const auto* automation = p.findAutomation (chainId());
         lines.setToggleState (automation != nullptr && ! automation->empty() && c.view.isShowingAutomation (chainId()), juce::dontSendNotification);
@@ -312,16 +311,10 @@ public:
     {
         const auto* track = c.session.getProject().findTrack (trackId);
         const bool selected = c.view.selectedTrack == chainId();
-        g.fillAll (selected ? Colours::raised : Colours::panel);
-        g.setColour (Colours::line);
-        g.fillRect (getWidth() - 1, 0, 1, getHeight());
-
-        auto top = getLocalBounds().removeFromTop (28);
+        glass::draw (g, getLocalBounds().toFloat().reduced (2.0f), 14.0f, glass::Piece::card, juce::Colours::white, selected ? 0.13f : 0.035f);
+        auto top = getLocalBounds().removeFromTop (32).withTrimmedTop (7);
         if (track != nullptr)
-        {
-            g.setColour (juce::Colour (track->colour));
-            g.fillRect (top.removeFromTop (3).withTrimmedRight (1));
-        }
+            glass::drawLight (g, { (float) getWidth() * 0.5f, 7.0f }, 6.0f, juce::Colour (track->colour), track->mute ? 0.15f : 1.0f);
         g.setColour (Colours::text);
         g.setFont (font (14.0f, Weight::medium));
         g.drawText (track != nullptr ? track->name : "Master", top.reduced (6, 0), juce::Justification::centred, true);
@@ -329,8 +322,8 @@ public:
 
     void resized() override
     {
-        auto area = getLocalBounds().reduced (8, 0);
-        area.removeFromTop (32);
+        auto area = getLocalBounds().reduced (10, 5);
+        area.removeFromTop (28);
         chain.setBounds (area.removeFromTop (19));
         area.removeFromTop (3);
         if (trackId != 0)
@@ -396,9 +389,6 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
-        g.setColour (Colours::line);
-        g.fillRect (getWidth() - 1, 0, 1, getHeight());
         auto area = getLocalBounds().reduced (14, 0);
         g.setColour (Colours::text);
         g.setFont (font (14.0f, Weight::medium));
@@ -416,10 +406,10 @@ public:
         // The last three seconds, with a mark where streaming services play things at.
         const auto place = [] (float lufs) { return juce::jlimit (0.0f, 1.0f, (lufs + 36.0f) / 33.0f); };
         const auto bar = area.removeFromTop (10).toFloat();
-        g.setColour (Colours::ground);
-        g.fillRoundedRectangle (bar, 2.0f);
-        g.setColour (shown[1] > -8.0f ? Colours::mute : Colours::play);
-        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * place (shown[1])), 2.0f);
+        glass::draw (g, bar, 5.0f, glass::Piece::tube);
+        g.setColour (shown[1] > -8.0f ? Colours::mute : accent());
+        if (const float width = (bar.getWidth() - 3.0f) * place (shown[1]); width > 1.0f)
+            g.fillRoundedRectangle (bar.reduced (1.5f).withWidth (width), 3.5f);
         const float target = bar.getX() + bar.getWidth() * place (-14.0f);
         g.setColour (Colours::text);
         g.fillRect (target, bar.getY() - 3.0f, 1.5f, bar.getHeight() + 6.0f);
@@ -506,10 +496,7 @@ void Mixer::timerCallback()
     loudness->update();
 }
 
-void Mixer::paint (juce::Graphics& g)
-{
-    g.fillAll (Colours::ground);
-}
+void Mixer::paint (juce::Graphics&) {}
 
 void Mixer::resized()
 {

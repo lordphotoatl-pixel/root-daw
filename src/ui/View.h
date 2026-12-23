@@ -2,6 +2,7 @@
 
 #include "engine/Session.h"
 #include "Theme.h"
+#include <map>
 #include <set>
 
 namespace root
@@ -17,11 +18,12 @@ struct ViewState : juce::ChangeBroadcaster
     int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
     std::set<int> selectedClips;                 // all of them, selectedClip among them
     std::set<int> automationShown;               // tracks whose automation is open in the timeline
-    enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its views
-    int lanesLeft = 236;                         // how far from the window's left edge the timeline's lanes begin
+    enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its parts
+    int featured = 0;                            // the machine that Kiln shows large
     std::function<void (int x, const juce::ModifierKeys&, const juce::MouseWheelDetails&)> wheelTimeline;   // scrolls or zooms it from elsewhere
-    std::function<void (int page)> openDock;     // brings up a panel at the bottom
+    std::function<void (int page)> openDock;     // brings up a page, or a panel of one
     std::function<void (int deviceId)> openPlugin;    // shows a plugin's own window
+    std::map<int, std::pair<juce::uint32, float>> peaks;    // see Context::getDevicePeak
     std::function<void()> showPlugins;           // the list of plugins, and where to look for them
     bool typeToPlay = false;                     // the computer keyboard plays notes instead of being shortcuts
 
@@ -71,6 +73,17 @@ struct Context
     ViewState& view;
     juce::AudioDeviceManager& devices;
 
+    /** The loudest a machine has been lately. More than one picture of it can ask at the same time. */
+    float getDevicePeak (int deviceId) const
+    {
+        auto& [when, peak] = view.peaks[deviceId];
+        if (const auto now = juce::Time::getMillisecondCounter(); now - when > 24)
+        {
+            when = now;
+            peak = session.takeDevicePeak (deviceId);
+        }
+        return peak;
+    }
     double playheadSeconds() const    { return (double) engine.getPlayhead() / engine.getSampleRate(); }
 };
 

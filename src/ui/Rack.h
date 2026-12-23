@@ -20,6 +20,7 @@ class Catalogue : public juce::Component,
                   private juce::ListBoxModel
 {
 public:
+    const juce::String module;
     explicit Catalogue (const juce::String& module);
     ~Catalogue() override;
     std::function<void (const juce::String& type)> onChosen;
@@ -47,7 +48,6 @@ private:
     void filter();
     static constexpr const char* kPluginSection = "Your plugins";
 
-    const juce::String module;
     juce::TextEditor search;
     juce::ComboBox section;
     juce::TextButton plugins { "Plugins" };
@@ -62,10 +62,9 @@ class Rack : public juce::Component,
              private juce::Timer
 {
 public:
-    Rack (Context context, const juce::String& module);
+    /** As cards, or with every knob. What's chosen in the catalogue goes on the end of the chain. */
+    Rack (Context context, Catalogue& catalogue, bool cards);
     ~Rack() override;
-
-    void showInstruments()    { catalogue.showInstruments(); }
 
     static constexpr const char *kAddId = "root-device:", *kMoveId = "root-device-move:";
 
@@ -90,14 +89,40 @@ private:
 
     class Content;
     const int gap;   // between devices
+    const bool showCards;
     Context c;
-    Catalogue catalogue;
+    Catalogue& catalogue;
     std::unique_ptr<Content> contentHolder;
     juce::Component& content;
     juce::Viewport viewport;
     juce::TextButton chains { "Chains" };
     std::vector<std::unique_ptr<DevicePanel>> panels;
     int shownTrack = 0, dropIndex = -1;
+};
+
+/** One machine of the selected track, as large as there's room for: the one that was clicked last, or the first that fits. */
+class Feature : public juce::Component,
+                private juce::ChangeListener,
+                private juce::Timer
+{
+public:
+    /** With nothing to show there's an invitation, and buttons that add a machine: its type and what the button says. */
+    Feature (Context context, std::function<bool (const DeviceInfo&)> fits, const juce::String& invitation, std::vector<std::pair<juce::String, juce::String>> offers = {});
+    ~Feature() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void visibilityChanged() override    { if (isVisible()) changeListenerCallback (nullptr); }
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+
+    Context c;
+    const std::function<bool (const DeviceInfo&)> fits;
+    const juce::String invitation;
+    std::vector<std::unique_ptr<juce::TextButton>> buttons;
+    std::unique_ptr<DevicePanel> panel;
 };
 
 } // namespace root

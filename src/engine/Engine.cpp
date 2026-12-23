@@ -310,6 +310,8 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         {
             const auto l = (float) mixL[(size_t) n];
             const auto r = (float) mixR[(size_t) n];
+            seenL[(size_t) n] = l;
+            seenR[(size_t) n] = r;
             peakL = juce::jmax (peakL, std::abs (l));
             peakR = juce::jmax (peakR, std::abs (r));
 
@@ -321,6 +323,7 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
                 if (outputs[1] != nullptr) outputs[1][done + n] = juce::jlimit (-1.0f, 1.0f, r);
             }
         }
+        scope.write (seenL.data(), seenR.data(), count);
         done += count;
     }
 

@@ -58,9 +58,9 @@ set(ROOT_DEFINITIONS
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 
 juce_add_binary_data(RootAssets SOURCES
-    assets/fonts/Barlow-Regular.ttf
-    assets/fonts/Barlow-Medium.ttf
-    assets/fonts/Barlow-SemiBold.ttf)
+    assets/fonts/Inter-Regular.ttf
+    assets/fonts/Inter-Medium.ttf
+    assets/fonts/Inter-SemiBold.ttf)
 
 juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
     assets/data/kiln-effects.json
@@ -78,6 +78,7 @@ juce_add_gui_app(Root
 target_sources(Root PRIVATE
     ${ROOT_ENGINE_SOURCES}
     src/Main.cpp
+    src/ui/Glass.cpp
     src/ui/Theme.cpp
     src/ui/Controls.cpp
     src/ui/Dialogs.cpp
@@ -93,7 +94,10 @@ target_sources(Root PRIVATE
     src/ui/PitchEditor.cpp
     src/ui/Echo.cpp
     src/ui/Stomp.cpp
-    src/ui/Dock.cpp
+    src/ui/Visuals.cpp
+    src/ui/Inspector.cpp
+    src/ui/Sidebar.cpp
+    src/ui/Pages.cpp
     src/ui/MainView.cpp)
 
 target_include_directories(Root PRIVATE src)
@@ -102,6 +106,7 @@ target_link_libraries(Root PRIVATE
     RootAssets
     RootData
     juce::juce_audio_utils
+    juce::juce_dsp
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)

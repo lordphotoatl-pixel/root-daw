@@ -8,7 +8,7 @@ static juce::DialogWindow* launch (juce::Component& parent, const juce::String& 
 {
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle = title;
-    options.dialogBackgroundColour = Colours::panel;
+    options.dialogBackgroundColour = lookOf (currentApp()).darkest;
     options.content.setOwned (content.release());
     options.componentToCentreAround = &parent;
     options.useNativeTitleBar = true;
@@ -45,8 +45,8 @@ public:
         format.onChange = what.onChange = [this] { update(); };
         update();
 
-        go.setColour (juce::TextButton::buttonColourId, Colours::text);
-        go.setColour (juce::TextButton::textColourOffId, Colours::ground);
+        go.setColour (juce::TextButton::buttonColourId, accent());
+        go.setColour (juce::TextButton::textColourOffId, Colours::text);
         go.onClick = [this] { finish(); };
         cancel.onClick = [this] { closeDialog (*this); };
         addAndMakeVisible (go);
@@ -56,7 +56,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
+        paintSheet (g, *this);
         g.setFont (font (15.0f));
         g.setColour (Colours::muted);
         for (const auto& row : rows)
@@ -148,7 +148,7 @@ public:
     PluginPage() : store (PluginStore::get())
     {
         folders.setRowHeight (24);
-        folders.setColour (juce::ListBox::backgroundColourId, Colours::ground);
+        folders.setColour (juce::ListBox::backgroundColourId, Colours::ink);
         addAndMakeVisible (folders);
         status.setFont (font (15.0f));
         status.setBorderSize ({});
@@ -186,7 +186,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
+        paintSheet (g, *this);
         g.setColour (Colours::text);
         g.setFont (font (16.0f, Weight::semibold));
         g.drawText ("Folders with VST3 plugins", 20, 14, 400, 22, juce::Justification::centredLeft, false);
@@ -265,11 +265,13 @@ public:
     void resized() override    { licence.setBounds (20, 222, 400, 24); }
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
+        paintSheet (g, *this);
         auto area = getLocalBounds().reduced (24, 20);
+        auto title = area.removeFromTop (54);
+        drawLogoTile (g, App::root, title.removeFromLeft (54).toFloat());
         g.setColour (Colours::text);
-        g.setFont (font (48.0f, Weight::semibold));
-        g.drawText ("Root", area.removeFromTop (54), juce::Justification::centredLeft, false);
+        g.setFont (font (44.0f, Weight::semibold));
+        g.drawText ("Root", title.withTrimmedLeft (14), juce::Justification::centredLeft, false);
         g.setFont (font (16.0f));
         g.setColour (Colours::muted);
         g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ", by Dark Tools", area.removeFromTop (26), juce::Justification::centredLeft, false);
@@ -281,7 +283,7 @@ public:
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. Lettering in Barlow, by Jeremy Tribby. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
+        g.drawFittedText ("Made with JUCE. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2);
     }
 
 private:
@@ -293,11 +295,11 @@ void showSettingsWindow (juce::Component& parent, juce::AudioDeviceManager& devi
     auto tabs = std::make_unique<juce::TabbedComponent> (juce::TabbedButtonBar::TabsAtTop);
     tabs->setTabBarDepth (34);
     tabs->setOutline (0);
-    tabs->setColour (juce::TabbedComponent::backgroundColourId, Colours::panel);
+    tabs->setColour (juce::TabbedComponent::backgroundColourId, lookOf (currentApp()).darkest);
     auto* audio = new juce::AudioDeviceSelectorComponent (devices, 0, 64, 1, 2, true, false, false, false);
-    tabs->addTab ("Audio", Colours::panel, audio, true);
-    tabs->addTab ("Plugins", Colours::panel, new PluginPage(), true);
-    tabs->addTab ("About Root", Colours::panel, new AboutPage(), true);
+    tabs->addTab ("Audio", juce::Colours::transparentBlack, audio, true);
+    tabs->addTab ("Plugins", juce::Colours::transparentBlack, new PluginPage(), true);
+    tabs->addTab ("About Root", juce::Colours::transparentBlack, new AboutPage(), true);
     tabs->setSize (580, 540);
     tabs->setCurrentTabIndex (page);
     launch (parent, "Settings", std::move (tabs));
@@ -310,7 +312,7 @@ public:
     ShortcutList()    { setSize (700, 440); }
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
+        paintSheet (g, *this);
         struct Group { const char* title; std::vector<std::pair<const char*, const char*>> keys; };
         static const std::vector<Group> left {
             { "Playing", { { "Space", "Play or stop" }, { "R", "Record" }, { "Home", "Back to the start" }, { "L", "Loop on or off" }, { "K", "Metronome" }, { "A", "Write automation while playing" } } },

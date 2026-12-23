@@ -154,10 +154,11 @@ public:
         const auto* track = p.findTrack (trackId);
         if (track == nullptr)
             return;
-        g.fillAll (c.view.selectedTrack == trackId ? Colours::raised : Colours::panel);
+        if (c.view.selectedTrack == trackId)
+            glass::draw (g, getLocalBounds().toFloat().reduced (3.0f, 3.0f), 14.0f, glass::Piece::card, juce::Colours::white, 0.10f);
         const juce::Colour colour (track->colour);
-        g.setColour (colour);
-        g.fillRect (0, 0, 4, getHeight() - 1);
+        glass::drawLight (g, { 14.0f, (float) getHeight() * 0.5f + 16.0f }, 9.0f, colour, track->mute ? 0.15f : 1.0f);
+        g.setColour (colour.brighter (0.3f));
 
         int number = 1;
         for (const auto& t : p.tracks)
@@ -167,7 +168,7 @@ public:
             ++number;
         }
         g.setFont (font (15.0f, Weight::semibold));
-        g.drawText (juce::String (number), 8, 8, 24, 22, juce::Justification::centred, false);
+        g.drawText (juce::String (number), 4, 8, 22, 22, juce::Justification::centred, false);
         if (track->hasInstrument() || track->isGroup)
         {
             g.setColour (Colours::muted);
@@ -183,8 +184,8 @@ public:
 
     void resized() override
     {
-        auto area = getLocalBounds().withTrimmedBottom (1).withTrimmedLeft (10);
-        meter.setBounds (area.removeFromRight (20).reduced (5, 7));
+        auto area = getLocalBounds().withTrimmedBottom (1).withTrimmedLeft (10).withTrimmedRight (6);
+        meter.setBounds (area.removeFromRight (20).reduced (3, 10));
         name.setBounds (area.removeFromTop (34).withTrimmedLeft (20).withTrimmedTop (6));
         auto buttons = area.removeFromTop (22);
         arm.setBounds (buttons.removeFromLeft (34));
@@ -253,9 +254,7 @@ public:
     {
         const auto& p = c.session.getProject();
         const auto* track = p.findTrack (trackId);
-        g.fillAll (Colours::panel);
-        g.setColour (juce::Colour (track != nullptr ? track->colour : 0xff8a94a0).withAlpha (0.5f));
-        g.fillRect (0, 0, 4, getHeight() - 1);
+        glass::drawLight (g, { 14.0f, 18.0f }, 6.0f, juce::Colour (track != nullptr ? track->colour : 0xff8a94a0), 0.5f);
         auto area = getLocalBounds().withTrimmedLeft (30).withTrimmedRight (66).withTrimmedTop (8);
         g.setFont (font (14.0f, Weight::medium));
         g.setColour (Colours::text);
@@ -319,7 +318,8 @@ public:
     void resized() override                              { hide.setBounds (getWidth() - 30, 2, 22, 22); }
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (c.view.selectedTrack == Project::kMaster ? Colours::raised : Colours::panel);
+        if (c.view.selectedTrack == Project::kMaster)
+            glass::draw (g, getLocalBounds().toFloat().reduced (3.0f, 1.0f), 11.0f, glass::Piece::card, juce::Colours::white, 0.10f);
         g.setColour (Colours::text);
         g.setFont (font (15.0f, Weight::medium));
         g.drawText ("Master", 30, 0, 150, getHeight(), juce::Justification::centredLeft, false);
@@ -346,11 +346,11 @@ public:
     {
         const auto& p = owner.c.session.getProject();
         const auto& view = owner.c.view;
-        g.fillAll (Colours::panel);
-
         const auto loop = juce::Rectangle<float>::leftTopRightBottom (owner.xFor (p.loopStart), 3.0f, owner.xFor (p.loopEnd), 13.0f);
-        g.setColour (p.loopOn ? Colours::listen : Colours::line);
-        g.fillRoundedRectangle (loop, 3.0f);
+        g.setColour (p.loopOn ? accent().withAlpha (0.55f) : Colours::line);
+        g.fillRoundedRectangle (loop, 5.0f);
+        if (p.loopOn && loop.getWidth() > 8.0f)
+            glass::draw (g, loop, 5.0f, glass::Piece::button, juce::Colours::white, 0.05f);
 
         const double bar = p.secondsPerBar(), beat = p.secondsPerBeat();
         int barStep = 1;
@@ -379,10 +379,10 @@ public:
             const auto flag = getFlag (p, marker);
             if (flag.getRight() < 0.0f || flag.getX() > (float) getWidth())
                 continue;
-            g.setColour (marker.id == moving ? Colours::text : Colours::echo.withMultipliedBrightness (0.85f));
-            g.fillRoundedRectangle (flag, 2.5f);
+            g.setColour (marker.id == moving ? Colours::text : accent().interpolatedWith (juce::Colours::white, 0.45f));
+            g.fillRoundedRectangle (flag, 4.0f);
             g.fillRect (flag.getX(), flag.getY(), 1.5f, (float) getHeight() - flag.getY());
-            g.setColour (Colours::ground);
+            g.setColour (Colours::ink);
             g.drawText (marker.name, flag.reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
         }
         g.setColour (Colours::line);
@@ -556,15 +556,13 @@ class Timeline::Lanes : public juce::Component
 public:
     explicit Lanes (Timeline& t) : owner (t)
     {
-        setOpaque (true);
+        setInterceptsMouseClicks (true, true);
     }
 
     void paint (juce::Graphics& g) override
     {
         const auto& p = owner.c.session.getProject();
         const auto dirty = g.getClipBounds();
-        g.fillAll (Colours::ground);
-
         const auto visible = [&] (const Row& row) { const int y = row.y - owner.c.view.scrollY; return y <= dirty.getBottom() && y + row.height >= dirty.getY(); };
         for (const auto& row : owner.rows)
         {
@@ -572,9 +570,9 @@ public:
                 continue;
             const bool selected = row.trackId == owner.c.view.selectedTrack;
             const auto* track = row.track >= 0 && row.track < (int) p.tracks.size() ? &p.tracks[(size_t) row.track] : nullptr;
-            g.setColour (row.isLane ? juce::Colour (0xff0d0f12)
-                         : track != nullptr && track->armed ? Colours::panel.interpolatedWith (Colours::record, 0.06f)
-                         : selected ? Colours::panel.brighter (0.03f) : juce::Colour (0xff101317));
+            g.setColour (row.isLane ? juce::Colours::black.withAlpha (0.38f)
+                         : track != nullptr && track->armed ? Colours::record.withAlpha (0.10f)
+                         : selected ? juce::Colours::white.withAlpha (0.055f) : juce::Colours::black.withAlpha (0.24f));
             g.fillRect (dirty.getX(), row.y - owner.c.view.scrollY, dirty.getWidth(), row.height - 1);
         }
 
@@ -1052,12 +1050,12 @@ private:
             for (auto i = (juce::int64) (owner.timeAt (dirty.getX()) / spacing); (double) i * spacing <= end; ++i)
                 g.fillRect (std::floor (owner.xFor ((double) i * spacing)), (float) dirty.getY(), 1.0f, (float) (height - dirty.getY()));
         };
-        drawLines (finest, juce::Colour (0xff171b20));
-        drawLines (beat, juce::Colour (0xff1c2127));
+        drawLines (finest, juce::Colours::white.withAlpha (0.025f));
+        drawLines (beat, juce::Colours::white.withAlpha (0.03f));
         double bars = p.secondsPerBar();
         while (bars * view.pixelsPerSecond < 9.0)
             bars *= 4.0;
-        drawLines (bars, juce::Colour (0xff2a3038));
+        drawLines (bars, juce::Colours::white.withAlpha (0.07f));
     }
 
     void paintClip (juce::Graphics& g, const Track& track, const Clip& clip, int y, juce::Rectangle<int> dirty) const
@@ -1071,8 +1069,9 @@ private:
         const bool missing = ! clip.isNotes && owner.c.session.isMissing (clip.file);
         const auto colour = missing ? Colours::record : juce::Colour (track.colour).withMultipliedSaturation (track.mute ? 0.2f : 1.0f).withMultipliedBrightness (track.mute ? 0.5f : 1.0f);
 
-        g.setColour (colour.withMultipliedBrightness (selected ? 0.48f : 0.34f));
-        g.fillRoundedRectangle (body, 3.0f);
+        const float corner = juce::jmin (10.0f, body.getWidth() * 0.4f);
+        g.setGradientFill (juce::ColourGradient (colour.withMultipliedBrightness (selected ? 0.75f : 0.5f).withAlpha (0.62f), 0.0f, body.getY(), colour.withMultipliedBrightness (selected ? 0.5f : 0.3f).withAlpha (0.55f), 0.0f, body.getBottom(), false));
+        g.fillRoundedRectangle (body, corner);
 
         const auto wave = body.withTrimmedTop (17.0f).reduced (0.0f, 2.0f);
         if (clip.isNotes)
@@ -1097,7 +1096,9 @@ private:
                 const float bottom = middle - juce::jmax (-1.0f, range.getStart() * gain) * half;
                 columns.addWithoutMerging ({ (float) x, top, 1.0f, juce::jmax (1.0f, bottom - top) });
             }
-            g.setColour (colour.brighter (0.25f));
+            juce::ColourGradient light (colour.brighter (0.15f), 0.0f, wave.getY(), colour.brighter (0.15f), 0.0f, wave.getBottom(), false);
+            light.addColour (0.5, colour.interpolatedWith (juce::Colours::white, 0.7f));
+            g.setGradientFill (light);
             g.fillRectList (columns);
 
             g.setColour (Colours::text.withAlpha (0.7f));
@@ -1122,14 +1123,12 @@ private:
 
         // Name, kept in view when the clip starts off-screen.
         auto strip = body.withHeight (17.0f);
-        g.setColour (colour.withMultipliedBrightness (selected ? 0.95f : 0.72f));
-        g.fillRoundedRectangle (strip, 3.0f);
-        g.fillRect (strip.withTrimmedTop (4.0f));
+        glass::draw (g, body, corner, glass::Piece::clip, colour.interpolatedWith (juce::Colours::white, 0.3f), selected ? 0.16f : 0.05f);
         const float textLeft = juce::jmax (0.0f, strip.getX());
         const auto label = strip.withLeft (textLeft).reduced (hovered == clip.id || selected ? 14.0f : 6.0f, 0.0f);
         if (label.getWidth() > 16.0f)
         {
-            g.setColour (juce::Colours::black.withAlpha (0.85f));
+            g.setColour (Colours::text);
             g.setFont (font (13.0f, Weight::medium));
             const juce::String note = missing ? "  (file missing)" : ! clip.isNotes && owner.c.session.getAudio (clip.file) == nullptr ? "  (loading)" : "";
             g.drawText (clip.name + note, label, juce::Justification::centredLeft, true);
@@ -1144,7 +1143,7 @@ private:
         if (selected)
         {
             g.setColour (Colours::text);
-            g.drawRoundedRectangle (body.reduced (0.5f), 3.0f, 1.4f);
+            g.drawRoundedRectangle (body.reduced (0.7f), corner, 1.5f);
         }
     }
 
@@ -1256,7 +1255,7 @@ private:
                 continue;
             const bool held = held_.index == (int) i && held_.trackId == row.trackId && held_.control == row.control;
             const auto dot = juce::Rectangle<float> (held ? 9.0f : 6.5f, held ? 9.0f : 6.5f).withCentre ({ x, laneY (row.control, point.value, y) });
-            g.setColour (juce::Colour (0xff0d0f12));
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
             g.fillEllipse (dot.expanded (1.0f));
             g.setColour (held ? Colours::text : colour);
             g.fillEllipse (dot);
@@ -1264,7 +1263,7 @@ private:
             {
                 g.setFont (font (13.0f, Weight::medium));
                 const auto label = juce::Rectangle<float> (70.0f, 17.0f).withPosition (x + 10.0f, juce::jlimit ((float) y + 1.0f, (float) y + kLaneHeight - 19.0f, dot.getCentreY() - 8.0f));
-                g.setColour (Colours::ground.withAlpha (0.85f));
+                g.setColour (juce::Colours::black.withAlpha (0.6f));
                 g.fillRoundedRectangle (label, 3.0f);
                 g.setColour (Colours::text);
                 g.drawText (p.getControlText (row.control, point.value), label, juce::Justification::centred, false);
@@ -1280,8 +1279,8 @@ private:
             return;
         const float left = owner.xFor (start), right = owner.xFor (owner.c.playheadSeconds());
         const auto body = juce::Rectangle<float>::leftTopRightBottom (left, (float) y + 2.0f, juce::jmax (left + 1.0f, right), (float) y + kTrackHeight - 3.0f);
-        g.setColour (Colours::record.withMultipliedBrightness (0.42f));
-        g.fillRect (body);
+        g.setColour (Colours::record.withAlpha (0.34f));
+        g.fillRoundedRectangle (body, 8.0f);
 
         const auto& wave = owner.c.session.getLiveWaveform (track.id);
         const float step = (float) (Session::kLiveInterval * owner.c.view.pixelsPerSecond);
@@ -1337,12 +1336,15 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.setColour (recording ? Colours::record : Colours::text);
-        juce::Path head;
-        head.addTriangle (0.5f, 40.0f, kWidth - 0.5f, 40.0f, kWidth * 0.5f, 49.0f);
-        head.addRectangle (0.5f, 34.0f, kWidth - 1.0f, 6.0f);
-        g.fillPath (head);
+        const auto colour = recording ? Colours::record : accent();
+        const float x = (float) (kWidth / 2) + 0.5f;
+        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.38f), x, 0.0f, colour.withAlpha (0.0f), x + 6.0f, 0.0f, false));
+        g.fillRect (x, 46.0f, 6.0f, (float) getHeight() - 46.0f);
+        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.38f), x, 0.0f, colour.withAlpha (0.0f), x - 6.0f, 0.0f, false));
+        g.fillRect (x - 6.0f, 46.0f, 6.0f, (float) getHeight() - 46.0f);
+        g.setColour (juce::Colours::white);
         g.fillRect (kWidth / 2, 46, 1, getHeight() - 46);
+        glass::drawLight (g, { x, 42.0f }, 11.0f, colour, 1.0f);
     }
 
 private:
@@ -1926,10 +1928,9 @@ void Timeline::itemDropped (const SourceDetails& details)
 //==============================================================================
 void Timeline::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
     g.setColour (Colours::text);
     g.setFont (font (16.0f, Weight::semibold));
-    g.drawText ("Tracks", 12, 0, 120, kRulerHeight, juce::Justification::centredLeft);
+    g.drawText ("Tracks", 14, 0, 120, kRulerHeight, juce::Justification::centredLeft);
     g.setColour (Colours::line);
     g.fillRect (0, kRulerHeight - 1, kHeaderWidth, 1);
 }
@@ -1975,7 +1976,6 @@ void Timeline::resized()
     addButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2 - 3));
     groupButton.setBounds (buttons.withTrimmedLeft (6));
     placePlayhead();
-    c.view.lanesLeft = getX() + kHeaderWidth;
 }
 
 } // namespace root

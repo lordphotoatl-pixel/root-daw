@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Rack.h"
-#include "ViewSwitch.h"
+#include "View.h"
 #include <bitset>
 
 namespace root
@@ -39,21 +38,7 @@ private:
     juce::Rectangle<int> chordArea, octaveArea;
 };
 
-/** The instrument module: the board of pedals and amps, and something to play. */
-class Stomp : public juce::Component
-{
-public:
-    explicit Stomp (Context context);
-
-    /** The buttons that switch between the views, for the row of tabs. */
-    juce::Component& getSwitch()    { return buttons; }
-    void showView (int view);
-    void resized() override;
-
-private:
-    Rack board;
-    PlayView play;
-    ViewSwitch buttons;
-};
+/** A keyboard to go along the bottom of a page. */
+std::unique_ptr<juce::Component> makeKeyStrip (Context context);
 
 } // namespace root

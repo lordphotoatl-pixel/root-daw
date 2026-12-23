@@ -1,10 +1,9 @@
 #pragma once
 
-#include "Browser.h"
-#include "Dock.h"
 #include "Launcher.h"
+#include "Pages.h"
 #include "PluginWindows.h"
-#include "Timeline.h"
+#include "Sidebar.h"
 #include "TransportBar.h"
 #include <map>
 
@@ -26,9 +25,10 @@ public:
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
+    TitleBar& getTitleBar()    { return titleBar; }
+    bool isProjectOpen() const    { return open; }
 
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -44,6 +44,11 @@ private:
     void timerCallback() override;
     void globalFocusChanged (juce::Component*) override;
     void showStage (bool projectOpen);
+    void showApp (App);
+    void openPart (int page);
+    void placeMessage();
+    void repaintGlass (bool live);
+    Page& getPage()    { return *pages[(size_t) currentApp()]; }
     void togglePlay();
     void toggleRecord();
     bool save();
@@ -61,14 +66,22 @@ private:
     Context context { engine, session, view, devices };
 
     Launcher launcher { settings };
+    TitleBar titleBar { context };
     TransportBar transport { context };
-    Browser browser { context };
-    Timeline timeline { context };
-    Dock dock { context };
+    Sidebar sidebar { context };
+    SongPage song { context };
+    KilnPage kiln { context };
+    EchoPage echo { context };
+    StompPage stomp { context };
+    const std::array<Page*, 4> pages { &song, &kiln, &echo, &stomp };
+    Timeline& timeline = song.timeline;
     PluginWindows pluginWindows { context };
-    juce::StretchableLayoutManager columns, rows;
-    juce::StretchableLayoutResizerBar columnBar { &columns, 1, true }, rowBar { &rows, 1, false };
-    bool browserShown = true, dockShown = true, wasRecording = false;
+    glass::Backdrop backdrop;
+    std::vector<glass::Slab> slabs;
+    bool open = false, sideShown = true, wasRecording = false, coarse = false;
+    juce::uint32 lastLayout = 0;
+    /** Draws the sharp picture once the window stops changing size. */
+    struct Settle : juce::Timer { std::function<void()> then; void timerCallback() override { stopTimer(); then(); } } settle;
 
     std::unique_ptr<ExportPanel> exportPanel;
     bool asking = false;                         // about unsaved work: one question at a time
@@ -81,7 +94,7 @@ private:
     juce::MidiDeviceListConnection midiDevices = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
     std::map<int, int> typedKeys;                // computer key to the pitch it's playing
     int typingOctave = 4;
-    bool dockClicked = false;                   // the bottom panel was the last thing clicked
+    SafePointer<juce::Component> clicked;        // the last thing clicked
 };
 
 } // namespace root

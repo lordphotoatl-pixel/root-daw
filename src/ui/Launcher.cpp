@@ -32,7 +32,7 @@ Launcher::Launcher (juce::PropertiesFile& s) : settings (s)
     addAndMakeVisible (error);
 
     create.setColour (juce::TextButton::buttonColourId, Colours::text);
-    create.setColour (juce::TextButton::textColourOffId, Colours::ground);
+    create.setColour (juce::TextButton::textColourOffId, Colours::ink);
     create.onClick = [this] { onCreate (getProjectsFolder(), name.getText()); };
     change.onClick = [this] { chooseFolder(); };
     open.onClick = [this] { chooseProject(); };
@@ -102,7 +102,7 @@ void Launcher::refresh()
         };
         addAndMakeVisible (button);
     }
-    recentTitle.setVisible (! recents.isEmpty());
+    recentTitle.setText (recents.isEmpty() ? "Open something you made before" : "Recent projects", juce::dontSendNotification);
     resized();
     repaint();
 }
@@ -114,75 +114,75 @@ void Launcher::showError (const juce::String& message)
 
 void Launcher::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::ground);
-
-    // The wordmark sits on a waveform that grows down from it like a root.
+    auto title = titleArea.toFloat();
+    drawLogoTile (g, App::root, title.removeFromLeft (title.getHeight()));
+    title.removeFromLeft (26.0f);
     g.setColour (Colours::text);
-    g.setFont (font (92.0f, Weight::semibold));
-    g.drawText ("Root", titleArea, juce::Justification::topLeft, false);
+    g.setFont (font (78.0f, Weight::semibold));
+    g.drawText ("Root", title.removeFromTop (78.0f), juce::Justification::centredLeft, false);
     g.setFont (font (18.0f));
-    g.setColour (Colours::muted);
-    g.drawText ("Dark Tools", titleArea.translated (0, -26).withHeight (26), juce::Justification::centredLeft, false);
-    g.drawText ("Record, arrange and mix.", titleArea.withTrimmedTop (92), juce::Justification::topLeft, false);
+    g.setColour (Colours::text.withAlpha (0.75f));
+    g.drawText ("Record, arrange and mix. By Dark Tools.", title, juce::Justification::centredLeft, false);
 
-    const std::tuple<juce::Colour, const char*, const char*> modules[] = {
-        { Colours::kiln,  "Kiln",  "Instruments, effects and plugins" },
-        { Colours::echo,  "Echo",  "Tuning and vocal sound" },
-        { Colours::stomp, "Stomp", "Pedals, amps and instruments" } };
-    auto row = moduleArea;
-    const int width = (row.getWidth() - 24) / 3;
-    for (const auto& [colour, title, purpose] : modules)
+    static constexpr std::array<std::pair<App, const char*>, 3> kPrograms { { { App::kiln, "Instruments, effects and plugins" }, { App::echo, "Tuning, takes and vocal sound" }, { App::stomp, "Pedals, amps and things to play" } } };
+    const float width = ((float) moduleArea.getWidth() - 2.0f * 12.0f) / 3.0f;
+    for (size_t i = 0; i < kPrograms.size(); ++i)
     {
-        auto cell = row.removeFromLeft (width);
-        row.removeFromLeft (12);
-        g.setColour (colour.withAlpha (0.55f));
-        g.fillRect (cell.removeFromTop (2));
-        cell.removeFromTop (10);
-        g.setColour (colour);
-        g.setFont (font (18.0f, Weight::semibold));
-        g.drawText (title, cell.removeFromTop (22), juce::Justification::centredLeft);
+        const auto& [app, purpose] = kPrograms[i];
+        auto cell = moduleArea.toFloat().withX ((float) moduleArea.getX() + (width + 12.0f) * (float) i).withWidth (width).reduced (16.0f, 14.0f);
+        drawLogoTile (g, app, cell.removeFromLeft (cell.getHeight()));
+        cell.removeFromLeft (14.0f);
+        g.setColour (Colours::text);
+        g.setFont (font (20.0f, Weight::semibold));
+        g.drawText (lookOf (app).name, cell.removeFromTop (cell.getHeight() * 0.52f), juce::Justification::bottomLeft, false);
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
-        g.drawText (purpose, cell.removeFromTop (18), juce::Justification::centredLeft);
+        g.drawFittedText (purpose, cell.toNearestInt(), juce::Justification::topLeft, 2, 0.9f);
     }
 }
 
 void Launcher::resized()
 {
-    auto area = getLocalBounds().withSizeKeepingCentre (juce::jmin (860, getWidth() - 60), juce::jmin (590, getHeight() - 30));
-    titleArea = area.removeFromTop (136);
+    slabs.clear();
+    auto area = getLocalBounds().withSizeKeepingCentre (juce::jmin (940, getWidth() - 40), juce::jmin (640, getHeight() - 20));
+    titleArea = area.removeFromTop (112);
+    area.removeFromTop (30);
     moduleArea = area.removeFromBottom (84);
-    area.removeFromTop (18);
+    area.removeFromBottom (14);
+    const int third = (moduleArea.getWidth() - 24) / 3;
+    for (int i = 0; i < 3; ++i)
+        slabs.push_back ({ glass::Slab::panel, moduleArea.withX (moduleArea.getX() + (third + 12) * i).withWidth (third).toFloat(), 20.0f });
 
-    auto left = area.removeFromLeft (area.getWidth() / 2 - 24);
-    area.removeFromLeft (48);
+    auto left = area.removeFromLeft (area.getWidth() / 2 - 6);
+    area.removeFromLeft (12);
+    for (auto* panel : { &left, &area })
+    {
+        slabs.push_back ({ glass::Slab::panel, panel->toFloat(), 22.0f });
+        *panel = panel->reduced (24, 22);
+    }
     newTitle.setBounds (left.removeFromTop (26));
-    left.removeFromTop (8);
-    name.setBounds (left.removeFromTop (40));
-    left.removeFromTop (8);
-    folderLabel.setBounds (left.removeFromTop (20));
     left.removeFromTop (12);
-    auto buttons = left.removeFromTop (36);
+    name.setBounds (left.removeFromTop (42));
+    left.removeFromTop (12);
+    folderLabel.setBounds (left.removeFromTop (20));
+    left.removeFromTop (16);
+    auto buttons = left.removeFromTop (38);
     create.setBounds (buttons.removeFromLeft (150));
     buttons.removeFromLeft (10);
-    change.setBounds (buttons.removeFromLeft (130));
-    left.removeFromTop (12);
-    error.setBounds (left.removeFromTop (60));
+    change.setBounds (buttons.removeFromLeft (140));
+    left.removeFromTop (14);
+    error.setBounds (left);
 
-    if (! recents.isEmpty())
+    open.setBounds (area.removeFromBottom (38).removeFromLeft (150));
+    area.removeFromBottom (12);
+    recentTitle.setBounds (area.removeFromTop (26));
+    area.removeFromTop (10);
+    for (auto* button : recents)
     {
-        recentTitle.setBounds (area.removeFromTop (26));
-        area.removeFromTop (8);
-        for (auto* button : recents)
-        {
-            button->setBounds (area.removeFromTop (32));
-            area.removeFromTop (6);
-        }
+        button->setBounds (area.removeFromTop (34));
         area.removeFromTop (6);
+        button->setVisible (button->getBottom() < open.getY() - 4);
     }
-    else
-        area.removeFromTop (34);
-    open.setBounds (area.removeFromTop (36).removeFromLeft (150));
 }
 
 } // namespace root

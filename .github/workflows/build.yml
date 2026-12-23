@@ -30,7 +30,7 @@ jobs:
           New-Item -ItemType Directory Root
           Copy-Item (Get-ChildItem build -Recurse -Filter Root.exe | Select-Object -First 1).FullName Root/
           Copy-Item GUIDE.txt Root/
-          Copy-Item assets/fonts/OFL.txt "Root/Barlow font licence.txt"
+          Copy-Item assets/fonts/OFL.txt "Root/Inter font licence.txt"
           Copy-Item LICENSE Root/LICENSE.txt
           Compress-Archive Root/* Root-Windows.zip
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"

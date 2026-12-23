@@ -94,6 +94,7 @@ public:
     std::atomic<bool>   metronome { false }, loopOn { false };
     std::atomic<juce::int64> loopStart { 0 }, loopEnd { 0 };
     std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f };
+    Scope scope;                                     // the finished mix, left and right
     Loudness loudness;                               // of what's playing, since the last time it started
 
     static double samplesPerBeat (double rate, double tempo, int unit)
@@ -148,6 +149,7 @@ private:
     float clickLevel = 0.0f, clickDecay = 0.999f;
     MixRenderer mixer;
     std::array<double, MixRenderer::kMaxBlock> mixL {}, mixR {};
+    std::array<float, MixRenderer::kMaxBlock> seenL {}, seenR {};
 };
 
 } // namespace root

@@ -8,7 +8,6 @@ static constexpr int kLane = 58;
 
 TakeList::TakeList (Context context) : c (context)
 {
-    setOpaque (true);
     c.session.addChangeListener (this);
     c.view.addChangeListener (this);
     startTimerHz (30);
@@ -37,11 +36,10 @@ void TakeList::timerCallback()
 {
     if (! isShowing())
         return;
-    if (std::abs (seenScroll - c.view.scrollSeconds) > 1.0e-9 || std::abs (seenZoom - c.view.pixelsPerSecond) > 1.0e-9 || seenLeft != left())
+    if (std::abs (seenScroll - c.view.scrollSeconds) > 1.0e-9 || std::abs (seenZoom - c.view.pixelsPerSecond) > 1.0e-9)
     {
         seenScroll = c.view.scrollSeconds;
         seenZoom = c.view.pixelsPerSecond;
-        seenLeft = left();
         repaint();
     }
     const int x = (int) xFor (c.playheadSeconds());
@@ -158,7 +156,6 @@ void TakeList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 //==============================================================================
 void TakeList::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff080d12));
     const auto* track = getTrack();
     if (track == nullptr || track->takes.empty())
     {
@@ -198,10 +195,8 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
 {
     const auto accent = Colours::echo;
     auto label = lane.withWidth (left());
-    g.setColour (Colours::panel);
-    g.fillRect (label);
-    g.setColour (juce::Colour (0xff04070a));
-    g.fillRect (lane.withTrimmedTop (kLane - 1));
+    g.setColour (juce::Colours::black.withAlpha (0.24f));
+    g.fillRect (lane.withTrimmedLeft (left()).withTrimmedBottom (1));
 
     // Which parts of it are on the track now
     juce::Array<juce::Range<double>> playing;
@@ -221,8 +216,7 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
     g.drawFittedText (take.name, text, juce::Justification::centredLeft, 2, 0.9f);
     const bool here = hovered.take == take.id;
     const auto button = juce::Rectangle<int> (left() - 102, lane.getY(), 62, kLane).withSizeKeepingCentre (62, 26).toFloat();
-    g.setColour (here && hovered.part == Part::use ? accent.withAlpha (0.35f) : Colours::raised);
-    g.fillRoundedRectangle (button, 3.0f);
+    glass::draw (g, button, 12.0f, glass::Piece::button, juce::Colours::white, here && hovered.part == Part::use ? 0.25f : 0.09f);
     g.setColour (Colours::text);
     g.setFont (font (14.0f, Weight::medium));
     g.drawText ("Use all", button, juce::Justification::centred, false);
@@ -235,8 +229,9 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (lane.withTrimmedLeft (left()));
     const auto body = juce::Rectangle<float>::leftTopRightBottom (xFor (take.start), (float) lane.getY() + 3.0f, xFor (take.end()), (float) lane.getBottom() - 4.0f);
-    g.setColour (accent.withMultipliedSaturation (0.5f).withMultipliedBrightness (0.2f));
-    g.fillRoundedRectangle (body, 3.0f);
+    g.setColour (accent.withMultipliedBrightness (0.35f).withAlpha (0.35f));
+    g.fillRoundedRectangle (body, 8.0f);
+    glass::draw (g, body, 8.0f, glass::Piece::clip, accent, 0.03f);
     const auto paintSound = [&] (juce::Range<double> part, juce::Colour colour)
     {
         const int first = juce::jmax (left(), (int) xFor (part.getStart())), last = juce::jmin (getWidth(), (int) std::ceil (xFor (part.getEnd())));
@@ -267,10 +262,10 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
     {
         const auto lit = body.withLeft (xFor (part.getStart())).withRight (xFor (part.getEnd()));
         g.setColour (accent.withAlpha (0.2f));
-        g.fillRoundedRectangle (lit, 3.0f);
+        g.fillRoundedRectangle (lit, 8.0f);
         paintSound (part, accent.brighter (0.25f));
         g.setColour (accent.withAlpha (0.8f));
-        g.drawRoundedRectangle (lit.reduced (0.5f), 3.0f, 1.2f);
+        g.drawRoundedRectangle (lit.reduced (0.5f), 8.0f, 1.2f);
     }
     if (pressed.take == take.id && ! brush.isEmpty())
     {
@@ -281,30 +276,6 @@ void TakeList::paintTake (juce::Graphics& g, const Track& track, const Clip& tak
         g.setColour (Colours::text);
         g.drawRect (over, 1.4f);
     }
-}
-
-//==============================================================================
-Echo::Echo (Context context) : strip (context, "echo"), pitch (context), takes (context),
-    buttons ({ { "Strip", "The machines the voice goes through" }, { "Pitch", "Every sung note, to move and tune by hand" }, { "Takes", "Everything recorded on this track, to pick the best parts from" } }, Colours::echo)
-{
-    addChildComponent (strip);
-    addChildComponent (pitch);
-    addChildComponent (takes);
-    buttons.onChosen = [this] (int view) { showView (view); };
-    showView (0);
-}
-
-void Echo::showView (int view)
-{
-    for (const auto& [index, panel] : { std::pair (0, (juce::Component*) &strip), std::pair (1, (juce::Component*) &pitch), std::pair (2, (juce::Component*) &takes) })
-        panel->setVisible (index == view);
-    buttons.show (view);
-}
-
-void Echo::resized()
-{
-    for (auto* panel : std::initializer_list<juce::Component*> { &strip, &pitch, &takes })
-        panel->setBounds (getLocalBounds());
 }
 
 } // namespace root

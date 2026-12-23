@@ -1,4 +1,4 @@
-#include "Display.h"
+#include "Visuals.h"
 
 namespace root
 {
@@ -14,12 +14,9 @@ void drawGlow (juce::Graphics& g, const juce::Path& path, juce::Colour colour, f
 
 juce::String noteName (int pitch)    { return juce::MidiMessage::getMidiNoteName (pitch, true, true, 4); }
 
-static void paintGlass (juce::Graphics& g, juce::Rectangle<float> area, const ModuleStyle& style)
+static void paintGlass (juce::Graphics& g, juce::Rectangle<float> area)
 {
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff05080b), 0.0f, area.getY(), style.plate.withMultipliedBrightness (0.42f), 0.0f, area.getBottom(), false));
-    g.fillRoundedRectangle (area, 3.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.7f));
-    g.drawRoundedRectangle (area.reduced (0.5f), 3.0f, 1.0f);
+    glass::draw (g, area, juce::jmin (14.0f, area.getHeight() * 0.3f), glass::Piece::well);
 }
 
 /** The last few seconds of a few numbers. */
@@ -71,8 +68,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const float span = kSpan (voices), row = area.getHeight() / (2.0f * span);
         const auto yFor = [&] (float note) { return area.getCentreY() - (note - centre) * row; };
         if (centre > 0.0f)
@@ -133,7 +130,7 @@ public:
 
 private:
     static float kSpan (bool many)    { return many ? 11.0f : 4.0f; }
-    const ModuleStyle& style;
+    const ModuleStyle style;
     const bool voices;
     History<5> history;
     float centre = 0.0f, last = 0.0f;
@@ -164,8 +161,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const auto yFor = [&] (float db) { return 2.0f + std::sqrt (juce::jlimit (0.0f, 1.0f, -db / 24.0f)) * (area.getHeight() - 24.0f); };
         g.setFont (font (11.0f));
         for (const int db : { 3, 6, 12, 24 })
@@ -203,7 +200,7 @@ public:
     }
 
 private:
-    const ModuleStyle& style;
+    const ModuleStyle style;
     History<3> history;
     std::array<float, 3> held {};
     int idle = 1000;
@@ -247,8 +244,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const auto centre = area.getCentre();
         const float size = area.getWidth() * 0.62f;
         if (haze > 0.004f)
@@ -273,7 +270,7 @@ public:
 
 private:
     struct Ring { float age = 0.0f, level = 0.0f, side = 0.0f; };
-    const ModuleStyle& style;
+    const ModuleStyle style;
     std::array<Ring, 14> rings {};
     int next = 0, sinceRing = 100;
     float slow = 0.0f, haze = 0.0f, side = 1.0f;
@@ -306,8 +303,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const bool lit = quiet < 20 && pitch > 0, good = lit && std::abs (cents) < 4.0f;
         const auto colour = good ? Colours::play : juce::Colour (0xffe8b04a);
         const auto pivot = juce::Point<float> (area.getCentreX(), area.getY() + area.getHeight() * 0.95f);
@@ -333,20 +330,21 @@ public:
     }
 
 private:
-    const ModuleStyle& style;
+    const ModuleStyle style;
     int pitch = 0, quiet = 1000;
     float cents = 0.0f, needle = -50.0f;
 };
 
 //==============================================================================
-std::unique_ptr<DeviceDisplay> makeDisplay (const juce::String& name, const ModuleStyle& style)
+std::unique_ptr<DeviceDisplay> makeDisplay (const DeviceInfo& info, const ModuleStyle& style, std::function<DeviceNodePtr()> source)
 {
+    const auto& name = info.display;
     if (name == "pitch")      return std::make_unique<PitchDisplay> (style, false);
     if (name == "voices")     return std::make_unique<PitchDisplay> (style, true);
     if (name == "reduction")  return std::make_unique<ReductionDisplay> (style);
     if (name == "tuner")      return std::make_unique<TunerDisplay> (style);
     if (name == "space")      return std::make_unique<SpaceDisplay> (style);
-    return {};
+    return makeLiveDisplay (info, style, std::move (source));
 }
 
 } // namespace root

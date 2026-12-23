@@ -1,13 +1,11 @@
 #pragma once
 
-#include "PitchEditor.h"
-#include "Rack.h"
-#include "ViewSwitch.h"
+#include "View.h"
 
 namespace root
 {
 
-/** Every take recorded on the selected track, one under the other and in line with the timeline above.
+/** Every take recorded on the selected track, one under the other.
     Drag across the best part of one to use it. */
 class TakeList : public juce::Component,
                  public juce::SettableTooltipClient,
@@ -34,7 +32,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     const Track* getTrack() const    { return c.session.getProject().findTrack (c.view.selectedTrack); }
-    int left() const                 { return c.view.lanesLeft; }
+    int left() const                 { return kNames; }
+    static constexpr int kNames = 236;
     float xFor (double time) const   { return (float) left() + (float) ((time - c.view.scrollSeconds) * c.view.pixelsPerSecond); }
     double timeAt (int x) const      { return c.view.scrollSeconds + (x - left()) / c.view.pixelsPerSecond; }
     Hit findHit (juce::Point<int>) const;
@@ -46,29 +45,8 @@ private:
     Context c;
     int scrollY = 0, playheadX = -1, shownTrack = 0;
     double seenScroll = -1.0, seenZoom = 0.0;
-    int seenLeft = 0;
     Hit hovered, pressed;
     juce::Range<double> brush;
-};
-
-/** The vocal module: its strip of machines, the pitch editor and the takes, one at a time. */
-class Echo : public juce::Component
-{
-public:
-    explicit Echo (Context context);
-
-    /** The buttons that switch between the views, for the row of tabs. */
-    juce::Component& getSwitch()    { return buttons; }
-    void showView (int view);
-    bool handleKey (const juce::KeyPress& key)    { return pitch.isVisible() && pitch.handleKey (key); }
-
-    void resized() override;
-
-private:
-    Rack strip;
-    PitchEditor pitch;
-    TakeList takes;
-    ViewSwitch buttons;
 };
 
 } // namespace root
