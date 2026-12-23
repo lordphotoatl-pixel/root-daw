@@ -1,5 +1,6 @@
 #include "MacWindow.h"
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <QuartzCore/QuartzCore.h>
 
 namespace root::mac
@@ -29,6 +30,17 @@ void roundCorners (juce::Component& component, float radius)
 void darkenTitleBar (juce::Component& component)
 {
     [windowOf (component) setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
+}
+
+void askForInputs (std::function<void (bool)> then)
+{
+    const auto status = [AVCaptureDevice authorizationStatusForMediaType: AVMediaTypeAudio];
+    if (status != AVAuthorizationStatusNotDetermined)
+        return then (status == AVAuthorizationStatusAuthorized);
+    [AVCaptureDevice requestAccessForMediaType: AVMediaTypeAudio completionHandler: ^(BOOL allowed)
+    {
+        juce::MessageManager::callAsync ([then, allowed] { then (allowed); });
+    }];
 }
 
 } // namespace root::mac

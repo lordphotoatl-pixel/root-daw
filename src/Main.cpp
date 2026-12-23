@@ -171,13 +171,21 @@ public:
         const bool firstTime = ! plugins.existsAsFile();
         PluginStore::get().open (plugins);
 
-        const auto saved = settings->getXmlValue ("audioDevice");
-        const auto error = devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
-
+       #if JUCE_MAC
         window = std::make_unique<RootWindow> (devices, *settings);
-        if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
-            window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
-                                         + (error.isNotEmpty() ? "\n" + error : juce::String()));
+        mac::askForInputs ([this] (bool allowed)
+        {
+            if (window == nullptr)
+                return;
+            sayIfNoDevice (initialiseDevices());
+            if (! allowed)
+                window->view->showMessage ("macOS isn't letting Root hear your inputs, so recordings would be silent.\nAllow it in System Settings, Privacy & Security, Microphone.");
+        });
+       #else
+        const auto error = initialiseDevices();
+        window = std::make_unique<RootWindow> (devices, *settings);
+        sayIfNoDevice (error);
+       #endif
         anotherInstanceStarted (commandLine);
         if (firstTime)
             PluginStore::get().scan (false);
@@ -209,6 +217,19 @@ public:
     }
 
 private:
+    juce::String initialiseDevices()
+    {
+        const auto saved = settings->getXmlValue ("audioDevice");
+        return devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
+    }
+
+    void sayIfNoDevice (const juce::String& error)
+    {
+        if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
+            window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
+                                         + (error.isNotEmpty() ? "\n" + error : juce::String()));
+    }
+
     Theme theme;
     juce::AudioDeviceManager devices;
     std::unique_ptr<juce::PropertiesFile> settings;

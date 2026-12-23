@@ -289,7 +289,8 @@ void testAudioUnits (const juce::File& parent)
     const auto folder = parent.getChildFile ("Units");
     folder.createDirectory();
     auto& store = PluginStore::get();
-    store.open (folder.getChildFile ("plugins.xml"));
+    const auto app = juce::SystemStats::getEnvironmentVariable ("ROOT_APP", {});    // to try it with the real program
+    store.open (folder.getChildFile ("plugins.xml"), app.isNotEmpty() ? juce::File (app) : juce::File::getSpecialLocation (juce::File::currentExecutableFile));
     store.findAudioUnits = true;
     const auto scan = [&]
     {

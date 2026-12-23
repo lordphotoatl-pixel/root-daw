@@ -17,11 +17,15 @@ plutil -p /Applications/Root.app/Contents/Info.plist
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 auval -v aufx Rbrg Root > "$out/auval.log" 2>&1 || { tail -40 "$out/auval.log"; echo "The Audio Unit doesn't pass Apple's own check"; exit 1; }
 
-ask() { osascript -e "tell application \"System Events\" to tell process \"Root\" to $1"; }
+ask() { osascript -e 'tell application "Root" to activate' ; osascript -e "tell application \"System Events\" to tell process \"Root\" to $1"; }
 picture() { screencapture -x "$out/$1.png"; }
 running() { pgrep -xq Root || { echo "Root closed by itself"; cat ~/Library/Logs/DiagnosticReports/Root* 2>/dev/null | head -80; exit 1; }; }
 open /Applications/Root.app
 sleep 12
+running
+picture mac-first-start    # it asks for the microphone, with its window open behind
+osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' || echo "Couldn't press Allow"
+sleep 5
 running
 picture mac-start
 ask "get {name, position, size} of windows"

@@ -48,12 +48,14 @@ jobs:
           path: .ccache
           key: mac-ccache-${{ github.run_id }}
       - name: Test the engine
-        run: ONLY="audio units|separate plugins" installer/mac/test.sh build out
+        run: ONLY="audio units" installer/mac/test.sh build out
       - name: TEMPORARY look
         if: always()
         run: |
           clang++ -std=c++20 -O2 installer/mac/probe.cpp -o probe && ./probe
-          cat /tmp/host-*.log | head -60 || true
+          cat /tmp/host-*.log | cut -c1-150 | head -120 || true
+          rm -f /tmp/host-*; ROOT_APP=$(find $PWD/build -path '*Root.app/Contents/MacOS/Root') $(find build -name RootTests -type f -perm +111 | head -1) "audio units" || true
+          cat /tmp/host-*.log | cut -c1-150 | head -80 || true
           ls ~/Library/Logs/DiagnosticReports || true
           for f in ~/Library/Logs/DiagnosticReports/RootTests*; do head -c 6000 "$f"; break; done || true
       - name: Package

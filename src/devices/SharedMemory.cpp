@@ -16,7 +16,7 @@
  #include <unistd.h>
 #endif
 #if JUCE_MAC
- #include <sys/event.h>
+ #include <sys/select.h>
 #endif
 
 namespace root
@@ -166,7 +166,7 @@ SharedMemory::~SharedMemory()
 
 #if JUCE_MAC
 
-// A Mac can't wait for a semaphore for a limited time, so the signal is a named pipe there, with a queue that wakes on it.
+// A Mac can't wait for a semaphore for a limited time, so the signal is a named pipe there. (A kqueue would do too, but now and then it sleeps through a write.)
 static juce::String pipePath (const juce::String& name)
 {
     char folder[PATH_MAX] {};
@@ -191,18 +191,13 @@ std::unique_ptr<SharedSignal> SharedSignal::open (const juce::String& name)
 {
     std::unique_ptr<SharedSignal> result (new SharedSignal());
     result->pipe = ::open (pipePath (name).toRawUTF8(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    result->queue = kqueue();
-    struct kevent wanted;
-    EV_SET (&wanted, result->pipe, EVFILT_READ, EV_ADD, 0, 0, nullptr);
-    if (result->pipe < 0 || result->queue < 0 || kevent (result->queue, &wanted, 1, nullptr, 0, nullptr) != 0)
+    if (result->pipe < 0 || result->pipe >= FD_SETSIZE)
         return nullptr;
     return result;
 }
 
 SharedSignal::~SharedSignal()
 {
-    if (queue >= 0)
-        close (queue);
     if (pipe >= 0)
         close (pipe);
     if (ownName.isNotEmpty())
@@ -224,8 +219,10 @@ bool SharedSignal::wait (double milliseconds) noexcept
         timespec time {};
         time.tv_sec = (time_t) (left / 1000.0);
         time.tv_nsec = (long) ((left - 1000.0 * (double) time.tv_sec) * 1.0e6);
-        struct kevent event;
-        const int count = kevent (queue, nullptr, 0, &event, 1, &time);
+        fd_set wanted;
+        FD_ZERO (&wanted);
+        FD_SET (pipe, &wanted);
+        const int count = pselect (pipe + 1, &wanted, nullptr, nullptr, &time, nullptr);
         if (count > 0)
         {
             char all[64];

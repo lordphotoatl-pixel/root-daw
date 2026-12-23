@@ -1,4 +1,6 @@
 #include "RemotePlugin.h"
+#include <execinfo.h>
+#include <csignal>
 
 namespace root
 {
@@ -366,11 +368,14 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
         if (id.isEmpty() || memory == nullptr || fromRoot == nullptr || toRoot == nullptr || ! connectToPipe (pipeName (id), -1))
             juce::Process::terminate();
         if (true) { FILE* f = fopen (("/tmp/host-" + juce::String (juce::Time::getHighResolutionTicks()) + ".log").toRawUTF8(), "w"); setvbuf (f, nullptr, _IONBF, 0); tmpLog = f; }
+        atexit ([] { fprintf (tmpLog, "exit\n"); void* all[64]; backtrace_symbols_fd (all, backtrace (all, 64), fileno (tmpLog)); });
+        for (const int crash : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP, SIGPIPE, SIGTERM })
+            std::signal (crash, [] (int which) { fprintf (tmpLog, "signal %d\n", which); void* all[64]; backtrace_symbols_fd (all, backtrace (all, 64), fileno (tmpLog)); _exit (1); });
         fprintf (tmpLog, "opened id=%s mem=%d a=%d b=%d\n", id.toRawUTF8(), memory != nullptr, fromRoot != nullptr, toRoot != nullptr);
         exchange = static_cast<PluginExchange*> (memory->data());
         juce::addDefaultFormatsToManager (formats);
         startThread();
-        sendMessage (compose (Say::hello));
+        fprintf (tmpLog, "said hello %d\n", (int) sendMessage (compose (Say::hello)));
     }
 
     ~Host() override
@@ -386,9 +391,10 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
     }
 
     void connectionMade() override {}
-    void connectionLost() override {}
+    void connectionLost() override { fprintf (tmpLog, "connection lost\n"); }
     void messageReceived (const juce::MemoryBlock& message) override
     {
+        fprintf (tmpLog, "received %d\n", (int) message.getSize());
         juce::MessageManager::callAsync ([this, message] { handle (message); });
     }
 

@@ -116,6 +116,7 @@ target_sources(Root PRIVATE
 
 if(APPLE)
     target_sources(Root PRIVATE src/ui/MacWindow.mm)
+    target_link_libraries(Root PRIVATE "-framework AVFoundation")
 endif()
 target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
