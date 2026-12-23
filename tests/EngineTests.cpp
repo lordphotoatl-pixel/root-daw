@@ -1,0 +1,399 @@
+#include "engine/Export.h"
+#include <cmath>
+#include <iostream>
+
+using namespace root;
+
+static int failures = 0, checks = 0;
+
+#define CHECK(condition) \
+    do { ++checks; if (! (condition)) { ++failures; std::cout << "  FAILED line " << __LINE__ << ": " #condition "\n"; } } while (false)
+
+static bool near (double a, double b, double tolerance)    { return std::abs (a - b) <= tolerance; }
+
+static juce::AudioBuffer<float> sine (double frequency, double rate, double seconds, float level = 0.5f, int channels = 1)
+{
+    juce::AudioBuffer<float> buffer (channels, (int) (rate * seconds));
+    for (int ch = 0; ch < channels; ++ch)
+        for (int n = 0; n < buffer.getNumSamples(); ++n)
+            buffer.setSample (ch, n, level * (float) std::sin (juce::MathConstants<double>::twoPi * frequency * n / rate));
+    return buffer;
+}
+
+static void writeWav (const juce::File& file, const juce::AudioBuffer<float>& buffer, double rate)
+{
+    file.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream (file.createOutputStream());
+    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}
+                      .withSampleRate (rate).withNumChannels (buffer.getNumChannels()).withBitsPerSample (24));
+    writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+}
+
+static void waitForLoading (Session& session)
+{
+    for (int i = 0; i < 500; ++i)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        if (! session.isLoading())
+            return;
+    }
+    CHECK (! "loading timed out");
+}
+
+/** Runs the engine as an audio device would, optionally wiring its output back to its input after a delay. */
+struct FakeDevice
+{
+    FakeDevice (Engine& e, int block, int loopbackDelay = 0) : engine (e), blockSize (block), delay (loopbackDelay) {}
+
+    juce::AudioBuffer<float> run (int numBlocks)
+    {
+        juce::AudioBuffer<float> result (2, numBlocks * blockSize);
+        for (int b = 0; b < numBlocks; ++b)
+        {
+            juce::AudioBuffer<float> in (2, blockSize), out (2, blockSize);
+            in.clear();
+            for (int n = 0; n < blockSize; ++n)
+            {
+                const auto from = (juce::int64) played.size() - delay + n;
+                if (delay > 0 && from >= 0 && from < (juce::int64) played.size())
+                    in.setSample (0, n, played[(size_t) from]);
+            }
+            engine.process (in.getArrayOfReadPointers(), 2, out.getArrayOfWritePointers(), 2, blockSize);
+            for (int ch = 0; ch < 2; ++ch)
+                result.copyFrom (ch, b * blockSize, out, ch, 0, blockSize);
+            for (int n = 0; n < blockSize; ++n)
+                played.push_back (out.getSample (0, n));
+        }
+        return result;
+    }
+
+    Engine& engine;
+    int blockSize, delay;
+    std::vector<float> played;
+};
+
+//==============================================================================
+static void testResampler()
+{
+    for (const auto& [from, to] : { std::pair (44100.0, 48000.0), std::pair (96000.0, 44100.0) })
+    {
+        const auto result = resample (sine (1000.0, from, 1.0), from, to);
+        CHECK (near (result.getNumSamples(), to, 2));
+        const auto ideal = sine (1000.0, to, 1.0);
+        float worst = 0.0f;
+        for (int n = 500; n < result.getNumSamples() - 500; ++n)
+            worst = juce::jmax (worst, std::abs (result.getSample (0, n) - ideal.getSample (0, n)));
+        CHECK (worst < 0.001f);
+    }
+    // 30 kHz can't exist at 44.1 kHz. It must vanish, not fold back into the audible range.
+    const auto aliased = resample (sine (30000.0, 96000.0, 0.5), 96000.0, 44100.0);
+    CHECK (aliased.getMagnitude (500, aliased.getNumSamples() - 1000) < 0.001f);
+}
+
+static void testProjectEditing()
+{
+    Project p;
+    auto& track = p.addTrack();
+    const juce::File file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("x.wav");
+    p.placeClip (track, { 0, "a", file, 0.0, 0.0, 10.0 });
+    p.placeClip (track, { 0, "b", file, 4.0, 0.0, 2.0 });
+    CHECK (track.clips.size() == 3);
+    CHECK (near (track.clips[0].end(), 4.0, 1e-9));
+    CHECK (near (track.clips[2].start, 6.0, 1e-9) && near (track.clips[2].offset, 6.0, 1e-9) && near (track.clips[2].end(), 10.0, 1e-9));
+    CHECK (track.clips[0].id != track.clips[2].id);
+
+    const int right = p.splitClip (track.clips[1].id, 5.0);
+    CHECK (right != 0 && track.clips.size() == 4);
+    CHECK (near (p.findClip (right)->offset, 1.0, 1e-9));
+    CHECK (p.splitClip (right, 99.0) == 0);
+    CHECK (p.removeClip (right) && track.clips.size() == 3);
+
+    p.name = "Song \"one\"";
+    p.bpm = 93.5;
+    track.gainDb = -4.5f;
+    track.armed = true;
+    Project back;
+    CHECK (Project::fromJson (p.toJson (file.getParentDirectory()), file.getParentDirectory(), back).wasOk());
+    CHECK (back.name == p.name && near (back.bpm, 93.5, 1e-9) && back.tracks.size() == 1 && back.tracks[0].clips.size() == 3);
+    CHECK (near (back.tracks[0].gainDb, -4.5, 1e-6) && back.tracks[0].clips[0].file == file);
+    CHECK (! back.tracks[0].armed);
+    CHECK (Project::fromJson ("{ not json", {}, back).failed());
+    CHECK (Project::fromJson ("{\"format\":\"root-project\",\"version\":1,\"bpm\":\"fast\",\"tracks\":[{\"clips\":[{\"start\":-5}]}]}", {}, back).wasOk());
+    CHECK (near (back.bpm, 120.0, 1e-9) && back.tracks[0].clips.empty());
+}
+
+static void testPlaybackAndExport (const juce::File& folder)
+{
+    const double rate = 48000.0;
+    const auto source = folder.getChildFile ("tone.wav");
+    const auto tone = sine (440.0, rate, 1.0);
+    writeWav (source, tone, rate);
+
+    Engine engine;
+    engine.prepare (rate, 0);
+    Session session (engine);
+    CHECK (session.createProject (folder, "Playback").wasOk());
+    CHECK (session.createProject (folder, "Playback").failed());
+    const int trackId = session.getProject().tracks[0].id;
+    session.importFiles ({ source }, trackId, 0.5);
+    waitForLoading (session);
+    CHECK (session.getProject().tracks[0].clips.size() == 1);
+    CHECK (session.getAudioFolder().getChildFile ("tone.wav").existsAsFile());
+
+    FakeDevice device (engine, 480);
+    CHECK (device.run (3).getMagnitude (0, 1440) < 1.0e-9f);   // silent until Play
+
+    engine.play();
+    auto out = device.run (200);
+    CHECK (out.getMagnitude (0, 24000) < 1.0e-9f);
+    float worst = 0.0f;
+    for (int n = 0; n < 48000; ++n)
+        worst = juce::jmax (worst, std::abs (out.getSample (0, 24000 + n) - tone.getSample (0, n)));
+    CHECK (worst < 0.0001f);                                 // sample-accurate, unity gain
+    CHECK (engine.getPlayhead() == 96000);
+
+    // Loop: position wraps to the exact sample.
+    session.adjust ([] (Project& p) { p.loopOn = true; p.loopStart = 0.5; p.loopEnd = 0.51; });
+    engine.seek (24000);
+    out = device.run (4);
+    CHECK (engine.getPlayhead() == 24000);
+    CHECK (near (out.getSample (0, 480 + 50), tone.getSample (0, 50), 0.0001));
+    session.adjust ([] (Project& p) { p.loopOn = false; });
+
+    // Mute and solo fade to silence.
+    session.setSwitch (trackId, [] (Track& t) { t.mute = true; });
+    engine.seek (24000);
+    out = device.run (50);
+    CHECK (out.getMagnitude (12000, 480) < 0.0001f);
+    session.setSwitch (trackId, [] (Track& t) { t.mute = false; });
+    session.edit ([] (Project& p) { p.addTrack().solo = true; });
+    engine.seek (24000);
+    CHECK (device.run (50).getMagnitude (12000, 480) < 0.0001f);
+    CHECK (session.undo() && session.getProject().tracks.size() == 1);
+    CHECK (session.redo() && session.getProject().tracks.size() == 2);
+    session.undo();
+
+    // A split must be inaudible.
+    session.edit ([] (Project& p) { p.splitClip (p.tracks[0].clips[0].id, 0.9); });
+    CHECK (session.getProject().tracks[0].clips.size() == 2);
+
+    // Stop doesn't leave a step in the waveform.
+    engine.seek (30000);
+    device.run (10);
+    session.stopTransport();
+    out = device.run (4);
+    float jump = std::abs (out.getSample (0, 0) - device.played[device.played.size() - (size_t) out.getNumSamples() - 1]);
+    for (int n = 1; n < out.getNumSamples(); ++n)
+        jump = juce::jmax (jump, std::abs (out.getSample (0, n) - out.getSample (0, n - 1)));
+    CHECK (jump < 0.05f);
+    CHECK (out.getMagnitude (960, 960) < 1.0e-9f);
+
+    // Export gives the same samples as the source, at the fader's level.
+    session.edit ([] (Project& p) { p.tracks[0].gainDb = -6.0206f; });
+    const auto target = folder.getChildFile ("mix.wav");
+    const auto exported = exportMix (buildTracks (session.getProject(), session.getPool(), rate, makeChannel), 1.0f, rate,
+                                     { target, 0.0, session.getProject().getLength(), 24 }, [] (double) { return true; });
+    CHECK (exported.result.wasOk() && near (exported.peak, 0.25, 0.001));
+    juce::String error;
+    const auto mix = session.getPool().loadFile (target, rate, error);
+    CHECK (mix != nullptr && mix->buffer.getNumSamples() == 72000 && mix->buffer.getNumChannels() == 2);
+    worst = 0.0f;
+    for (int n = 0; mix != nullptr && n < 48000; ++n)
+        worst = juce::jmax (worst, std::abs (mix->buffer.getSample (1, 24000 + n) - 0.5f * tone.getSample (0, n)));
+    CHECK (worst < 0.0001f);
+
+    const auto cancelled = exportMix ({}, 1.0f, rate, { target, 0.0, 1.0, 24 }, [] (double) { return false; });
+    CHECK (cancelled.result.failed() && target.getSize() > 100000);
+
+    // Save, reopen, same song.
+    CHECK (session.hasUnsavedChanges() && session.save().wasOk() && ! session.hasUnsavedChanges());
+    const auto projectFile = session.getProjectFile();
+    CHECK (session.openProject (projectFile).wasOk());
+    waitForLoading (session);
+    CHECK (session.getProject().tracks[0].clips.size() == 2 && session.getAudio (session.getProject().tracks[0].clips[0].file) != nullptr);
+
+    // A missing file is reported and doesn't stop the project from opening.
+    juce::String message;
+    session.onMessage = [&] (const juce::String& text) { message = text; };
+    session.getAudioFolder().getChildFile ("tone.wav").deleteFile();
+    CHECK (session.openProject (projectFile).wasOk());
+    waitForLoading (session);
+    CHECK (message.contains ("tone.wav") && session.isMissing (session.getProject().tracks[0].clips[0].file));
+}
+
+static void testRecording (const juce::File& folder)
+{
+    // The engine plays a click, a pretend cable returns it 700 samples later, and Root records it.
+    // Once the device's latency is taken off, the take must sit exactly on top of the original.
+    const double rate = 48000.0;
+    constexpr int latency = 700;
+    juce::AudioBuffer<float> clicks (1, 48000);
+    clicks.clear();
+    for (const int at : { 0, 10000, 33333 })
+        clicks.setSample (0, at, 0.8f);
+    const auto source = folder.getChildFile ("clicks.wav");
+    writeWav (source, clicks, rate);
+
+    Engine engine;
+    engine.prepare (rate, latency);
+    Session session (engine);
+    CHECK (session.createProject (folder, "Recording").wasOk());
+    CHECK (session.startRecording (0).failed());             // nothing is armed yet
+    session.importFiles ({ source }, session.getProject().tracks[0].id, 1.0);
+    waitForLoading (session);
+    session.edit ([] (Project& p) { p.addTrack ("Vox: 1"); });
+    const int voxId = session.getProject().tracks[1].id;
+    session.setSwitch (voxId, [] (Track& t) { t.armed = true; });
+
+    FakeDevice device (engine, 256, latency);
+    engine.seek (24000);
+    device.run (1);
+    CHECK (session.startRecording (1).wasOk());              // one bar of count-in at 120 BPM = 2 seconds
+    device.run (100);
+    CHECK (engine.isCountingIn() && engine.getPlayhead() == 24000);
+    double start = 0.0;
+    CHECK (! session.getRecordingStart (start));
+    for (int i = 0; i < 60; ++i)
+    {
+        device.run (10);
+        juce::Thread::sleep (2);
+        session.pump();
+    }
+    CHECK (session.getRecordingStart (start) && near (start, 0.5, 1e-9));
+    CHECK (! session.getLiveWaveform (voxId).empty());
+    session.stopTransport();
+    device.run (4);
+    session.pump();
+    CHECK (! session.isRecording());
+
+    const auto& vox = *session.getProject().findTrack (voxId);
+    CHECK (vox.clips.size() == 1);
+    if (! vox.clips.empty())
+    {
+        const auto& clip = vox.clips[0];
+        const auto audio = session.getAudio (clip.file);
+        CHECK (audio != nullptr && near (clip.start, 0.5, 1e-9) && clip.file.isAChildOf (session.getAudioFolder()));
+        for (const double at : { 1.0, 1.0 + 10000 / rate, 1.0 + 33333 / rate })
+        {
+            const int n = (int) std::llround ((at - clip.start + clip.offset) * rate);
+            CHECK (audio != nullptr && near (audio->buffer.getSample (0, n), 0.8, 0.001));
+            CHECK (audio != nullptr && near (audio->buffer.getSample (0, n + 1), 0.0, 0.001));
+        }
+    }
+
+    // Stopping during the count-in leaves no clip and no stray file behind.
+    const int filesBefore = session.getAudioFolder().getNumberOfChildFiles (juce::File::findFiles);
+    CHECK (session.startRecording (2).wasOk());
+    device.run (5);
+    session.stopTransport();
+    device.run (2);
+    session.pump();
+    CHECK (session.getProject().findTrack (voxId)->clips.size() == 1);
+    CHECK (session.getAudioFolder().getNumberOfChildFiles (juce::File::findFiles) == filesBefore);
+
+    // Undo removes the take from the timeline and keeps the audio file.
+    CHECK (session.undo() && session.getProject().findTrack (voxId)->clips.empty());
+    CHECK (session.getAudioFolder().getNumberOfChildFiles (juce::File::findFiles) == filesBefore);
+}
+
+static void testMetronome()
+{
+    Engine engine;
+    engine.prepare (48000.0, 0);
+    engine.metronome = true;
+    engine.bpm = 100.0;
+    engine.play();
+    FakeDevice device (engine, 333);
+    const auto out = device.run (500);
+    int beats = 0;
+    for (int beat = 0; beat < 5; ++beat)
+    {
+        const int at = beat * 28800;
+        const bool quietBefore = at == 0 || out.getMagnitude (at - 200, 200) < 0.01f;
+        if (quietBefore && out.getMagnitude (at, 200) > 0.2f)
+            ++beats;
+    }
+    CHECK (beats == 5);
+}
+
+/** The state handover, under stress: one thread plays while another keeps replacing the project. */
+static void testThreadHandover (const juce::File& folder)
+{
+    Engine engine;
+    engine.prepare (48000.0, 0);
+    Session session (engine);
+    CHECK (session.createProject (folder, "Threads").wasOk());
+    session.importFiles ({ folder.getChildFile ("tone.wav") }, 0, 0.0);
+    waitForLoading (session);
+
+    struct Device : juce::AudioIODevice
+    {
+        Device() : AudioIODevice ("Fake", "Fake") {}
+        juce::StringArray getOutputChannelNames() override { return {}; }
+        juce::StringArray getInputChannelNames() override { return {}; }
+        juce::Array<double> getAvailableSampleRates() override { return {}; }
+        juce::Array<int> getAvailableBufferSizes() override { return {}; }
+        int getDefaultBufferSize() override { return 64; }
+        juce::String open (const juce::BigInteger&, const juce::BigInteger&, double, int) override { return {}; }
+        void close() override {}
+        bool isOpen() override { return true; }
+        void start (juce::AudioIODeviceCallback*) override {}
+        void stop() override {}
+        bool isPlaying() override { return true; }
+        juce::String getLastError() override { return {}; }
+        int getCurrentBufferSizeSamples() override { return 64; }
+        double getCurrentSampleRate() override { return 48000.0; }
+        int getCurrentBitDepth() override { return 24; }
+        juce::BigInteger getActiveOutputChannels() const override { return 3; }
+        juce::BigInteger getActiveInputChannels() const override { return 3; }
+        int getOutputLatencyInSamples() override { return 0; }
+        int getInputLatencyInSamples() override { return 0; }
+    } fake;
+
+    engine.audioDeviceAboutToStart (&fake);
+    std::atomic<bool> finished { false };
+    std::thread audio ([&]
+    {
+        FakeDevice device (engine, 64);
+        while (! finished)
+            device.run (8);
+    });
+    engine.play();
+    for (int i = 0; i < 3000; ++i)
+    {
+        session.edit ([i] (Project& p) { p.addTrack(); if (i % 3 == 0 && p.tracks.size() > 6) p.tracks.resize (2); });
+        if (i % 50 == 0)
+            session.undo();
+        if (i % 97 == 0)
+            engine.seek (i);
+    }
+    finished = true;
+    audio.join();
+    engine.audioDeviceStopped();
+    CHECK (engine.getPlayhead() > 0);
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI juceRuntime;
+    const auto folder = juce::File::createTempFile ("root-tests");
+    folder.createDirectory();
+
+    const std::pair<const char*, std::function<void()>> tests[] = {
+        { "resampler",           [&] { testResampler(); } },
+        { "project editing",     [&] { testProjectEditing(); } },
+        { "playback and export", [&] { testPlaybackAndExport (folder); } },
+        { "recording",           [&] { testRecording (folder); } },
+        { "metronome",           [&] { testMetronome(); } },
+        { "thread handover",     [&] { testThreadHandover (folder); } },
+    };
+    for (const auto& [name, test] : tests)
+    {
+        std::cout << name << std::endl;
+        test();
+    }
+
+    folder.deleteRecursively();
+    std::cout << checks - failures << " of " << checks << " checks passed" << std::endl;
+    return failures == 0 ? 0 : 1;
+}

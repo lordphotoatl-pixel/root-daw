@@ -1,0 +1,64 @@
+#pragma once
+
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <map>
+#include <memory>
+#include <vector>
+
+namespace root
+{
+
+/** Min/max overview of a file, so long waveforms draw quickly at any zoom. */
+class PeakCache
+{
+public:
+    static constexpr int kBase = 256;   // samples per entry in the finest level
+    static constexpr int kFactor = 4;   // each level is this much coarser
+
+    void build (const juce::AudioBuffer<float>& buffer);
+
+    /** Lowest and highest sample in [start, end). Reads raw audio when zoomed right in. */
+    juce::Range<float> getRange (const juce::AudioBuffer<float>& buffer, juce::int64 start, juce::int64 end) const;
+
+private:
+    std::vector<std::vector<juce::Range<float>>> levels;
+};
+
+/** One audio file, decoded into memory at the engine's sample rate. Immutable once loaded. */
+struct AudioData
+{
+    juce::File file;
+    juce::AudioBuffer<float> buffer;
+    PeakCache peaks;
+    double sampleRate = 0.0;
+
+    double getLengthSeconds() const   { return sampleRate > 0.0 ? buffer.getNumSamples() / sampleRate : 0.0; }
+};
+
+using AudioDataPtr = std::shared_ptr<const AudioData>;
+
+/** Band-limited (windowed-sinc) sample-rate conversion. Offline use only. */
+juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, double sourceRate, double targetRate);
+
+/** Files the current project uses, keyed by path. Message thread only, except loadFile(). */
+class AudioPool
+{
+public:
+    AudioPool();
+
+    /** Decodes a file. Safe on any thread. On failure returns null and fills in the error. */
+    AudioDataPtr loadFile (const juce::File& file, double targetRate, juce::String& error) const;
+
+    AudioDataPtr get (const juce::File& file) const;
+    void put (const AudioDataPtr& data);
+    void clear()    { loaded.clear(); }
+
+    juce::String getWildcard() const    { return formats.getWildcardForAllFormats(); }
+    bool canRead (const juce::File& file) const;
+
+private:
+    mutable juce::AudioFormatManager formats;
+    std::map<juce::String, AudioDataPtr> loaded;
+};
+
+} // namespace root

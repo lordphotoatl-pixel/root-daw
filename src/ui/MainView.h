@@ -1,0 +1,71 @@
+#pragma once
+
+#include "Browser.h"
+#include "Launcher.h"
+#include "Mixer.h"
+#include "Timeline.h"
+#include "TransportBar.h"
+
+namespace root
+{
+
+/** The whole window: the launcher, or an open project. */
+class MainView : public juce::Component,
+                 public juce::DragAndDropContainer,
+                 private juce::FocusChangeListener,
+                 private juce::ChangeListener,
+                 private juce::Timer
+{
+public:
+    MainView (juce::AudioDeviceManager& devices, juce::PropertiesFile& settings);
+    ~MainView() override;
+
+    void openProject (const juce::File& file);
+    /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
+    void leaveProject (std::function<void()> action);
+    void showMessage (const juce::String& message);
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    class ExportPanel;
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    void globalFocusChanged (juce::Component*) override;
+    void showStage (bool projectOpen);
+    void togglePlay();
+    void toggleRecord();
+    bool save();
+    void chooseExport();
+    void startExport (double start, double end);
+    void showSettings();
+
+    juce::AudioDeviceManager& devices;
+    juce::PropertiesFile& settings;
+    Engine engine;
+    Session session { engine };
+    ViewState view;
+    Context context { engine, session, view, devices };
+
+    Launcher launcher { settings };
+    TransportBar transport { context };
+    Browser browser { context };
+    Timeline timeline { context };
+    Mixer mixer { context };
+    juce::StretchableLayoutManager columns, rows;
+    juce::StretchableLayoutResizerBar columnBar { &columns, 1, true }, rowBar { &rows, 1, false };
+    bool browserShown = true, mixerShown = true, wasRecording = false;
+
+    std::unique_ptr<ExportPanel> exportPanel;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::TooltipWindow tooltips { this, 500 };
+
+    juce::Label message;
+    int messageTicks = 0;
+};
+
+} // namespace root

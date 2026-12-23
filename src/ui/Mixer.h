@@ -1,0 +1,32 @@
+#pragma once
+
+#include "View.h"
+
+namespace root
+{
+
+class ChannelStrip;
+
+class Mixer : public juce::Component,
+              private juce::ChangeListener,
+              private juce::Timer
+{
+public:
+    explicit Mixer (Context context);
+    ~Mixer() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+
+    Context c;
+    juce::Viewport viewport;
+    juce::Component content;
+    std::vector<std::unique_ptr<ChannelStrip>> strips;
+    std::unique_ptr<ChannelStrip> master;
+};
+
+} // namespace root

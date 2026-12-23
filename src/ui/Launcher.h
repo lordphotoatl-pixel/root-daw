@@ -1,0 +1,38 @@
+#pragma once
+
+#include "Theme.h"
+
+namespace root
+{
+
+/** The first screen: start a project, open one, or go back to a recent one. */
+class Launcher : public juce::Component
+{
+public:
+    explicit Launcher (juce::PropertiesFile& settings);
+
+    std::function<void (const juce::File& folder, const juce::String& name)> onCreate;
+    std::function<void (const juce::File&)> onOpen;
+
+    void remember (const juce::File& project);
+    void refresh();
+    void showError (const juce::String& message);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    juce::File getProjectsFolder() const;
+    void chooseFolder();
+    void chooseProject();
+
+    juce::PropertiesFile& settings;
+    juce::Label newTitle { {}, "New project" }, recentTitle { {}, "Recent projects" }, folderLabel, error;
+    juce::TextEditor name;
+    juce::TextButton create { "Create project" }, change { "Change folder" }, open { "Open a project" };
+    juce::OwnedArray<juce::TextButton> recents;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> titleArea, moduleArea;
+};
+
+} // namespace root

@@ -1,0 +1,261 @@
+#include "Project.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace root
+{
+
+static constexpr std::array<juce::uint32, 8> kTrackColours {
+    0xffe5534b, 0xffee8a35, 0xffe2b93b, 0xff57b560, 0xff4a8fe0, 0xff9367d6, 0xffdc6aa0, 0xff3fa7a3
+};
+
+Track* Project::findTrack (int trackId)
+{
+    for (auto& track : tracks)
+        if (track.id == trackId)
+            return &track;
+    return nullptr;
+}
+
+const Track* Project::findTrack (int trackId) const
+{
+    return const_cast<Project*> (this)->findTrack (trackId);
+}
+
+Clip* Project::findClip (int clipId, Track** owner)
+{
+    for (auto& track : tracks)
+        for (auto& clip : track.clips)
+            if (clip.id == clipId)
+            {
+                if (owner != nullptr)
+                    *owner = &track;
+                return &clip;
+            }
+    return nullptr;
+}
+
+const Clip* Project::findClip (int clipId) const
+{
+    return const_cast<Project*> (this)->findClip (clipId);
+}
+
+Track& Project::addTrack (const juce::String& trackName)
+{
+    Track track;
+    track.id = nextId++;
+    track.name = trackName.isNotEmpty() ? trackName : "Track " + juce::String (tracks.size() + 1);
+    track.colour = kTrackColours[tracks.size() % kTrackColours.size()];
+    tracks.push_back (std::move (track));
+    return tracks.back();
+}
+
+void Project::placeClip (Track& track, Clip clip)
+{
+    clip.start = juce::jmax (0.0, clip.start);
+    if (clip.id == 0)
+        clip.id = nextId++;
+
+    std::vector<Clip> kept;
+    for (auto& other : track.clips)
+    {
+        if (other.id == clip.id)
+            continue;
+        if (other.end() <= clip.start || other.start >= clip.end())
+        {
+            kept.push_back (other);
+            continue;
+        }
+
+        if (clip.start - other.start >= kMinClip)
+        {
+            auto before = other;
+            before.length = clip.start - other.start;
+            before.fadeIn = juce::jmin (before.fadeIn, before.length);
+            before.fadeOut = 0.0;
+            kept.push_back (before);
+        }
+        if (other.end() - clip.end() >= kMinClip)
+        {
+            auto after = other;
+            if (clip.start - other.start >= kMinClip)
+                after.id = nextId++;
+            after.offset += clip.end() - other.start;
+            after.length = other.end() - clip.end();
+            after.start  = clip.end();
+            after.fadeIn = 0.0;
+            after.fadeOut = juce::jmin (after.fadeOut, after.length);
+            kept.push_back (after);
+        }
+    }
+    kept.push_back (std::move (clip));
+    std::sort (kept.begin(), kept.end(), [] (const Clip& a, const Clip& b) { return a.start < b.start; });
+    track.clips = std::move (kept);
+}
+
+bool Project::removeClip (int clipId)
+{
+    for (auto& track : tracks)
+    {
+        const auto before = track.clips.size();
+        std::erase_if (track.clips, [clipId] (const Clip& clip) { return clip.id == clipId; });
+        if (track.clips.size() != before)
+            return true;
+    }
+    return false;
+}
+
+int Project::splitClip (int clipId, double time)
+{
+    Track* track = nullptr;
+    auto* clip = findClip (clipId, &track);
+    if (clip == nullptr || time - clip->start < kMinClip || clip->end() - time < kMinClip)
+        return 0;
+
+    auto right = *clip;
+    right.id = nextId++;
+    right.start = time;
+    right.offset += time - clip->start;
+    right.length = clip->end() - time;
+    right.fadeIn = 0.0;
+    right.fadeOut = juce::jmin (right.fadeOut, right.length);
+
+    clip->length = time - clip->start;
+    clip->fadeOut = 0.0;
+    clip->fadeIn = juce::jmin (clip->fadeIn, clip->length);
+
+    const int newId = right.id;
+    placeClip (*track, std::move (right));
+    return newId;
+}
+
+double Project::getLength() const
+{
+    double length = 0.0;
+    for (const auto& track : tracks)
+        for (const auto& clip : track.clips)
+            length = juce::jmax (length, clip.end());
+    return length;
+}
+
+//==============================================================================
+juce::String Project::toJson (const juce::File& folder) const
+{
+    auto* top = new juce::DynamicObject();
+    const juce::var document (top);
+    top->setProperty ("format", "root-project");
+    top->setProperty ("version", 1);
+    top->setProperty ("name", name);
+    top->setProperty ("bpm", bpm);
+    top->setProperty ("beatsPerBar", beatsPerBar);
+    top->setProperty ("beatUnit", beatUnit);
+    top->setProperty ("loopOn", loopOn);
+    top->setProperty ("loopStart", loopStart);
+    top->setProperty ("loopEnd", loopEnd);
+    top->setProperty ("masterDb", masterDb);
+
+    juce::Array<juce::var> trackList;
+    for (const auto& track : tracks)
+    {
+        auto* t = new juce::DynamicObject();
+        t->setProperty ("name", track.name);
+        t->setProperty ("colour", juce::String::toHexString ((int) track.colour));
+        t->setProperty ("gainDb", track.gainDb);
+        t->setProperty ("pan", track.pan);
+        t->setProperty ("mute", track.mute);
+        t->setProperty ("solo", track.solo);
+        t->setProperty ("input", track.input);
+        t->setProperty ("stereoInput", track.stereoInput);
+        // Arm and monitor are left out on purpose: a project never opens ready to record or feed back.
+
+        juce::Array<juce::var> clipList;
+        for (const auto& clip : track.clips)
+        {
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("name", clip.name);
+            c->setProperty ("file", clip.file.isAChildOf (folder)
+                                       ? clip.file.getRelativePathFrom (folder).replaceCharacter ('\\', '/')
+                                       : clip.file.getFullPathName());
+            c->setProperty ("start", clip.start);
+            c->setProperty ("offset", clip.offset);
+            c->setProperty ("length", clip.length);
+            c->setProperty ("fadeIn", clip.fadeIn);
+            c->setProperty ("fadeOut", clip.fadeOut);
+            c->setProperty ("gainDb", clip.gainDb);
+            clipList.add (juce::var (c));
+        }
+        t->setProperty ("clips", clipList);
+        trackList.add (juce::var (t));
+    }
+    top->setProperty ("tracks", trackList);
+    return juce::JSON::toString (document);
+}
+
+static double readNumber (const juce::var& object, const char* key, double fallback, double low, double high)
+{
+    const auto value = object[key];
+    if (! (value.isDouble() || value.isInt() || value.isInt64()) || ! std::isfinite ((double) value))
+        return fallback;
+    return juce::jlimit (low, high, (double) value);
+}
+
+juce::Result Project::fromJson (const juce::String& text, const juce::File& folder, Project& result)
+{
+    juce::var document;
+    if (juce::JSON::parse (text, document).failed() || document["format"].toString() != "root-project")
+        return juce::Result::fail ("This is not a Root project, or the file is damaged.");
+    if ((int) document["version"] > 1)
+        return juce::Result::fail ("This project was saved by a newer version of Root.");
+
+    constexpr double longest = 24.0 * 3600.0;
+    Project project;
+    project.name        = document["name"].toString();
+    project.bpm         = readNumber (document, "bpm", 120.0, 20.0, 400.0);
+    project.beatsPerBar = (int) readNumber (document, "beatsPerBar", 4, 1, 32);
+    project.beatUnit    = juce::nextPowerOfTwo ((int) readNumber (document, "beatUnit", 4, 1, 32));
+    project.loopOn      = document["loopOn"];
+    project.loopStart   = readNumber (document, "loopStart", 0.0, 0.0, longest);
+    project.loopEnd     = readNumber (document, "loopEnd", 8.0, 0.0, longest);
+    project.masterDb    = (float) readNumber (document, "masterDb", 0.0, -100.0, 12.0);
+
+    if (const auto* trackList = document["tracks"].getArray())
+    {
+        for (const auto& t : *trackList)
+        {
+            auto& track = project.addTrack (t["name"].toString());
+            if (t["colour"].toString().isNotEmpty())
+                track.colour = (juce::uint32) t["colour"].toString().getHexValue32() | 0xff000000;
+            track.gainDb = (float) readNumber (t, "gainDb", 0.0, -100.0, 12.0);
+            track.pan    = (float) readNumber (t, "pan", 0.0, -1.0, 1.0);
+            track.mute   = t["mute"];
+            track.solo   = t["solo"];
+            track.input  = (int) readNumber (t, "input", 0, 0, 255);
+            track.stereoInput = t["stereoInput"];
+
+            if (const auto* clipList = t["clips"].getArray())
+            {
+                for (const auto& c : *clipList)
+                {
+                    Clip clip;
+                    clip.id      = project.nextId++;
+                    clip.name    = c["name"].toString();
+                    clip.file    = folder.getChildFile (c["file"].toString());   // an absolute path stays absolute
+                    clip.start   = readNumber (c, "start", 0.0, 0.0, longest);
+                    clip.offset  = readNumber (c, "offset", 0.0, 0.0, longest);
+                    clip.length  = readNumber (c, "length", 0.0, 0.0, longest);
+                    clip.fadeIn  = readNumber (c, "fadeIn", 0.0, 0.0, clip.length);
+                    clip.fadeOut = readNumber (c, "fadeOut", 0.0, 0.0, clip.length);
+                    clip.gainDb  = (float) readNumber (c, "gainDb", 0.0, -100.0, 24.0);
+                    if (clip.length > 0.0 && c["file"].toString().isNotEmpty())
+                        track.clips.push_back (std::move (clip));
+                }
+            }
+        }
+    }
+
+    result = std::move (project);
+    return juce::Result::ok();
+}
+
+} // namespace root

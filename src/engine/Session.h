@@ -1,0 +1,111 @@
+#pragma once
+
+#include "Engine.h"
+#include "Project.h"
+#include <map>
+#include <set>
+
+namespace root
+{
+
+/** Builds what the renderer needs from a project. Clips whose audio isn't loaded are skipped. */
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double sampleRate,
+                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor);
+std::shared_ptr<TrackChannel> makeChannel (const Track& track);
+
+/** The open project: editing, undo, files and recording. Message thread only.
+    Sends a change message whenever the project, or anything about its state, has changed. */
+class Session : public juce::ChangeBroadcaster,
+                private juce::Timer
+{
+public:
+    explicit Session (Engine& engine);
+    ~Session() override;
+
+    //==== Project files =======================================================
+    /** Creates <folder>/<name>/<name>.root with an Audio folder next to it. */
+    juce::Result createProject (const juce::File& parentFolder, const juce::String& name);
+    juce::Result openProject (const juce::File& file);
+    juce::Result save();
+    bool isOpen() const                      { return projectFile != juce::File(); }
+    bool hasUnsavedChanges() const           { return dirty; }
+    juce::File getProjectFile() const        { return projectFile; }
+    juce::File getAudioFolder() const        { return projectFile.getSiblingFile ("Audio"); }
+
+    //==== Editing =============================================================
+    const Project& getProject() const        { return project; }
+    /** Makes one undoable change. */
+    void edit (const std::function<void (Project&)>& change);
+    /** Call once when a drag starts, then adjust() while it moves: the whole drag is one undo step. */
+    void beginGesture()                      { pushUndo(); }
+    void adjust (const std::function<void (Project&)>& change);
+    /** Changes a switch such as mute, solo or arm. These aren't part of undo. */
+    void setSwitch (int trackId, const std::function<void (Track&)>& change);
+    bool undo();
+    bool redo();
+    /** Goes up with every change, so a drag can tell if something else edited the project underneath it. */
+    int getRevision() const                  { return revision; }
+    bool canUndo() const                     { return ! undoStack.empty(); }
+    bool canRedo() const                     { return ! redoStack.empty(); }
+
+    //==== Audio files =========================================================
+    /** Copies files into the project and adds them as clips. The first lands on trackId (0 = a new track). */
+    void importFiles (const juce::Array<juce::File>& files, int trackId, double time);
+    AudioDataPtr getAudio (const juce::File& file) const    { return pool.get (file); }
+    bool isMissing (const juce::File& file) const           { return missing.count (file.getFullPathName()) > 0; }
+    bool isLoading() const                                  { return jobsInFlight > 0; }
+    const AudioPool& getPool() const                        { return pool; }
+
+    //==== Recording ===========================================================
+    juce::Result startRecording (int countInBars);
+    void stopTransport();
+    bool isRecording() const                 { return activePass != nullptr; }
+    /** False if the pass isn't running yet, for example during the count-in. */
+    bool getRecordingStart (double& seconds) const;
+    const std::vector<float>& getLiveWaveform (int trackId);     // one peak per kLiveInterval
+    static constexpr double kLiveInterval = 1.0 / 30.0;
+
+    //==== Meters, refreshed 30 times a second =================================
+    struct Levels { float left = 0.0f, right = 0.0f, input = 0.0f; };
+    Levels getLevels (int trackId) const;
+    Levels getMasterLevels() const           { return masterLevels; }
+
+    /** Something the person should know about, such as a file that couldn't be read. */
+    std::function<void (const juce::String&)> onMessage;
+
+    /** Tests call this instead of waiting for the message loop. */
+    void pump()                              { timerCallback(); }
+
+private:
+    void timerCallback() override;
+    void changed();
+    void rebuild();
+    void pushUndo();
+    void restore (Project);
+    void resetFor (Project, const juce::File& file);
+    void loadProjectAudio();
+    void finishRecording();
+    void say (const juce::String& message) const    { if (onMessage) onMessage (message); }
+
+    Engine& engine;
+    AudioPool pool;
+    juce::ThreadPool loader { juce::ThreadPoolOptions{}.withNumberOfThreads (2) };
+    juce::TimeSliceThread diskThread { "Root disk writer" };
+
+    Project project;
+    juce::File projectFile;
+    bool dirty = false;
+    std::vector<Project> undoStack, redoStack;
+    std::map<int, std::shared_ptr<TrackChannel>> channels;
+    std::set<juce::String> missing;
+    int generation = 0, jobsInFlight = 0, revision = 0;
+
+    std::shared_ptr<RecordPass> activePass, finishingPass;
+    std::map<int, std::vector<float>> liveWaveforms;
+    std::map<int, Levels> levels;
+    Levels masterLevels;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (Session)
+};
+
+} // namespace root

@@ -1,0 +1,584 @@
+#include "Session.h"
+#include <cmath>
+
+namespace root
+{
+
+static juce::int64 toSamples (double seconds, double rate)    { return (juce::int64) std::llround (seconds * rate); }
+
+static void applySettings (const Track& track, TrackChannel& channel)
+{
+    channel.gain        = juce::Decibels::decibelsToGain (track.gainDb, -99.0f);
+    channel.pan         = track.pan;
+    channel.mute        = track.mute;
+    channel.solo        = track.solo;
+    channel.armed       = track.armed;
+    channel.monitor     = track.monitor;
+    channel.input       = track.input;
+    channel.stereoInput = track.stereoInput;
+}
+
+std::shared_ptr<TrackChannel> makeChannel (const Track& track)
+{
+    auto channel = std::make_shared<TrackChannel>();
+    applySettings (track, *channel);
+    return channel;
+}
+
+std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& pool, double rate,
+                                      const std::function<std::shared_ptr<TrackChannel> (const Track&)>& channelFor)
+{
+    std::vector<RenderTrack> result;
+    for (const auto& track : project.tracks)
+    {
+        RenderTrack renderTrack;
+        renderTrack.channel = channelFor (track);
+
+        // True where one clip carries straight on from another, as after a split. No fade is needed there.
+        const auto continues = [&] (const Clip& first, const Clip& second)
+        {
+            return first.file == second.file
+                    && std::abs (first.end() - second.start) < 1.0e-6
+                    && std::abs (first.offset + first.length - second.offset) < 1.0e-6;
+        };
+
+        for (size_t i = 0; i < track.clips.size(); ++i)
+        {
+            const auto& clip = track.clips[i];
+            auto data = pool.get (clip.file);
+            if (data == nullptr || std::abs (data->sampleRate - rate) > 0.01)
+                continue;
+
+            RenderClip out;
+            out.data    = data;
+            out.start   = toSamples (clip.start, rate);
+            out.length  = toSamples (clip.end(), rate) - out.start;
+            out.offset  = toSamples (clip.offset, rate);
+            out.gain    = juce::Decibels::decibelsToGain (clip.gainDb, -99.0f);
+            out.fadeIn  = toSamples (clip.fadeIn, rate);
+            out.fadeOut = toSamples (clip.fadeOut, rate);
+
+            // A 2 ms fade hides the click where a clip was cut in the middle of a sound.
+            const auto declick = juce::jmin (toSamples (0.002, rate), out.length / 2);
+            const bool joinsPrevious = i > 0 && continues (track.clips[i - 1], clip);
+            const bool joinsNext = i + 1 < track.clips.size() && continues (clip, track.clips[i + 1]);
+            const bool cutStart = out.offset > 0;
+            const bool cutEnd = out.offset + out.length < data->buffer.getNumSamples() - 1;
+            if (cutStart && ! joinsPrevious)  out.fadeIn  = juce::jmax (out.fadeIn, declick);
+            if (cutEnd && ! joinsNext)        out.fadeOut = juce::jmax (out.fadeOut, declick);
+            renderTrack.clips.push_back (std::move (out));
+        }
+        result.push_back (std::move (renderTrack));
+    }
+    return result;
+}
+
+//==============================================================================
+Session::Session (Engine& e) : engine (e)
+{
+    diskThread.startThread (juce::Thread::Priority::high);
+    juce::WeakReference<Session> weak (this);
+    engine.onSampleRateChanged = [weak]
+    {
+        if (auto* self = weak.get())
+        {
+            self->pool.clear();
+            self->loadProjectAudio();
+            self->rebuild();
+            self->sendChangeMessage();
+        }
+    };
+    startTimerHz (30);
+}
+
+Session::~Session()
+{
+    stopTimer();
+    engine.onSampleRateChanged = nullptr;
+    loader.removeAllJobs (true, 20000);
+    if (activePass != nullptr)
+        activePass->active = false;
+    engine.setState (std::make_unique<RenderState>());
+    engine.collectGarbage();
+}
+
+//==============================================================================
+void Session::resetFor (Project newProject, const juce::File& file)
+{
+    ++generation;
+    engine.stop();
+    engine.seek (0);
+    project = std::move (newProject);
+    projectFile = file;
+    undoStack.clear();
+    redoStack.clear();
+    channels.clear();
+    levels.clear();
+    liveWaveforms.clear();
+    missing.clear();
+    pool.clear();
+    dirty = false;
+    loadProjectAudio();
+    rebuild();
+    sendChangeMessage();
+}
+
+juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name)
+{
+    const auto safeName = juce::File::createLegalFileName (name.trim());
+    if (safeName.isEmpty())
+        return juce::Result::fail ("Give the project a name first.");
+
+    const auto folder = parentFolder.getChildFile (safeName);
+    if (folder.exists())
+        return juce::Result::fail ("There is already a folder called \"" + safeName + "\" there. Choose another name.");
+
+    if (const auto made = folder.getChildFile ("Audio").createDirectory(); made.failed())
+        return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
+
+    Project fresh;
+    fresh.name = name.trim();
+    fresh.addTrack();
+    resetFor (std::move (fresh), folder.getChildFile (safeName + ".root"));
+    return save();
+}
+
+juce::Result Session::openProject (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return juce::Result::fail (file.getFileName() + " could not be found. It may have been moved or deleted.");
+
+    Project loaded;
+    if (const auto result = Project::fromJson (file.loadFileAsString(), file.getParentDirectory(), loaded); result.failed())
+        return result;
+
+    resetFor (std::move (loaded), file);
+    return juce::Result::ok();
+}
+
+juce::Result Session::save()
+{
+    // Write next to the real file and swap it in, so a crash can't leave half a project behind.
+    juce::TemporaryFile temp (projectFile);
+    if (! temp.getFile().replaceWithText (project.toJson (projectFile.getParentDirectory()))
+         || ! temp.overwriteTargetFileWithTemporary())
+        return juce::Result::fail ("The project couldn't be saved. Check that the disk isn't full or read-only.");
+
+    dirty = false;
+    sendChangeMessage();
+    return juce::Result::ok();
+}
+
+//==============================================================================
+void Session::rebuild()
+{
+    const double rate = engine.getSampleRate();
+    engine.bpm         = project.bpm;
+    engine.beatsPerBar = project.beatsPerBar;
+    engine.beatUnit    = project.beatUnit;
+    engine.loopStart   = toSamples (project.loopStart, rate);
+    engine.loopEnd     = toSamples (project.loopEnd, rate);
+    engine.loopOn      = project.loopOn;
+    engine.masterGain  = juce::Decibels::decibelsToGain (project.masterDb, -99.0f);
+
+    auto state = std::make_unique<RenderState>();
+    std::map<int, std::shared_ptr<TrackChannel>> kept;
+    state->tracks = buildTracks (project, pool, rate, [&] (const Track& track)
+    {
+        auto& channel = channels[track.id];
+        if (channel == nullptr)
+            channel = makeChannel (track);
+        else
+            applySettings (track, *channel);
+        return kept[track.id] = channel;
+    });
+    channels = std::move (kept);
+    state->recording = activePass;
+    engine.setState (std::move (state));
+}
+
+void Session::changed()
+{
+    dirty = true;
+    ++revision;
+    rebuild();
+    sendChangeMessage();
+}
+
+void Session::pushUndo()
+{
+    undoStack.push_back (project);
+    if (undoStack.size() > 200)
+        undoStack.erase (undoStack.begin());
+    redoStack.clear();
+}
+
+void Session::edit (const std::function<void (Project&)>& change)
+{
+    pushUndo();
+    change (project);
+    changed();
+}
+
+void Session::adjust (const std::function<void (Project&)>& change)
+{
+    change (project);
+    changed();
+}
+
+void Session::setSwitch (int trackId, const std::function<void (Track&)>& change)
+{
+    if (auto* track = project.findTrack (trackId))
+    {
+        change (*track);
+        changed();
+    }
+}
+
+void Session::restore (Project older)
+{
+    // Undo is for edits. Leave the switches the way they are now.
+    for (auto& track : older.tracks)
+    {
+        if (const auto* now = project.findTrack (track.id))
+        {
+            track.mute = now->mute;
+            track.solo = now->solo;
+            track.armed = now->armed;
+            track.monitor = now->monitor;
+            track.input = now->input;
+            track.stereoInput = now->stereoInput;
+        }
+    }
+    older.nextId = juce::jmax (older.nextId, project.nextId);
+    project = std::move (older);
+    loadProjectAudio();
+    changed();
+}
+
+bool Session::undo()
+{
+    if (undoStack.empty() || isRecording())
+        return false;
+    auto older = std::move (undoStack.back());
+    undoStack.pop_back();
+    redoStack.push_back (project);
+    restore (std::move (older));
+    return true;
+}
+
+bool Session::redo()
+{
+    if (redoStack.empty() || isRecording())
+        return false;
+    auto newer = std::move (redoStack.back());
+    redoStack.pop_back();
+    undoStack.push_back (project);
+    restore (std::move (newer));
+    return true;
+}
+
+//==============================================================================
+void Session::loadProjectAudio()
+{
+    std::set<juce::String> wanted;
+    for (const auto& track : project.tracks)
+        for (const auto& clip : track.clips)
+            if (pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
+                wanted.insert (clip.file.getFullPathName());
+
+    if (wanted.empty())
+        return;
+
+    ++jobsInFlight;
+    juce::WeakReference<Session> weak (this);
+    const int asked = generation;
+    const double rate = engine.getSampleRate();
+    loader.addJob ([this, weak, asked, rate, wanted]
+    {
+        std::vector<AudioDataPtr> loaded;
+        juce::StringArray failed, errors;
+        for (const auto& path : wanted)
+        {
+            juce::String error;
+            if (auto data = pool.loadFile (juce::File (path), rate, error))
+                loaded.push_back (data);
+            else
+            {
+                failed.add (path);
+                errors.add (error);
+            }
+        }
+        juce::MessageManager::callAsync ([weak, asked, rate, loaded, failed, errors]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+            if (asked == self->generation && std::abs (rate - self->engine.getSampleRate()) < 0.01)
+            {
+                for (const auto& data : loaded)
+                    self->pool.put (data);
+                for (const auto& path : failed)
+                    self->missing.insert (path);
+                self->rebuild();
+                if (! errors.isEmpty())
+                    self->say (errors.joinIntoString ("\n"));
+            }
+            self->sendChangeMessage();
+        });
+    });
+}
+
+void Session::importFiles (const juce::Array<juce::File>& files, int trackId, double time)
+{
+    if (files.isEmpty() || ! isOpen())
+        return;
+
+    ++jobsInFlight;
+    sendChangeMessage();
+    juce::WeakReference<Session> weak (this);
+    const int asked = generation;
+    const double rate = engine.getSampleRate();
+    const auto folder = getAudioFolder();
+
+    loader.addJob ([this, weak, asked, rate, folder, files, trackId, time]
+    {
+        struct Imported { juce::String name; AudioDataPtr data; };
+        std::vector<Imported> imported;
+        juce::StringArray errors;
+
+        for (const auto& source : files)
+        {
+            juce::String error;
+            auto data = pool.loadFile (source, rate, error);
+            if (data == nullptr)
+            {
+                errors.add (error);
+                continue;
+            }
+            if (! source.isAChildOf (folder))
+            {
+                // Copy it in, so the project folder holds everything the song needs.
+                const auto copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
+                if (! folder.createDirectory() || ! source.copyFileTo (copy))
+                {
+                    errors.add (source.getFileName() + " couldn't be copied into the project. The disk may be full.");
+                    continue;
+                }
+                auto moved = std::make_shared<AudioData> (*data);
+                moved->file = copy;
+                data = moved;
+            }
+            imported.push_back ({ source.getFileNameWithoutExtension(), data });
+        }
+
+        juce::MessageManager::callAsync ([weak, asked, rate, imported, errors, trackId, time]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+
+            if (asked == self->generation && ! imported.empty())
+            {
+                const bool rateIsSame = std::abs (rate - self->engine.getSampleRate()) < 0.01;
+                if (rateIsSame)
+                    for (const auto& item : imported)
+                        self->pool.put (item.data);
+
+                self->edit ([&] (Project& p)
+                {
+                    bool first = true;
+                    for (const auto& item : imported)
+                    {
+                        auto* track = first ? p.findTrack (trackId) : nullptr;
+                        if (track == nullptr)
+                            track = &p.addTrack (item.name);
+                        first = false;
+
+                        Clip clip;
+                        clip.name = item.name;
+                        clip.file = item.data->file;
+                        clip.start = time;
+                        clip.length = item.data->getLengthSeconds();
+                        p.placeClip (*track, std::move (clip));
+                    }
+                });
+                if (! rateIsSame)
+                    self->loadProjectAudio();
+            }
+            if (! errors.isEmpty())
+                self->say (errors.joinIntoString ("\n"));
+            self->sendChangeMessage();
+        });
+    });
+}
+
+//==============================================================================
+juce::Result Session::startRecording (int countInBars)
+{
+    if (isRecording() || finishingPass != nullptr)
+        return juce::Result::fail ("Root is still finishing the last take.");
+
+    auto pass = std::make_shared<RecordPass>();
+    pass->latency = engine.getLatencySamples();
+
+    const auto folder = getAudioFolder();
+    if (folder.createDirectory().failed())
+        return juce::Result::fail ("Root can't write to the project's Audio folder.");
+
+    juce::WavAudioFormat wav;
+    for (const auto& track : project.tracks)
+    {
+        if (! track.armed)
+            continue;
+
+        RecordPass::Take take;
+        take.trackId  = track.id;
+        take.input    = track.input;
+        take.channels = track.stereoInput ? 2 : 1;
+        for (int number = 1; number == 1 || take.file.existsAsFile(); ++number)
+            take.file = folder.getChildFile (juce::File::createLegalFileName (track.name) + " take " + juce::String (number) + ".wav");
+
+        auto fileStream = take.file.createOutputStream();
+        if (fileStream == nullptr)
+            return juce::Result::fail ("Root can't write to the project's Audio folder.");
+
+        std::unique_ptr<juce::OutputStream> stream (std::move (fileStream));
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
+                                                       .withSampleRate (engine.getSampleRate())
+                                                       .withNumChannels (take.channels)
+                                                       .withBitsPerSample (24));
+        if (writer == nullptr)
+            return juce::Result::fail ("Root can't record at this sample rate.");
+
+        const int buffered = (int) (engine.getSampleRate() * 4.0);   // rides out a disk that stalls for 4 seconds
+        take.writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), diskThread, buffered);
+        pass->takes.push_back (std::move (take));
+    }
+
+    if (pass->takes.empty())
+        return juce::Result::fail ("Arm a track first: press R on the track you want to record.");
+
+    liveWaveforms.clear();
+    activePass = std::move (pass);
+    rebuild();
+    if (! engine.isPlaying())
+        engine.setCountIn (toSamples (countInBars * project.secondsPerBar(), engine.getSampleRate()));
+    engine.play();
+    sendChangeMessage();
+    return juce::Result::ok();
+}
+
+void Session::stopTransport()
+{
+    engine.stop();
+    if (activePass != nullptr)
+    {
+        activePass->active = false;
+        finishingPass = std::move (activePass);
+        activePass.reset();
+        rebuild();           // the audio thread lets go of the pass when it picks up this state
+        finishRecording();
+    }
+    sendChangeMessage();
+}
+
+void Session::finishRecording()
+{
+    engine.collectGarbage();
+    if (finishingPass == nullptr || finishingPass.use_count() > 1)
+        return;
+
+    const auto pass = std::exchange (finishingPass, nullptr);
+    const double rate = engine.getSampleRate();
+    const auto start = pass->startSample.load();
+    std::vector<std::pair<int, AudioDataPtr>> recorded;
+
+    for (auto& take : pass->takes)
+    {
+        take.writer.reset();   // writes whatever is still buffered and closes the file
+        if (start < 0 || pass->samplesWritten <= pass->latency)
+        {
+            take.file.deleteFile();   // stopped before anything was recorded
+            continue;
+        }
+        juce::String error;
+        if (auto data = pool.loadFile (take.file, rate, error))
+        {
+            pool.put (data);
+            recorded.emplace_back (take.trackId, data);
+        }
+        else
+            say (error);
+    }
+
+    if (! recorded.empty())
+    {
+        edit ([&] (Project& p)
+        {
+            for (const auto& [trackId, data] : recorded)
+            {
+                auto* track = p.findTrack (trackId);
+                if (track == nullptr)
+                    continue;
+                // Sound arrives late by the device's round trip. Skip that much, so the take lines up.
+                Clip clip;
+                clip.name   = data->file.getFileNameWithoutExtension();
+                clip.file   = data->file;
+                clip.start  = (double) start / rate;
+                clip.offset = pass->latency / rate;
+                clip.length = data->getLengthSeconds() - clip.offset;
+                p.placeClip (*track, std::move (clip));
+            }
+        });
+    }
+    if (pass->lostAudio)
+        say ("The disk couldn't keep up, so part of that recording is missing. Try closing other programs, or save to a faster drive.");
+    sendChangeMessage();
+}
+
+bool Session::getRecordingStart (double& seconds) const
+{
+    if (activePass == nullptr || activePass->startSample < 0)
+        return false;
+    seconds = (double) activePass->startSample / engine.getSampleRate();
+    return true;
+}
+
+const std::vector<float>& Session::getLiveWaveform (int trackId)
+{
+    return liveWaveforms[trackId];
+}
+
+//==============================================================================
+Session::Levels Session::getLevels (int trackId) const
+{
+    const auto found = levels.find (trackId);
+    return found != levels.end() ? found->second : Levels();
+}
+
+void Session::timerCallback()
+{
+    engine.collectGarbage();
+    finishRecording();
+
+    masterLevels = { engine.masterPeakL.exchange (0.0f), engine.masterPeakR.exchange (0.0f), 0.0f };
+    for (auto& [id, channel] : channels)
+        levels[id] = { channel->peakL.exchange (0.0f), channel->peakR.exchange (0.0f), channel->peakIn.exchange (0.0f) };
+
+    double start = 0.0;
+    if (getRecordingStart (start))
+    {
+        const auto count = (size_t) ((double) activePass->samplesWritten / engine.getSampleRate() / kLiveInterval);
+        for (const auto& take : activePass->takes)
+        {
+            auto& wave = liveWaveforms[take.trackId];
+            if (wave.size() < count)
+                wave.resize (count, levels[take.trackId].input);
+        }
+    }
+}
+
+} // namespace root

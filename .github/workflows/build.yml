@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test the engine
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
+          & $test.FullName
+          exit $LASTEXITCODE
+      - name: Package
+        run: |
+          New-Item -ItemType Directory Root
+          Copy-Item (Get-ChildItem build -Recurse -Filter Root.exe | Select-Object -First 1).FullName Root/
+          Copy-Item GUIDE.txt, assets/fonts/OFL.txt Root/
+          Compress-Archive Root/* Root-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Root-Windows
+          path: Root-Windows.zip
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} Root-Windows.zip --prerelease --title "Root ${{ github.ref_name }}" --notes "Unzip and run Root.exe."
