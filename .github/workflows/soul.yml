@@ -1,0 +1,115 @@
+name: Soul
+
+on:
+  pull_request:
+    paths: ['soul/**', 'installer/Soul.iss', '.github/workflows/soul.yml', 'src/engine/Bridge.*', 'src/devices/SharedMemory.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write     # only for keeping the built files in an unpublished draft
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: soul } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node --test tests/server.test.mjs tests/sound.test.mjs
+      - run: node --test tests/session.test.mjs
+
+  windows:
+    runs-on: windows-latest
+    env:
+      SOUL_BUILD: ${{ github.workspace }}/build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Build the pages
+        working-directory: soul
+        run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+      - name: Configure
+        run: cmake -S soul/native -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests
+      - name: Put it together
+        run: |
+          New-Item -ItemType Directory Soul/server, Soul/licences | Out-Null
+          Copy-Item (Get-ChildItem build -Recurse -Filter Soul.exe | Select-Object -First 1).FullName Soul/
+          Copy-Item (Get-ChildItem build -Recurse -Directory -Filter Soul.vst3 | Select-Object -First 1).FullName Soul/Soul.vst3 -Recurse
+          Copy-Item (Get-Command node).Source Soul/server/node.exe
+          Copy-Item soul/dist-server/soul-server.mjs Soul/server/
+          Copy-Item LICENSE Soul/LICENSE.txt
+          Copy-Item soul/GUIDE.txt Soul/
+          Copy-Item soul/native/licences/* Soul/licences/
+          Copy-Item build/packages/Microsoft.Web.WebView2.*/LICENSE.txt Soul/licences/WebView2.txt
+          $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
+          if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Item $places | Select-Object -Last 1).FullName
+          $version = [regex]::Match((Get-Content soul/native/CMakeLists.txt -Raw), 'project\(Soul VERSION ([\d.]+)').Groups[1].Value
+          & $iscc /Qp "/DVersion=$version" installer/Soul.iss
+          if ($LASTEXITCODE -ne 0) { throw "The installer couldn't be made" }
+      - name: Test the plugin and the app's insides
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter SoulTests.exe | Select-Object -First 1
+          & $test.FullName
+          exit $LASTEXITCODE
+      - name: Test the plugin with pluginval
+        if: '!cancelled()'
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip pluginval
+          ./pluginval/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --output-dir pluginval --validate "$pwd/Soul/Soul.vst3" | Out-Host
+          exit $LASTEXITCODE
+      - name: Two people working together, one of them in the real app's window
+        if: '!cancelled()'
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1 }
+        run: node --test tests/native.test.mjs
+      - name: The same at 44.1 kHz
+        if: '!cancelled()'
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_RATE: 44100, SOUL_BLOCK: 441 }
+        run: node --test tests/native.test.mjs
+      - name: Check the installer
+        if: '!cancelled()'
+        run: |
+          $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          $home_ = "$env:LOCALAPPDATA/Programs/Soul"
+          foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
+          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Dark Tools\Soul').App -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw "Soul closed by itself with code $($app.ExitCode)" }
+          $app.Refresh()
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd/Soul-screenshot.png")
+          "Memory of the app: {0:N0} MB, its pages: {1:N0} MB" -f ($app.WorkingSet64 / 1MB), ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+          Stop-Process $app
+          Start-Sleep 2
+          Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
+          if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Dark Tools\Soul') { throw "The registry entry wasn't removed" }
+      - name: Keep the files in an unpublished draft
+        if: '!cancelled()'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete soul-draft --yes 2>$null
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          gh release create soul-draft $files --draft --target ${{ github.sha }} --title "Soul (unpublished build)" --notes "A build to test. Not published."

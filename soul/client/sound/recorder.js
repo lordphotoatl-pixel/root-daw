@@ -16,33 +16,38 @@ export class Recorder {
   delay(track) { return this.ownDelay ?? (this.mixer.context.outputLatency || this.mixer.context.baseLatency || 0.02) + (track?.getSettings().latency ?? 0.01); }
   async start({ device, guide }) {
     if (this.now) return;
-    const now = this.now = { pieces: [], started: Date.now(), guide };
+    const now = this.now = { pieces: [], starts: [], places: [], started: Date.now(), guide };
     try { now.input = await this.open(device); } catch (error) { this.now = null; throw error; }
-    now.late = this.delay(now.input.track);
+    now.late = this.delay(now.input.track); this.mixer.setSteady(true);
     now.input.tap.port.onmessage = ({ data }) => {
       let loud = 0;
       for (const s of data.sound) loud = Math.max(loud, Math.abs(s));
       this.level = Math.max(loud, this.level * 0.85);
       if (this.now !== now || now.done) return;
       if (now.first === undefined) now.first = data.start;
-      // Look for the song until it's found: it may not be playing yet when recording starts.
-      if (!now.song && now.guide) { const song = now.guide()?.songAt(data.start - Math.round(now.late * RATE)); if (song) now.song = { ...song, after: (data.start - now.first) / RATE }; }
+      // Each piece says where in the song it was, half a second later, when that's known from both sides.
+      now.starts.push(data.start);
+      if (now.starts.length > 25) this.place(now, now.starts.shift());
       now.pieces.push(data.sound);
     };
   }
+  place(now, start) { const song = now.guide?.()?.songAt(start - Math.round(now.late * RATE)), after = (start - now.first) / RATE; if (song) now.places.push({ ...song, after, begins: song.seconds - after }); }
   get seconds() { return this.now ? this.now.pieces.length * 960 / RATE : 0; }
   /** Ends it and gives back the file, with where it goes if the song was playing. */
   async stop({ name, by }) {
     const now = this.now;
     if (!now) return null;
     await new Promise(done => setTimeout(done, 40));      // the last piece is still on its way
-    now.done = true; now.input.close(); this.now = null; this.level = 0;
+    now.done = true; now.input.close(); this.now = null; this.level = 0; this.mixer.setSteady(false);
+    for (const start of now.starts) this.place(now, start);
     if (!now.pieces.length) return null;
-    const { song } = now, start = song ? song.seconds - song.after : 0, cut = Math.max(0, Math.round(-start * RATE));      // before the song's beginning there's no place to put it
+    // The place most pieces agree on. If some don't, the music skipped while they played, and the take is worth a listen.
+    const places = now.places.toSorted((a, b) => a.begins - b.begins), song = places[places.length >> 1], uneven = places.filter(p => Math.abs(p.begins - song.begins) > 0.005).length > places.length * 0.05;
+    const start = song ? song.seconds - song.after : 0, cut = Math.max(0, Math.round(-start * RATE));      // before the song's beginning there's no place to put it
     let { pieces } = now, { channels } = now.input;
     if (cut) { const all = new Float32Array(pieces.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of pieces) { all.set(p, at); at += p.length; } pieces = [all.subarray(cut * channels)]; if (!pieces[0].length) return null; }
     const startSeconds = Math.max(0, start), seconds = pieces.reduce((n, p) => n + p.length, 0) / channels / RATE, startBeats = song ? Math.max(0, song.beats - song.after * song.bpm / 60) : undefined;
-    return { file: wavFile(pieces, channels, { startSeconds, description: `${name}${song ? `, starts at ${startSeconds.toFixed(3)} s` : ''}`, by: 'Soul' }), seconds, song: !!song, meta: { rate: RATE, seconds, who: by, ...(song ? { startSeconds, startBeats, bpm: song.bpm } : {}) } };
+    return { file: wavFile(pieces, channels, { startSeconds, description: `${name}${song ? `, starts at ${startSeconds.toFixed(3)} s` : ''}`, by: 'Soul' }), seconds, song: !!song, uneven, meta: { rate: RATE, seconds, who: by, ...(song ? { startSeconds, startBeats, bpm: song.bpm } : {}) } };
   }
   /** Plays a sweep and listens for it. The microphone has to be held to the headphones. */
   async measure(device) {

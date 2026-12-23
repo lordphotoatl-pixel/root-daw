@@ -32,7 +32,7 @@ export class PlayBuffer {
     const held = this.end - this.at;
     this.average += (held - this.average) * n / RATE / 2;
     // Two computers never count at quite the same speed. Lean a little one way or the other to stay the same distance behind.
-    const off = (this.average - this.target) / this.target, speed = Math.abs(off) < 0.18 ? 1 : 1 + Math.max(-0.004, Math.min(0.004, off * 0.01));
+    const off = (this.average - this.target) / this.target, speed = this.steady || Math.abs(off) < 0.18 ? 1 : 1 + Math.max(-0.004, Math.min(0.004, off * 0.01));
     if (held > this.target * 3 + RATE / 4) { this.skip(this.end - this.target); this.average = this.target; }
     const first = this.at;
     if (speed === 1) this.at = Math.round(this.at);

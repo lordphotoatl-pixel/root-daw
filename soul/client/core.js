@@ -10,7 +10,7 @@ import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8;
-const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.12, ownDelay: null, cleanMic: true, remoteTransport: false, talkKey: 'Space', look: 'over' };
+const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.12, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */
@@ -111,8 +111,8 @@ export class Core {
     signal(m) { if (this.person(m.from)) this.mesh.hear(m.from, this.state.me.id, m.data); },
     transport(m) { if (this.state.room) this.set({ room: { ...this.state.room, transport: m.transport, leader: m.leader === undefined ? this.state.room.leader : m.leader } }); },
     ask(m) {
-      if (this.state.settings.remoteTransport && this.state.music.kind === 'daw') { this.bridge?.say({ t: 'transport', source: this.state.music.source, what: m.what }); this.tell(`${m.name} pressed ${m.what === 'stop' ? 'stop' : 'play'}`); }
-      else this.emit('asked', m);
+      // A plugin can't press play in the DAW it's in, so it stays a question.
+      this.emit('asked', m);
     },
     record(m) {
       if (m.on) { if (this.mayUpload && this.state.record.armed !== false) this.can.record.call(this, { on: true, shared: true, take: m.take, wait: Math.max(0, m.at - this.offset - Date.now()), by: m.name }); }
@@ -264,7 +264,6 @@ export class Core {
     kick({ id, ban }) { this.say({ t: 'kick', id, ban }); },
     hear({ id, ...more }) { this.mixer.setPerson(id, more); },
     ask({ what }) { this.say({ t: 'ask', what }); },
-    follow({ what }) { this.bridge?.say({ t: 'transport', source: this.state.music.source, what }); },
     leadSong({ on }) { this.told = null; this.say(on ? { t: 'transport', lead: true, playing: !!this.song?.playing, seconds: Math.max(0, this.song?.seconds ?? 0), beats: this.song?.beats ?? 0, bpm: this.song?.bpm || 120, at: Date.now() + this.offset } : { t: 'transport', lead: false }); },
 
     async mic({ on }) {
@@ -367,6 +366,7 @@ export class Core {
       if (this.state.status === 'Recording') this.can.status.call(this, { status: 'Available' });
       this.tellApp();
       if (!made) return;
+      if (made.uneven) this.tell('The music skipped while you recorded, so check this take’s timing.', 'bad');
       const one = { id: crypto.randomUUID(), user: who.id, studio: recording.studio, name: title + '.wav', meta: { ...made.meta, take: recording.take }, file: made.file };
       this.setTake(one, { state: 'waiting' });
       await keep(one).catch(() => this.tell('This computer couldn’t keep a copy of the take.', 'bad'));
@@ -391,8 +391,36 @@ export class Core {
     report({ id, reason }) { return this.api.post('/reports', { about: id, reason, studio: this.state.room?.studio.id }); },
     reports() { return this.api.get('/reports'); },
     closeReport({ id, ban }) { return this.api.post(`/reports/${id}`, { ban }); },
-    /** Things only the app can do: folders, projects, a server on this computer. */
-    app({ what, ...more }) { if (!this.bridge) throw new Error('This needs the Soul app.'); return this.bridge.ask(what, { ...more, ...(more.withAccess ? { base: this.api.base, token: this.api.token, studio: this.state.room?.studio.id } : {}) }); },
+    /** Starts a server on this computer. */
+    host() { if (!this.bridge) throw new Error('This needs the Soul app.'); return this.bridge.ask('host'); },
+    /** Saves a Root project as a new version. The app packs the folder; `again` sends the same one as a project of its own. */
+    async shareProject({ project, name, message = '', again }) {
+      if (!this.bridge) throw new Error('This needs the Soul app.');
+      const { id } = this.state.room.studio, packed = again && this.packed ? this.packed : await this.bridge.ask('pickProject', { project }).catch(error => { if (error.message === 'cancelled') return null; throw error; });
+      if (!packed) return null;
+      this.packed = packed;
+      const title = name ?? packed.name, progress = part => this.set({ busy: { ...this.state.busy, [title]: part } });
+      try {
+        progress(0);
+        const zip = await fetch(`out/${packed.ticket}`).then(r => r.ok ? r.blob() : Promise.reject(new Error('The project couldn’t be read. Try again.')));
+        const q = new URLSearchParams({ name: again ? `${title} (${this.state.me.name})`.slice(0, 80) : title, message, ...(project ? { project, parent: packed.parent ?? '' } : {}), ...(again ? { fork: '1' } : {}) });
+        const r = await this.api.upload(`/studios/${id}/projects?${q}`, zip, progress);
+        await this.bridge.ask('projectSaved', { ticket: packed.ticket, project: r.project, revision: r.revision, number: r.number });
+        this.packed = null;
+        return r;
+      } finally { const { [title]: _, ...rest } = this.state.busy; this.set({ busy: rest }); }
+    },
+    /** Puts a version in a folder of its own on this computer, and opens it in Root if that's here. */
+    async openProject({ project, revision, number, name }) {
+      if (!this.bridge) throw new Error('This needs the Soul app.');
+      const progress = part => this.set({ busy: { ...this.state.busy, [name]: part } });
+      try {
+        const zip = await this.api.file(`/studios/${this.state.room.studio.id}/projects/${project}/${revision}`, progress);
+        const res = await fetch(`in?${new URLSearchParams({ project, revision, number, name })}`, { method: 'POST', body: zip }), value = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(value.error ?? 'The project couldn’t be saved here.');
+        return value;
+      } finally { const { [name]: _, ...rest } = this.state.busy; this.set({ busy: rest }); }
+    },
   };
 }
 

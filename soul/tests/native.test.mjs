@@ -1,0 +1,110 @@
+// The whole way: the real plugin in a small DAW, the real Soul app, its page, a real server, and someone else in a browser.
+// SOUL_BUILD is the folder that native/ was built in. On Linux it needs a display, such as xvfb-run.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createSoul } from '../server/app.mjs';
+import { song } from './companion.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32';
+const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3')); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
+const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), HOME: windows ? process.env.HOME : folder, SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs'),
+  ...(process.env.SOUL_WEBVIEW ? { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --disable-features=WebRtcHideLocalIpsWithMdns' } : {}) };
+let soul, server, browser, app, daw, a, b, inner, now = {};
+const heard = [];
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const until = async (what, test_, ms = 20000) => { for (const end = Date.now() + ms; ;) { const v = await test_(); if (v) return v; if (Date.now() > end) throw new Error(`${what} didn’t happen. The DAW says ${JSON.stringify(now)}`); await wait(80); } };
+const run = (page, name, args) => page.evaluate(([n, x]) => soul.core.do(n, x).then(v => v ?? null), [name, args]);
+async function open(url, page) {
+  const inside = !!page; page ??= await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage();
+  page.problems = []; page.on('pageerror', e => page.problems.push(e.stack));
+  if (!inside) await page.goto(url); await until('starting', () => page.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await page.evaluate(() => { soul.app.ui.view = 'plan'; });
+  return page;
+}
+
+/** The app's own window: with SOUL_WEBVIEW the page inside it, otherwise the same address in a browser. */
+async function openApp() {
+  if (!process.env.SOUL_WEBVIEW) return open(`${now.url}?test`);
+  return open(null, await until('the app’s window', async () => { try { inner = await chromium.connectOverCDP('http://127.0.0.1:9333'); return inner.contexts()[0].pages().find(p => p.url().startsWith(now.url)); } catch { return null; } }, 40000));
+}
+
+before(async () => {
+  soul = await createSoul({ folder: path.join(folder, 'server'), client: dist }); server = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`;
+  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', '--seconds=170', `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
+  let rest = ''; daw.stdout.on('data', d => { rest += d; for (let i; (i = rest.indexOf('\n')) >= 0; rest = rest.slice(i + 1)) try { now = JSON.parse(rest.slice(0, i)); heard.push(now); } catch { /* something else it said */ } }); daw.stderr.on('data', d => process.stderr.write(d));
+  await until('the DAW starting', () => 'app' in now); assert.equal(now.app, false);
+  app = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: 'inherit' });
+  await until('the app and the plugin finding each other', () => now.app && now.url);
+  browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  a = await openApp();
+});
+after(async () => { daw?.kill(); app?.kill(); await browser?.close(); await soul?.close(); await wait(300); rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); });
+
+test('the app answers its own page and nobody else', async () => {
+  const u = new URL(now.url), get = (url, headers = {}) => fetch(url, { headers }).then(r => r.status);
+  assert.equal(await get(now.url), 200); assert.equal(await get(`${u.origin}/index.html`), 404); assert.equal(await get(`${u.origin}/${'x'.repeat(48)}/index.html`), 404); assert.equal(await get(new URL('../../etc/passwd', now.url)), 404); assert.equal(await get(new URL('out/nothing', now.url)), 404);
+  assert.equal((await fetch(new URL('in?project=x&name=y', now.url), { method: 'POST', body: 'x', headers: { origin: 'http://evil.example' } })).status, 403);
+  const { WebSocket } = createRequire(import.meta.url)('ws'), knock = (url, origin) => new Promise(done => { const w = new WebSocket(url, { origin }); w.on('open', () => { w.close(); done('open'); }); w.on('error', () => done('refused')); });
+  assert.equal(await knock(now.url.replace('http', 'ws').replace('index.html', 'bridge'), 'http://evil.example'), 'refused'); assert.equal(await knock(`ws://${u.host}/wrong/bridge`, u.origin), 'refused');
+});
+test('signing in, and a guest coming in by link', async () => {
+  await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });
+  await until('the plugin knowing the studio', () => now.room === 'tone’s Studio');
+  const { code } = await until('the invite', () => a.evaluate(() => soul.core.state.desk && soul.core.do('desk', { method: 'POST', where: '/invites', body: { role: 'editor' } })));
+  b = await open(`${server}/?test#join=${code}`); await b.fill('input[autocomplete=username]', 'Ana'); await b.click('button.main');
+  for (const page of [a, b]) await until('a line', () => page.evaluate(() => [...soul.core.mesh.lines.values()].some(l => l.pc.connectionState === 'connected' && l.music.readyState === 'open')));
+  await until('the plugin counting two', () => now.people === 2);
+});
+test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
+  const sources = await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; })); const mix = sources.find(s => s.mode === 'send');
+  assert.equal(mix.name, 'Mix bus'); assert.equal(mix.send, false); assert.ok(!now.sending);
+  await run(a, 'settings', { musicQuality: 'full' }); await run(a, 'sendDaw', { source: mix.id });
+  await until('hearing it', () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await until('the plugin saying so', () => now.sending);
+  if ((process.env.SOUL_RATE ?? '48000') === '48000') {
+    // What the page got from the plugin, compared with what the DAW played at that place.
+    const got = await a.evaluate(() => new Promise(done => { const old = soul.core.bridge.on.sound; let n = 0; const all = []; soul.core.bridge.on.sound = (s, at) => { old(s, at); all.push({ seconds: at.seconds, beats: at.beats, bpm: at.bpm, playing: at.playing, left: Array.from(s.filter((_, i) => i % 2 === 0)) }); if (++n === 100) { soul.core.bridge.on.sound = old; done(all); } }; }));
+    for (const [i, p] of got.entries()) { const k = Math.round(p.seconds * 48000), want = song(k, 960); if (i) assert.equal(k, Math.round(got[i - 1].seconds * 48000) + 960, 'no gaps'); assert.ok(p.playing && p.bpm === 120 && Math.abs(p.beats - p.seconds * 2) < 1e-6); for (let n = 0; n < 960; ++n) assert.ok(Math.abs(p.left[n] - want[n]) < 1e-6, `piece ${i}, sample ${n}`); }
+  }
+  const { gaps, held } = await b.evaluate(async () => { await new Promise(done => setTimeout(done, 5000)); return Object.values(soul.app.levels).find(l => l.music > 0.001); }); console.log(`  after 5 seconds: ${gaps} gaps, ${Math.round(held * 1000)} ms behind`);
+  await run(a, 'stopMusic'); await until('the plugin stopping', () => !now.sending); await until('silence', () => b.evaluate(() => Object.values(soul.app.levels).every(l => !(l.music > 0.001))));
+});
+test('someone else’s voice comes into the DAW', async () => {
+  heard.length = 0; await wait(1200); assert.ok(heard.every(h => h.heard < 0.001), 'quiet before anyone talks');
+  await run(b, 'mic', { on: true }); await run(b, 'talk', { on: true }); await until('the DAW hearing them', () => now.heard > 0.01);
+  await run(b, 'talk', { on: false }); await run(b, 'mic', { on: false }); await wait(1500); heard.length = 0; await wait(1200); assert.ok(heard.every(h => h.heard < 0.001), 'quiet again');
+});
+test('the plugin’s own view shows the same session', async () => {
+  const view = await open(`${now.url}?view&test`); await until('the view', () => view.evaluate(() => soul.core.state?.room?.people.length === 2));
+  await run(view, 'chat', { text: 'from inside the DAW' }); await until('the chat', () => b.evaluate(() => soul.core.state.chat.some(c => c.text === 'from inside the DAW'))); assert.deepEqual(view.problems, []); await view.close();
+});
+test('a Root project goes round: opened here, changed, saved as a new version, and a clash is caught', async () => {
+  // The smallest zip there is, made by hand: one stored file.
+  const crc = d => { let c = ~0; for (const x of d) { c ^= x; for (let k = 0; k < 8; ++k) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }, body = Buffer.from('{"song":1}'), name = Buffer.from('Night Drive.root');
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22), sum = crc(body); local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt32LE(sum, 14); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(body.length, 22); local.writeUInt16LE(name.length, 26);
+  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(sum, 16); central.writeUInt32LE(body.length, 20); central.writeUInt32LE(body.length, 24); central.writeUInt16LE(name.length, 28);
+  end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + body.length, 16); const zip = Buffer.concat([local, name, body, central, name, end]).toString('base64');
+  const first = await b.evaluate(async z => { const s = soul.core.state.room.studio.id; return soul.core.api.upload(`/studios/${s}/projects?name=Night%20Drive&message=`, new Blob([Uint8Array.from(atob(z), c => c.charCodeAt(0))])); }, zip);
+  const open_ = await run(a, 'openProject', { project: first.project, revision: first.revision, number: 1, name: 'Night Drive' }); assert.match(open_.folder, /Night Drive v1$/); const file = path.join(open_.folder, 'Night Drive.root'); assert.equal(readFileSync(file, 'utf8'), '{"song":1}');
+  writeFileSync(file, '{"song":2}'); const second = await run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Louder' }); assert.equal(second.number, 2);
+  // Someone else saves version 3; this copy is still version 2.
+  await b.evaluate(async ([z, p, parent]) => { const s = soul.core.state.room.studio.id; return soul.core.api.upload(`/studios/${s}/projects?name=Night%20Drive&message=&project=${p}&parent=${parent}`, new Blob([Uint8Array.from(atob(z), c => c.charCodeAt(0))])); }, [zip, first.project, second.revision]);
+  await assert.rejects(run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Mine' }), /newer version/);
+  const mine = await run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Mine', again: true }); assert.equal(mine.number, 1); assert.notEqual(mine.project, first.project);
+  if (!windows) assert.ok(existsSync(path.join(folder, 'settings', 'settings.dat')));
+  rmSync(open_.folder, { recursive: true, force: true });
+});
+test('a server on this computer, which stops with the app', async () => {
+  const { url } = await run(a, 'host'); assert.match(url, /:8787$/); assert.equal((await fetch('http://127.0.0.1:8787/api/ice')).status, 401);
+});
+test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
+  app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
+  assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await a.close().catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
+  app = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: 'inherit' }); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
+});

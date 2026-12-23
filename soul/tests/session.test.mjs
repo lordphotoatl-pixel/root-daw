@@ -61,7 +61,9 @@ test('nobody is heard until they turn the microphone on and talk', async () => {
   assert.equal(await b.evaluate(() => soul.core.micStream), null);
 });
 /** The guest's microphone hears exactly what their headphones play, as a perfectly tight singer would. */
-const singAlong = () => b.evaluate(async () => { const m = soul.core.mixer, c = m.context, to = window.singer = c.createMediaStreamDestination(); m.out.connect(to); navigator.mediaDevices.getUserMedia = async () => new MediaStream([to.stream.getAudioTracks()[0].clone()]); });
+const singAlong = () => b.evaluate(async () => { const m = soul.core.mixer, c = m.context, to = window.singer = c.createMediaStreamDestination(); m.out.connect(to); navigator.mediaDevices.getUserMedia = async () => new MediaStream([to.stream.getAudioTracks()[0].clone()]);
+  // This browser adds 12 to 21 ms to such a stream, different every time one is opened. The recorder can't know which, so here it keeps the one it measured with.
+  const r = soul.core.recorder, first = r.open.bind(r); let kept; r.open = async device => { kept ??= await first(device); return { ...kept, close: () => { kept.tap.port.onmessage = null; } }; }; });
 for (const [quality, least] of [['full', 0.99], ['high', 0.97]]) test(`DAW sound arrives (${quality}), and a take made to it lands on its place in the song`, async () => {
   await run(a, 'settings', { musicQuality: quality }); app.play(30); await run(a, 'sendDaw', { source: 1 });
   await until('hearing the song', b, () => Object.values(soul.app.levels).some(l => l.music > 0.02));

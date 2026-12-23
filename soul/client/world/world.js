@@ -324,6 +324,7 @@ export class World {
     if (this.paused || !this.room) return;
     if (now - (this.drawn ?? 0) < 1000 / (this.rate ?? this.quality.rate) - 3) return;
     const dt = Math.min(0.1, (now - (this.drawn ?? now - 16)) / 1000);
+    const before = this.drawn;
     this.drawn = now;
     if (!this.fit()) return;
     if (!this.editing) this.walk(dt);
@@ -344,9 +345,16 @@ export class World {
     }
     this.frames = (this.frames ?? 0) + 1;
     if (this.flat) return drawPlan(this);
+    // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
+    if (this.warm !== this.room) {
+      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); this.renderer.compileAsync(this.scene, this.camera).then(ready, ready); this.renderer.setRenderTarget(null); }
+      return;
+    }
     for (const move of this.room.moving) move(t, this.music);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
+    this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
+    if (this.real > 0.2 && now - this.since > 5000 && !document.hidden) { this.since = Infinity; this.calls.onSlow?.(); return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
     this.judged ??= now;

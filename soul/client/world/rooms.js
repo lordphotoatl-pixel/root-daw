@@ -86,10 +86,10 @@ function edges(room, w, d, h) {
 }
 
 /** Floor, walls and ceiling. `gaps` are windows: [side, from, to, low, high]. */
-function shell(room, w, d, h, wall, floor, { gaps = [], feature } = {}) {
+function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false } = {}) {
   const k = room.fixed, t = 0.2;
   k.box(w * 2, 0.1, d * 2, surface(floor), 0, -0.1, 0, 0);
-  k.box(w * 2, 0.1, d * 2, surface('ceiling'), 0, h, 0, 0).castShadow = false;
+  if (!open) k.box(w * 2, 0.1, d * 2, surface('ceiling'), 0, h, 0, 0).castShadow = false;
   const side = (name, length, place) => {
     const material = surface(name === 'front' && feature ? feature : wall), gap = gaps.find(g => g[0] === name);
     const piece = (from, to, low, high) => { if (to - from > 0.001 && high - low > 0.001) place(from, to, low, high, material); };
@@ -132,11 +132,12 @@ function slats(room, from, to, z, low, high, accent, strength) { const k = room.
 export function buildStudio(layout, { editing = false } = {}) {
   const room = new Room('studio'), [w, d] = HALF[layout.size], h = layout.size === 'large' ? 3.4 : 3.0, mood = MOODS[layout.light], accent = layout.accent;
   const span = Math.min(2.7, w - 2.75), low = 1.05, high = h - 0.45;
-  shell(room, w, d, h, layout.wall + 'Wall', layout.floor + 'Floor', { gaps: [['front', -span, span, low, high]] });
+  // Seen from above while it's being rearranged, so nothing hangs in the way.
+  shell(room, w, d, h, layout.wall + 'Wall', layout.floor + 'Floor', { gaps: [['front', -span, span, low, high]], open: editing });
   cityWindow(room, -span, span, low, high, -d, layout.light, mood.window);
   slats(room, -w + 0.05, -span - 0.12, -d, 0.1, h - 0.02, accent, mood.strip * 1.4);
-  cloud(room, 0, -d + 2.1, 3.6, 2.2, h, accent, mood.strip * 1.6);
-  for (const x of [-w * 0.55, 0, w * 0.55]) for (const z of [d * 0.62, d * 0.05]) downlight(room, x, z, h, mood.key);
+  if (!editing) cloud(room, 0, -d + 2.1, 3.6, 2.2, h, accent, mood.strip * 1.6);
+  if (!editing) for (const x of [-w * 0.55, 0, w * 0.55]) for (const z of [d * 0.62, d * 0.05]) downlight(room, x, z, h, mood.key);
   room.spot(mood.key, mood.power * 2.6, -w * 0.3, h - 0.32, 0.9, 0, -d + 1.6, 0.95, true);
   room.spot(mood.key, mood.power * 1.7, w * 0.25, h - 0.06, d * 0.3, -0.4, d - 1.1, 0.95, true);
   room.light(accent, mood.strip * 2.4, 0, h - 0.5, -d + 0.6, 7);

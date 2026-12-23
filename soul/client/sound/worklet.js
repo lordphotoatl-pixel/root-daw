@@ -29,7 +29,7 @@ class Player extends AudioWorkletProcessor {
     super();
     this.buffer = new PlayBuffer(options.processorOptions?.delay ?? 0.12);
     this.reports = 0;
-    this.port.onmessage = ({ data }) => { if (data.sound) this.buffer.put(data.at, data.sound); else if (data.delay) this.buffer.setDelay(data.delay); else if (data.reset) this.buffer.reset(); };
+    this.port.onmessage = ({ data }) => { if (data.sound) this.buffer.put(data.at, data.sound); else if (data.delay) this.buffer.setDelay(data.delay); else if ('steady' in data) this.buffer.steady = data.steady; else if (data.reset) this.buffer.reset(); };
   }
   process(_, [output]) {
     const at = this.buffer.take(output[0], output[1] ?? output[0]);

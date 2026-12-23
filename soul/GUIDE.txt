@@ -1,0 +1,32 @@
+SOUL
+A studio that other people can walk into, with your DAW's sound in it.
+
+START
+1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
+   No server yet? Click "Soul server" on the first screen, then "Start it", to run one on this computer. People on your own
+   network can then use the address it shows. People on the internet can't, unless you set up a server for that.
+2. Make an account. You get a studio of your own.
+3. Invite people from your studio: Invite, then copy the link or the code.
+
+IN YOUR DAW (ROOT TOO)
+4. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
+5. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
+   computer before that, and Stop ends it at once.
+6. To hear or record the others in your DAW, put another Soul on an empty track and pick "Bring the studio in". Keep that
+   track out of what you send, or they'll hear themselves.
+7. "Show the studio" opens the whole studio inside the plugin.
+
+GOOD TO KNOW
+- Wear headphones when your microphone is on.
+- Your microphone starts off. Hold Space to talk, or pick open microphone in Settings. A key that works while your DAW is in
+  front can be chosen there too.
+- A take you record in Soul is saved as a WAV file that knows its place in the song. DAWs that read broadcast WAV files can
+  put it there by themselves.
+- A plugin can't press play in your DAW, so when someone asks you to play, Soul shows you a message.
+- Bouncing or exporting never sends anything, and never brings anyone's voice into your song.
+- Low on power? "Plan", above the studio, shows it from above without 3D.
+- Windows may warn you about the installer, because it isn't signed.
+
+REMOVING SOUL
+Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Dark Tools\Soul, and projects you opened
+stay in Documents\Soul, until you delete them.

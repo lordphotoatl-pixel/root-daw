@@ -1,0 +1,31 @@
+# Soul
+
+A studio other people can walk into, with your DAW's sound in it. The fifth Dark Tools program, next to Root, Kiln, Echo and Stomp. It's a program and a plugin of its own: nothing in Root's engine or the other programs changes, and Root loads Soul as it does any VST3.
+
+[GUIDE.txt](GUIDE.txt) is for people using it, [SERVER.md](SERVER.md) for whoever runs a server, [CHECKLIST.md](CHECKLIST.md) says what has and hasn't been tested.
+
+## How it fits together
+
+```
+ any DAW                    the Soul app (one per person)                 a Soul server
+┌──────────────┐  shared   ┌──────────────┐ WebSocket ┌──────────────┐  HTTPS, WebSocket  ┌───────────────┐
+│ Soul.vst3    │◄─memory──►│ Companion    │◄─127.0.0.1►│ the page:    │◄──────────────────►│ accounts,     │
+│ (up to 32)   │           │ (native/)    │   + key    │ core, sound, │                    │ studios, files│
+└──────────────┘           └──────────────┘            │ world, ui    │◄─── WebRTC ───► other people's pages
+                                                       └──────────────┘   voice, DAW sound, screens
+```
+
+- **`native/Plugin.cpp`** passes sound through untouched. If the app has asked for it, it also copies it to a ring in shared memory, with marks that say where the song is. The audio thread takes no locks, asks for no memory, opens no files and never touches the network. While the DAW bounces or the plugin is bypassed, nothing is sent. A plugin takes one of 32 places when it's prepared to play, so a scan leaves no trace.
+- **`native/Companion.cpp`** is the app without its window. It reads the ring, brings it to 48 kHz, and hands it to the page in pieces of 20 ms. It also keeps settings (encrypted with the Windows account), packs and unpacks Root projects, and starts the server someone hosts. `LocalServer` listens on 127.0.0.1 only, and wants a random key in the address, its own Host, and its own Origin.
+- **`client/`** is the studio itself, in WebView2 inside the app, inside the plugin (as a second view of the same session), or in a browser. DAW sound goes over WebRTC data channels in Soul's own packets, as Opus or 24-bit PCM, because WebRTC's own audio path is made for speech and changes timing. Takes are recorded from the microphone before anything is done to it, and stamped with their place in the song.
+- **`server/`** decides everything that needs permission. The page hiding a button is only politeness. SQLite, plain files, no other services.
+
+## Building
+
+`npm ci && node build.mjs`, then `cmake -S native -B build && cmake --build build --config Release`. The Soul workflow does the same on Windows and makes `Soul-Setup.exe`.
+
+Tests: `node --test tests/server.test.mjs tests/sound.test.mjs`, `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
+
+## Installing over an older version, and going back
+
+The installer replaces the app and the plugin and leaves settings alone. To go back, install the older one the same way. The shared memory's name has a number that goes up when its shape changes, so an old plugin and a new app don't find each other rather than misread each other. Root needs nothing: uninstalling Soul leaves a track with a missing plugin, as with any other. For the server, see SERVER.md.

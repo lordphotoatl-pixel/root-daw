@@ -12,6 +12,7 @@ export class Mesh {
     music.binaryType = 'arraybuffer';
     music.onmessage = e => this.calls.music(id, e.data);
     music.onopen = () => this.calls.changed(id, 'open');
+    music.onclose = () => { if (this.lines.get(id) === line) this.close(id); };      // they hung up, so make room for a new line
     pc.onicecandidate = ({ candidate }) => this.tell(line, { candidate: candidate?.toJSON() ?? null });
     pc.ontrack = ({ track }) => { if (this.lines.get(id) !== line) return; if (track.kind === 'audio') this.calls.voice(id, track); else { line.video = track; track.onunmute = track.onmute = () => this.calls.changed(id, 'video'); this.calls.changed(id, 'video'); }};
     pc.onnegotiationneeded = async () => { try { line.making = true; await pc.setLocalDescription(); this.tell(line, { description: pc.localDescription.toJSON() }); } catch { /* closed meanwhile */ } finally { line.making = false; } };
@@ -40,10 +41,11 @@ export class Mesh {
       if (data.description) {
         const { description } = data;
         if (!['offer', 'answer', 'rollback'].includes(description.type)) return;
-        const clash = description.type === 'offer' && (line.making || pc.signalingState !== 'stable');
+        const clash = description.type === 'offer' && (line.making || (pc.signalingState !== 'stable' && !line.settling));      // an answer that's still going in makes room for an offer
         line.ignoring = !line.polite && clash;
         if (line.ignoring) return;
-        await pc.setRemoteDescription(description);
+        line.settling = description.type === 'answer';
+        try { await pc.setRemoteDescription(description); } finally { line.settling = false; }
         for (const c of line.waiting.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         if (description.type === 'offer') {
           if (!line.voice) { const [a, b] = pc.getTransceivers(); if (a && b) { a.direction = b.direction = 'sendrecv'; line.voice = a.sender; line.picture = b.sender; await this.fill(line); } }

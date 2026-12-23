@@ -3,6 +3,8 @@ import { RATE } from './playbuffer.js';
 import { SongClock } from './take.js';
 import { unpack, fromPlain, KIND } from './packets.js';
 
+const OPUS_LATE = 312;     // Opus gives sound back this many samples after it went in
+
 export class Mixer {
   /** worklet: where the sound thread's script is. */
   constructor(worklet) { this.worklet = worklet; this.people = new Map(); this.me = { x: 0, z: 0, a: 0, zone: 'main' }; this.spatial = true; this.quiet = false; this.delay = 0.12; this.onReturn = null; this.volumes = { voice: 1, music: 1 }; }
@@ -26,6 +28,8 @@ export class Mixer {
       return this;
     })();
   }
+  /** While someone records to it, music keeps to its exact speed. */
+  setSteady(on) { this.steady = on; for (const p of this.people.values()) p.player?.node.port.postMessage({ steady: on }); }
   /** Browsers hold sound back until someone clicks. */
   async wake() { await this.start(); if (this.context.state !== 'running') await Promise.race([this.context.resume(), new Promise(done => setTimeout(done, 1500))]); return this.context.state === 'running'; }
   setVolumes(volumes) { Object.assign(this.volumes, volumes); if (this.voices) { this.voices.gain.setTargetAtTime(this.quiet ? 0 : this.volumes.voice, this.context.currentTime, 0.03); this.music.gain.setTargetAtTime(this.quiet ? 0 : this.volumes.music, this.context.currentTime, 0.03); } }
@@ -54,6 +58,7 @@ export class Mixer {
       const c = this.context, node = new AudioWorkletNode(c, 'soul-player', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { delay: this.delay } }), gain = c.createGain();
       gain.gain.value = p.muted ? 0 : p.musicVolume ?? 1;
       node.connect(gain).connect(this.music); node.connect(this.back);
+      if (this.steady) node.port.postMessage({ steady: true });
       p.player = { node, gain, clock: new SongClock(), level: 0, held: 0, gaps: 0, waiting: [] };
       node.port.onmessage = ({ data }) => { if (!p.player) return; p.player.clock.played(data.frame, data.at); p.player.level = data.level; p.player.held = data.delay; p.player.gaps = data.gaps; };
     }
@@ -67,7 +72,7 @@ export class Mixer {
         if (at !== undefined && p.player === player) {
           const n = data.numberOfFrames, sound = new Float32Array(n * 2), one = new Float32Array(n), channels = Math.min(2, data.numberOfChannels);
           for (let ch = 0; ch < 2; ++ch) { data.copyTo(one, { planeIndex: Math.min(ch, channels - 1), format: 'f32-planar' }); for (let i = 0; i < n; ++i) sound[i * 2 + ch] = one[i]; }
-          put(at, sound);
+          put(at - OPUS_LATE, sound);
         }
         data.close();
       }, error: () => { player.decoder = null; player.waiting = []; } });
