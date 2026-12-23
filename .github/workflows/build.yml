@@ -29,6 +29,9 @@ jobs:
         run: |
           New-Item -ItemType Directory Root
           Copy-Item (Get-ChildItem build -Recurse -Filter Root.exe | Select-Object -First 1).FullName Root/
+          $bridge = Get-ChildItem build -Recurse -Directory -Filter "Root Bridge.vst3" | Select-Object -First 1
+          if (-not $bridge) { throw "The bridge plugin wasn't built" }
+          Copy-Item $bridge.FullName "Root/Root Bridge.vst3" -Recurse
           Copy-Item GUIDE.txt Root/
           Copy-Item assets/fonts/OFL.txt "Root/Barlow font licence.txt"
           Copy-Item LICENSE Root/LICENSE.txt
@@ -59,6 +62,7 @@ jobs:
           $home_ = "$env:LOCALAPPDATA/Programs/Root"
           foreach ($file in 'Root.exe', 'GUIDE.txt', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Root.lnk")) { throw "No Start menu entry" }
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3" -Recurse -Filter "Root Bridge.vst3" -File)) { throw "The bridge plugin wasn't installed" }
           # Double-clicking a song starts Root.
           Set-Content song.root '{}'
           Start-Process "$pwd/song.root"
@@ -71,6 +75,7 @@ jobs:
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 3
           if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
+          if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3") { throw "The bridge plugin wasn't removed" }
           if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''

@@ -22,12 +22,17 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/engine/Project` | The song as plain data. Editing rules, and the `.root` JSON format. |
 | `src/engine/Session` | The open project: undo, importing, recording, saving. Runs on the message thread. |
 | `src/engine/Engine` | The audio callback: transport, metronome, recording, playback. |
+| `src/engine/AudioGraph` | Works out the order channels are mixed in, how early each has to play and how long each route waits. Refuses circles. |
+| `src/engine/Outside`, `Bridge` | The channels that lead out of Root: the interface's, and eight stereo lanes to other DAWs through shared memory. |
 | `src/engine/MixRenderer` | Mixes tracks to stereo. Shared by playback and export, so both sound the same. |
 | `src/devices` | Every machine: `Device` runs one safely, `KilnMachines` builds Kiln's effects, `Instruments` and `WestFold` its synths, `NoteMachines` its arpeggiators and chord tools, `EchoMachines` the vocal devices, `StompPedals` and `StompInstruments` the rest. `Tubes.h` holds the amp parts: oversampling, tone stack, cabinet. |
 | `src/engine/Automation.h` | Lines of points that move a fader, pan or knob along the song. |
 | `src/engine/Export`, `Loudness` | Files out: the mix or each track, at a chosen loudness (ITU-R BS.1770). |
 | `src/engine/Presets` | Saved settings and chains, and the chains that come with Root. |
 | `src/devices/Plugins` | Other companies' VST3 plugins: finding them, trying each in a separate process, running them. |
+| `src/devices/RemotePlugin`, `SharedMemory` | Runs a plugin in a process of its own, so it can crash without taking Root along. |
+| `src/devices/RootMachines` | Hardware inserts and the sidechain ducker. |
+| `src/bridge` | The Root Bridge, a VST3 plugin that goes into other DAWs. |
 | `src/engine/VoicePitch` | Finds the notes in a recording and re-renders the ones that were moved. |
 | `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. |
 | `src/ui` | The window. |
@@ -36,8 +41,24 @@ A track has one chain of machines. Notes come in at the top, from clips or a key
 
 The audio thread never locks, allocates or touches files. `Session` builds an immutable `RenderState` after every edit and hands it over through an atomic pointer; old states come back through a FIFO and are deleted on the message thread. Faders and switches are atomics that the audio thread reads directly.
 
+## Routing and delay
+
+If you know another engine's names: the graph is `AudioGraph`, a channel node is `RenderTrack` with its `TrackChannel`, an insert rack is a chain of `DeviceNode`, the plugin host is `PluginStore` with `HostedPlugin`, the latency compensator is `compensate()` in `AudioGraph.h`, and the device manager is JUCE's `AudioDeviceManager` with `Outside` for its channels.
+
+- Everything plays into the Mix Bus unless it's sent elsewhere: a group, or straight out of the interface (`DirectOut`). Chains have no fixed number of slots.
+- Late machines are made up for on every path. A track plays early by what it and everything after it needs, and a shorter way to the same place waits. Sidechains, sends, direct outputs, the metronome and recordings are lined up the same way, to the sample.
+- What's live can't be played early. Low-latency mode (`Session::setLowLatencyMode`) takes slow machines out of the way between armed or monitored tracks and the speakers, and only while they are.
+- Channels are 32-bit float and add up in 64-bit. Recordings are 24-bit or 32-bit float. Exports can be dithered, and pulled up or down by 0.1% for video.
+- `Session::measureInsert` sends a click through a hardware insert and sets its delay to match. Exports and `Session::print` are made offline, so they leave hardware out. To print it, record the Mix Bus in real time (`Track::kMixInput`).
+
+A plugin in its own process gets each block through shared memory and has half the block's time to answer. If it's late, that block goes by without it and the audio thread doesn't wait for it again until it's done. `DeviceState::separate` turns this off for one plugin, which saves a little time at very small buffers.
+
+The Root Bridge reads and writes rings in shared memory. The two programs may use different buffers and rates. On one clock the samples arrive exactly as they were; on two, the reader plays 0.1% faster or slower now and then to keep up.
+
 ## Limits to know about
 
+- Only VST3 plugins can be hosted. AAX is for Avid's own programs, and Audio Units only exist on a Mac.
+- The bridge carries sound between programs. It isn't an audio driver that Windows itself lists.
 - Audio is decoded into memory instead of streamed from disk. A stereo minute at 48 kHz takes about 23 MB.
 - With the loop on, recording goes round and keeps every round as a take.
 - Changing tempo moves note clips with the grid. Recorded audio stays where it is, in seconds.
