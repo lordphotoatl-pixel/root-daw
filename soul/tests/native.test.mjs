@@ -3,7 +3,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
@@ -37,7 +37,10 @@ async function openApp() {
       inner = await chromium.connectOverCDP('http://127.0.0.1:9333'); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
       if (!found) { wrong = `it shows ${JSON.stringify(pages.map(p => p.url()))}`; await inner.close(); } return found;
     } catch (e) { wrong = e.message; return null; }
-  }, 40000).catch(e => { throw new Error(`${e.message}\nLast seen: ${wrong}. The app ${app.exitCode === null ? 'is running' : `ended with ${app.exitCode}`}.`); });
+  }, 40000).catch(e => {
+    const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8' }); console.log(said.stdout, said.stderr);
+    throw new Error(`${e.message}\nLast seen: ${wrong}. The app ${app.exitCode === null ? 'is running' : `ended with ${app.exitCode}`}.`);
+  });
   return open(null, page);
 }
 

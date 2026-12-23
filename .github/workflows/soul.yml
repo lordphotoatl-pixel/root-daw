@@ -132,5 +132,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
