@@ -70,6 +70,11 @@ jobs:
           $app = Get-Process Root -ErrorAction SilentlyContinue
           if (-not $app) { throw "Opening a .root file didn't start Root" }
           if ($app.Path -notlike "*Programs\Root\Root.exe") { throw "The wrong Root started: $($app.Path)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd/Root-song.png")
           Stop-Process $app
           Start-Sleep 2
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
@@ -77,6 +82,17 @@ jobs:
           if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3") { throw "The bridge plugin wasn't removed" }
           if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
+      - name: Keep the build for a few days
+        uses: actions/upload-artifact@v4
+        continue-on-error: true   # a full storage allowance shouldn't fail the build
+        with:
+          name: Root
+          retention-days: 3
+          path: |
+            Root-Setup.exe
+            Root-Windows.zip
+            Root-screenshot.png
+            Root-song.png
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:

@@ -37,7 +37,7 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. |
 | `src/ui` | The window. |
 
-A track has one chain of machines. Notes come in at the top, from clips or a keyboard. Note machines rewrite them, instruments turn them into sound, and effects process the sound. The chain runs before the fader, and recordings are always dry. Tracks play into the master or into a group, and can send to other groups.
+A track has one chain of machines. Notes come in at the top, from clips or a keyboard. Note machines rewrite them, instruments turn them into sound, and effects process the sound. The chain runs before the fader, and recordings are always dry. After the chain come its own In, Blend, Width and Out, which every machine has. Tracks play into the Mix Bus or into a group, and can send to other groups.
 
 The audio thread never locks, allocates or touches files. `Session` builds an immutable `RenderState` after every edit and hands it over through an atomic pointer; old states come back through a FIFO and are deleted on the message thread. Faders and switches are atomics that the audio thread reads directly.
 
