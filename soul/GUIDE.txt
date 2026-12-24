@@ -3,8 +3,8 @@ A studio that other people can walk into, with your DAW's sound in it.
 
 START
 1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
-   No server yet? Click "Soul server" on the first screen, then "Start it", to run one on this computer. People on your own
-   network can then use the address it shows. People on the internet can't, unless you set up a server for that.
+   No server yet? Click "Set one up" at the bottom of the first screen, then "Start it" and "Use it", to run one on this
+   computer. People on your own network can then use the address it shows. People on the internet can't, unless you set up a server for that.
 2. Make an account. You get a studio of your own.
 3. Make your character: on Home, click "Your look". Everything fits everyone, and you can
    change it whenever you like.

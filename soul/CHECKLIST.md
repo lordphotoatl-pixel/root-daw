@@ -12,6 +12,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Plugin and app build on Windows | PASS | the Soul workflow |
 | Install and uninstall on Windows | PASS | the Soul workflow |
 | Soul's own window on Windows | PASS | the Soul workflow, with a picture of it |
+| The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
 | A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
 | Mac | NOT TESTED | the code allows for it, nobody has built it |
 
@@ -26,7 +27,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS | `SoulInRoot` |
 | A Root export with Soul on the master is the same file as without | PASS | `SoulInRoot` |
 | Inside REAPER 7.86 on Windows: found, opened, the right sound, taken off again | PASS | `tests/reaper.ps1`, with REAPER's Dummy Audio |
-| Inside REAPER: the sound's exact place in the song | PASS | 400 of 400 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
+| Inside REAPER: the sound's exact place in the song | PASS | 401 of 401 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
 | Inside any other DAW | NOT TESTED | |
 | Processor use of one plugin while sending | PASS | about 0.02% of one core at 48 kHz, blocks of 512 |
 
@@ -38,7 +39,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 |---|---|---|
 | Joining by invite, voice, DAW sound | PASS | `session.test.mjs`, `native.test.mjs` |
 | Shared screen | PASS (Linux) | `session.test.mjs` |
-| DAW sound without gaps | PASS | 0 gaps in three of four Windows runs, 105 to 117 ms behind. The fourth had 1 gap just after starting, on two busy processors, and then waited 342 ms to be safe. Linux is the same: 0 to 1 gap just after starting |
+| DAW sound without gaps | PASS | 0 gaps while a song plays, 97 to 117 ms behind. On two busy processors some runs had 1 gap just after starting, and Soul then waited 173 to 342 ms to be safe. Linux is the same: 0 to 1 gap just after starting |
 | A remote take lands on its place in the song | PASS (Linux) | 0 samples off with simulated sound. The delay was measured first and the same input stream kept open |
 | The same with a real microphone and sound card | NOT TESTED | see the gaps below |
 | Server restarts, everyone finds each other again | PASS (Linux) | 41 restarts in a row |

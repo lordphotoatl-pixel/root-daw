@@ -79,6 +79,11 @@ test('the app answers its own page and nobody else', async () => {
   const { WebSocket } = createRequire(import.meta.url)('ws'), knock = (url, origin) => new Promise(done => { const w = new WebSocket(url, { origin }); w.on('open', () => { w.close(); done('open'); }); w.on('error', () => done('refused')); });
   assert.equal(await knock(now.url.replace('http', 'ws').replace('index.html', 'bridge'), 'http://evil.example'), 'refused'); assert.equal(await knock(`ws://${u.host}/wrong/bridge`, u.origin), 'refused');
 });
+test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
+  const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
+  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('an address', () => a.evaluate(() => /:8787$/.test(document.querySelector('.sheet input').value)));
+  await press('Use it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet));
+});
 test('signing in, and a guest coming in by link', async () => {
   await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });
   await until('the plugin knowing the studio', () => now.room === 'tone’s Studio');

@@ -8,7 +8,8 @@ export function welcome(app) {
   const set = k => e => { f[k] = e.target.value; };
   const tab = (id, name) => h('button', { type: 'button', class: way === id ? 'on' : '', onClick: () => { f.way = id; f.wrong = ''; app.change(); } }, name);
   const send = async e => {
-    e.preventDefault(); f.wrong = ''; f.wait = true; app.change();
+    e.preventDefault(); f.wrong = ''; if (app.kind !== 'browser' && !state.settings.server) { app.sheet('server'); return; }       // that comes first
+    f.wait = true; app.change();
     try {
       if (way === 'up') { const r = await app.core.do('signup', { name: f.name ?? '', password: f.password ?? '', role: f.role ?? 'Engineer' }); if (!f.join) app.enter(r.home); }
       else if (way === 'in') await app.core.do('login', { name: f.name ?? '', password: f.password ?? '' });
@@ -24,5 +25,5 @@ export function welcome(app) {
     way !== 'join' && field('Password', { type: 'password', value: f.password ?? '', onInput: set('password'), autocomplete: way === 'up' ? 'new-password' : 'current-password' }),
     way === 'up' && h('label', { class: 'field', key: 'role' }, h('span', null, 'You are mostly'), h('select', { value: f.role ?? 'Engineer', onChange: set('role') }, ['Engineer', 'Producer', 'Artist'].map(r => h('option', { value: r }, r)))),
     f.wrong && h('p', { style: 'color:#ff9ba4;margin:0 0 10px', role: 'alert', key: 'wrong' }, f.wrong), h('button', { class: 'button main wide', disabled: f.wait }, f.wait ? 'One moment…' : way === 'up' ? 'Make my studio' : way === 'in' ? 'Sign in' : 'Go in'),
-    app.kind !== 'browser' && h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0', key: 'server' }, `Server: ${state.settings.server || 'none yet'}. `, h('button', { type: 'button', class: 'plainlink', onClick: () => app.sheet('server') }, 'Change'))));
+    app.kind !== 'browser' && h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0', key: 'server' }, `Server: ${state.settings.server || 'none yet'}. `, h('button', { type: 'button', class: 'plainlink', onClick: () => app.sheet('server') }, state.settings.server ? 'Change' : 'Set one up'))));
 }
