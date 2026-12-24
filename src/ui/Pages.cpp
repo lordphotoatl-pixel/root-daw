@@ -176,6 +176,7 @@ VoicePanel::VoicePanel (Context context) : c (context)
         slider.setTooltip (info->name + ": " + info->params[(size_t) index].label + ". Moving it puts the machine on the track if it isn't there yet");
         slider.onDragStart = [this, r = row.get(), index]
         {
+            const bool fresh = r->device == 0;
             if (r->device == 0)
             {
                 const auto* chain = c.session.getProject().findChain (c.view.selectedTrack);
@@ -193,7 +194,7 @@ VoicePanel::VoicePanel (Context context) : c (context)
                             at = juce::jmin (at, i);
                 c.session.edit ([&] (Project& p) { r->device = p.addDevice (c.view.selectedTrack, r->type, at); });
             }
-            c.session.beginControl (c.view.selectedTrack, Control::device (r->device, index));
+            c.session.beginControl (c.view.selectedTrack, Control::device (r->device, index), ! fresh);    // adding it and turning it are one step to undo
         };
         slider.onValueChange = [this, r = row.get(), index]
         {

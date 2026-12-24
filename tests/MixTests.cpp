@@ -359,7 +359,15 @@ void testBackups (const juce::File& folder)
     Engine engine;
     engine.prepare (kRate, 100);
     Session session (engine);
+    // Not wanted: it isn't asked about again, but it's kept among the earlier versions.
+    const auto unsaved = Session::getRecoveryFile (file).loadFileAsString();
     CHECK (session.openProject (file).wasOk() && session.getProject().tracks.size() == 2 && ! session.hasUnsavedChanges());
+    CHECK (! Session::getRecoveryFile (file).existsAsFile() && session.getBackups().size() == 2);
+    for (const auto& backup : session.getBackups())
+        if (backup.loadFileAsString() == unsaved)
+            CHECK (backup.moveFileTo (Session::getRecoveryFile (file)));
+    // Wanted: it's all back.
+    CHECK (Session::getRecoveryFile (file).existsAsFile() && session.getBackups().size() == 1);
     CHECK (session.openProject (file, true).wasOk() && session.getProject().tracks.size() == 3 && session.hasUnsavedChanges());
     session.discardRecovery();
     CHECK (! Session::getRecoveryFile (file).existsAsFile());

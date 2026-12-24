@@ -421,7 +421,7 @@ juce::Result Session::openProject (const juce::File& file, bool recover)
     {
         // Not wanted, so it's not asked about again. It stays among the earlier versions in case that was a mistake.
         const auto when = declined.getLastModificationTime();
-        const auto aside = declined.getSiblingFile (file.getFileNameWithoutExtension() + " " + when.formatted ("%Y-%m-%d %H.%M.%S") + ".root");
+        const auto aside = declined.getSiblingFile (file.getFileNameWithoutExtension() + " " + when.formatted ("%Y-%m-%d %H.%M.%S") + ".root").getNonexistentSibling (false);
         if (declined.moveFileTo (aside))
             aside.setLastModificationTime (when);
     }
@@ -891,9 +891,10 @@ void Session::restore (Project older)
 }
 
 //==============================================================================
-void Session::beginControl (int trackId, const Control& control)
+void Session::beginControl (int trackId, const Control& control, bool newStep)
 {
-    pushUndo();
+    if (newStep)
+        pushUndo();
     touch = { true, false, trackId, control, 0.0f, 0.0, 0.0, {} };
 }
 

@@ -12,9 +12,9 @@ struct ExportSettings
     juce::File file;
     double start = 0.0, end = 0.0;   // seconds
     int bitsPerSample = 24;          // 16, 24, or 32 for floating point (WAV only)
-    int kbps = 256;                  // for the kinds that leave out what's hard to hear
     bool tail = false;               // carry on past the end until echoes and reverbs have died away
     FileKind kind = FileKind::wav;
+    int kbps = 256;                  // for the kinds that leave out what's hard to hear
     juce::String title;              // for players to show
     double sampleRate = 0.0;         // 0: the same as the project
     std::optional<float> loudness {};// bring it to this many LUFS, holding the peaks under the ceiling

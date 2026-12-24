@@ -142,6 +142,10 @@ void askForText (juce::Component* parent, const juce::String& title, const juce:
         if (result == 1 && typed.isNotEmpty())
             then (typed);
     }), true);
+    // The name can be typed over straight away: nothing else in it asks for the keyboard. Enter and Escape work all the same.
+    for (int i = 0; i < window->getNumButtons(); ++i)
+        if (auto* its = window->getButton (i))
+            its->setWantsKeyboardFocus (false);
     if (auto* editor = window->getTextEditor ("text"))
     {
         editor->selectAll();

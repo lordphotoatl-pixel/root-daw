@@ -198,11 +198,30 @@ bool Hand::click (juce::Point<int> screen, Button button)
 
 bool Hand::doubleClick (juce::Point<int> screen)
 {
-    if (! click (screen))
-        return false;
-    postButton (left, true);
-    const bool pressed = waitFor (true);
-    return letGo() && pressed;
+    // At a person's pace whatever the program is busy with: a button that is held for 300 ms isn't a click any more, so
+    // this mustn't wait for a slow picture between pressing and letting go.
+    const int usual = juce::MouseEvent::getDoubleClickTimeout();
+    if (const auto since = juce::Time::getMillisecondCounter() - lastUp; since < (juce::uint32) usual && at.getDistanceFrom (screen) < 30)
+        wait (usual - (int) since + 10);
+    moveTo (screen);
+    juce::MouseEvent::setDoubleClickTimeout (500);
+    auto& desktop = juce::Desktop::getInstance();
+    const int clicks = desktop.getMouseButtonClickCounter();
+    for (const bool down : { true, false, true, false })
+    {
+        postButton (left, down);
+        juce::Thread::sleep (50);
+    }
+    bool noticed = false;
+    for (int i = 0; i < 400 && ! noticed; ++i)
+    {
+        wait (5);
+        noticed = desktop.getMouseButtonClickCounter() >= clicks + 2 && ! isDown();
+    }
+    wait (6);
+    lastUp = juce::Time::getMillisecondCounter();
+    juce::MouseEvent::setDoubleClickTimeout (usual);
+    return noticed;
 }
 
 bool Hand::drag (juce::Point<int> from, juce::Point<int> to, Button button, int steps)

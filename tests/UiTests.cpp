@@ -325,6 +325,8 @@ struct Rig
         {
             told.add (what);
             ++failures;
+            if (const auto shots = juce::SystemStats::getEnvironmentVariable ("ROOT_UI_SHOTS", {}); shots.isNotEmpty())
+                juce::ignoreUnused (std::system (("import -window root " + shots + "/" + juce::String (failures) + ".png").toRawUTF8()));
             std::cout << "  FAILED: " << what << std::endl;
             say ("FAILED: " + what);
         }
@@ -529,6 +531,8 @@ public:
                 Hand::wait (20);
                 continue;
             }
+            if (dynamic_cast<juce::CallOutBox*> (modal.getComponent()) != nullptr)
+                Hand::wait (220);                                 // it isn't dismissed in its first moments
             rig.hand.key (juce::KeyPress::escapeKey);
             Hand::wait (60);
             if (modal != nullptr && modal->isCurrentlyModal())
@@ -698,8 +702,15 @@ private:
                 for (const int i : part.path)
                     c = c != nullptr ? c->getChildComponent (i) : nullptr;
                 if (c != nullptr && c->isShowing() && typeOf (*c) == part.type && ! c->getBounds().isEmpty() && nameOf (*c).upToFirstOccurrenceOf ("\"", false, false) == part.what.upToFirstOccurrenceOf ("\"", false, false))
-                    return c;
+                    if (part.type != "TextButton" || nameOf (*c) == part.what)
+                        return c;
             }
+            // The rows of the song may have been made anew, in another order.
+            juce::Component* same = nullptr;
+            for (auto* top : roots())
+                forEach (*top, [&] (juce::Component& c) { if (same == nullptr && c.isShowing() && typeOf (c) == part.type && nameOf (c) == part.what) same = &c; });
+            if (same != nullptr)
+                return same;
             reset();
         }
         return nullptr;
@@ -801,6 +812,11 @@ private:
             return;
         }
         rig.say ("  " + screen + ": " + what);
+        if (auto* window = dynamic_cast<juce::TopLevelWindow*> (c.getTopLevelComponent()); window != nullptr && ! window->isActiveWindow() && juce::Component::getNumCurrentlyModalComponents() == 0)
+        {
+            window->toFront (true);
+            Hand::wait (250);
+        }
         juce::Component::SafePointer<juce::Component> safe (&c);
         auto json = rig.json();
         auto before = look();
@@ -836,7 +852,7 @@ private:
                 if (safe != nullptr)
                 {
                     slider = dynamic_cast<juce::Slider*> (safe.getComponent());
-                    rig.expect (std::abs (slider->getValue() - slider->getDoubleClickReturnValue()) < 0.02 * (slider->getMaximum() - slider->getMinimum()), screen + ": a double click doesn't reset " + what);
+                    rig.expect (std::abs (slider->getValue() - slider->getDoubleClickReturnValue()) < 0.02 * (slider->getMaximum() - slider->getMinimum()), screen + ": a double click doesn't reset " + what + " (" + juce::String (slider->getValue()) + ", for " + textOf (*slider) + " " + slider->getScreenBounds().toString() + ")");
                 }
             }
         }
@@ -860,8 +876,12 @@ private:
             {
                 rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
                 rig.hand.type (dynamic_cast<NumberBox*> (label) != nullptr ? "93" : "3");
+                const auto typed = label->getCurrentTextEditor() != nullptr ? label->getCurrentTextEditor()->getText() : juce::String ("nothing");
                 rig.hand.key (juce::KeyPress::returnKey);
-                Hand::wait (40);
+                for (int i = 0; i < 40 && safe != nullptr && label->isBeingEdited(); ++i)
+                    Hand::wait (20);
+                Hand::wait (60);
+                rig.say ("    typed " + typed + ", was " + was + ", now " + (safe != nullptr ? label->getText() : juce::String ("gone")));
                 rig.expect (safe == nullptr || (! label->isBeingEdited() && label->getText() != was) || was.contains ("3"), screen + ": typing changes nothing: " + what);
             }
             rig.say ("    typed in:" + outcome (before, json));
@@ -932,7 +952,7 @@ private:
         if (! at)
             return false;
         rig.hand.click (*at, rightClick ? Hand::right : Hand::left);
-        for (int i = 0; i < 20 && menus().empty(); ++i)
+        for (int i = 0; i < 100 && menus().empty(); ++i)
             Hand::wait (20);
         return ! menus().empty();
     }
@@ -974,7 +994,7 @@ private:
             const auto path = toDo.back();
             toDo.pop_back();
             if (! isOpen && ! openMenu (part, rightClick))
-                return rig.fail (screen + ": the menu didn't open again: " + part.what);
+                return rig.fail (screen + ": the menu didn't open again: " + part.what + (find (part) == nullptr ? " (it's gone)" : ""));
             isOpen = true;
             juce::String title;
             bool lost = false;
@@ -1034,7 +1054,7 @@ private:
                     Hand::wait (270);
                 if (byHand && pointAt (item))
                 {
-                    Hand::wait (60);
+                    Hand::wait (depth == 0 && ! items[0].sub ? 60 : 450);    // while what's inside another one closes
                     rig.hand.press();
                     Hand::wait (60);
                     rig.hand.letGo();
@@ -1044,7 +1064,7 @@ private:
                 for (int i = 0; i < 40 && ! menus().empty(); ++i)
                     Hand::wait (15);
                 Hand::wait (70);
-                if (! menus().empty())
+                if (! menus().empty() && ! title.contains ("..."))    // some go on to another menu
                     rig.fail (screen + ": choosing doesn't close the menu: " + title + (byHand ? " (by hand)" : "") + " " + juce::String ((int) menus().size()));
                 rig.say ("    menu: " + title + ":" + outcome (before, json));
                 checkUndo (part.what + ", " + title, json);
@@ -1508,10 +1528,19 @@ public:
         Hand::wait (400);
         rig.hand.key ('a', ctrl);
         rig.hand.type ("lead");
+        {
+            auto* on = juce::Component::getCurrentlyFocusedComponent();
+            rig.say ("    typing goes to " + (on != nullptr ? nameOf (*on) : juce::String ("nothing")) + ", " + juce::String (juce::Component::getNumCurrentlyModalComponents()));
+        }
         rig.hand.key (K::returnKey);
         want (until ([&] { return rig.trackId ("lead") != 0; }, 1000), "and takes it");
         for (const auto& [code, app, name] : { std::tuple (K::F6Key, App::kiln, "F6 is Kiln"), std::tuple (K::F7Key, App::echo, "F7 is Echo"), std::tuple (K::F8Key, App::stomp, "F8 is Stomp") })
         {
+            Hand::wait (300);
+            {
+                auto* on = juce::Component::getCurrentlyFocusedComponent();
+                rig.say ("    keys go to " + (on != nullptr ? nameOf (*on) : juce::String ("nothing")) + (rig.window->isActiveWindow() ? ", active" : ", not active") + ", modal " + juce::String (juce::Component::getNumCurrentlyModalComponents()));
+            }
             test (name, code, 0, [&, a = app] { return UiProbe::page (view, a).isShowing(); });
             rig.hand.key (K::F5Key);
             want (until ([&] { return UiProbe::song (view).isShowing(); }), "F5 is Root");

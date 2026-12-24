@@ -310,8 +310,9 @@ void NumberBox::mouseDrag (const juce::MouseEvent& e)
 
 void NumberBox::textWasEdited()
 {
-    const double typed = getText().getDoubleValue();
-    if (typed >= low && typed <= high)
+    // More than it goes to is as far as it goes.
+    const double typed = juce::jlimit (low, high, getText().replaceCharacter (',', '.').getDoubleValue());
+    if (getText().containsAnyOf ("0123456789"))
     {
         if (onDragStart) onDragStart();
         if (onNumber)    onNumber (typed);

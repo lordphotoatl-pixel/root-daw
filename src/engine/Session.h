@@ -82,7 +82,7 @@ public:
     void setSwitch (int trackId, const std::function<void (Track&)>& change);
 
     /** Turning a knob or a fader. If it's automated, or automation is being written, the move goes into the song at the playhead. */
-    void beginControl (int trackId, const Control& control);
+    void beginControl (int trackId, const Control& control, bool newStep = true);
     void moveControl (int trackId, const Control& control, float value);
     void endControl();
     /** Leaves a trace of everything that's turned while playing. */
