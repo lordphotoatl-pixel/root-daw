@@ -6,6 +6,7 @@ const frameOf = world => {
   const s = Math.min((W - 60) / (w * 2), (H - 130) / (d * 2));
   return { s, x: W / 2, y: (H - 60) / 2 };
 };
+const widths = new Map(), wide = (g, words) => widths.get(words) ?? (widths.set(words, g.measureText(words).width), widths.get(words));
 export function toFloor(world, e) { const box = world.canvas.getBoundingClientRect(), f = frameOf(world); return { x: (e.clientX - box.left - f.x) / f.s, z: (e.clientY - box.top - f.y) / f.s }; }
 export function insideItem(i, p) { const dx = p.x - i.group.position.x, dz = p.z - i.group.position.z, c = Math.cos(i.group.rotation.y), s = Math.sin(i.group.rotation.y); return Math.abs(dx * c - dz * s) < Math.max(0.15, i.info.w / 2) && Math.abs(dx * s + dz * c) < Math.max(0.15, i.info.d / 2); }
 export const nobody = () => ({ group: { userData: {}, visible: true }, dispose() {}, dress() {}, rename() {} });
@@ -31,7 +32,17 @@ export function drawPlan(world) {
     const name = i.item.name ?? NAMES[i.item.k]; if (name && iw > 34) { g.rotate(i.group.rotation.y); g.fillStyle = 'rgba(242,245,247,.75)'; g.font = '500 11px Inter, system-ui, sans-serif'; g.fillText(name, 0, booth ? id * 0.36 : 0); }
     g.restore();
   });
-  if (!world.sport?.part) for (const q of room.doors) { g.fillStyle = q.colour; g.beginPath(); g.arc(X(q.x), Y(q.z), 6, 0, 7); g.fill(); g.font = '600 12px Inter, system-ui, sans-serif'; g.fillStyle = '#fff'; g.textAlign = q.x > w * 0.6 ? 'right' : q.x < -w * 0.6 ? 'left' : 'center'; g.fillText(q.words, X(q.x) + (q.x > w * 0.6 ? -12 : q.x < -w * 0.6 ? 12 : 0), Y(q.z) + (Math.abs(q.x) > w * 0.6 ? 0 : 16)); }
+  if (!world.sport?.part) {
+    for (const q of room.doors) { g.fillStyle = q.colour; g.beginPath(); g.arc(X(q.x), Y(q.z), 6, 0, 7); g.fill(); }
+    // Every name goes where it covers no other name and no other mark: beside it at the sides, under it elsewhere, or wherever there is room.
+    g.font = '600 12px Inter, system-ui, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center';
+    const taken = room.doors.map(q => [X(q.x) - 7, Y(q.z) - 7, 14, 14]), clear = b => !taken.some(o => b[0] < o[0] + o[2] && o[0] < b[0] + b[2] && b[1] < o[1] + o[3] && o[1] < b[1] + b[3]);
+    room.doors.forEach((q, n) => {
+      const x = X(q.x), y = Y(q.z), long = wide(g, q.words), beside = [[12 + long / 2, 0], [-12 - long / 2, 0]], under = [[0, 16], [0, -16]], ways = q.x > w * 0.6 ? [beside[1], ...under, beside[0]] : q.x < -w * 0.6 ? [beside[0], ...under, beside[1]] : q.z > d * 0.8 ? [under[1], [0, -31], ...beside, under[0]] : [under[0], [0, 31], ...beside, under[1]];
+      const [dx, dy] = [...ways, [0, 31], [0, -31]].find(([dx, dy]) => { const own = taken[n]; taken[n] = [0, 0, 0, 0]; const ok = clear([x + dx - long / 2 - 3, y + dy - 7, long + 6, 14]); taken[n] = own; return ok; }) ?? ways[0];
+      taken.push([x + dx - long / 2 - 3, y + dy - 7, long + 6, 14]); g.fillText(q.words, x + dx, y + dy);
+    });
+  }
   g.textAlign = 'center';
   const mark = world.mark; if (mark.material.opacity > 0.03) { g.globalAlpha = mark.material.opacity; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(mark.position.x), Y(mark.position.z), 10, 0, 7); g.stroke(); g.globalAlpha = 1; }
   for (const [id, p] of people) {

@@ -24,12 +24,51 @@ jobs:
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: npm test
       - run: node --test tests/session.test.mjs
-      # The character creator, the games, the gym and the court, on Soul's own page.
+      # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
-        run: node --test --test-concurrency=1 tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+
+  # The same on Windows, in Edge, which is what draws Soul's own window there too.
+  windows-pages:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { working-directory: soul } }
+    env: { SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_BROWSER: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci; node build.mjs
+      - run: npm test
+      - name: Every screen, room and small window
+        if: '!cancelled()'
+        env: { SOUL_PICTURES: '${{ runner.temp }}/pictures' }
+        run: |
+          New-Item -ItemType Directory $env:SOUL_PICTURES | Out-Null
+          node --test tests/screens.page.test.mjs
+      - name: The character creator
+        if: '!cancelled()'
+        run: node --test tests/characters.page.test.mjs
+      - name: The arcade's games
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/games.page.test.mjs tests/games.tables.page.test.mjs
+      - name: Basketball and the gym
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+      - name: DAW sound beside a game
+        if: '!cancelled()'
+        run: node --test tests/games.sound.test.mjs
+      - name: Keep the pictures in an unpublished draft
+        if: '!cancelled()'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive "$env:RUNNER_TEMP/pictures/*" pictures.zip
+          gh release delete soul-draft-pictures --yes 2>$null
+          gh release create soul-draft-pictures pictures.zip --draft --title "Soul's screens on Windows (unpublished)" --notes "Pictures from the tests. Not published."
 
   windows:
     runs-on: windows-latest

@@ -259,7 +259,7 @@ export class Core {
     look({ code }) { return this.api.post('/invites/look', { code }); },
     async guest({ code, name }) { const r = await this.api.post('/guest', { code, name, role: 'Artist' }); this.api.token = r.token; this.save(); await this.begin(); return this.can.accept.call(this, { code }); },
     async accept({ code }) { const s = await this.api.post('/invites/accept', { code }); await this.refresh(); this.can.enter.call(this, { studio: s.id }); return s; },
-    async logout() { await this.api.post('/logout').catch(() => {}); this.signedOut(); },
+    async logout() { const s = this.socket; this.socket = null; s?.close(); await this.api.post('/logout').catch(() => {}); this.signedOut(); },
     async profile(more) { const you = await this.api.call('PATCH', '/me', more); this.set({ me: { ...this.state.me, ...you } }); },
     async deleteAccount({ password }) { await this.api.call('DELETE', '/me', { password }); this.signedOut('Your account is gone.'); },
     settings(more) { this.set({ settings: { ...this.state.settings, ...more } }); this.applySettings(); this.save(); if ('micMode' in more && this.state.mic.on) this.can.talk.call(this, { on: more.micMode === 'open' }); if ('micDevice' in more && this.state.mic.on) return this.can.mic.call(this, { on: true }); return undefined; },

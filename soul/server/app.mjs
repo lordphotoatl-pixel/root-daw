@@ -504,7 +504,7 @@ export async function createSoul(options = {}) {
     const s = need(params.id, user, 'visitor');
     if (s.role === 'visitor') return { ...brief(s, user), layout: JSON.parse(s.layout) };
     return { ...brief(s, user), layout: JSON.parse(s.layout), notes: s.notes, notesRev: s.notesRev, used: storedBytes(s.id), most: settings.maxStudio,
-      members: [{ ...card(person(s.owner)), member: 'owner' }, ...store.all('SELECT user, role FROM members WHERE studio = ?', s.id).map(m => ({ ...card(person(m.user)), member: m.role }))],
+      members: [...(s.owner ? [{ ...card(person(s.owner)), member: 'owner' }] : []), ...store.all('SELECT user, role FROM members WHERE studio = ?', s.id).map(m => ({ ...card(person(m.user)), member: m.role }))],
       files: store.all('SELECT * FROM files WHERE studio = ? ORDER BY at DESC', s.id).map(fileOut),
       comments: store.all('SELECT * FROM comments WHERE studio = ? ORDER BY at', s.id).map(c => ({ ...c, done: !!c.done, by: nameOf(c.by), byId: c.by })),
       cards: store.all('SELECT * FROM cards WHERE studio = ? ORDER BY place', s.id).map(c => ({ ...c, by: nameOf(c.by) })),

@@ -61,7 +61,8 @@ export class App {
   async run(name, args) { try { return await this.core.do(name, args); } catch (error) { if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') this.toast(error.message, 'bad'); return undefined; } }
   go(page) { const { ui } = this; if (page === ui.page) return; ui.past.push(ui.page); ui.ahead = []; ui.page = page; this.change(); }
   step(way) { const { ui } = this, from = way < 0 ? ui.past : ui.ahead, to = way < 0 ? ui.ahead : ui.past; if (from.length) { to.push(ui.page); ui.page = from.pop(); this.change(); } }
-  sheet(name, more = {}) { this.ui.sheet = name && { name, ...more }; this.change(); }
+  /** Opens a small window, or closes it with null. However one goes away, its 3D picture goes with it and whoever waits for its answer gets none. */
+  sheet(name, more = {}) { const old = this.ui.sheet; this.ui.sheet = name && { ...more, name }; if (old) { old.portrait?.dispose(); old.portrait = null; const { done } = old; old.done = null; done?.(null); } this.change(); }
   enter(studio) { if (this.room?.studio.id === studio) this.go('world'); else this.run('enter', { studio }); }
   toast(text, kind = 'note', buttons = []) {
     const box = document.getElementById('toasts'), el = document.createElement('div');
@@ -112,7 +113,7 @@ export class App {
         // Drawing that slowly would make the sound stutter too. Whoever picks 3D again gets it.
         onSlow: () => { if (this.ui.insists) return; this.ui.insists = true; this.toast('3D is too much for this computer, so here’s the plan view.'); this.setView('plan'); } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.world.sport = this.sport; this.enterWorld(); this.sport.attach(this.world);
+      this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world);
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   setView(view) { if (view === this.ui.view && this.world) return; this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; this.change(); }
@@ -123,10 +124,10 @@ export class App {
   openGames(game) { this.ui.games = true; this.play('list'); if (game && this.state.games?.table?.game !== game) this.play('sit', { game }); this.change(); }
   through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
-  startEditing() { this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
-  async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return; } this.ui.editing = null; const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); this.change(); }
-  redraw(change) { Object.assign(this.ui.editing, change); this.ui.touched = true; this.world.redraw(this.ui.editing); this.change(); }
-  addItem(k) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world.choose(items.length - 1); return this.change(); }
+  startEditing() { if (!this.world) return; this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
+  async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return undefined; } this.ui.editing = null; if (!this.world || !this.room) return this.change(); const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); return this.change(); }
+  redraw(change) { Object.assign(this.ui.editing, change); this.ui.touched = true; this.world?.redraw(this.ui.editing); this.change(); }
+  addItem(k) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world?.choose(items.length - 1); return this.change(); }
   removeItem() { const at = this.world.editing?.chosen ?? -1; if (at < 0) return; this.ui.editing.items.splice(at, 1); this.world.editing.chosen = -1; this.redraw({}); }
 
   /** Meters move many times a second, so they skip the rest of the page. */
