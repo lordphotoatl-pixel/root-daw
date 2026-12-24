@@ -1,8 +1,10 @@
 // Root's way in to the two modules' engines, without their headers. Written for Root.
 #pragma once
+#include "../zeroed.h"
 
 struct ModuleVoice
 {
+    ROOT_ZEROED
     virtual ~ModuleVoice() = default;
     virtual void start (float pitch, float velocity) = 0;
     virtual void stop() = 0;

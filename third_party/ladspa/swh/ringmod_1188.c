@@ -28,7 +28,8 @@
 
 int refcount;
 LADSPA_Data *sin_tbl, *tri_tbl, *saw_tbl, *squ_tbl;
-long sample_rate;
+/* Root: these tables are shared by every copy, so their length can't follow one copy's sample rate. */
+#define TBL_SIZE 48000
 
 #define RINGMOD_2I1O_DEPTH             0
 #define RINGMOD_2I1O_INPUT             1
@@ -66,6 +67,7 @@ typedef struct {
 	LADSPA_Data *output;
 	LADSPA_Data  offset;
 	LADSPA_Data run_adding_gain;
+	float rate;
 } Ringmod_1i1o1l;
 
 _WINDOWS_DLL_EXPORT_
@@ -193,6 +195,7 @@ static void runAddingRingmod_2i1o(LADSPA_Handle instance, unsigned long sample_c
 static void activateRingmod_1i1o1l(LADSPA_Handle instance) {
 	Ringmod_1i1o1l *plugin_data = (Ringmod_1i1o1l *)instance;
 	LADSPA_Data offset = plugin_data->offset;
+	const float sample_rate = plugin_data->rate;
 	offset = 0;
 	plugin_data->offset = offset;
 
@@ -253,27 +256,27 @@ static LADSPA_Handle instantiateRingmod_1i1o1l(
 
 	long i;
 
-	sample_rate = s_rate;
+	plugin_data->rate = s_rate;
 
 	if (refcount++ == 0) {
-	        sin_tbl = malloc(sizeof(LADSPA_Data) * sample_rate);
-	        for (i = 0; i < sample_rate; i++) {
-	                sin_tbl[i] = sin(i * 2 * M_PI / sample_rate);
+	        sin_tbl = malloc(sizeof(LADSPA_Data) * (TBL_SIZE + 1));
+	        for (i = 0; i < TBL_SIZE; i++) {
+	                sin_tbl[i] = sin(i * 2 * M_PI / TBL_SIZE);
 	        }
 	        
-	        tri_tbl = malloc(sizeof(LADSPA_Data) * sample_rate);
-	        for (i = 0; i < sample_rate; i++) {
-	                tri_tbl[i] = acos(cos(i * 2 * M_PI / sample_rate)) / M_PI * 2 - 1;
+	        tri_tbl = malloc(sizeof(LADSPA_Data) * (TBL_SIZE + 1));
+	        for (i = 0; i < TBL_SIZE; i++) {
+	                tri_tbl[i] = acos(cos(i * 2 * M_PI / TBL_SIZE)) / M_PI * 2 - 1;
 	        }
 
-	        squ_tbl = malloc(sizeof(LADSPA_Data) * sample_rate);
-	        for (i = 0; i < sample_rate; i++) {
-	                squ_tbl[i] = (i < sample_rate/2) ? 1 : -1;
+	        squ_tbl = malloc(sizeof(LADSPA_Data) * (TBL_SIZE + 1));
+	        for (i = 0; i < TBL_SIZE; i++) {
+	                squ_tbl[i] = (i < TBL_SIZE/2) ? 1 : -1;
 	        }
 
-	        saw_tbl = malloc(sizeof(LADSPA_Data) * sample_rate);
-	        for (i = 0; i < sample_rate; i++) {
-	                saw_tbl[i] = ((2.0 * i) - (float)sample_rate) / (float)sample_rate;
+	        saw_tbl = malloc(sizeof(LADSPA_Data) * (TBL_SIZE + 1));
+	        for (i = 0; i < TBL_SIZE; i++) {
+	                saw_tbl[i] = ((2.0 * i) - (float)TBL_SIZE) / (float)TBL_SIZE;
 	        }
 	}
 
@@ -319,6 +322,7 @@ static void runRingmod_1i1o1l(LADSPA_Handle instance, unsigned long sample_count
 	/* Output (array of floats of length sample_count) */
 	LADSPA_Data * const output = plugin_data->output;
 	LADSPA_Data offset = plugin_data->offset;
+	const float sample_rate = plugin_data->rate;
 
 	LADSPA_Data scale = fabs(sin) + fabs(tri) +
 	 fabs(saw) + fabs(squ);
@@ -333,7 +337,8 @@ static void runRingmod_1i1o1l(LADSPA_Handle instance, unsigned long sample_count
 	}
 
 	for (pos = 0; pos < sample_count; pos++) {
-	        o = f_round(offset);
+	        o = f_round(offset * TBL_SIZE / sample_rate);
+	        if (o < 0 || o >= TBL_SIZE) o = 0;
 	        buffer_write(output[pos], input[pos] *
 	         (depth * (((sin / scale) * sin_tbl[o]) +
 	           ((tri / scale) * tri_tbl[o]) +
@@ -388,6 +393,7 @@ static void runAddingRingmod_1i1o1l(LADSPA_Handle instance, unsigned long sample
 	/* Output (array of floats of length sample_count) */
 	LADSPA_Data * const output = plugin_data->output;
 	LADSPA_Data offset = plugin_data->offset;
+	const float sample_rate = plugin_data->rate;
 
 	LADSPA_Data scale = fabs(sin) + fabs(tri) +
 	 fabs(saw) + fabs(squ);
@@ -402,7 +408,8 @@ static void runAddingRingmod_1i1o1l(LADSPA_Handle instance, unsigned long sample
 	}
 
 	for (pos = 0; pos < sample_count; pos++) {
-	        o = f_round(offset);
+	        o = f_round(offset * TBL_SIZE / sample_rate);
+	        if (o < 0 || o >= TBL_SIZE) o = 0;
 	        buffer_write(output[pos], input[pos] *
 	         (depth * (((sin / scale) * sin_tbl[o]) +
 	           ((tri / scale) * tri_tbl[o]) +

@@ -33,7 +33,7 @@ namespace plaits {
 
 /* static */
 const LPCSpeechSynth::Frame
-  LPCSpeechSynthController::phonemes_[kLPCSpeechSynthNumPhonemes] = {
+  LPCSpeechSynthController::phonemes_[kLPCSpeechSynthNumPhonemes + 1] = {
   {
     192,
     80,

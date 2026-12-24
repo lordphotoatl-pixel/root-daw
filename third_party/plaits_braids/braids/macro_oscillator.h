@@ -38,6 +38,8 @@
 #include "braids/resources.h"
 #include "braids/settings.h"
 
+#include "../../zeroed.h"
+
 namespace braids {
   
 class MacroOscillator {
@@ -45,6 +47,7 @@ class MacroOscillator {
   typedef void (MacroOscillator::*RenderFn)(const uint8_t*, int16_t*, size_t);
 
   MacroOscillator() { }
+  ROOT_ZEROED   // Root: some of the settings it smooths are never given a first value
   ~MacroOscillator() { }
   
   inline void Init() {

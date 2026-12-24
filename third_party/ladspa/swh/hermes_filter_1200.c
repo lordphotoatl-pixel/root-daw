@@ -54,7 +54,6 @@
 
 LADSPA_Data *sin_tbl, *tri_tbl, *saw_tbl, *squ_tbl;
 int tbl_ref_count = 0;
-long sample_rate;
 
 /* Structure to hold parameters for SV filter */
 
@@ -290,6 +289,7 @@ typedef struct {
 	sv_filter *  xover_b1_data;
 	sv_filter *  xover_b2_data;
 	LADSPA_Data run_adding_gain;
+	long rate;
 } HermesFilter;
 
 _WINDOWS_DLL_EXPORT_
@@ -310,6 +310,7 @@ const LADSPA_Descriptor *swh_1200(unsigned long index) {
 
 static void activateHermesFilter(LADSPA_Handle instance) {
 	HermesFilter *plugin_data = (HermesFilter *)instance;
+	const long sample_rate = plugin_data->rate;   /* Root: each copy has its own */
 	long count = plugin_data->count;
 	float **dela_data = plugin_data->dela_data;
 	int *dela_pos = plugin_data->dela_pos;
@@ -367,6 +368,7 @@ static void activateHermesFilter(LADSPA_Handle instance) {
 
 static void cleanupHermesFilter(LADSPA_Handle instance) {
 	HermesFilter *plugin_data = (HermesFilter *)instance;
+	const long sample_rate = plugin_data->rate;   /* Root: each copy has its own */
 	free(plugin_data->filt_data[0]);
 	free(plugin_data->filt_data[1]);
 	free(plugin_data->filt_data[2]);
@@ -582,7 +584,7 @@ static LADSPA_Handle instantiateHermesFilter(
 
 	long i;
 	
-	sample_rate = s_rate;
+	const long sample_rate = plugin_data->rate = s_rate;
 	count = 0;
 	
 	tables = blo_h_tables_new(1024);
@@ -594,7 +596,7 @@ static LADSPA_Handle instantiateHermesFilter(
 	xover_b1_data = calloc(1, sizeof(sv_filter));
 	xover_b2_data = calloc(1, sizeof(sv_filter));
 	
-	dela_data = malloc(3 * sizeof(float));
+	dela_data = malloc(3 * sizeof(float *));
 	dela_pos = malloc(3 * sizeof(int));
 	filt_data = malloc(3 * sizeof(sv_filter *));
 	for (i = 0; i < 3; i++) {
@@ -636,6 +638,7 @@ static LADSPA_Handle instantiateHermesFilter(
 
 static void runHermesFilter(LADSPA_Handle instance, unsigned long sample_count) {
 	HermesFilter *plugin_data = (HermesFilter *)instance;
+	const long sample_rate = plugin_data->rate;   /* Root: each copy has its own */
 
 	/* LFO1 freq (Hz) (float value) */
 	const LADSPA_Data lfo1_freq = *(plugin_data->lfo1_freq);
@@ -1021,6 +1024,7 @@ static void setRunAddingGainHermesFilter(LADSPA_Handle instance, LADSPA_Data gai
 
 static void runAddingHermesFilter(LADSPA_Handle instance, unsigned long sample_count) {
 	HermesFilter *plugin_data = (HermesFilter *)instance;
+	const long sample_rate = plugin_data->rate;   /* Root: each copy has its own */
 	LADSPA_Data run_adding_gain = plugin_data->run_adding_gain;
 
 	/* LFO1 freq (Hz) (float value) */

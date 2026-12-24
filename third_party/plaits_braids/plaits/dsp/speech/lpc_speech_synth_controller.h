@@ -187,7 +187,7 @@ class LPCSpeechSynthController {
 
   LPCSpeechSynthWordBank* word_bank_;
   
-  static const LPCSpeechSynth::Frame phonemes_[kLPCSpeechSynthNumPhonemes];
+  static const LPCSpeechSynth::Frame phonemes_[kLPCSpeechSynthNumPhonemes + 1];  // Root: the one after is read too
   
   DISALLOW_COPY_AND_ASSIGN(LPCSpeechSynthController);
 };

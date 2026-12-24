@@ -92,7 +92,7 @@ const LADSPA_Descriptor *swh_1430(unsigned long index) {
 
 static void activateChebstortion(LADSPA_Handle instance) {
 	Chebstortion *plugin_data = (Chebstortion *)instance;
-	unsigned int count = plugin_data->count;
+	unsigned int count = 0;   /* Root: p isn't kept between calls, so work it out at once */
 	float env = plugin_data->env;
 	float itm1 = plugin_data->itm1;
 	float otm1 = plugin_data->otm1;
@@ -185,7 +185,7 @@ static void runChebstortion(LADSPA_Handle instance, unsigned long sample_count) 
 
 	/* Output (array of floats of length sample_count) */
 	LADSPA_Data * const output = plugin_data->output;
-	unsigned int count = plugin_data->count;
+	unsigned int count = 0;   /* Root: p isn't kept between calls, so work it out at once */
 	float env = plugin_data->env;
 	float itm1 = plugin_data->itm1;
 	float otm1 = plugin_data->otm1;
@@ -255,7 +255,7 @@ static void runAddingChebstortion(LADSPA_Handle instance, unsigned long sample_c
 
 	/* Output (array of floats of length sample_count) */
 	LADSPA_Data * const output = plugin_data->output;
-	unsigned int count = plugin_data->count;
+	unsigned int count = 0;   /* Root: p isn't kept between calls, so work it out at once */
 	float env = plugin_data->env;
 	float itm1 = plugin_data->itm1;
 	float otm1 = plugin_data->otm1;

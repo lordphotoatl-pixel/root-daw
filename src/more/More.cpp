@@ -172,6 +172,13 @@ struct Recipe
     std::vector<std::pair<int, float>> fixed;   // knobs that aren't shown, and where they're left
 };
 
+/** Held while a machine is made or taken apart: some of them share tables with all of their kind. */
+std::mutex& making()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
 class MoreProcessor : public DeviceProcessor
 {
 public:
@@ -179,8 +186,7 @@ public:
         : recipe (std::move (r)), plays (k == DeviceKind::instrument), tail ((int) (rate * 18.0)), fade (1.0f / (float) (rate * 1.5)), release (std::exp (-1.0f / (float) (rate * 0.15)))
     {
         {
-            static std::mutex making;   // some of them fill tables that all of their kind share
-            const std::scoped_lock lock (making);
+            const std::scoped_lock lock (making());
             machine = makeMachine (recipe->source, recipe->key, rate);
         }
         last.assign (recipe->scales.size(), -1.0f);
@@ -189,6 +195,11 @@ public:
         quiet = tail;
         for (const auto& [knob, value] : recipe->fixed)
             machine->set (knob, value);
+    }
+    ~MoreProcessor() override
+    {
+        const std::scoped_lock lock (making());
+        machine.reset();
     }
     void reset() override
     {
@@ -281,7 +292,10 @@ struct Probe
     juce::String ask (const Recipe& recipe, int knob, float value)
     {
         if (machine == nullptr)
+        {
+            const std::scoped_lock lock (making());
             machine = makeMachine (recipe.source, recipe.key, 48000.0);
+        }
         return machine->text (knob, value);
     }
     std::unique_ptr<Machine> machine;

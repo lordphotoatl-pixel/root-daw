@@ -39,8 +39,8 @@ mdaRePsycho::mdaRePsycho(audioMasterCallback audioMaster)	: AudioEffectX(audioMa
   fParam6 = (float)1.0; //fine tune
   fParam7 = (float)0.0; //quality
   size = 22050;
-	buffer = new float[size];
-  buffer2 = new float[size];
+	buffer = new float[size + 2] (); // Root: it reads one past the end
+  buffer2 = new float[size + 2] (); // Root: it reads one past the end
 
   setNumInputs(2);
 	setNumOutputs(2);

@@ -44,7 +44,7 @@ double LookupTable::getValue(double x)
 	// Note: Assumes points are monotonically increasing in X!
 	
 	int i=0;
-	while (x>m_Points[i*2] && i<m_nPoints)
+	while (i<m_nPoints && x>m_Points[i*2])
 		i++;
 	
 	if (i==0)
