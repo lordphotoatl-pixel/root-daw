@@ -91,7 +91,13 @@ export class Tabletop {
     this.origin = V(best.x, 0, best.z); this.dim();
   }
   /** Lamps made to light a whole table from afar are too much for cards held under your eyes, and some have a bar hanging in their way. */
-  dim() { this.dimmed = this.world.room.lights.filter(l => l.isSpotLight && hypot(l.target.position.x - this.origin.x, l.target.position.z - this.origin.z) < 1.4).map(l => { const was = [l.intensity, l.position.clone(), l.angle, l.target.position.clone()]; const high = ['poker', 'blackjack'].includes(this.game) ? 2.28 : l.position.y; l.intensity *= 0.36 * ((high - TOP) / (l.position.y - TOP)) ** 1.7; l.position.set(this.origin.x, high, this.origin.z); l.target.position.copy(this.origin); l.angle = 1.08; return () => { [l.intensity, , l.angle] = was; l.position.copy(was[1]); l.target.position.copy(was[3]); }; }); }
+  /** At low quality only the room's strongest lights are on, and this table's lamp may not be one of them. Then it takes the place of the lamp furthest away, so there are never more of them. */
+  lit() {
+    const { lights } = this.world.room, far = l => hypot(l.target.position.x - this.origin.x, l.target.position.z - this.origin.z);
+    for (const on of this.lamps) if (!on.visible) { const off = lights.filter(l => l.isSpotLight && l.visible && !this.lamps.includes(l)).sort((a, b) => far(b) - far(a))[0]; on.visible = true; if (off) off.visible = false; this.swapped = [...(this.swapped ?? []).filter(s => s[0] !== on), [on, off]]; }
+  }
+  unlit() { for (const [on, off] of this.swapped ?? []) if (!off || !off.visible) { on.visible = false; if (off) off.visible = true; } this.swapped = []; }
+  dim() { this.lamps = this.world.room.lights.filter(l => l.isSpotLight && hypot(l.target.position.x - this.origin.x, l.target.position.z - this.origin.z) < 1.4); this.lit(); this.dimmed = this.lamps.map(l => { const was = [l.intensity, l.position.clone(), l.angle, l.target.position.clone()]; const high = ['poker', 'blackjack'].includes(this.game) ? 2.28 : l.position.y; l.intensity *= 0.36 * ((high - TOP) / (l.position.y - TOP)) ** 1.7; l.position.set(this.origin.x, high, this.origin.z); l.target.position.copy(this.origin); l.angle = 1.08; return () => { [l.intensity, , l.angle] = was; l.position.copy(was[1]); l.target.position.copy(was[3]); }; }); }
   mine(s) { return s.i === this.you; }
   distance(s) { return this.mine(s) && !this.over ? 0.5 : max(this.world.qualityName === 'high' ? 0 : 3, this.world.camera.position.distanceTo(s.character.group.position)); }
 
@@ -191,7 +197,7 @@ export class Tabletop {
 
   // Every frame --------------------------------------------------------------------------------------------------
   step(dt) {
-    this.time += dt; const { time } = this, { camera } = this.world;
+    this.time += dt; this.lit(); const { time } = this, { camera } = this.world;
     if (this.queue.length && time - (this.came ?? -1) > 0.12) { this.came = time; const [i, { look }] = this.queue.shift(); this.sitters.set(i, new Sitter(this, i, look, 0.08)); this.world.prepare(); }
     for (const set of [this.list.values(), this.leaving]) for (const one of [...set]) {
       if (one.track?.at(time, one.p, one.q)) { one.track = null; if (one.hides) { one.hides = false; turnFace(one.mesh, one.kind, null); } if (one.gone) { this.drop(one); this.leaving.delete(one); continue; } }
@@ -228,5 +234,5 @@ export class Tabletop {
   key(e) { if (e.code === 'KeyC') { this.over = !this.over; this.eye = null; this.ui.changed(); } }
   nearer(way) { this.zoom = clamp(this.zoom * (1 + way * 0.08), 0.42, 1.25); }
   straight() { this.yaw = 0; this.pitch = 0.36; this.zoom = 1; }
-  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); if (this.cleared) this.cleared.visible = true; this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
+  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
 }

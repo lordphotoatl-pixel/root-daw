@@ -7,7 +7,7 @@ const PICTURES = process.env.SOUL_PICTURES, SIZES = [[1360, 860, 'full'], [940, 
 const source = file => readFileSync(new URL(`../client/${file}`, import.meta.url), 'utf8');
 const SHEETS = [...source('ui/sheets.js').split('const all = {')[1].matchAll(/^ {2}(\w+)(?:\(app|: \(app)/gm)].map(m => m[1]), PAGES = [.../const NAV = (\[.*\]);/.exec(source('ui/app.js'))[1].matchAll(/\['(\w+)'/g)].map(m => m[1]);
 
-/** What is wrong with what's on the screen now, in words. Runs in the page. */
+/** What is wrong with what's on the screen now, in words. Runs in the page. What's .unseen is there for the keyboard and for screen readers: the cards themselves lie on the 3D table. */
 const look = () => {
   const wrong = [], W = innerWidth, words = el => (el.getAttribute('aria-label') || el.innerText || el.title || el.placeholder || el.className?.baseVal || el.className || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 50), top = document.querySelector('.sheet .panel') ?? document.body;
   if (document.documentElement.scrollWidth > W + 1) wrong.push(`the page is ${document.documentElement.scrollWidth} wide in a window of ${W}`);
@@ -17,7 +17,7 @@ const look = () => {
   /** How far something can be scrolled into view, so only what nobody can reach counts. */
   const reach = (el, side) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p)[side === 'x' ? 'overflowX' : 'overflowY'])) return true; return false; };
   for (const el of top.querySelectorAll('button, input, select, textarea, a[href]')) {
-    const b = seen(el); if (!b || el.closest('[inert], .own')) continue; const name = `${el.tagName.toLowerCase()} “${words(el)}”`;
+    const b = seen(el); if (!b || el.closest('[inert], .own, .unseen')) continue; const name = `${el.tagName.toLowerCase()} “${words(el)}”`;
     if (!(el.innerText?.trim() || el.title || el.getAttribute('aria-label') || el.labels?.length || el.placeholder)) wrong.push(`${name} has no name`);
     if (el.type !== 'checkbox' && el.type !== 'radio' && (b.width < 16 || b.height < 11)) wrong.push(`${name} is only ${Math.round(b.width)} by ${Math.round(b.height)}`);
     if ((b.right > W + 1 || b.left < -1) && !reach(el, 'x')) wrong.push(`${name} sticks out of the window`);
@@ -84,6 +84,22 @@ for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) t
   await a.run('soul.app.run("logout")'); await a.until('soul.app.state.stage !== "in"'); for (const tab of ['New', 'Sign in', 'Guest']) { await a.click(tab); await see(`welcome ${tab}`); }
   } finally { console.log(`${size}: ${shown.size} things opened`); for (const f of found) console.log(`  ${f}`); }
   assert.deepEqual(found.filter(e => !/WebGL context/.test(e)), []); assert.deepEqual(b.errors, []); await a.close(); await b.close();
+});
+
+// The same for the tables in first person, before a game and in the middle of one, from the chair and from above.
+for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) test(`every 3D table, in a window of ${width} by ${height}`, { skip, timeout: 420000 }, async t => {
+  const a = await person(`Sitter ${size}`, null, { view: 'world', three: true, width, height }), found = []; let n = 0;
+  const see = async what => { await a.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))'); await rest(1200); for (const w of await a.run(look)) found.push(`${what}: ${w}`); ++n; if (PICTURES) await a.picture(`${PICTURES}/${size}-3D-${String(n).padStart(2, '0')}-${what.replace(/[^\w]+/g, '-')}.png`); };
+  try {
+    if (!await a.run('!!soul.app.world && !soul.app.world.flat')) return t.skip('this browser can’t draw 3D');
+    await a.run(() => { soul.app.enter(soul.app.state.places.find(p => p.kind === 'arcade').id); }); await a.until('soul.app.world?.room?.kind === "arcade"', 30000); await a.run(async () => { await soul.core.do('settings', { quality: 'low' }); soul.app.world.setQuality('low'); soul.app.openGames(); }); await a.until('soul.app.world.warm === soul.app.world.room', 60000);
+    for (const game of ['spades', 'dominoes', 'mixdown', 'tonk', 'poker', 'blackjack']) {
+      await a.run(g => soul.app.play('sit', { game: g, fresh: true }).then(() => 1), game); await a.until('!!soul.app.tabletop && !!document.querySelector(".games.seated")', 30000); await see(`${game}, sitting down`); if (!await a.run(() => { const t = soul.app.tabletop; return soul.app.world.room.lights.some(l => l.visible && l.intensity > 0 && l.isSpotLight && Math.hypot(l.target.position.x - t.origin.x, l.target.position.z - t.origin.z) < 0.1); })) found.push(`${game}: the lamp over the table is off`);
+      if (game === 'poker') await a.run(() => soul.app.play('act', { move: 'bot' }).then(() => 1)); else if (game === 'blackjack') await a.run(() => soul.app.play('act', { move: 'bet', amount: 10 }).then(() => 1)); else await a.run(() => soul.app.play('act', { move: 'ready' }).then(() => 1));
+      await a.until(g => { const v = soul.app.state.games.table.view; return g === 'poker' ? v.seats.some(s => s?.id === soul.app.state.me.id && s.cards?.length) : g === 'blackjack' ? v.seats.some(s => s?.hands?.length) : v.phase === 'on'; }, 30000, game); await see(`${game}, in a game`); await a.click('See the table'); await see(`${game}, from above`); await a.click('Get up'); await a.until('!soul.app.state.games.table && !soul.app.tabletop');
+    }
+  } finally { console.log(`${size}: ${n} 3D things looked at`); for (const f of [...new Set(found)]) console.log(`  ${f}`); }
+  assert.deepEqual(found, []); assert.deepEqual(a.errors, []); await a.close();
 });
 
 test('pressing hundreds of things in any order breaks nothing', { skip, timeout: 420000 }, async () => {

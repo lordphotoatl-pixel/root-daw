@@ -47,6 +47,9 @@ GAMES
   with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get
   up in the middle, a computer player finishes for you, and you lose the chips you put in. The same happens after three
   turns without you.
+- With 3D on you sit at the table for card games and dominoes. Click a card, a tile, the deck or the pile to play it. Drag to
+  look around, scroll to look closer, and press C or "See the table" to look from above. The note button turns table sounds
+  off. "Plan" shows the same table flat, which is best on a computer without a graphics card.
 - Card games and dominoes use play chips, or are just for fun. You start with 1,000 and can top up to 1,000 for free once a day. They can't be
   bought, sold, sent to anyone or cashed out.
 - If your connection drops, your seat is kept for 45 seconds.

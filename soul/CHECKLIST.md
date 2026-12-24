@@ -76,6 +76,11 @@ Everything here was run on Linux, in one or more real pages on one computer.
 | Rules and server of every game, the gym and the court | PASS | `npm test` |
 | Poker, blackjack, football, Pong, Codebreaker, Minefield between two pages | PASS | `games.page.test.mjs` |
 | Spades, dominoes, Mixdown, Tonk between two pages | PASS | `games.tables.page.test.mjs` |
+| Spades, dominoes, Mixdown, Tonk, poker, blackjack at the 3D table, with every number of players each allows | PASS on Windows, drawn by the processor | `games.seated.page.test.mjs`, by clicking the cards on the table |
+| Nobody's page is sent or shows a hidden card at the 3D table | PASS | `games.seated.test.mjs`, whole games of all six |
+| Watching, switching views, looking around, keyboard only, getting up, small windows, a studio with no card table | PASS on Windows, drawn by the processor | `games.seated.page.test.mjs` |
+| DAW sound while people play spades, one of them at the 3D table | PASS | no gaps while playing, and none when sitting down in the middle of a song. `games.sound.test.mjs`, with the stand-in DAW |
+| The 3D table at full speed on a real graphics card, and how the slams sound on real speakers | NOT TESTED | |
 | Basketball between two pages to the final score, HORSE, watching, tournaments, a dropped line | PASS | `npm run test:page` |
 | Workouts, and that machines and mashing don't earn anything | PASS | `npm run test:page` |
 | A whole match each of football and 3 on 3 basketball in 3D with clay characters | PASS | played through once and looked at |

@@ -33,7 +33,7 @@ for (const solid of [false, true]) test(`DAW sound has no gaps while both people
   await a.key('keyDown', 'KeyD', 'd', 68); const starting = Math.round(await a.run(() => window.stall)), gapsBefore = await gaps() - had, during = await listen(solid ? 15 : 8); await a.key('keyUp', 'KeyD', 'd', 68); console.log(`  football${solid ? ' in 3D' : ''}:`, JSON.stringify(during), 'longest pause while it opened:', starting, 'gaps while it opened:', gapsBefore);
   assert.equal(during.gaps, 0); 
   // Without a graphics card, opening anything in 3D holds the page up, the room as much as the pitch. So that is only written down here, not judged.
-  if (!solid) assert.equal(gapsBefore, 0, 'gaps while the game opened'); assert.equal(during.quiet, 0); assert.ok(await b.run(() => soul.app.live.frames.length > 2)); assert.deepEqual([...a.problems, ...b.problems], []);
+  if (!solid) assert.equal(gapsBefore, 0, 'gaps while the game opened'); assert.equal(during.quiet, 0); await b.until('the ball moving again, if there was just a goal', () => soul.app.live?.frames.length > 2); assert.deepEqual([...a.problems, ...b.problems], []);
   await a.click('Get up'); await b.click('Get up'); await a.run(() => soul.core.do('stopMusic'));
 });
 
@@ -45,5 +45,7 @@ test('DAW sound has no gaps while both people play spades, one of them at the 3D
   // Both play whatever they may, as fast as the table lets them, so there's a hand moving and a card landing nearly all the time.
   for (const p of [a, b]) await p.run(() => { window.noises = 0; const t = soul.app.tabletop; if (t) { const was = t.noise; t.noise = function (...x) { ++window.noises; return was.apply(this, x); }; } window.playing = setInterval(() => { const v = soul.core.state.games.table?.view; if (v?.phase !== 'on' || v.turn !== v.you) return; soul.app.play('act', v.stage === 'bid' ? { move: 'bid', bid: 3 } : { move: 'card', card: v.may[0] }); }, 400); });
   const during = await listen(15), sounds = await a.run(() => { clearInterval(window.playing); return window.noises; }); await b.run(() => clearInterval(window.playing)); console.log('  the 3D table:', JSON.stringify(during), 'table sounds:', sounds);
+  // Sitting down in the middle of a song. Only written down, like opening the pitch: without a graphics card, building anything in 3D holds the page up.
+  const had = await gaps(); await a.click('Get up'); await a.until('up', () => !soul.app.tabletop); await wait(1000); await a.run(() => { window.stall = 0; soul.app.openGames(); return soul.app.play('sit', { game: 'dominoes', fresh: true }).then(() => 1); }); await a.until('the next table', () => soul.app.tabletop?.sitters.size > 0 && !soul.app.tabletop.queue.length); await wait(3000); console.log('  sitting down during the song: longest pause', Math.round(await a.run(() => window.stall)), 'gaps', await gaps() - had);
   assert.ok(sounds > 5, `${sounds} table sounds`); assert.equal(during.gaps, 0); assert.equal(during.quiet, 0); assert.deepEqual([...a.problems, ...b.problems], []);
 });
