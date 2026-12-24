@@ -270,7 +270,18 @@ private:
         {
             const auto size = header ("Content-Length").getLargeIntValue();
             if (! fromHere || size <= 0 || size > (juce::int64) 4 << 30)
+            {
+                // Closing on something unread makes Windows throw the answer away too, so a little of it is read first.
+                char unwanted[4096];
+                for (auto left = juce::jlimit ((juce::int64) 0, (juce::int64) 1 << 16, size); left > 0;)
+                {
+                    const auto n = (size_t) juce::jmin (left, (juce::int64) sizeof (unwanted));
+                    if (! readAll (unwanted, n, 1000))
+                        break;
+                    left -= (juce::int64) n;
+                }
                 return refuse (403);
+            }
             body = std::make_unique<juce::TemporaryFile> ("soul");
             juce::FileOutputStream out (body->getFile());
             juce::HeapBlock<char> part (1 << 18);

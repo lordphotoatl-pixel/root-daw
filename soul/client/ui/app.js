@@ -17,13 +17,14 @@ const NARROW = 1080;
 let graphics;
 /** Whether something other than the processor can draw 3D. Drawing it on the processor would hold up the sound. */
 const hasGraphics = () => {
-  if (graphics === undefined) { const g = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); graphics = !!g; g?.getExtension('WEBGL_lose_context')?.loseContext(); }
+  if (graphics === undefined) { const g = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); graphics = !!g && !/swiftshader|llvmpipe|software|basic render|\bwarp\b/i.test(g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER)); g?.getExtension('WEBGL_lose_context')?.loseContext(); }
   return graphics;
 };
 
 export class App {
   constructor(core, root, { kind }) {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
+    document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
     this.sport = new Sport(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
