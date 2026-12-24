@@ -3,7 +3,9 @@ export const RATE = 48000;
 const SIZE = 1 << 17;     // 2.7 seconds
 
 export class PlayBuffer {
-  constructor(delay = 0.12) {
+  /** `settle` is how long to listen before the first sound: a page that has just started someone's music is busy with that for a moment. */
+  constructor(delay = 0.18, settle = 0) {
+    this.settle = Math.round(settle * RATE);
     this.left = new Float32Array(SIZE); this.right = new Float32Array(SIZE); this.have = new Uint8Array(SIZE);
     this.setDelay(delay); this.reset(); this.gaps = 0; this.level = 0;
   }
@@ -27,7 +29,8 @@ export class PlayBuffer {
   /** Fills two channels. Gives back the sender's sample that sounds first, or null when nothing does. */
   take(left, right) {
     const n = left.length;
-    if (this.end === null || (!this.running && this.end - this.at < this.target)) { left.fill(0); right.fill(0); this.level *= 0.9; return null; }
+    if (this.end !== null && this.settle > 0) this.settle -= n;
+    if (this.end === null || this.settle > 0 || (!this.running && this.end - this.at < this.target)) { left.fill(0); right.fill(0); this.level *= 0.9; return null; }
     if (!this.running) { this.running = true; this.average = this.end - this.at; if (this.average > this.target * 1.5) { this.skip(this.end - this.target); this.average = this.target; } }
     const held = this.end - this.at;
     this.average += (held - this.average) * n / RATE / 2;

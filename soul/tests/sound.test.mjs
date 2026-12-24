@@ -73,3 +73,13 @@ test('a recording stopped before the microphone has opened lets go of it again',
   recorder.open = () => new Promise(done => { opened = () => done({ close: () => ++closed, tap: { port: {} }, track: { getSettings: () => ({}) } }); }); recorder.ownDelay = 0;
   const starting = recorder.start({}); assert.equal(await recorder.stop({ name: 'a', by: 'b' }), null); opened(); await starting; assert.equal(closed, 1); assert.equal(recorder.now, null);
 });
+
+test('the first sound waits until pieces come in steadily, and a pause before that makes no gap', () => {
+  const b = new PlayBuffer(0.18, 0.9), left = new Float32Array(128), right = new Float32Array(128); let first = null, sent = 0;
+  // Pieces of 20 ms, except that nothing arrives for 400 ms right at the start, and again for 160 ms a little later, and then it all comes at once.
+  for (let now = 0; now < RATE * 5; now += 128) {
+    const ms = now / 48, held = ms < 400 || (ms > 550 && ms < 710); while (!held && sent * 960 <= now) { b.put(sent * 960, new Float32Array(1920).fill(0.5)); ++sent; }
+    if (b.take(left, right) !== null) first ??= ms;
+  }
+  assert.equal(b.gaps, 0); assert.ok(first > 1200 && first < 1500, `${first} ms`); assert.ok(b.held > 0.15 && b.held < 0.23, `${b.held} s`);
+});

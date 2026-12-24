@@ -15,7 +15,7 @@ export function loudest(analyser) {
 
 export class Mixer {
   /** worklet: where the sound thread's script is. */
-  constructor(worklet) { this.worklet = worklet; this.people = new Map(); this.me = { x: 0, z: 0, a: 0, zone: 'main' }; this.spatial = true; this.quiet = false; this.delay = 0.12; this.onReturn = null; this.volumes = { voice: 1, music: 1 }; }
+  constructor(worklet) { this.worklet = worklet; this.people = new Map(); this.me = { x: 0, z: 0, a: 0, zone: 'main' }; this.spatial = true; this.quiet = false; this.delay = 0.18; this.onReturn = null; this.volumes = { voice: 1, music: 1 }; }
   async start() {
     if (this.starting) return this.starting;
     return this.starting = (async () => {

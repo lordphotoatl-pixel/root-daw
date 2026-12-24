@@ -10,7 +10,7 @@ import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8;
-const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.12, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
+const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */

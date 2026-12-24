@@ -39,7 +39,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 |---|---|---|
 | Joining by invite, voice, DAW sound | PASS | `session.test.mjs`, `native.test.mjs` |
 | Shared screen | PASS (Linux) | `session.test.mjs` |
-| DAW sound without gaps | PASS | 0 gaps while a song plays, 97 to 117 ms behind. On two busy processors some runs had 1 gap just after starting, and Soul then waited 173 to 342 ms to be safe. Linux is the same: 0 to 1 gap just after starting |
+| DAW sound without gaps | PASS | 0 gaps, from the first second on, 165 to 260 ms behind on two busy processors. Until 2026-12-24 there were often 1 or 2 just after starting; now Soul waits about a second, until the sound arrives steadily. `native.test.mjs` |
 | A remote take lands on its place in the song | PASS (Linux) | 0 samples off with simulated sound. The delay was measured first and the same input stream kept open |
 | The same with a real microphone and sound card | NOT TESTED | see the gaps below |
 | Server restarts, everyone finds each other again | PASS (Linux) | 41 restarts in a row |
