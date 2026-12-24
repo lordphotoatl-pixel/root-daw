@@ -115,7 +115,7 @@ export class App {
       this.world.sport = this.sport; this.enterWorld(); this.sport.attach(this.world);
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
-  setView(view) { this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; this.change(); }
+  setView(view) { if (view === this.ui.view && this.world) return; this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; this.change(); }
   enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */

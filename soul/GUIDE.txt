@@ -6,15 +6,17 @@ START
    No server yet? Click "Soul server" on the first screen, then "Start it", to run one on this computer. People on your own
    network can then use the address it shows. People on the internet can't, unless you set up a server for that.
 2. Make an account. You get a studio of your own.
-3. Invite people from your studio: Invite, then copy the link or the code.
+3. Make your character: on Home, click "Your look". Everything fits everyone, and you can
+   change it whenever you like.
+4. Invite people from your studio: Invite, then copy the link or the code.
 
 IN YOUR DAW (ROOT TOO)
-4. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
-5. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
+5. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
+6. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
    computer before that, and Stop ends it at once.
-6. To hear or record the others in your DAW, put another Soul on an empty track and pick "Bring the studio in". Keep that
+7. To hear or record the others in your DAW, put another Soul on an empty track and pick "Bring the studio in". Keep that
    track out of what you send, or they'll hear themselves.
-7. "Show the studio" opens the whole studio inside the plugin.
+8. "Show the studio" opens the whole studio inside the plugin.
 
 GYM AND BASKETBALL
 - Walk into Soul Gym or Soul Court, or open "Gym & court" on the left. The gym is free.

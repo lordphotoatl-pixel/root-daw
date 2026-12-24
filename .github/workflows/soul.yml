@@ -149,13 +149,14 @@ jobs:
           New-Item $flags -Force | Out-Null
           New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=WebRtcHideLocalIpsWithMdns' | Out-Null
       - name: Two people working together, one of them in the real app's window
+        id: together
         if: '!cancelled()'
         timeout-minutes: 10
         working-directory: soul
         env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1 }
         run: node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people.txt; exit $LASTEXITCODE
       - name: The same at 44.1 kHz
-        if: '!cancelled()'
+        if: ${{ !cancelled() && steps.together.outcome == 'success' }}
         timeout-minutes: 10
         working-directory: soul
         env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_RATE: 44100, SOUL_BLOCK: 441 }
