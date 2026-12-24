@@ -112,7 +112,7 @@ juce_add_binary_data(SoulFonts HEADER_NAME SoulFonts.h NAMESPACE SoulFonts SOURC
 set_target_properties(SoulPages SoulFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_gui_app(SoulApp
-    PRODUCT_NAME "Soul" COMPANY_NAME "Dark Tools" BUNDLE_ID "audio.darktools.soul"
+    PRODUCT_NAME "Soul" COMPANY_NAME "Shenaniganz" BUNDLE_ID "com.shenaniganz.soul"
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "So people in your studio can hear you, when you turn your microphone on." NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
     PLIST_TO_MERGE "<plist version=\"1.0\"><dict><key>NSLocalNetworkUsageDescription</key><string>So Soul can reach a server and people on your own network.</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict></dict></plist>"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-1024.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-128.png")
@@ -125,7 +125,7 @@ if(WIN32)
 endif()
 
 juce_add_plugin(SoulPlugin
-    PRODUCT_NAME "Soul" COMPANY_NAME "Dark Tools" BUNDLE_ID audio.darktools.soul.plugin NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
+    PRODUCT_NAME "Soul" COMPANY_NAME "Shenaniganz" BUNDLE_ID com.shenaniganz.soul.plugin NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
     PLUGIN_MANUFACTURER_CODE Dktl PLUGIN_CODE Soul FORMATS ${SOUL_FORMATS} VST3_CATEGORIES Fx Network AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_AUTO_MANIFEST FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
 target_sources(SoulPlugin PRIVATE ${SHARED_SOURCES} Plugin.cpp Look.cpp ${SOUL_MAC})

@@ -156,7 +156,7 @@ jobs:
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"
           foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
-          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Dark Tools\Soul').App -PassThru
+          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Shenaniganz\Soul').App -PassThru
           Start-Sleep 12
           if ($app.HasExited) { throw "Soul closed by itself with code $($app.ExitCode)" }
           $app.Refresh()
@@ -175,7 +175,7 @@ jobs:
           Start-Sleep 3
           if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
-          if (Test-Path 'HKCU:\Software\Dark Tools\Soul') { throw "The registry entry wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
       - name: Keep the files in an unpublished draft
         if: '!cancelled()'
         env:

@@ -181,7 +181,7 @@ juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID "audio.root.daw"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
@@ -227,7 +227,7 @@ endif()
 # The Root Bridge: goes into other DAWs, and carries sound between them and Root.
 juce_add_plugin(RootBridge
     PRODUCT_NAME "Root Bridge"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID audio.root.bridge
     PLUGIN_MANUFACTURER_CODE Root
     PLUGIN_CODE Rbrg
@@ -260,7 +260,7 @@ if(ROOT_BUILD_TESTS)
     # A small plugin to try the plugin hosting on, delays, crashes and all.
     juce_add_plugin(RootTestPlugin
         PRODUCT_NAME "Root Test Plugin"
-        COMPANY_NAME "Dark Tools"
+        COMPANY_NAME "Shenaniganz"
         BUNDLE_ID com.rootaudio.testplugin
         PLUGIN_MANUFACTURER_CODE Root
         PLUGIN_CODE Rtst

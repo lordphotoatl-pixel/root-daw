@@ -132,7 +132,7 @@ void Launcher::paint (juce::Graphics& g)
     g.drawText ("Root", title.removeFromTop (78.0f), juce::Justification::centredLeft, false);
     g.setFont (font (18.0f));
     g.setColour (Colours::text.withAlpha (0.75f));
-    g.drawText ("Record, arrange and mix. By Dark Tools.", title, juce::Justification::centredLeft, false);
+    g.drawText ("Record, arrange and mix. Wordsmith by Shenaniganz.", title, juce::Justification::centredLeft, false);
 
     static constexpr std::array<std::pair<App, const char*>, 3> kPrograms { { { App::kiln, "Instruments, effects and plugins" }, { App::echo, "Tuning, takes and vocal sound" }, { App::stomp, "Pedals, amps and things to play" } } };
     const float width = ((float) moduleArea.getWidth() - 2.0f * 12.0f) / 3.0f;
