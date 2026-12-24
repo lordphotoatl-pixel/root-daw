@@ -1667,6 +1667,17 @@ public:
                 want (until ([&] { return state.typed.none(); }, 300), juce::String (name) + ": " + juce::String::charToString (letter) + " lets go");
             }
             want (PretendDevice::loudest > 0.01f, juce::String (name) + " is heard");
+            const auto first = (int) letters[0];
+            rig.hand.keyDown (first);
+            want (until ([&] { return state.typed.any(); }, 300), juce::String (name) + ": a held key plays");
+            rig.hand.hold (shift);
+            Hand::wait (60);
+            want (state.typed.any(), juce::String (name) + ": and plays on when Shift comes in");
+            rig.hand.letGoOf (shift);
+            Hand::wait (60);
+            want (state.typed.any(), juce::String (name) + ": and when it goes");
+            rig.hand.keyUp (first);
+            want (until ([&] { return state.typed.none(); }, 300), juce::String (name) + ": and stops when it's let go");
             if (juce::String (name) == "Keys")
             {
                 const int octave = state.playOctave;

@@ -1,6 +1,9 @@
 #include "MainView.h"
 #include "Controls.h"
 #include "Dialogs.h"
+#if JUCE_MAC
+ #include "MacWindow.h"
+#endif
 
 namespace root
 {
@@ -149,6 +152,9 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
     transport.onExport = song.onExport = [this] { chooseExport(); };
+   #if JUCE_MAC
+    mac::isKeyHeld (0);      // from here on it's known, so the first note counts too
+   #endif
     transport.onTyping = [this] { setTyping (! view.typeToPlay); };
     transport.onLatencyLimit = [this] (int samples)
     {

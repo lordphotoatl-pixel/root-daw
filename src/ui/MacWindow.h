@@ -13,4 +13,7 @@ void darkenTitleBar (juce::Component& window);
     Opening an input without asking first would freeze Root until then. */
 void askForInputs (std::function<void (bool allowed)>);
 
+/** Whether a letter's or a number's key is held. JUCE forgets every key that's held as soon as Shift changes, which would cut off the notes being played. */
+bool isKeyHeld (char key);
+
 } // namespace root::mac

@@ -2,6 +2,8 @@
 #import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+#include <algorithm>
+#include <map>
 
 namespace root::mac
 {
@@ -41,6 +43,32 @@ void askForInputs (std::function<void (bool)> then)
     {
         juce::MessageManager::callAsync ([then, allowed] { then (allowed); });
     }];
+}
+
+bool isKeyHeld (char key)
+{
+    static std::map<unsigned short, char> held;     // by the key itself, as Shift changes what it says
+    static const bool listening = []
+    {
+        [NSEvent addLocalMonitorForEventsMatchingMask: NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged handler: ^NSEvent* (NSEvent* event)
+        {
+            if (([event modifierFlags] & NSEventModifierFlagCommand) != 0)
+                held.clear();       // it's a shortcut now, and macOS keeps quiet about letting go of keys during those
+            else if ([event type] == NSEventTypeKeyUp)
+                held.erase ([event keyCode]);
+            else if ([event type] == NSEventTypeKeyDown)
+            {
+                NSString* text = [event charactersByApplyingModifiers: 0];
+                if ([text length] == 1 && [text characterAtIndex: 0] < 128)
+                    held[[event keyCode]] = (char) juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) [text characterAtIndex: 0]);
+            }
+            return event;
+        }];
+        [[NSNotificationCenter defaultCenter] addObserverForName: NSApplicationDidResignActiveNotification object: nil queue: nil usingBlock: ^(NSNotification*) { held.clear(); }];
+        return true;
+    }();
+    juce::ignoreUnused (listening);
+    return std::any_of (held.begin(), held.end(), [key] (const auto& one) { return one.second == key; });
 }
 
 } // namespace root::mac

@@ -1,5 +1,8 @@
 #include "Typing.h"
 #include "devices/Chords.h"
+#if JUCE_MAC
+ #include "MacWindow.h"
+#endif
 
 namespace root
 {
@@ -125,7 +128,11 @@ void Typist::update()
     for (int i = 0; i < all.length(); ++i)
     {
         const char key = (char) all[i];
+       #if JUCE_MAC
+        const bool held = mac::isKeyHeld (key);
+       #else
         const bool held = juce::KeyPress::isKeyCurrentlyDown (key) || (key >= 'a' && key <= 'z' && juce::KeyPress::isKeyCurrentlyDown (key - 32));
+       #endif
         const auto found = down.find (key);
         if (held && found == down.end() && ! shortcut)
         {

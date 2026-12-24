@@ -51,6 +51,19 @@ allow
 sleep 2
 running
 picture mac-song
+
+# An instrument, played from the keyboard.
+ask 'key code 20'
+sleep 1
+cliclick c:957,391
+sleep 1
+ask 'key code 120'    # F2
+osascript -e 'tell application "System Events" to key down "a"' -e 'delay 0.7' -e 'tell application "System Events" to key down shift' -e 'delay 0.7'
+picture mac-playing
+osascript -e 'tell application "System Events" to key up shift' -e 'tell application "System Events" to key up "a"'
+ask 'key code 120'
+ask 'keystroke "z" using command down'
+sleep 1
 number=0
 for key in 18 19 20 21 23 22; do number=$((number + 1)); ask "key code $key"; sleep 2; picture "mac-page-$number"; done    # 1 to 6 on the keyboard
 ask 'key code 122'    # F1
