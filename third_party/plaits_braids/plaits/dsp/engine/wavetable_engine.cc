@@ -63,7 +63,7 @@ void WavetableEngine::Init(BufferAllocator* allocator) {
 
   diff_out_.Init();
   
-  wave_map_ = allocator->Allocate<const int16_t*>(kNumWavesPerBank);
+  wave_map_ = allocator->Allocate<const int16_t*>(kNumBanks * kNumWavesPerBank)  /* Root: all four banks are filled */;
 }
 
 void WavetableEngine::Reset() {
@@ -157,9 +157,10 @@ void WavetableEngine::Render(
     ONE_POLE(y_lp_, y_modulation.Next(), lp_coefficient);
     ONE_POLE(z_lp_, z_modulation.Next(), lp_coefficient);
     
-    const float x = x_lp_;
-    const float y = y_lp_;
-    const float z = z_lp_;
+    // Root: rounding can take these to 7, which reads past the last wave.
+    const float x = min(max(x_lp_, 0.0f), 6.9999f);
+    const float y = min(max(y_lp_, 0.0f), 6.9999f);
+    const float z = min(max(z_lp_, 0.0f), 6.9999f);
 
     MAKE_INTEGRAL_FRACTIONAL(x);
     MAKE_INTEGRAL_FRACTIONAL(y);

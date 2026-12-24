@@ -90,7 +90,7 @@ struct ModulePlayer : Voice
         std::copy (std::begin (kInitial), std::end (kInitial), voice->knobs);
         changer.prepare (voice->rate, rate, voice->blockSize());
     }
-    void reset() override                           { voice->stop(); changer.clear();  muted = true; }
+    void reset() override                           { voice->stop(); changer.clear(); restLeft = restRight = 0.0f; muted = true; }
     void set (int knob, float value) override       { if (juce::isPositiveAndBelow (knob, 5)) voice->knobs[knob] = value; }
     void start (float hz, float velocity) override  { muted = false; voice->start (69.0f + 12.0f * std::log2 (hz / 440.0f), velocity); }
     void stop() override                            { voice->stop(); }
@@ -103,6 +103,14 @@ struct ModulePlayer : Voice
             return;
         }
         changer.pull (left, right, n, [this] (float* l, float* r) { voice->render (l, r); });
+        // Several rest away from the middle, by a different amount each note: take that out below 10 Hz.
+        for (int s = 0; s < n; ++s)
+        {
+            restLeft += slow * (left[s] - restLeft);
+            restRight += slow * (right[s] - restRight);
+            left[s] -= restLeft;
+            right[s] -= restRight;
+        }
     }
     std::vector<Knob> describe() override
     {
@@ -126,6 +134,8 @@ struct ModulePlayer : Voice
     const double rate;
     std::unique_ptr<ModuleVoice> voice;
     RateChanger changer;
+    float restLeft = 0.0f, restRight = 0.0f;
+    const float slow = 1.0f - std::exp (-62.83f / (float) rate);
     bool muted = true;
 };
 

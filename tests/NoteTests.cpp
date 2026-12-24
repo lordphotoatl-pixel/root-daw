@@ -95,7 +95,7 @@ void testInstruments()
                       << juce::String (peak, 2) << " cpu " << juce::String (cost, 2) << " tuned "
                       << juce::String (periodicity (single, 440.0 * std::pow (2.0, (c - 69) / 12.0), kRate, 14400, 4800), 2) << "\n";
         expect (isFinite (single) && isFinite (chord) && peak < 2.0f, "peaks at " + juce::String (peak, 2));
-        const bool more = info.origin.isNotEmpty();   // clicks and struck bars are short, and some of the originals don't listen to velocity
+        const bool more = info.origin.isNotEmpty();   // clicks and struck bars are short, and some of the originals don't listen to velocity or strike at random
         expect (level > (more ? -32.0 : -22.0) && level < (more ? -12.0 : -13.0), "a note is " + juce::String (level, 1) + " dB");
        #if ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
         expect (cost < 25.0, "uses " + juce::String (cost, 1) + "% of a core");
@@ -110,7 +110,7 @@ void testInstruments()
         expect (rest.getMagnitude (0, rest.getNumSamples()) < 1.0e-4f, "still sounding after 30 s: " + juce::String (rest.getMagnitude (0, rest.getNumSamples()), 6));
         const double soft = loudness (after ({ { 0.0, c, 0.25f }, { 0.4, c, 0.0f } }, 8.0), kRate);
         const double hard = loudness (after ({ { 0.0, c, 1.0f }, { 0.4, c, 0.0f } }, 1.0), kRate);
-        expect (hard > soft + (more ? -4.0 : 2.0), "velocity: " + juce::String (soft, 1) + " to " + juce::String (hard, 1));
+        expect (hard > soft + (more ? -10.0 : 2.0), "velocity: " + juce::String (soft, 1) + " to " + juce::String (hard, 1));
 
         // Any knobs, any notes, any rate
         for (int pass = 0; pass < 6; ++pass)
