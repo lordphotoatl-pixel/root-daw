@@ -118,6 +118,9 @@ jobs:
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
           $image.Save("$pwd/Soul-screenshot.png")
           "Memory of the app: {0:N0} MB, its pages: {1:N0} MB" -f ($app.WorkingSet64 / 1MB), ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+          $busy = { (Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
+          $before = & $busy; Start-Sleep 10
+          "Work while the first page is open: {0:N0}% of one core, without a graphics card" -f (((& $busy) - $before) * 10)
           Stop-Process $app
           Start-Sleep 2
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
