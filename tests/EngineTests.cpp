@@ -339,6 +339,16 @@ int main (int argc, char** argv)
     const auto folder = juce::File::createTempFile ("root-tests");
     folder.createDirectory();
 
+    if (argc > 1 && arguments[1] == "ui")
+    {
+        auto parts = arguments;
+        parts.removeRange (0, 2);
+        testUi (folder, parts);
+        folder.deleteRecursively();
+        std::cout << checks - failures << " of " << checks << " checks passed" << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
+
     const std::pair<const char*, std::function<void()>> tests[] = {
         { "resampler",           [&] { testResampler(); } },
         { "project editing",     [&] { testProjectEditing(); } },

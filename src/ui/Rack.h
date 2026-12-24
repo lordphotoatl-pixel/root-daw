@@ -26,6 +26,8 @@ public:
     std::function<void (const juce::String& type)> onChosen;
     std::function<void()> onPlugins;
     void showInstruments();
+    /** To type in, and to go on from with the arrows. */
+    juce::TextEditor& getSearch()    { return search; }
     juce::String getInvitation() const;
     /** Whether a machine belongs in a module's list. Echo also offers Kiln's vocal machines. */
     static bool offers (const juce::String& module, const DeviceInfo& info)
@@ -52,7 +54,17 @@ private:
     juce::TextEditor search;
     juce::ComboBox section;
     juce::TextButton plugins { "Plugins" };
-    juce::ListBox list { {}, this };
+    struct List : juce::ListBox, KeyTarget
+    {
+        using ListBox::ListBox;
+        bool pressKey (const juce::KeyPress& key) override
+        {
+            if (getSelectedRow() < 0 && key.getKeyCode() == juce::KeyPress::downKey)
+                return selectRow (0), true;
+            return ListBox::keyPressed (key);
+        }
+    };
+    List list { {}, this };
     std::vector<const DeviceInfo*> shown;
 };
 

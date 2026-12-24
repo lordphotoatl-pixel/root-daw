@@ -26,7 +26,10 @@ void TakeList::changeListenerCallback (juce::ChangeBroadcaster*)
     if (! isVisible())
         return;
     if (std::exchange (shownTrack, c.view.selectedTrack) != shownTrack)
+    {
         scrollY = 0;
+        keyed = -1;
+    }
     const auto* track = getTrack();
     scrollY = juce::jlimit (0, juce::jmax (0, (track != nullptr ? (int) track->takes.size() * kLane : 0) - getHeight()), scrollY);
     repaint();
@@ -141,6 +144,27 @@ void TakeList::mouseUp (const juce::MouseEvent& e)
         c.session.edit ([&, trackId = track->id] (Project& p) { std::erase_if (p.findTrack (trackId)->takes, [&] (const Clip& t) { return t.id == take.id; }); });
 }
 
+bool TakeList::pressKey (const juce::KeyPress& key)
+{
+    const auto* track = getTrack();
+    const int count = track != nullptr ? (int) track->takes.size() : 0, code = key.getKeyCode();
+    if (count == 0 || (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey && code != juce::KeyPress::returnKey))
+        return false;
+    if (code == juce::KeyPress::returnKey)
+    {
+        if (juce::isPositiveAndBelow (keyed, count) && ! c.session.isRecording())
+        {
+            const auto take = track->takes[(size_t) (count - 1 - keyed)];
+            use (take.id, take.start, take.end());
+        }
+        return true;
+    }
+    keyed = juce::jlimit (0, count - 1, keyed + (code == juce::KeyPress::downKey ? 1 : -1));
+    scrollY = juce::jlimit (juce::jmax (0, (keyed + 1) * kLane - getHeight()), juce::jmax (0, keyed * kLane), scrollY);
+    repaint();
+    return true;
+}
+
 void TakeList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (e.mods.isCtrlDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
@@ -175,7 +199,14 @@ void TakeList::paint (juce::Graphics& g)
     {
         const juce::Rectangle<int> area (0, lane * kLane - scrollY, getWidth(), kLane);
         if (area.intersects (getLocalBounds()))
+        {
             paintTake (g, *track, track->takes[(size_t) (count - 1 - lane)], count - lane, area);
+            if (lane == keyed)
+            {
+                g.setColour (Colours::text.withAlpha (0.7f));
+                g.drawRoundedRectangle (area.toFloat().reduced (2.0f), 8.0f, 1.4f);
+            }
+        }
     }
 
     // Where the track itself is cut, so it's clear what a click will pick.

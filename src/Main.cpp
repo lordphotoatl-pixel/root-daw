@@ -1,6 +1,6 @@
 #include "devices/Plugins.h"
 #include "devices/RemotePlugin.h"
-#include "ui/MainView.h"
+#include "ui/RootWindow.h"
 
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
@@ -10,39 +10,6 @@
 
 namespace root
 {
-
-/** Root's own window. The others, Kiln's, Echo's and Stomp's, belong to what's in it. */
-class RootWindow : public GlassWindow
-{
-public:
-    RootWindow (juce::AudioDeviceManager& devices, juce::PropertiesFile& s)
-        : GlassWindow ("Root", { 1160, 700 }), view (new MainView (devices, s)), settings (s)
-    {
-        setSize (1480, 880);
-        setView (view, &view->getTitleBar());
-        centreWithSize (getWidth(), getHeight());
-        if (! restoreWindowStateFromString (settings.getValue ("window")))
-            setFullScreen (false);
-        setVisible (true);
-        dress();
-        view->attachTo (*this);
-    }
-
-    ~RootWindow() override
-    {
-        settings.setValue ("window", getWindowStateAsString());
-    }
-
-    void closeButtonPressed() override
-    {
-        view->leaveProject ([] { juce::JUCEApplication::getInstance()->quit(); });
-    }
-
-    MainView* const view;
-
-private:
-    juce::PropertiesFile& settings;
-};
 
 class RootApplication : public juce::JUCEApplication
 {
@@ -88,7 +55,7 @@ public:
         const auto saved = settings->getXmlValue ("audioDevice");
         const auto error = devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
 
-        window = std::make_unique<RootWindow> (devices, *settings);
+        window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
         if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
             window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
                                          + (error.isNotEmpty() ? "\n" + error : juce::String()));

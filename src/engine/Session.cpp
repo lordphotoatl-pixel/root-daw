@@ -416,6 +416,14 @@ juce::Result Session::openProject (const juce::File& file, bool recover)
         return result;
     if (recover)
         addInterruptedTakes (loaded, juce::JSON::parse (text)["interrupted"], folder);
+    else if (const auto declined = getRecoveryFile (file); declined.existsAsFile())
+    {
+        // Not wanted, so it's not asked about again. It stays among the earlier versions in case that was a mistake.
+        const auto when = declined.getLastModificationTime();
+        const auto aside = declined.getSiblingFile (file.getFileNameWithoutExtension() + " " + when.formatted ("%Y-%m-%d %H.%M.%S") + ".root");
+        if (declined.moveFileTo (aside))
+            aside.setLastModificationTime (when);
+    }
 
     resetFor (std::move (loaded), file);
     if (recover)

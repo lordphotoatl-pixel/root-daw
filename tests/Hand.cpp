@@ -1,0 +1,256 @@
+#include "Hand.h"
+
+#if JUCE_WINDOWS
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
+#elif JUCE_LINUX
+ #include <dlfcn.h>
+#endif
+
+#if JUCE_WINDOWS
+struct Hand::Native
+{
+    static void send (INPUT input)    { SendInput (1, &input, sizeof (input)); }
+    bool ok = GetSystemMetrics (SM_CXSCREEN) > 0;
+};
+
+void Hand::postMove (juce::Point<int> to)
+{
+    const auto p = juce::Desktop::getInstance().getDisplays().logicalToPhysical (to);
+    INPUT input {};
+    input.type = INPUT_MOUSE;
+    const int left_ = GetSystemMetrics (SM_XVIRTUALSCREEN), top = GetSystemMetrics (SM_YVIRTUALSCREEN), width = GetSystemMetrics (SM_CXVIRTUALSCREEN), height = GetSystemMetrics (SM_CYVIRTUALSCREEN);
+    input.mi.dx = (LONG) (((double) (p.x - left_) + 0.5) * 65536.0 / width);
+    input.mi.dy = (LONG) (((double) (p.y - top) + 0.5) * 65536.0 / height);
+    input.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    Native::send (input);
+}
+
+void Hand::postButton (Button button, bool down)
+{
+    INPUT input {};
+    input.type = INPUT_MOUSE;
+    input.mi.dwFlags = button == left ? (down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP) : (down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP);
+    Native::send (input);
+}
+
+void Hand::postWheel (int notches)
+{
+    INPUT input {};
+    input.type = INPUT_MOUSE;
+    input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+    input.mi.mouseData = (DWORD) (notches * WHEEL_DELTA);
+    Native::send (input);
+}
+
+void Hand::postKey (int code, bool down)
+{
+    using K = juce::KeyPress;
+    INPUT input {};
+    input.type = INPUT_KEYBOARD;
+    const std::pair<int, WORD> special[] = { { K::spaceKey, VK_SPACE }, { K::returnKey, VK_RETURN }, { K::escapeKey, VK_ESCAPE }, { K::deleteKey, VK_DELETE }, { K::backspaceKey, VK_BACK }, { K::homeKey, VK_HOME },
+                                             { K::leftKey, VK_LEFT }, { K::rightKey, VK_RIGHT }, { K::upKey, VK_UP }, { K::downKey, VK_DOWN }, { K::F1Key, VK_F1 }, { K::F2Key, VK_F2 }, { K::F5Key, VK_F5 }, { K::F6Key, VK_F6 }, { K::F7Key, VK_F7 }, { K::F8Key, VK_F8 }, { K::F9Key, VK_F9 }, { K::F10Key, VK_F10 }, { K::F11Key, VK_F11 },
+                                             { K::pageUpKey, VK_PRIOR }, { K::pageDownKey, VK_NEXT }, { K::endKey, VK_END }, { K::tabKey, VK_TAB },
+                                             { ',', VK_OEM_COMMA }, { '.', VK_OEM_PERIOD }, { '-', VK_OEM_MINUS }, { '=', VK_OEM_PLUS }, { -1, VK_CONTROL }, { -2, VK_SHIFT }, { -3, VK_MENU } };
+    input.ki.wVk = (WORD) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) code);
+    if (code > 32 && code < 127 && ! juce::CharacterFunctions::isLetterOrDigit ((juce::juce_wchar) code))
+        input.ki.wVk = (WORD) (VkKeyScanW ((WCHAR) code) & 0xff);
+    for (const auto& [from, to] : special)
+        if (from == code)
+        {
+            input.ki.wVk = to;
+            if (to == VK_DELETE || to == VK_HOME || (to >= VK_LEFT && to <= VK_DOWN))
+                input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+        }
+    input.ki.wScan = (WORD) MapVirtualKey (input.ki.wVk, MAPVK_VK_TO_VSC);
+    if (! down)
+        input.ki.dwFlags |= KEYEVENTF_KEYUP;
+    Native::send (input);
+}
+
+#elif JUCE_LINUX
+struct Hand::Native
+{
+    Native()
+    {
+        if (x11 == nullptr || test == nullptr)
+            return;
+        find (x11, "XOpenDisplay", openDisplay);    find (x11, "XCloseDisplay", closeDisplay);    find (x11, "XSync", sync);    find (x11, "XKeysymToKeycode", keycodeOf);
+        find (test, "XTestFakeMotionEvent", motion);    find (test, "XTestFakeButtonEvent", button);    find (test, "XTestFakeKeyEvent", key);
+        if (openDisplay != nullptr && motion != nullptr && button != nullptr && key != nullptr)
+            display = openDisplay (nullptr);
+        ok = display != nullptr;
+    }
+    ~Native()
+    {
+        if (display != nullptr)
+            closeDisplay (display);
+    }
+    template <typename Function> static void find (void* library, const char* name, Function& function)    { function = reinterpret_cast<Function> (dlsym (library, name)); }
+    void* x11 = dlopen ("libX11.so.6", RTLD_NOW);
+    void* test = dlopen ("libXtst.so.6", RTLD_NOW);
+    void* (*openDisplay) (const char*) = nullptr;
+    int (*closeDisplay) (void*) = nullptr;
+    int (*sync) (void*, int) = nullptr;
+    unsigned char (*keycodeOf) (void*, unsigned long) = nullptr;
+    int (*motion) (void*, int, int, int, unsigned long) = nullptr;
+    int (*button) (void*, unsigned int, int, unsigned long) = nullptr;
+    int (*key) (void*, unsigned int, int, unsigned long) = nullptr;
+    void* display = nullptr;
+    bool ok = false;
+};
+
+void Hand::postMove (juce::Point<int> to)
+{
+    const auto p = juce::Desktop::getInstance().getDisplays().logicalToPhysical (to);
+    native->motion (native->display, -1, p.x, p.y, 0);
+    native->sync (native->display, 0);
+}
+
+void Hand::postButton (Button which, bool down)
+{
+    native->button (native->display, which == left ? 1 : 3, down, 0);
+    native->sync (native->display, 0);
+}
+
+void Hand::postWheel (int notches)
+{
+    for (int i = 0; i < std::abs (notches); ++i)
+        for (const bool down : { true, false })
+            native->button (native->display, notches > 0 ? 4 : 5, down, 0);
+    native->sync (native->display, 0);
+}
+
+void Hand::postKey (int code, bool down)
+{
+    using K = juce::KeyPress;
+    const std::pair<int, unsigned long> special[] = { { K::spaceKey, 0x20 }, { K::returnKey, 0xff0d }, { K::escapeKey, 0xff1b }, { K::deleteKey, 0xffff }, { K::backspaceKey, 0xff08 }, { K::homeKey, 0xff50 },
+                                                      { K::leftKey, 0xff51 }, { K::upKey, 0xff52 }, { K::rightKey, 0xff53 }, { K::downKey, 0xff54 }, { K::F1Key, 0xffbe }, { K::F2Key, 0xffbf }, { K::F5Key, 0xffc2 }, { K::F6Key, 0xffc3 }, { K::F7Key, 0xffc4 }, { K::F8Key, 0xffc5 }, { K::F9Key, 0xffc6 }, { K::F10Key, 0xffc7 }, { K::F11Key, 0xffc8 },
+                                                      { K::pageUpKey, 0xff55 }, { K::pageDownKey, 0xff56 }, { K::endKey, 0xff57 }, { K::tabKey, 0xff09 },
+                                                      { -1, 0xffe3 }, { -2, 0xffe1 }, { -3, 0xffe9 } };
+    auto symbol = (unsigned long) juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) code);
+    for (const auto& [from, to] : special)
+        if (from == code)
+            symbol = to;
+    native->key (native->display, native->keycodeOf (native->display, symbol), down, 0);
+    native->sync (native->display, 0);
+}
+
+#else
+struct Hand::Native { bool ok = false; };
+void Hand::postMove (juce::Point<int>) {}
+void Hand::postButton (Button, bool) {}
+void Hand::postWheel (int) {}
+void Hand::postKey (int, bool) {}
+#endif
+
+//==============================================================================
+Hand::Hand() : native (std::make_unique<Native>()) {}
+Hand::~Hand() = default;
+bool Hand::works() const    { return native->ok && ! juce::Desktop::getInstance().getDisplays().displays.isEmpty(); }
+
+void Hand::wait (int milliseconds)    { juce::MessageManager::getInstance()->runDispatchLoopUntil (milliseconds); }
+
+void Hand::moveTo (juce::Point<int> screen)
+{
+    postMove (at = screen);
+    wait (6);
+}
+
+static bool isDown()    { return juce::Desktop::getInstance().getMainMouseSource().isDragging(); }
+
+static bool waitFor (bool down)
+{
+    for (int i = 0; i < 400; ++i)
+    {
+        if (isDown() == down)
+            return true;
+        Hand::wait (5);
+    }
+    return false;
+}
+
+bool Hand::press (Button button)
+{
+    postButton (button, true);
+    return waitFor (true);
+}
+
+bool Hand::letGo (Button button)
+{
+    postButton (button, false);
+    const bool noticed = waitFor (false);
+    wait (6);
+    lastUp = juce::Time::getMillisecondCounter();
+    return noticed;
+}
+
+bool Hand::click (juce::Point<int> screen, Button button)
+{
+    // Not so soon after the last one that the two of them are a double click.
+    if (const auto since = juce::Time::getMillisecondCounter() - lastUp; since < (juce::uint32) juce::MouseEvent::getDoubleClickTimeout() && at.getDistanceFrom (screen) < 30)
+        wait (juce::MouseEvent::getDoubleClickTimeout() - (int) since + 10);
+    moveTo (screen);
+    const bool pressed = press (button);
+    return letGo (button) && pressed;
+}
+
+bool Hand::doubleClick (juce::Point<int> screen)
+{
+    if (! click (screen))
+        return false;
+    postButton (left, true);
+    const bool pressed = waitFor (true);
+    return letGo() && pressed;
+}
+
+bool Hand::drag (juce::Point<int> from, juce::Point<int> to, Button button, int steps)
+{
+    if (at.getDistanceFrom (from) < 30)
+        wait (juce::MouseEvent::getDoubleClickTimeout() + 10);
+    moveTo (from);
+    const bool pressed = press (button);
+    for (int i = 1; i <= steps; ++i)
+        moveTo (from + (to - from) * i / steps);
+    wait (15);
+    return letGo (button) && pressed;
+}
+
+void Hand::wheel (int notches)
+{
+    postWheel (notches);
+    wait (20);
+}
+
+void Hand::keyDown (int code)    { postKey (code, true); wait (10); }
+void Hand::keyUp (int code)      { postKey (code, false); wait (10); }
+
+void Hand::hold (int modifiers)
+{
+    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyDown (-1);
+    if (modifiers & juce::ModifierKeys::shiftModifier)    keyDown (-2);
+    if (modifiers & juce::ModifierKeys::altModifier)      keyDown (-3);
+}
+
+void Hand::letGoOf (int modifiers)
+{
+    if (modifiers & juce::ModifierKeys::altModifier)      keyUp (-3);
+    if (modifiers & juce::ModifierKeys::shiftModifier)    keyUp (-2);
+    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyUp (-1);
+}
+
+void Hand::key (int code, int modifiers)
+{
+    hold (modifiers);
+    keyDown (code);
+    keyUp (code);
+    letGoOf (modifiers);
+    wait (15);
+}
+
+void Hand::type (const juce::String& text)
+{
+    for (const auto letter : text)
+        key (letter == ' ' ? juce::KeyPress::spaceKey : (int) letter);
+}

@@ -5,7 +5,7 @@ namespace root
 {
 
 /** One machine of the chain: its light turns it on and off, its name opens it. */
-class Inspector::DeviceRow : public juce::Component, public juce::SettableTooltipClient
+class Inspector::DeviceRow : public juce::Component, public juce::SettableTooltipClient, public KeyTarget
 {
 public:
     DeviceRow (Context context, const DeviceState& state, const DeviceInfo& deviceInfo) : deviceId (state.id), info (deviceInfo), c (context)
@@ -36,7 +36,28 @@ public:
         if (e.getDistanceFromDragStart() > 5)
             return;
         if (e.x < 28)
-            return c.session.edit ([this] (Project& p) { if (auto* device = p.findDeviceState (deviceId)) device->bypass = ! device->bypass; });
+            return switchOn (! on);
+        open();
+    }
+    /** Enter opens it. Left switches it off and right switches it on. */
+    bool pressKey (const juce::KeyPress& key) override
+    {
+        const int code = key.getKeyCode();
+        if (code == juce::KeyPress::returnKey)
+            open();
+        else if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+            switchOn (code == juce::KeyPress::rightKey);
+        else
+            return false;
+        return true;
+    }
+    void switchOn (bool now)
+    {
+        if (now != on)
+            c.session.edit ([this, now] (Project& p) { if (auto* device = p.findDeviceState (deviceId)) device->bypass = ! now; });
+    }
+    void open()
+    {
         c.view.featured = deviceId;
         const int page = info.module == "stomp" ? ViewState::kStomp : info.module == "echo" ? ViewState::kEcho : ViewState::kKiln;
         juce::MessageManager::callAsync ([&view = c.view, page] { view.openDock (page); view.sendChangeMessage(); });

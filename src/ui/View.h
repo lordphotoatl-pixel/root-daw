@@ -2,6 +2,7 @@
 
 #include "engine/Session.h"
 #include "Theme.h"
+#include <bitset>
 #include <map>
 #include <set>
 
@@ -27,6 +28,24 @@ struct ViewState : juce::ChangeBroadcaster
     std::function<void()> showPlugins;           // the list of plugins, and where to look for them
     bool metersBefore = false, metersAverage = true;    // meters look ahead of the faders, and show the average level inside the peak
     bool typeToPlay = false;                     // the computer keyboard plays notes instead of being shortcuts
+
+    // How the chosen track is played, on any page and with any keyboard
+    int playOn = 0;                              // 0 is what suits the instrument, or guitar, bass, keys and pads
+    int playOctave = 4, chordStyle = 0;
+    float touch = 0.5f;                          // how hard, from 0.1 to 1
+    bool ring = false;                           // notes ring on after they're let go
+    std::bitset<128> typed;                      // what the computer keyboard is playing now
+    void setPlaying (int octave, float howHard, bool ringOn)
+    {
+        octave = juce::jlimit (0, 8, octave);
+        howHard = juce::jlimit (0.1f, 1.0f, howHard);
+        if (octave == playOctave && juce::approximatelyEqual (howHard, touch) && ringOn == ring)
+            return;
+        playOctave = octave;
+        touch = howHard;
+        ring = ringOn;
+        sendChangeMessage();
+    }
 
     void select (int trackId, int clipId)
     {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cursor.h"
 #include "Magnets.h"
 #include "Theme.h"
 #include <functional>
@@ -65,6 +66,8 @@ public:
     void hideStrayTooltip();
 
     static constexpr int kEdge = 9;    // of the background, round the window
+    /** Where the keyboard is. */
+    ControlCursor controls { *this };
 
 protected:
     void setApp (App now)    { program = now; }

@@ -53,6 +53,35 @@ set(ROOT_ENGINE_SOURCES
     src/devices/NoteMachines.cpp
     src/devices/RootMachines.cpp)
 
+set(ROOT_UI_SOURCES
+    src/ui/Glass.cpp
+    src/ui/Magnets.cpp
+    src/ui/GlassWindow.cpp
+    src/ui/Theme.cpp
+    src/ui/Cursor.cpp
+    src/ui/Typing.cpp
+    src/ui/Controls.cpp
+    src/ui/Dialogs.cpp
+    src/ui/PluginWindows.cpp
+    src/ui/Launcher.cpp
+    src/ui/TransportBar.cpp
+    src/ui/Browser.cpp
+    src/ui/Timeline.cpp
+    src/ui/Mixer.cpp
+    src/ui/Rack.cpp
+    src/ui/Routing.cpp
+    src/ui/Notes.cpp
+    src/ui/Display.cpp
+    src/ui/PitchEditor.cpp
+    src/ui/Echo.cpp
+    src/ui/Stomp.cpp
+    src/ui/Visuals.cpp
+    src/ui/Inspector.cpp
+    src/ui/Sidebar.cpp
+    src/ui/Pages.cpp
+    src/ui/Programs.cpp
+    src/ui/MainView.cpp)
+
 set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -82,32 +111,8 @@ juce_add_gui_app(Root
 
 target_sources(Root PRIVATE
     ${ROOT_ENGINE_SOURCES}
-    src/Main.cpp
-    src/ui/Glass.cpp
-    src/ui/Magnets.cpp
-    src/ui/GlassWindow.cpp
-    src/ui/Theme.cpp
-    src/ui/Controls.cpp
-    src/ui/Dialogs.cpp
-    src/ui/PluginWindows.cpp
-    src/ui/Launcher.cpp
-    src/ui/TransportBar.cpp
-    src/ui/Browser.cpp
-    src/ui/Timeline.cpp
-    src/ui/Mixer.cpp
-    src/ui/Rack.cpp
-    src/ui/Routing.cpp
-    src/ui/Notes.cpp
-    src/ui/Display.cpp
-    src/ui/PitchEditor.cpp
-    src/ui/Echo.cpp
-    src/ui/Stomp.cpp
-    src/ui/Visuals.cpp
-    src/ui/Inspector.cpp
-    src/ui/Sidebar.cpp
-    src/ui/Pages.cpp
-    src/ui/Programs.cpp
-    src/ui/MainView.cpp)
+    ${ROOT_UI_SOURCES}
+    src/Main.cpp)
 
 target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
@@ -139,12 +144,15 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp src/ui/Magnets.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
+        RootAssets
         RootData
         juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_extra
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 

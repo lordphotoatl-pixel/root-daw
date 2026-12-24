@@ -99,4 +99,6 @@ void testHardwareInsert (const juce::File& folder);
 void testPrinting (const juce::File& folder);
 void testMeters (const juce::File& folder);
 void testMagnets();
+/** The windows themselves. Goes round everything, or only the parts that are named. */
+int testUi (const juce::File& folder, const juce::StringArray& only);
 void testRealTime (const juce::File& folder);

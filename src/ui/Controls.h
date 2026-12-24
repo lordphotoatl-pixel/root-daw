@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cursor.h"
 #include "View.h"
 
 namespace root

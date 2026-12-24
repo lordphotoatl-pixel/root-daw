@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Controls.h"
-#include <bitset>
+#include "Typing.h"
 
 namespace root
 {
@@ -37,7 +37,7 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> chords;
     std::unique_ptr<Surface> surface;
     juce::String shownKind, shownDevice, chordNames;
-    int octave = 4, shownTrack = 0, chosenChord = -1;
+    int shownTrack = 0, chosenChord = -1;
     juce::Rectangle<int> octaveArea;
 };
 

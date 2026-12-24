@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cursor.h"
 #include "View.h"
 
 namespace root
@@ -9,6 +10,7 @@ namespace root
     Drag across the best part of one to use it. */
 class TakeList : public juce::Component,
                  public juce::SettableTooltipClient,
+                 public KeyTarget,
                  private juce::ChangeListener,
                  private juce::Timer
 {
@@ -24,6 +26,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    /** Up and down choose a take, and Enter uses all of it. */
+    bool pressKey (const juce::KeyPress&) override;
 
 private:
     enum class Part { none, body, use, remove };
@@ -43,7 +47,7 @@ private:
     void paintTake (juce::Graphics&, const Track&, const Clip& take, int number, juce::Rectangle<int> lane) const;
 
     Context c;
-    int scrollY = 0, playheadX = -1, shownTrack = 0;
+    int scrollY = 0, playheadX = -1, shownTrack = 0, keyed = -1;     // keyed: the line the arrows are on
     double seenScroll = -1.0, seenZoom = 0.0;
     Hit hovered, pressed;
     juce::Range<double> brush;

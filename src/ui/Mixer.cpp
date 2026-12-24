@@ -44,8 +44,11 @@ public:
         c.session.addChangeListener (this);
         changeListenerCallback (nullptr);
         startTimerHz (30);
+        keepKeyboardFree (*this);
+        setWantsKeyboardFocus (true);
     }
     ~SendsPanel() override    { c.session.removeChangeListener (this); }
+    bool keyPressed (const juce::KeyPress& key) override    { return controls.handleKey (key); }
 
     void paint (juce::Graphics& g) override
     {
@@ -76,6 +79,7 @@ public:
     }
 
 private:
+    ControlCursor controls { *this };
     struct Row
     {
         int group = 0;
@@ -133,6 +137,7 @@ private:
                 row->level.setSkewFactorFromMidPoint (-12.0);
                 row->level.setDoubleClickReturnValue (true, -12.0);
                 row->level.setTitle ("Send level");
+                row->level.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
                 connectSlider (c, row->level, [this] { return trackId; }, Control::send (group));
                 row->value.setFont (font (13.5f));
                 row->value.setJustificationType (juce::Justification::centredRight);
@@ -188,6 +193,7 @@ public:
         fader.setDoubleClickReturnValue (true, 0.0);
         fader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
         fader.setTitle ("Volume");
+        fader.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
         addAndMakeVisible (fader);
         connectSlider (c, fader, [this] { return chainId(); }, Control::volume());
 
@@ -407,6 +413,7 @@ public:
         fader.setSkewFactorFromMidPoint (-12.0);
         fader.setDoubleClickReturnValue (true, 0.0);
         fader.setTitle ("VCA volume");
+        fader.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
         fader.onDragStart = [this] { c.session.beginGesture(); };
         fader.onValueChange = [this]
         {

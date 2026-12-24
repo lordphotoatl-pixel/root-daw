@@ -77,7 +77,8 @@ private:
 
 /** Sixteen steps. Click one to turn it on, or to move it to the next effect. */
 class StepRow : public juce::Component,
-                public juce::SettableTooltipClient
+                public juce::SettableTooltipClient,
+                public KeyTarget
 {
 public:
     StepRow (juce::Colour colour, const juce::StringArray& stepNames) : accent (colour), names (stepNames)
@@ -99,8 +100,25 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         const int step = stepAt (e.x), now = values[(size_t) step];
+        at = -1;
         brush = e.mods.isPopupMenu() ? 0 : (now + 1) % (names.size() + 1);
         onStep (step, brush, true);
+    }
+    /** Left and right go along the steps. Up, down and Enter change the one it's on. */
+    bool pressKey (const juce::KeyPress& key) override
+    {
+        const int code = key.getKeyCode(), count = names.size() + 1;
+        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+            at = at < 0 ? 0 : (at + (code == juce::KeyPress::rightKey ? 1 : 15)) % 16;
+        else if (code == juce::KeyPress::upKey || code == juce::KeyPress::returnKey || code == juce::KeyPress::downKey)
+        {
+            at = juce::jmax (0, at);
+            onStep (at, (values[(size_t) at] + (code == juce::KeyPress::downKey ? count - 1 : 1)) % count, true);
+        }
+        else
+            return false;
+        repaint();
+        return true;
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
@@ -117,6 +135,11 @@ public:
             g.setColour (value > 0 ? accent.withAlpha (i == playing ? 1.0f : 0.75f) : juce::Colours::black.withAlpha (i % 8 < 4 ? 0.34f : 0.2f));
             g.fillRoundedRectangle (cell, round);
             glass::draw (g, cell, round, glass::Piece::button, juce::Colours::white, i == playing ? 0.3f : 0.03f);
+            if (i == at)
+            {
+                g.setColour (juce::Colours::white);
+                g.drawRoundedRectangle (cell.reduced (1.0f), round, 1.8f);
+            }
             if (value > 0 && names.size() > 1)
             {
                 g.setColour (Colours::ink);
@@ -135,7 +158,7 @@ private:
     }
     juce::Colour accent;
     const juce::StringArray names;
-    int playing = -1, brush = 0;
+    int playing = -1, brush = 0, at = -1;
     std::vector<int> values = std::vector<int> (16, 0);
 };
 

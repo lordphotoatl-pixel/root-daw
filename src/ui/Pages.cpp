@@ -28,6 +28,17 @@ void Switch::mouseUp (const juce::MouseEvent& e)
         onChosen (chosen);
 }
 
+bool Switch::pressKey (const juce::KeyPress& key)
+{
+    const int by = key.getKeyCode() == juce::KeyPress::rightKey ? 1 : key.getKeyCode() == juce::KeyPress::leftKey ? -1 : 0;
+    if (by == 0 || ! juce::isPositiveAndBelow (chosen + by, (int) items.size()))
+        return by != 0;
+    show (chosen + by);
+    if (onChosen)
+        onChosen (chosen);
+    return true;
+}
+
 void Switch::paint (juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat().reduced (1.0f);
@@ -148,6 +159,7 @@ VoicePanel::VoicePanel (Context context) : c (context)
         slider.setTitle (name);
         const auto* info = findDevice (type);
         const int index = info->findParam (param);
+        slider.textFromValueFunction = [info, index] (double value) { return info->params[(size_t) index].text ((float) value); };
         slider.setTooltip (info->name + ": " + info->params[(size_t) index].label + ". Moving it puts the machine on the track if it isn't there yet");
         slider.onDragStart = [this, r = row.get(), index]
         {

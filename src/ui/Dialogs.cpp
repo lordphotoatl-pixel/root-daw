@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "Pages.h"
 #include "Routing.h"
 #include "devices/Plugins.h"
 #include "engine/Outside.h"
@@ -17,6 +18,9 @@ static juce::DialogWindow* launch (juce::Component& parent, const juce::String& 
     options.resizable = false;
     auto* window = options.launchAsync();
     darkenTitleBar (*window);
+    // The window itself gets the keyboard, so what has keys of its own has to listen there.
+    if (auto* keys = dynamic_cast<juce::KeyListener*> (window->getContentComponent()))
+        window->addKeyListener (keys);
     return window;
 }
 
@@ -436,45 +440,140 @@ void showSettingsWindow (juce::Component& parent, Context& c, juce::PropertiesFi
 }
 
 //==============================================================================
-class ShortcutList : public juce::Component
+class ShortcutList : public juce::Component, public juce::KeyListener
 {
 public:
-    ShortcutList()    { setSize (700, 440); }
+    ShortcutList()
+    {
+        setSize (1010, 640);
+        addAndMakeVisible (views);
+        views.show (0);
+        views.onChosen = [this] (int) { repaint(); };
+    }
+    void resized() override    { views.setBounds (getLocalBounds().removeFromTop (54).withSizeKeepingCentre (views.getIdealWidth(), 30)); }
+    using Component::keyPressed;
+    bool keyPressed (const juce::KeyPress& key, juce::Component*) override
+    {
+        if (views.pressKey (key))
+            return true;
+        if (key != juce::KeyPress (juce::KeyPress::F1Key))
+            return false;
+        closeDialog (*this);
+        return true;
+    }
     void paint (juce::Graphics& g) override
     {
         paintSheet (g, *this);
-        struct Group { const char* title; std::vector<std::pair<const char*, const char*>> keys; };
-        static const std::vector<Group> left {
-            { "Playing", { { "Space", "Play or stop" }, { "R", "Record" }, { "Home", "Back to the start" }, { "L", "Loop on or off" }, { "K", "Metronome" }, { "A", "Write automation while playing" } } },
-            { "Finding your way", { { "M", "Drop a marker" }, { ", and .", "To the marker before or after" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "Shift+wheel", "Move along the song" }, { "F", "See the whole song" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" } } } };
-        static const std::vector<Group> right {
-            { "Editing", { { "S", "Split at the playhead" }, { "Ctrl+C, X, V", "Copy, cut, paste at the playhead" }, { "Ctrl+D", "Duplicate" }, { "Ctrl+A", "Select every clip" }, { "Ctrl+click", "Add a clip to the selection" }, { "Delete", "Delete" }, { "Alt while dragging", "Ignore the grid" }, { "Shift on a knob", "Fine steps" } } },
-            { "The project", { { "Ctrl+T", "Add a track" }, { "Ctrl+G", "Add a group" }, { "Ctrl+Z, Ctrl+Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" } } } };
-        const auto column = [&] (const std::vector<Group>& groups, int x)
-        {
-            int y = 18;
-            for (const auto& group : groups)
-            {
-                g.setColour (Colours::text);
-                g.setFont (font (17.0f, Weight::semibold));
-                g.drawText (group.title, x, y, 300, 24, juce::Justification::centredLeft, false);
-                y += 30;
-                for (const auto& [key, meaning] : group.keys)
-                {
-                    g.setFont (font (14.5f, Weight::medium));
-                    g.setColour (Colours::text);
-                    g.drawText (key, x, y, 116, 24, juce::Justification::centredLeft, false);
-                    g.setFont (font (14.5f));
-                    g.setColour (Colours::muted);
-                    g.drawText (meaning, x + 118, y, 200, 24, juce::Justification::centredLeft, true);
-                    y += 25;
-                }
-                y += 16;
-            }
-        };
-        column (left, 24);
-        column (right, 364);
+        if (views.getChosen() == 0)
+            paintShortcuts (g);
+        else
+            paintPlaying (g);
     }
+
+private:
+    using Keys = std::vector<std::pair<const char*, const char*>>;
+    struct Group { const char* title; Keys keys; };
+
+    static int paintGroup (juce::Graphics& g, const Group& group, int x, int y, int keyWidth, int width)
+    {
+        g.setColour (Colours::text);
+        g.setFont (font (16.5f, Weight::semibold));
+        g.drawText (group.title, x, y, width, 22, juce::Justification::centredLeft, false);
+        y += 26;
+        for (const auto& [key, meaning] : group.keys)
+        {
+            g.setFont (font (14.0f, Weight::medium));
+            g.setColour (Colours::text);
+            g.drawText (key, x, y, keyWidth, 21, juce::Justification::centredLeft, false);
+            g.setFont (font (14.0f));
+            g.setColour (Colours::muted);
+            g.drawText (meaning, x + keyWidth, y, width - keyWidth, 21, juce::Justification::centredLeft, true);
+            y += 21;
+        }
+        return y + 13;
+    }
+
+    static void paintShortcuts (juce::Graphics& g)
+    {
+        static const std::array<std::vector<Group>, 3> columns {{
+            { { "Playing the song", { { "Space", "Play or stop" }, { "R", "Record" }, { "Home, End", "Start or end of the song" }, { "Left, Right", "A beat back or on. Shift: a bar" }, { "L", "Loop on or off" }, { "K", "Metronome" },
+                                      { "A", "Write automation" }, { "M", "Drop a marker" }, { ", and .", "Marker before or after" } } },
+              { "Any control", { { "Tab, Shift+Tab", "Next or last control" }, { "Ctrl+Tab", "Next panel" }, { "Arrows", "Turn it, or go to one nearby" }, { "Shift+arrows", "Turn it in fine steps" }, { "Page Up, Down", "Turn it a long way" }, { "0", "Back to its normal value" },
+                                 { "Enter", "Press it, open it or type in it" }, { "Shift+Enter", "Its right-click menu" }, { "Esc", "Let go of it" } } } },
+            { { "The chosen track", { { "Up, Down", "The track above or below" }, { "Shift+Up, Down", "Volume" }, { "Shift+M, S", "Mute, solo" }, { "Shift+R", "Arm for recording" }, { "Shift+I", "Listen to its input" }, { "Shift+A", "Show its automation" }, { "Ctrl+Left, Right", "Machine before or after" },
+                                      { "Ctrl+R", "Rename it" }, { "Ctrl+Shift+D", "Duplicate it" }, { "Ctrl+Delete", "Delete it" }, { "Ctrl+T, G", "New track, new group" } } },
+              { "Clips and notes", { { "S", "Split at the playhead" }, { "Ctrl+C, X, V", "Copy, cut, paste" }, { "Ctrl+D", "Duplicate" }, { "Ctrl+A", "Select all" }, { "Delete", "Delete" }, { "Arrows", "Move the chosen notes" }, { "Q", "Notes onto the grid" }, { "Alt+drag", "Ignore the grid" } } } },
+            { { "Windows", { { "F5 to F8", "Root, Kiln, Echo, Stomp" }, { "Shift+F6 to F8", "Take it out, or put it back" }, { "F9", "All side by side, or all in one" }, { "F11", "Fill the screen" }, { "Ctrl+W", "Close this window or the song" }, { "Ctrl+B", "Side bar" }, { "Ctrl+M", "Mixer and notes" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" } } },
+              { "The project", { { "Ctrl+Z, Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" }, { "Ctrl+F", "Find a machine" }, { "F10", "Menu" }, { "Ctrl+P", "Settings" }, { "F1", "These pages" }, { "F2", "Play from the keyboard" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "F", "See the whole song" } } } }
+        }};
+        int x = 28;
+        for (const auto& column : columns)
+        {
+            int y = 62;
+            for (const auto& group : column)
+                y = paintGroup (g, group, x, y, 122, 306);
+            x += 326;
+        }
+    }
+
+    /** One key as it is on the keyboard: its letter, and what it does. */
+    static void paintKey (juce::Graphics& g, juce::Rectangle<float> area, juce::StringRef letter, const juce::String& does, juce::Colour colour)
+    {
+        area = area.reduced (2.5f);
+        const bool used = does.isNotEmpty(), dark = used && colour.getPerceivedBrightness() < 0.5f;
+        g.setColour (used ? colour : juce::Colours::white.withAlpha (0.05f));
+        g.fillRoundedRectangle (area, 8.0f);
+        g.setColour (juce::Colours::white.withAlpha (used ? 0.55f : 0.18f));
+        g.drawRoundedRectangle (area, 8.0f, 1.0f);
+        const auto ink = ! used ? Colours::faint : dark ? juce::Colours::white : juce::Colours::black.withAlpha (0.88f);
+        g.setColour (ink);
+        g.setFont (font (16.0f, Weight::semibold));
+        g.drawText (letter, area.reduced (7.0f, 4.0f), used ? juce::Justification::topLeft : juce::Justification::centred, false);
+        g.setFont (font (11.5f, Weight::medium));
+        g.setColour (ink.withMultipliedAlpha (0.85f));
+        g.drawFittedText (does, area.reduced (4.0f, 3.0f).withTrimmedTop (18.0f).toNearestInt(), juce::Justification::centredBottom, 2, 0.8f);
+    }
+
+    static void paintPlaying (juce::Graphics& g)
+    {
+        const auto ivory = juce::Colour (0xffeef2f1), ebony = juce::Colour (0xff15191a), chord = lookOf (App::root).accent, own = lookOf (App::kiln).accent;
+        g.setColour (Colours::text);
+        g.setFont (font (16.5f, Weight::semibold));
+        g.drawText ("Piano, synths, guitar and bass", 28, 62, 600, 22, juce::Justification::centredLeft, false);
+        g.drawText ("Drums and pads", 712, 62, 270, 22, juce::Justification::centredLeft, false);
+
+        constexpr float size = 52.0f;
+        struct Key { const char* letter; const char* does; int kind; };    // 0 nothing, 1 white, 2 black, 3 chord, 4 its own job
+        static const std::array<std::vector<Key>, 4> rows {{
+            { { "1", "chord 1", 3 }, { "2", "chord 2", 3 }, { "3", "chord 3", 3 }, { "4", "chord 4", 3 }, { "5", "chord 5", 3 }, { "6", "chord 6", 3 }, { "7", "chord 7", 3 }, { "8", "", 0 }, { "9", "", 0 }, { "0", "", 0 }, { "-", "softer", 4 }, { "=", "harder", 4 } },
+            { { "Q", "", 0 }, { "W", "C#", 2 }, { "E", "D#", 2 }, { "R", "", 0 }, { "T", "F#", 2 }, { "Y", "G#", 2 }, { "U", "A#", 2 }, { "I", "", 0 }, { "O", "C#", 2 }, { "P", "D#", 2 } },
+            { { "A", "C", 1 }, { "S", "D", 1 }, { "D", "E", 1 }, { "F", "F", 1 }, { "G", "G", 1 }, { "H", "A", 1 }, { "J", "B", 1 }, { "K", "C", 1 }, { "L", "D", 1 }, { ";", "E", 1 }, { "'", "F", 1 } },
+            { { "Z", "octave down", 4 }, { "X", "octave up", 4 }, { "C", "softer", 4 }, { "V", "harder", 4 }, { "B", "hold", 4 }, { "N", "", 0 }, { "M", "", 0 } } }};
+        static constexpr std::array<float, 4> kShift { 0.0f, 0.5f, 0.75f, 1.25f };
+        for (size_t row = 0; row < rows.size(); ++row)
+            for (size_t i = 0; i < rows[row].size(); ++i)
+            {
+                const auto& key = rows[row][i];
+                const auto colour = key.kind == 1 ? ivory : key.kind == 2 ? ebony : key.kind == 3 ? chord : own;
+                paintKey (g, { 28.0f + ((float) i + kShift[row]) * size, 94.0f + (float) row * size, size, size }, key.letter, key.does, colour);
+            }
+
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto colour = juce::Colour (std::array { 0xffff6a4du, 0xffffb340u, 0xff8fd44au, 0xff6fb7ffu }[(size_t) (i / 4)]);
+            paintKey (g, { 712.0f + (float) (i % 4) * 66.0f, 94.0f + (float) (3 - i / 4) * size, 66.0f, size }, juce::String::charToString ((juce::juce_wchar) Typist::kPads[i]).toUpperCase(), kKitPads[(size_t) i].second, colour);
+        }
+
+        static const Group how { "How it works", { { "F2", "Play from the keyboard, or go back to shortcuts. The piano button at the top does it too" }, { "Shift", "Held down, notes are hit harder" }, { "Page Up, Page Down", "An octave up or down, on pads as well" },
+                                                   { "- and =", "Softer or harder, on pads as well" }, { "B", "Hold: notes ring on after you let go" }, { "Up, Down", "Another track, so another instrument" }, { "R, then Space", "Record what you play, on an armed track" } } };
+        int y = paintGroup (g, how, 28, 326, 160, 930);
+        g.setColour (Colours::muted);
+        g.setFont (font (14.0f));
+        g.drawFittedText ("The letters also show on the keys and pads in Kiln and Stomp. The chords are the seven of the song's key: pick it at the top of Root. While the keyboard plays, Space, Tab, the arrows, Enter, the F keys and everything with Ctrl work as always, and typing in a box only types.",
+                          28, y, 940, 44, juce::Justification::topLeft, 3, 1.0f);
+    }
+
+    Switch views { { { "Shortcuts", "What every key does" }, { "Playing instruments", "Notes, drums and chords" } } };
 };
 
 void showShortcuts (juce::Component& parent)

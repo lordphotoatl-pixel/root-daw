@@ -13,6 +13,7 @@ Browser::Browser (Context context)
     addAndMakeVisible (places);
 
     tree.setDragAndDropDescription (kDragId);
+    tree.onUse = [this] (const juce::File& file) { fileDoubleClicked (file); };
     tree.setMultiSelectEnabled (true);
     tree.setItemHeight (22);
     tree.setIndentSize (14);
