@@ -4029,8 +4029,7 @@ const int16_t* const lookup_table_i16_table[] = {
 
 
 
-const int32_t* const lookup_table_i32_table[] = {
-};
+const int32_t* const lookup_table_i32_table[] = { nullptr };   // Root: not every compiler takes an empty one
 
 const int8_t lut_lpc_excitation_pulse[] = {
        0,      0,      0,      0,
