@@ -58,8 +58,8 @@ public:
   float  pwr;
   Pop   *next;
 
+  Pop () : x (0.0), dx (0.0), amp (0.0), pwr (0.0), next (NULL) {}
   Pop (float dx, float amp, float pwr, Pop *next);
-  ~Pop ();
 };
 
 Pop::Pop (float  _dx,
@@ -70,11 +70,6 @@ Pop::Pop (float  _dx,
 {
 }
 
-Pop::~Pop ()
-{
-  delete next;
-}
-
 
 class Record
 {
@@ -82,6 +77,10 @@ public:
   int  rate;
   int  amount; /* 0 -> 100% */
   Pop *pops;
+  /* Root: pops come from here, not from new, which has no place on the audio thread. */
+  enum { kPops = 64 };
+  Pop  store[kPops];
+  Pop *spare;
 
   LADSPA_Data process (LADSPA_Data sample);
   void        setAmount (int _amount);
@@ -93,33 +92,49 @@ public:
 Record::Record (int sample_rate)
   : rate (sample_rate),
     amount (0),
-    pops (NULL)
+    pops (NULL),
+    spare (NULL)
 {
+  for (int i = 0; i < kPops; ++i)
+    {
+      store[i].next = spare;
+      spare = &store[i];
+    }
 }
 
 Record::~Record ()
 {
-  delete pops;
+}
+
+static Pop *
+record_pop_take (Record *record, const Pop &wanted)
+{
+  Pop *pop = record->spare;
+  if (pop == NULL)
+    return wanted.next;
+  record->spare = pop->next;
+  *pop = wanted;
+  return pop;
 }
 
 static Pop *
 record_pop_new (Record *record,
                 Pop    *next)
 {
-  return new Pop ((rand () % 1500 + 500.0) / record->rate,
+  return record_pop_take (record, Pop ((rand () % 1500 + 500.0) / record->rate,
                   (rand () % 50) / 10000.0,
                   1.0,
-                  next);
+                  next));
 }
 
 static Pop *
 record_pop_loud_new (Record *record,
                      Pop    *next)
 {
-  return new Pop ((rand () % 500 + 2500.0) / record->rate,
+  return record_pop_take (record, Pop ((rand () % 500 + 2500.0) / record->rate,
                   (rand () % 100) / 400.0 + 0.5,
                   (rand () % 50) / 20.0,
-                  next);
+                  next));
 }
 
 LADSPA_Data
@@ -150,8 +165,8 @@ Record::process (LADSPA_Data sample)
       if (pop->x > 1.0)
         {
           *pop_prev = pop->next;
-          pop->next = NULL;
-          delete pop;
+          pop->next = spare;
+          spare = pop;
         }
       else
         pop_prev = &pop->next;
