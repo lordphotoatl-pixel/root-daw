@@ -5,10 +5,12 @@ const PICTURES = process.env.SOUL_PICTURES, shoot = (page, name) => PICTURES && 
 /** Presses the real key at each moment of a workout, watching the same timeline a person does. */
 async function sweat(page, keys) {
   await page.until('soul.app.sport.workout'); const at = Date.now(), now = await page.run('performance.now() - soul.app.sport.workout.t0'), beats = await page.run('soul.app.sport.workout.beats'), zero = at + (Date.now() - at) / 2 - now;
-  for (const b of beats) { await rest(Math.max(0, zero + b.at - Date.now() - 2)); if (b.key === 'press') await page.key(keys.press, true); else if (b.key === 'let go') await page.key(keys.press, false); else { await page.key(keys[b.key], true); page.key(keys[b.key], false); } }
+  // A few hundredths early or late, as people are: the gym gives nothing for a machine's timing.
+  for (const [i, b] of beats.entries()) { await rest(Math.max(0, zero + b.at + 28 * Math.sin(i * 2.4) - Date.now() - 2)); if (b.key === 'press') await page.key(keys.press, true); else if (b.key === 'let go') await page.key(keys.press, false); else { await page.key(keys[b.key], true); page.key(keys[b.key], false); } }
   return page.until('soul.app.sport.done', 9000);
 }
-describe('on the page', { concurrency: true }, () => {
+// One after another: four pages drawing at once are too much for a computer without a graphics card, and timing is what's tested.
+describe('on the page', { concurrency: false }, () => {
 for (const [station, name, keys] of [['bench', 'Bench press', { press: 'j' }], ['treadmill', 'Treadmill', { left: 'a', right: 'd' }]]) test(`${name}: pick it, do it, get stronger`, { skip, timeout: 110000 }, async () => {
   const page = await person(`On the ${station}`, 'gym'), before = await page.run('soul.app.sport.page.attrs'); await page.click(name); await page.click('Easy'); await page.until('soul.app.sport.workout'); assert.ok(await page.run('soul.app.world.pose') >= 6, 'others see them on it'); setTimeout(() => shoot(page, station)?.catch(() => {}), 6000);
   const done = await sweat(page, keys); console.log(name, JSON.stringify({ perfect: done.perfect, good: done.good, missed: done.missed, wrong: done.wrong, score: done.score, xp: done.xp, gained: done.gained })); assert.ok(done.perfect + done.good > done.missed, 'most were hit'); assert.ok(done.xp > 0); await shoot(page, `${station}-done`);
