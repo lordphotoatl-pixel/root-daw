@@ -277,17 +277,17 @@ void MainView::showStage (bool projectOpen)
         launcher.focusName();
 }
 
-void MainView::startIn (App app)
+void MainView::startIn (App app, bool songIsComing)
 {
     if (auto* top = findParentComponentOfClass<GlassWindow>())
     {
         top->setMinimised (false);
         top->toFront (true);
     }
-    if (open)
+    if (open && ! songIsComing)
         return showApp (app);
     wanted = app;
-    if (app != App::root)
+    if (app != App::root && ! songIsComing)
         showMessage ("Open a song or start a new one, and " + juce::String (lookOf (app).name) + " opens with it.");
 }
 

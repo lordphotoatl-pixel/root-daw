@@ -69,6 +69,7 @@ public:
         // "--program=kiln" opens in Kiln, and so for root, echo and stomp. A song can come after it.
         static const juce::String program ("--program=");
         juce::StringArray rest;
+        std::optional<App> wanted;
         for (const auto& word : juce::StringArray::fromTokens (commandLine, true))
         {
             const auto plain = word.unquoted();
@@ -76,10 +77,13 @@ public:
                 rest.add (plain);
             for (const auto app : { App::root, App::kiln, App::echo, App::stomp })
                 if (plain.equalsIgnoreCase (program + lookOf (app).name))
-                    window->view->startIn (app);
+                    wanted = app;
         }
         const auto path = rest.joinIntoString (" ").trim();
-        if (path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root"))
+        const bool song = path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root");
+        if (wanted.has_value())
+            window->view->startIn (*wanted, song);
+        if (song)
             window->view->openProject (juce::File (path));
     }
 

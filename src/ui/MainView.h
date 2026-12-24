@@ -24,7 +24,7 @@ public:
 
     void openProject (const juce::File& file);
     /** Goes to a program, now or as soon as a song is open. */
-    void startIn (App);
+    void startIn (App, bool songIsComing);
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
