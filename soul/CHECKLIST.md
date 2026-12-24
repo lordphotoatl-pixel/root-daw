@@ -38,7 +38,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 |---|---|---|
 | Joining by invite, voice, DAW sound | PASS | `session.test.mjs`, `native.test.mjs` |
 | Shared screen | PASS (Linux) | `session.test.mjs` |
-| DAW sound without gaps | PASS | Windows: 0 gaps in 5 seconds, 105 to 115 ms behind. Linux: 0 to 1 gap just after starting |
+| DAW sound without gaps | PASS | 0 gaps in three of four Windows runs, 105 to 117 ms behind. The fourth had 1 gap just after starting, on two busy processors, and then waited 342 ms to be safe. Linux is the same: 0 to 1 gap just after starting |
 | A remote take lands on its place in the song | PASS (Linux) | 0 samples off with simulated sound. The delay was measured first and the same input stream kept open |
 | The same with a real microphone and sound card | NOT TESTED | see the gaps below |
 | Server restarts, everyone finds each other again | PASS (Linux) | 41 restarts in a row |
