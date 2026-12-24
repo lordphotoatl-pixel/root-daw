@@ -1,39 +1,41 @@
 // The games screen: what's being played here, and the table you're at. The server has the rules; this only shows and asks.
 import { h, icon } from './dom.js';
 import { PitchView, PitchView3D, PongView } from './play.js';
+import { TABLES, tableShows } from './tables.js';
 
 const GAMES = {
   poker: { name: 'Poker', more: 'Texas Hold’em for 2 to 6. Computer players can fill the table.' }, blackjack: { name: 'Blackjack', more: 'Up to 5 of you against the dealer.' },
   football: { name: 'Football', more: 'Four a side in a cage, 4 minutes. Computer players fill the gaps.' }, pong: { name: 'Pong', more: 'First to 7, against a friend or the computer.' },
-  code: { name: 'Codebreaker', more: 'Crack the hidden colours in the fewest guesses.' }, mines: { name: 'Minefield', more: 'Clear one field together.' } };
+  code: { name: 'Codebreaker', more: 'Crack the hidden colours in the fewest guesses.' }, mines: { name: 'Minefield', more: 'Clear one field together.' }, ...TABLES };
 const COLOURS = [['#d93848', 'Red'], ['#f0b34a', 'Amber'], ['#63d6a2', 'Green'], ['#5aa9e6', 'Blue'], ['#b48ce0', 'Violet'], ['#f2f5f7', 'White']];
 const SUIT = { s: 'M10 2C7 7 2.500 9 2.500 12.700c0 2.300 1.700 3.800 3.700 3.800 1.300 0 2.300-.600 2.900-1.500L8 18.500h4L10.900 15c.600.900 1.600 1.500 2.900 1.500 2 0 3.700-1.500 3.700-3.800C17.500 9 13 7 10 2z', h: 'M10 17.500C4 12.500 2.200 10 2.200 7.200 2.200 4.700 4 3 6.200 3 7.900 3 9.300 4 10 5.500 10.700 4 12.100 3 13.800 3c2.200 0 4 1.700 4 4.200 0 2.800-1.800 5.300-7.800 10.300z', d: 'M10 1.800L16.500 10 10 18.200 3.500 10z', c: 'M10 2a3.700 3.700 0 00-3 5.900A3.700 3.700 0 105.800 15c1.300 0 2.500-.600 3.200-1.600L8 18.500h4l-1-5.100a3.700 3.700 0 102-5.500A3.700 3.700 0 0010 2z' }, WORD = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
-const count = n => n.toLocaleString('en-US');
+export const count = n => n.toLocaleString('en-US');
 
-const card = (c, i, small) => c === '??' ? h('span', { class: `playing back ${small ? 'little' : ''}`, key: `b${i}`, role: 'img', 'aria-label': 'Hidden card' })
-  : h('span', { class: `playing ${'hd'.includes(c[1]) ? 'warm' : ''} ${small ? 'little' : ''}`, key: c + i, role: 'img', 'aria-label': `${{ T: '10', J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' }[c[0]] ?? c[0]} of ${WORD[c[1]]}` }, h('b', null, c[0] === 'T' ? '10' : c[0]), h('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' }, h('path', { d: SUIT[c[1]] })));
-const chips = n => h('span', { class: 'tally' }, h('i'), count(n));
+const STAR = 'M10 1.800l2.500 5.200 5.700.800-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.800z';
+export const card = (c, i, small, more = '') => c[0] === 'X' ? h('span', { class: `playing joker ${c === 'XB' ? 'warm' : ''} ${small ? 'little' : ''}`, key: c + i, role: 'img', 'aria-label': c === 'XB' ? 'Big joker' : 'Little joker' }, h('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' }, h('path', { d: STAR })), h('small', null, c === 'XB' ? 'BIG' : 'LITTLE'), h('small', null, 'JOKER')) : c === '??' ? h('span', { class: `playing back ${small ? 'little' : ''}`, key: `b${i}`, role: 'img', 'aria-label': 'Hidden card' })
+  : h('span', { class: `playing ${'hd'.includes(c[1]) ? 'warm' : ''} ${small ? 'little' : ''} ${more}`, key: c + i, role: 'img', 'aria-label': `${{ T: '10', J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' }[c[0]] ?? c[0]} of ${WORD[c[1]]}` }, h('b', null, c[0] === 'T' ? '10' : c[0]), h('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' }, h('path', { d: SUIT[c[1]] })), more === 'trump' && h('svg', { key: 'trump', class: 'as', viewBox: '0 0 20 20', 'aria-hidden': 'true' }, h('path', { d: SUIT.s })));
+export const chips = n => h('span', { class: 'tally' }, h('i'), count(n));
 /** Runs down by itself, so the page isn't drawn again for it. */
-const clock = (app, table, all) => { const { until } = table.view; if (!table.ends) return null; if (app.ui.clock?.until !== until) app.ui.clock = { until, delay: Math.min(0, table.ends - Date.now() - all) }; return h('div', { class: 'runs', key: `runs${table.view.until}` }, h('i', { style: `animation-duration:${all}ms;animation-delay:${app.ui.clock.delay}ms` })); };
-const button = (words, act, more = {}) => h('button', { class: `button ${more.main ? 'main' : ''}`, key: more.key ?? words, disabled: more.off, onClick: act }, words);
+export const clock = (app, table, all) => { const { until } = table.view; if (!table.ends) return null; if (app.ui.clock?.until !== until) app.ui.clock = { until, delay: Math.min(0, table.ends - Date.now() - all) }; return h('div', { class: 'runs', key: `runs${table.view.until}` }, h('i', { style: `animation-duration:${all}ms;animation-delay:${app.ui.clock.delay}ms` })); };
+export const button = (words, act, more = {}) => h('button', { class: `button ${more.main ? 'main' : ''}`, key: more.key ?? words, disabled: more.off, onClick: act }, words);
 
 export function gamesPanel(app) {
   const { state, ui } = app, games = state.games ?? { tables: [], record: {} }, { table } = games, close = () => { ui.games = false; app.change(); };
   return h('div', { class: 'games', key: 'games', role: 'region', 'aria-label': 'Games' },
     h('div', { class: 'gamesbar' }, table && button(table.seated ? 'Get up' : 'Stop watching', () => app.play('stand')), h('h2', { class: 'grow cut' }, table ? GAMES[table.game].name : 'Games'), games.chips && h('span', { class: 'soft row', title: 'Play chips can’t be bought, sold or cashed out' }, chips(games.chips.balance), table?.game === 'poker' && table.seated ? 'play chips off the table' : 'play chips'), h('button', { class: 'quiet', title: 'Back to the room', 'aria-label': 'Back to the room', onClick: close }, icon('close'))),
-    table ? h('div', { class: 'gametable', key: table.id }, !table.seated && h('p', { class: 'hint', key: 'look', style: 'text-align:center' }, 'You’re watching.', ' ', table.view.seats.includes(null) && h('button', { class: 'plainlink', onClick: () => app.play('sit', { game: table.game, table: table.id }) }, 'Take a seat')), shows[table.game](app, table, games)) : lobby(app, games));
+    table ? h('div', { class: 'gametable', key: table.id }, !table.seated && h('p', { class: 'hint', key: 'look', style: 'text-align:center' }, 'You’re watching.', ' ', (table.view.open ?? table.view.seats.includes(null)) && h('button', { class: 'plainlink', onClick: () => app.play('sit', { game: table.game, table: table.id }) }, 'Take a seat')), (shows[table.game] ?? tableShows[table.game])(app, table, games)) : lobby(app, games));
 }
 
 function lobby(app, games) {
   return h('div', { class: 'page', key: 'lobby' }, h('div', { class: 'cards', style: 'margin-top:0' }, Object.entries(GAMES).map(([id, g]) => {
     const open = games.tables.filter(t => t.game === id), r = games.record[id];
     return h('section', { class: 'card game', key: id }, h('b', null, g.name), h('small', null, g.more), r && h('small', { class: 'faint', key: 'r' }, `You’ve won ${r.won} of ${r.played}`),
-      open.map(t => h('div', { class: 'person', key: t.id }, h('span', { class: 'grow cut' }, t.people.map(p => p.name).join(', '), h('small', null, `${t.people.length} of ${t.most}`)), t.people.length < t.most && h('button', { class: 'button small', onClick: () => app.play('sit', { game: id, table: t.id }) }, 'Join'), h('button', { class: 'button small', onClick: () => app.play('watch', { table: t.id }) }, 'Watch'))),
+      open.map(t => h('div', { class: 'person', key: t.id }, h('span', { class: 'grow cut' }, t.people.map(p => p.name).join(', '), h('small', null, `${t.people.length} of ${t.most}`)), (t.open ?? t.people.length < t.most) && h('button', { class: 'button small', onClick: () => app.play('sit', { game: id, table: t.id }) }, 'Join'), h('button', { class: 'button small', onClick: () => app.play('watch', { table: t.id }) }, 'Watch'))),
       h('button', { class: `button ${open.length ? '' : 'main'}`, key: 'go', onClick: () => app.play('sit', { game: id, fresh: true }) }, open.length ? 'New table' : 'Play'));
-  })), h('p', { class: 'tip' }, 'Poker and blackjack use play chips only. They can’t be bought, sold, sent to anyone or cashed out.', games.chips?.refill && [' ', h('button', { class: 'plainlink', key: 'fill', onClick: () => app.play('refill') }, 'Top up to 1,000')]));
+  })), h('p', { class: 'tip' }, 'Card games and dominoes use play chips only. They can’t be bought, sold, sent to anyone or cashed out.', games.chips?.refill && [' ', h('button', { class: 'plainlink', key: 'fill', onClick: () => app.play('refill') }, 'Top up to 1,000')]));
 }
 
-const act = (app, move, more) => app.play('act', { move, ...more });
+export const act = (app, move, more) => app.play('act', { move, ...more });
 const shows = {
   blackjack(app, table, games) {
     const { view: v } = table, { ui } = app, me = app.state.me.id, mine = v.seats.find(s => s?.id === me && !s.gone), balance = games.chips?.balance ?? 0, bet = ui.bet ?? 50, turn = v.turn && v.seats[v.turn.seat];

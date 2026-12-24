@@ -233,15 +233,18 @@ export function buildLounge() {
 
 /** The Soul Arcade: a place at each table or cabinet opens its game. */
 export function buildArcade() {
-  const room = new Room('arcade'), w = 8.5, d = 6.5, h = 3.6, red = '#d93848', ice = '#7fb0dc', gold = '#ffb35c', k = room.fixed;
+  const room = new Room('arcade'), w = 12.5, d = 6.5, h = 3.6, red = '#d93848', ice = '#7fb0dc', gold = '#ffb35c', k = room.fixed;
   shell(room, w, d, h, 'walnutWall', 'concreteFloor', { feature: 'fabricWall' });
   slats(room, -3.2, 3.2, -d, 0.1, h - 0.02, red, 4);
   rows(room, [['rug', -4.4, 0.6, 0, { c: '#8f2633' }], ['rug', 4.4, 0.6, 0, { c: '#2d4a5e' }], ['poker', -4.4, 0.6], ['blackjack', 4.4, 0.4], ['football', 0, -3.0], ['cabinet', -6.6, -5.9, 0, { t: 'pong', c: red }], ['cabinet', -4.8, -5.9, 0, { t: 'code', c: gold }], ['cabinet', 4.8, -5.9, 0, { t: 'mines', c: ice }],
-    ['couch', -3.4, 5.6, Math.PI, { c: '#6b444c' }], ['couch', 0.2, 5.6, Math.PI, { c: '#4a5a6b' }], ['table', -1.6, 4.4], ['pinball', 7.9, -4.6, -Math.PI / 2, { accent: ice }], ['pinball', 7.9, -3.5, -Math.PI / 2, { accent: gold }], ['plant', -7.9, 5.8], ['plant', 7.9, 2.6], ['lamp', -5.6, 5.8], ['neon', 0, -d + 0.1, 0, { t: 'your turn', c: red }], ['poster', -8.45, 1.6, Math.PI / 2, { t: 'ALL IN' }], ['poster', -8.45, 2.8, Math.PI / 2, { t: 'NEXT GOAL', accent: ice }]], red);
+    ['couch', -3.4, 5.6, Math.PI, { c: '#6b444c' }], ['couch', 0.2, 5.6, Math.PI, { c: '#4a5a6b' }], ['table', -1.6, 4.4], ['pinball', 7.4, -5.6, 0, { accent: ice }], ['pinball', 8.6, -5.6, 0, { accent: gold }], ['plant', -11.9, 5.8], ['plant', 11.9, 5.8],
+    ['rug', -9.7, 0, Math.PI / 2, { c: '#3a2a30' }], ['rug', 9.7, 0, Math.PI / 2, { c: '#24343f' }], ['cardtable', -9.7, -2.7, 0, { t: 'spades', c: red }], ['cardtable', -9.7, 2.7, 0, { t: 'tonk', c: gold }], ['cardtable', 9.7, -2.7, 0, { t: 'dominoes', c: ice }], ['cardtable', 9.7, 2.7, 0, { t: 'mixdown', c: red }], ['lamp', -5.6, 5.8], ['neon', 0, -d + 0.1, 0, { t: 'your turn', c: red }], ['poster', -12.45, -0.6, Math.PI / 2, { t: 'ALL IN' }], ['poster', -12.45, 0.6, Math.PI / 2, { t: 'NEXT GOAL', accent: ice }]], red);
   for (const [x, z, c] of [[-4.4, 0.6, red], [4.4, 0.4, ice], [0, -3.0, gold]]) { k.box(1.9, 0.05, 0.5, plain('#101115', 0.4), x, 2.35, z, 0.02); k.box(1.8, 0.012, 0.4, glow('#ffe3c4', 5), x, 2.338, z, 0); for (const s of [-0.8, 0.8]) k.rod([x + s, 2.4, z], [x + s, h, z], 0.006, plain('#111', 0.5)); k.box(1.92, 0.014, 0.52, glow(c, 4), x, 2.4, z, 0); }
   room.spot('#ffdcb8', 95, -4.4, h - 0.1, 1.4, -4.4, 0.6, 0.85, true); room.spot('#ffdcb8', 95, 4.4, h - 0.1, 1.2, 4.4, 0.4, 0.85, true); room.spot('#fff0dc', 70, 0, h - 0.1, -2.2, 0, -3.0, 0.8); room.light(red, 14, -5.6, 2.4, -4.8, 7); room.light(ice, 14, 5.4, 2.4, -4.6, 7); room.light(gold, 12, 0, 2.6, 4.2, 9);
+  for (const [x, c] of [[-9.7, red], [9.7, ice]]) { room.spot('#ffdcb8', 75, x, h - 0.1, -1.6, x, -2.7, 0.8); room.spot('#ffdcb8', 75, x, h - 0.1, 3.6, x, 2.7, 0.8); room.light(c, 10, x * 1.18, 2.4, 0, 6); }
   const play = (game, x, z, words, colour) => room.doors.push({ x, z, to: null, game, words, colour });
   play('poker', -4.4, 2.5, 'Poker', red); play('blackjack', 4.4, 2.2, 'Blackjack', ice); play('football', 0, -1.6, 'Football', gold); play('pong', -6.6, -4.9, 'Pong', red); play('code', -4.8, -4.9, 'Codebreaker', gold); play('mines', 4.8, -4.9, 'Minefield', ice);
+  play('spades', -9.7, -0.9, 'Spades', red); play('tonk', -9.7, 4.5, 'Tonk', gold); play('dominoes', 9.7, -0.9, 'Dominoes', ice); play('mixdown', 9.7, 4.5, 'Mixdown', red);
   room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'));
   room.mood = { ambient: 0.22, sky: '#c3ccd8', exposure: 1.12 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
   room.settle();

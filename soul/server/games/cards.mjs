@@ -5,10 +5,13 @@ export const RANKS = '23456789TJQKA', SUITS = 'shdc';
 export const HIDDEN = '??';
 const NAMES = ['Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'], ONE = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
 
-/** So many packs, in an order nobody can work out beforehand. */
-export function shuffled(packs = 1, pick = randomInt) {
-  const cards = [];
+/** So many packs, and `more` cards such as jokers, in an order nobody can work out beforehand. */
+export function shuffled(packs = 1, pick = randomInt, more = []) {
+  const cards = [...more];
   for (let p = 0; p < packs; ++p) for (const s of SUITS) for (const r of RANKS) cards.push(r + s);
+  return mixed(cards, pick);
+}
+export function mixed(cards, pick = randomInt) {
   for (let i = cards.length - 1; i > 0; --i) { const k = pick(i + 1); [cards[i], cards[k]] = [cards[k], cards[i]]; }
   return cards;
 }

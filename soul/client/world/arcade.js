@@ -26,6 +26,16 @@ export const arcadeModels = {
     for (const x of [-0.75, 0, 0.75]) seat(kit, x, 0.9);
     return { w: 2.15, d: 1.9, h: 1 };
   },
+  /** A round table for four, with what's played on it: spades, dominoes, mixdown or tonk. */
+  cardtable(kit, { c, t }) {
+    kit.tube(0.36, 0.05, surface('walnut'), 0, 0, 0, 0.4, 32); kit.tube(0.07, 0.72, surface('walnut'), 0, 0, 0, 0.1); kit.tube(0.78, 0.06, surface('walnut'), 0, 0.72, 0, 0.76, 48); kit.tube(0.7, 0.012, plain(t === 'dominoes' ? '#1d4a40' : t === 'mixdown' ? '#262d33' : '#4a1720', 0.95), 0, 0.775, 0, 0.7, 48); kit.tube(0.79, 0.012, glow(c, 2.5), 0, 0.71, 0, 0.79, 48);
+    for (const [x, z] of [[0, 1.02], [0, -1.02], [1.02, 0], [-1.02, 0]]) seat(kit, x, z);
+    if (t === 'dominoes') for (let i = 0; i < 7; ++i) { const up = i === 3; kit.box(up ? 0.045 : 0.09, 0.014, up ? 0.09 : 0.045, plain('#f1ede2', 0.35), (i - 3) * 0.094 + (i < 3 ? 0.022 : i > 3 ? -0.022 : 0), 0.788, 0, 0.004); }
+    else if (t === 'mixdown') ['#e5485a', '#f0b34a', '#58d39a', '#5fb0ee'].forEach((colour, i) => { const a = i * Math.PI / 2 + 0.4, x = Math.cos(a) * 0.3, z = Math.sin(a) * 0.3; kit.box(0.075, 0.003, 0.105, plain('#1d252b', 0.4), x, 0.788, z, 0, 0, -a); kit.box(0.05, 0.002, 0.03, glow(colour, 1.6), x, 0.791, z, 0, 0, -a); });
+    else for (let i = 0; i < 4; ++i) { const a = i * Math.PI / 2, x = Math.sin(a) * 0.13, z = Math.cos(a) * 0.13; card(kit, x, 0.789 + i * 0.001, z, a); }
+    if (t !== 'mixdown') for (const [x, z] of [[0.36, 0.3], [-0.38, -0.26]]) chip(kit, c, x, 0.788, z, 5);
+    return { w: 2.2, d: 2.2, h: 0.8 };
+  },
   football(kit) {
     const grass = cloth(picture('pitch', 1024, 600, (g, w, h) => { for (let i = 0; i < 10; ++i) { g.fillStyle = i % 2 ? '#2c6b46' : '#33784f'; g.fillRect(i * w / 10, 0, w / 10 + 1, h); } g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28); g.beginPath(); g.moveTo(w / 2, 14); g.lineTo(w / 2, h - 14); g.moveTo(w / 2 + 80, h / 2); g.arc(w / 2, h / 2, 80, 0, 7); g.stroke(); g.strokeRect(14, h / 2 - 120, 130, 240); g.strokeRect(w - 144, h / 2 - 120, 130, 240); }));
     for (const x of [-0.6, 0.6]) for (const z of [-0.3, 0.3]) kit.box(0.09, 0.72, 0.09, surface('walnut'), x, 0, z, 0.012);

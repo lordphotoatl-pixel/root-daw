@@ -70,3 +70,12 @@ test('chips on a table come back after the server stops in the middle of a hand,
   await soul.close(); await start(); assert.deepEqual([(await call('GET', '/games', a.token)).body.chips].map(c => [c.balance, c.held]), [[1000, 0]]);
   soul.store.run('UPDATE games_chips SET balance = 30 WHERE user = ?', a.id); a.welcome = false; a.room = null; await a.open(); await a.enter(); a.say('refill'); await until(() => a.chips.balance === 1000, 'chips'); soul.store.run('UPDATE games_chips SET balance = 30 WHERE user = ?', a.id); a.say('refill'); await a.refused(/once a day/);
 });
+test('friends share a table of each new game, and nobody’s program is sent another hand', async () => {
+  const [a, b, w] = await join('Sol', 'Tia', 'Uma');
+  for (const game of ['spades', 'dominoes', 'mixdown', 'tonk']) {
+    a.say('sit', { game, fresh: true }); await until(() => a.table?.game === game, game); assert.deepEqual([a.table.view.last, a.table.view.open], [null, true]); await until(() => b.tables.some(t => t.game === game && t.open), 'the list'); b.say('sit', { game, table: a.table.id }); await until(() => b.table?.game === game && a.table.view.seats.filter(Boolean).length === 2, 'both');
+    b.act('set', { name: 'stake', value: 10 }); await until(() => a.table.view.options.stake === 10, 'the stake'); a.act('ready'); await until(() => b.table.view.seats.some(s => s?.ready), 'one ready'); assert.equal(b.table.view.phase, 'waiting'); w.say('watch', { table: a.table.id }); await until(() => w.table?.game === game, 'watching'); b.act('ready'); await until(() => [a, b, w].every(p => p.table.view.phase === 'on' || p.table.view.last), 'a start');
+    if (a.table.view.phase === 'on') { const mine = a.table.view.cards ?? a.table.view.tiles; assert.ok(mine.length >= 5); assert.equal(w.table.view.cards ?? w.table.view.tiles ?? null, null); if (game !== 'mixdown') { const theirs = b.table.view.cards ?? b.table.view.tiles; for (const c of theirs) assert.ok(!mine.includes(c)); for (const c of theirs) assert.ok(!a.raw.includes(`"${c}"`) || Object.values(a.table.view).some(v => v === c) || JSON.stringify([a.table.view.trick, a.table.view.pile, a.table.view.down, a.table.view.lately, a.table.view.must]).includes(c), `${game}: ${c}`); } w.say('sit', { game, table: a.table.id }); await w.refused(/playing for chips|full/); }
+    for (const p of [a, b, w]) p.say('stand'); await until(() => [a, b, w].every(p => !p.table), 'up'); assert.equal((await call('GET', '/games', a.token)).body.chips.held, 0);
+  }
+});

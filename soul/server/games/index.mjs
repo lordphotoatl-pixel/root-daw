@@ -4,17 +4,22 @@ import { Blackjack } from './blackjack.mjs';
 import { Poker } from './poker.mjs';
 import { Football } from './football.mjs';
 import { Pong, Codebreaker, Minefield } from './arcade.mjs';
+import { Spades } from './spades.mjs';
+import { Dominoes } from './dominoes.mjs';
+import { Mixdown } from './mixdown.mjs';
+import { Tonk } from './tonk.mjs';
 
 export const GAMES_SPACES = [{ id: 'arcade', kind: 'arcade', name: 'Soul Arcade' }];
-const GAMES = { blackjack: Blackjack, poker: Poker, football: Football, pong: Pong, code: Codebreaker, mines: Minefield };
-const TABLES = 8, GRACE = 45000;      // tables in one room, and how long a seat waits for somebody whose connection broke
+const GAMES = { blackjack: Blackjack, poker: Poker, football: Football, pong: Pong, code: Codebreaker, mines: Minefield, spades: Spades, dominoes: Dominoes, mixdown: Mixdown, tonk: Tonk };
+const free = t => t.hasRoom ?? t.seats.includes(null), places = t => t.places ?? t.constructor.most;
+const TABLES = 16, GRACE = 45000;      // tables in one room, and how long a seat waits for somebody whose connection broke
 
 export function createGames({ store, settings = {}, route, limit, refuse, tell, nameOf, isBlocked, peopleIn }) {
   const chips = new Chips(store), tables = new Map(), seated = new Map(), watching = new Map(), away = new Map();
-  let next = 1;
-  const make = (room, game) => { const t = new GAMES[game]({ chips, refuse, ...settings.games?.[game] }); Object.assign(t, { id: `t${next++}`, room, game, watchers: new Set() }); tables.set(t.id, t); return t; };
+  let next = 1, closed = false;
+  const make = (room, game) => { const t = new GAMES[game]({ chips, refuse, nameOf, ...settings.games?.[game] }); Object.assign(t, { id: `t${next++}`, room, game, watchers: new Set() }); tables.set(t.id, t); return t; };
   const people = t => t.seats.filter(s => s && !s.bot && !s.gone).map(s => s.id);
-  const brief = t => ({ id: t.id, game: t.game, people: people(t).map(id => ({ id, name: nameOf(id) })), most: t.constructor.most, watching: t.watchers.size });
+  const brief = t => ({ id: t.id, game: t.game, people: people(t).map(id => ({ id, name: nameOf(id) })), most: places(t), open: free(t), watching: t.watchers.size });
   const list = room => [...tables.values()].filter(t => t.room === room).map(brief);
   const tellList = room => { const message = { t: 'play', what: 'tables', tables: list(room) }; for (const user of peopleIn(room)) tell(user, message); };
   /** Everyone at a table gets their own view of it, so nobody's program is ever told what they shouldn't know. */
@@ -42,7 +47,7 @@ export function createGames({ store, settings = {}, route, limit, refuse, tell, 
     if (m.table && (!asked || asked.room !== room || asked.game !== m.game)) refuse(404, 'That table is gone.');
     if (now && now.room === room && (asked === now || (!asked && m.fresh !== true && now.game === m.game))) return show(now, user);
     // A free seat somewhere, but not next to anybody they've blocked.
-    let t = asked ?? (m.fresh === true ? null : [...tables.values()].find(o => o.room === room && o.game === m.game && people(o).length && o.seats.includes(null) && !people(o).some(p => isBlocked(p, user)))), made = false;
+    let t = asked ?? (m.fresh === true ? null : [...tables.values()].find(o => o.room === room && o.game === m.game && people(o).length && free(o) && !people(o).some(p => isBlocked(p, user)))), made = false;
     if (!t) { if ([...tables.values()].filter(o => o.room === room).length >= TABLES) refuse(409, 'There’s no room for another table here.'); t = make(room, m.game); made = true; }
     // The new seat first, so somebody who can't have it keeps the one they had.
     try { t.sit(user, m); } catch (error) { if (made) tables.delete(t.id); throw error; }
@@ -80,11 +85,12 @@ export function createGames({ store, settings = {}, route, limit, refuse, tell, 
     /** Called as people go into and out of rooms. */
     entered(s, user) { clearTimeout(away.get(user.id)); away.delete(user.id); const t = seated.get(user.id); if (t && t.room !== s.id) stand(user.id); play.list(user.id, s.id); },
     left(room, user, gone) {
+      if (closed) return;      // chips on tables go back to people when the server starts again
       unwatch(user);
       if (seated.get(user)?.room !== room) return;
       if (!gone) return stand(user, true);
       clearTimeout(away.get(user)); const timer = setTimeout(() => stand(user, true), settings.grace ?? GRACE); timer.unref(); away.set(user, timer);
       return undefined;
     },
-    close() { timers.forEach(clearInterval); away.forEach(clearTimeout); } };
+    close() { closed = true; timers.forEach(clearInterval); away.forEach(clearTimeout); } };
 }

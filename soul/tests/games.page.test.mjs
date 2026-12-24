@@ -14,14 +14,14 @@ let soul, browser, a, b;
 const keep = async (page, name) => { if (pictures) await page.picture(path.join(pictures, `${name}.png`)); };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const open = async (at, name, size) => { const page = await browser.page(at + '/?test', size); await page.until('the page', () => window.soul?.core.state?.stage === 'sign-in'); await page.run(async n => { soul.app.ui.view = 'plan'; await soul.core.do('signup', { name: n, password: 'password1', role: 'Artist' }); await soul.core.do('enter', { studio: 'arcade' }); }, name); await page.until('the arcade', () => soul.core.state.room?.studio.id === 'arcade' && soul.app.world?.room && soul.core.state.games?.chips); return page; };
-const lobby = async p => { await p.run(() => { if (soul.core.state.games?.table) soul.app.play('stand'); if (!soul.app.ui.games) soul.app.openGames(); }); await p.until('the list', () => document.querySelectorAll('.game').length === 6); };
+const lobby = async p => { await p.run(() => { if (soul.core.state.games?.table) soul.app.play('stand'); if (!soul.app.ui.games) soul.app.openGames(); }); await p.until('the list', () => document.querySelectorAll('.game').length === 10); };
 const table = page => page.run(() => soul.core.state.games.table);
 before(async () => { soul = await createSoul({ folder, client: dist, trustProxy: true }); const at = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`; browser = await launch(); [a, b] = await Promise.all([open(at, 'tone'), open(at, 'Mika', { width: 900, height: 620 })]); });
 after(async () => { await browser?.close(); await soul?.close(); rmSync(folder, { recursive: true, force: true }); });
 
 test('walking up to a table offers its game', async () => {
   await a.run(() => { const d = soul.app.world.room.doors.find(q => q.game === 'poker'); Object.assign(soul.app.world.at, { x: d.x, z: d.z }); }); await a.until('the offer', () => document.querySelector('.near')?.innerText.includes('Play Poker')); await keep(a, 'arcade-plan');
-  await a.click('Games'); await a.until('the list', () => document.querySelectorAll('.game').length === 6); await keep(a, 'lobby');
+  await a.click('Games'); await a.until('the list', () => document.querySelectorAll('.game').length === 10); await keep(a, 'lobby');
 });
 test('two people and two computer players play poker with the buttons', async () => {
   await lobby(a); await lobby(b); await a.click('Play', '.game:nth-child(1)'); await b.click('Join', '.game'); await a.until('company', () => soul.core.state.games.table?.view.seats.filter(Boolean).length === 2); await a.until('a computer player', () => { const v = soul.core.state.games.table.view; if (v.seats.filter(s => s?.bot).length >= 2) return true; if (!v.may) soul.app.play('act', { move: 'bot' }); return false; });
