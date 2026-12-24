@@ -2,7 +2,7 @@
 
 Everyone in Soul, in rooms and in games, is one of these. Sculpted by the scripts in `tools/characters`: no outside models, textures or animations, so there's nothing to license.
 
-The one exception is `people.js`, which can show ready-made models. Their files live in `people/`, which git ignores until it's known where they came from; without them everyone is made here.
+The one exception is `people.js`, which can show ready-made models. The list of them in `look.js` is empty, so everyone is made here and the creator has no People page. Add only models that may be given away under AGPLv3.
 
 Everyone is clay (`ARTS.clay` in `rig.js`): big heads, short legs, moved twelve times a second. Stitches, ribs, zip teeth, strands and finger marks are drawn by `clay.js` on the graphics card and cost no triangles. They're left out far away and at low quality.
 

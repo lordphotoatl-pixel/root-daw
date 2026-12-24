@@ -22,7 +22,7 @@ export const SLIDERS = {
   face: { head: ['Head', 'Smaller', 'Larger'], headLong: ['Head shape', 'Wider', 'Longer'], jaw: ['Jaw', 'Narrower', 'Wider'], chin: ['Chin', 'Shorter', 'Longer'], cheeks: ['Cheeks', 'Hollow', 'Round'], eyeSize: ['Eye size', 'Smaller', 'Larger'], eyeTilt: ['Eye tilt', 'Down', 'Up'], eyeGap: ['Eye spacing', 'Closer', 'Apart'], nose: ['Nose width', 'Narrower', 'Wider'], noseLong: ['Nose length', 'Flatter', 'Longer'], noseUp: ['Nose tip', 'Down', 'Up'], lips: ['Lips', 'Thinner', 'Fuller'], mouth: ['Mouth', 'Narrower', 'Wider'], ears: ['Ears', 'Smaller', 'Larger'] },
 };
 /** People who come ready-made. `who` in a look is a place in this list; 0 is the one you make yourself. The order is part of the format: add at the end only. */
-export const PEOPLE = [null, { name: 'Red jacket', file: 'red', tall: 1.7 }, { name: 'Pink top', file: 'pink', tall: 1.72 }, { name: 'White shirt', file: 'white', tall: 1.8 }];
+export const PEOPLE = [null];
 const NUMBERS = [...Object.keys(SLIDERS.body), ...Object.keys(SLIDERS.face)], KINDS = Object.keys(CHOICES), PAINTS = Object.keys(COLOURS);
 export const PARTS = {
   style: ['short', 'afro', 'long', 'bun', 'locs', null, 'cap', 'beanie', 'swept', 'curls', 'braids', 'bob', 'ponytail', 'puffs', 'waves', 'hijab', 'buzz', 'twists', 'snapback', 'backwards', 'durag', 'bucket', 'fade', 'hightop', 'thicklocs', 'cornrows'],

@@ -1,7 +1,7 @@
 // Characters: what a look may hold, that old looks still work, and that every body and garment can be built.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, lookFor, anyone, STARTS, CHOICES, COLOURS } from '../client/characters/look.js';
+import { PEOPLE, clean, lookFor, anyone, STARTS, CHOICES, COLOURS } from '../client/characters/look.js';
 import { load, build } from '../client/characters/build.js';
 import { BONES } from '../client/characters/rig.js';
 
@@ -29,8 +29,8 @@ test('every choice can be built, on both bodies, near and far', async () => {
 test('the ends of every slider can be built', async () => { await load(); for (const v of [0, 100]) check(Object.fromEntries(Object.entries(lookFor({}, 'x')).map(([k, now]) => [k, k in CHOICES || k in COLOURS ? now : v])), 1); });
 
 test('someone ready-made is kept as a number from the list, and only that', () => {
-  assert.equal(clean({ who: 2 }).who, 2);
-  for (const who of [-1, 99, 1.5, '1', null]) assert.equal('who' in clean({ who }), false);
+  for (let who = 0; who < PEOPLE.length; ++who) assert.equal(clean({ who }).who, who);
+  for (const who of [-1, PEOPLE.length, 99, 1.5, '1', null]) assert.equal('who' in clean({ who }), false);
 });
 
 test('clay people are light from afar, and every spot knows what it is made of', async () => {

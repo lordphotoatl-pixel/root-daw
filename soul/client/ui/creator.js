@@ -22,7 +22,7 @@ export function creator(app, s, ends, save) {
   const slides = part => h('div', { class: 'slides', key: part }, Object.entries(SLIDERS[part]).filter(([k]) => !now.who || THEIRS.includes(k)).map(([k, words]) => slider(k, words)));
   const pages = { people: () => [h('div', { class: 'people', key: 'people' }, PEOPLE.map((_, i) => person(i))), h('p', { class: 'hint', key: 'about' }, 'Pick someone finished, or build your own. Height, weight, shoulders and hips work on everyone.')], body: () => [!now.who && colours('skin'), slides('body'), kinds('stance')], face: () => [slides('face'), colours('eyes'), kinds('brow'), kinds('beard'), kinds('lash'), kinds('paint'), kinds('spots')], hair: () => [kinds('style'), colours('hair'), HATS.includes(now.style) && colours('extra')],
     clothes: () => [kinds('wear'), colours('top'), kinds('bottom'), colours('legs'), kinds('shoe'), colours('shoes'), colours('extra')], extras: () => [kinds('glasses'), kinds('ear'), kinds('cans'), kinds('chain'), kinds('wrist'), kinds('grill'), kinds('metal'), colours('extra')] };
-  const tabs = TABS.filter(([id]) => !now.who || id === 'people' || id === 'body'); if (!tabs.some(([id]) => id === tab)) { s.tab = 'people'; return creator(app, s, ends, save); }
+  const tabs = TABS.filter(([id]) => id !== 'people' || PEOPLE.length > 1).filter(([id]) => !now.who || id === 'people' || id === 'body'); if (!tabs.some(([id]) => id === tab)) { s.tab = 'people'; return creator(app, s, ends, save); }
   const go = id => { s.tab = id; s.portrait?.look(CLOSE[id]); app.change(); };
   return h('form', { class: 'creator', onSubmit: save(now) }, h('h2', null, 'Your character'),
     h('div', { class: 'made' },
