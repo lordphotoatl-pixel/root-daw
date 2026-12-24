@@ -130,7 +130,10 @@ jobs:
           mv Soul-Mac-Beta.dmg out/
       - name: Test the plugin and the app's insides
         if: ${{ !cancelled() }}
-        run: $(find build-soul -name SoulTests -type f -perm +111 -print -quit)
+        # If it stops, this says where.
+        run: |
+          test=$(find build-soul -name SoulTests -type f -perm +111 -print -quit)
+          $test > out/soul-tests.log 2>&1 && tail -3 out/soul-tests.log || { tail -20 out/soul-tests.log; lldb --batch -o run -k 'thread backtrace' -k 'thread info' -k quit -- $test 2>&1 | tail -60; exit 1; }
       - name: Test the plugin inside Root's own engine
         if: ${{ !cancelled() }}
         run: SOUL_PLUGIN="$(find "$PWD/build-soul" -type d -name Soul.vst3 -print -quit)" $(find build -name SoulInRoot -type f -perm +111 -print -quit)

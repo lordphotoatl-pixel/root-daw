@@ -11,7 +11,7 @@ export async function steer(port) {
   /** What a page is asked may take a while, so its answer is put aside there and fetched. */
   const evaluate = async (work, arg) => {
     const id = `${process.pid}.${next++}`;
-    await say(`(() => { const all = window.steered ??= {}, done = v => { all[${JSON.stringify(id)}] = JSON.stringify(v); }; try { Promise.resolve((${asOneLine(work)})(${JSON.stringify(arg) ?? 'undefined'})).then(v => done({ v }), e => done({ e: String(e?.stack ? e.message + ' ' + e.stack : e) })); } catch (e) { done({ e: String(e?.message ?? e) }); } return 'asked'; })()`);
+    await say(`(() => { const all = window.steered ??= {}, done = v => { all[${JSON.stringify(id)}] = JSON.stringify(v); }; try { Promise.resolve((${asOneLine(work)})(${written(arg)})).then(v => done({ v }), e => done({ e: String(e?.stack ? e.message + ' ' + e.stack : e) })); } catch (e) { done({ e: String(e?.message ?? e) }); } return 'asked'; })()`);
     for (;;) {
       const said = await say(`(() => { const all = window.steered ?? {}, said = all[${JSON.stringify(id)}]; delete all[${JSON.stringify(id)}]; return said ?? ''; })()`);
       if (said) { const { v, e } = JSON.parse(said); if (e !== undefined) throw new Error(e); return v; }
@@ -34,3 +34,5 @@ export async function steer(port) {
 }
 /** Comments that end with the line would swallow what follows once it's all on one. */
 function asOneLine(work) { return String(work).split('\n').map(l => l.replace(/(^|\s)\/\/ .*$/, '')).join(' '); }
+/** JSON would turn what isn't there into null, which Playwright doesn't. */
+function written(v) { return v === undefined ? 'undefined' : Array.isArray(v) ? `[${v.map(written).join(',')}]` : JSON.stringify(v); }
