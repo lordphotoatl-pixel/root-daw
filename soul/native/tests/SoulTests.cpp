@@ -476,6 +476,22 @@ struct PluginTests : juce::UnitTest
 static SharedTests sharedTests;
 static ProjectTests projectTests;
 static ServerTests serverTests;
+
+/** The ear the DAW tests listen with has to know one place in the song from every other. */
+struct EarTests : juce::UnitTest
+{
+    EarTests() : UnitTest ("The ear of the DAW tests") {}
+    void runTest() override
+    {
+        beginTest ("No place in the song sounds like another one near it");
+        for (const double seconds : { 4.0, 30.0 })
+        {
+            const auto least = Listener (seconds).confusion();
+            expect (least > 0.05, "a place differs from one near it by only " + juce::String (least));
+        }
+    }
+};
+static EarTests earTests;
 static PluginTests pluginTests;
 
 //==============================================================================

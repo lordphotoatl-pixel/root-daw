@@ -19,9 +19,21 @@ let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const until = async (what, test_, ms = 20000) => { for (const end = Date.now() + ms; ;) { const v = await test_(); if (v) return v; if (Date.now() > end) throw new Error(`${what} didn’t happen. The DAW says ${JSON.stringify(now)}`); await wait(80); } };
+/** Nothing here may wait forever: a question to a page that gets no answer is a failure that says which one it was. */
+const within = (what, ms, promise) => { let timer; return Promise.race([promise, new Promise((_, fail) => { timer = setTimeout(() => { look(what); fail(new Error(`No answer within ${ms / 1000} s: ${what}. The DAW says ${JSON.stringify(now)}`)); }, ms); })]).finally(() => clearTimeout(timer)); };
 const run = (page, name, args) => page.evaluate(([n, x]) => soul.core.do(n, x).then(v => v ?? null), [name, args]);
+/** If something hangs that nobody thought of, what was said until then is still worth having. */
+setTimeout(() => { look('This took far too long'); console.log('Stopped after 8 minutes'); app?.kill(); daw?.kill(); process.exit(1); }, 480000).unref();
+let looked = false;
+/** Once: a picture of the screen and what is open on it. */
+function look(why) {
+  if (!windows || looked) return; looked = true;
+  const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8', timeout: 30000 }); console.log(`  ${why}\n${said.stdout}${said.stderr}`);
+}
+const startApp = () => { const p = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
 async function open(url, page) {
   const inside = !!page; page ??= await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage();
+  const ask = page.evaluate.bind(page); page.evaluate = (f, x) => within(`${inside ? 'the app’s window' : 'a browser'}: ${String(f).slice(0, 160)} ${JSON.stringify(x ?? '').slice(0, 120)}`, 45000, ask(f, x));
   page.problems = []; page.on('pageerror', e => page.problems.push(e.stack));
   if (!inside) await page.goto(url); await until('starting', () => page.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await page.evaluate(() => { soul.app.ui.view = 'plan'; });
   return page;
@@ -33,11 +45,11 @@ async function openApp() {
   if (!process.env.SOUL_WEBVIEW) return open(`${now.url}?test`);
   const page = await until('the app’s window', async () => {
     try {
-      inner = await chromium.connectOverCDP('http://127.0.0.1:9333'); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
+      inner = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 10000 }); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
       if (!found) { wrong = `it shows ${JSON.stringify(pages.map(p => p.url()))}`; await inner.close(); } return found;
     } catch (e) { wrong = e.message; return null; }
   }, 40000).catch(e => {
-    const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8' }); console.log(said.stdout, said.stderr);
+    look('no window');
     throw new Error(`${e.message}\nLast seen: ${wrong}. The app ${app.exitCode === null ? 'is running' : `ended with ${app.exitCode}`}.`);
   });
   return open(null, page);
@@ -45,15 +57,20 @@ async function openApp() {
 
 before(async () => {
   soul = await createSoul({ folder: path.join(folder, 'server'), client: dist }); server = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`;
-  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', '--seconds=170', `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
+  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', '--seconds=420', `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
   let rest = ''; daw.stdout.on('data', d => { rest += d; for (let i; (i = rest.indexOf('\n')) >= 0; rest = rest.slice(i + 1)) try { now = JSON.parse(rest.slice(0, i)); heard.push(now); } catch { /* something else it said */ } }); daw.stderr.on('data', d => process.stderr.write(d));
   await until('the DAW starting', () => 'app' in now); assert.equal(now.app, false);
-  app = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: 'inherit' });
+  app = startApp();
   await until('the app and the plugin finding each other', () => now.app && now.url);
   browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   a = await openApp();
 });
-after(async () => { daw?.kill(); app?.kill(); await browser?.close(); await soul?.close(); await wait(300); rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); });
+after(async () => {
+  daw?.kill(); app?.kill();
+  for (const [what, close] of [['the app’s window', () => inner?.close()], ['the browser', () => browser?.close()], ['the server', () => soul?.close()]]) await within(`closing ${what}`, 10000, Promise.resolve(close())).catch(e => console.log(`  ${e.message}`));
+  await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
+  setTimeout(() => process.exit(), 5000).unref();
+});
 
 test('the app answers its own page and nobody else', async () => {
   const u = new URL(now.url), get = (url, headers = {}) => fetch(url, { headers }).then(r => r.status);
@@ -113,7 +130,7 @@ test('a server on this computer, which stops with the app', async () => {
 });
 test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
   app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
-  assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await a.close().catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
-  app = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: 'inherit' }); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await within('closing the old window', 10000, a.close()).catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
+  app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
 });

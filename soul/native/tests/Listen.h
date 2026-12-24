@@ -12,8 +12,11 @@ struct Listener
     {
         for (int n = 0; n < song.getNumSamples(); ++n)
         {
-            const double t = n / kRate;
-            song.setSample (0, n, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * (200.0 + 300.0 * t / seconds) * t));
+            // Twelve notes that never line up the same way again. One note alone repeats after a few milliseconds, so it can't tell where it is.
+            double sum = 0.0;
+            for (int k = 0; k < 12; ++k)
+                sum += std::sin (juce::MathConstants<double>::twoPi * (120.0 + 25.0 * k * std::sqrt (1.0 + 0.13 * k)) * n / kRate + k * k);
+            song.setSample (0, n, (float) sum * 0.07f);
         }
     }
     void write (const juce::File& file) const
@@ -49,6 +52,21 @@ struct Listener
             right += best < 0.02 ? 1 : 0;       // half a sample's worth, for DAWs running at other rates
             placed += best < 0.02 && std::abs (off) <= 1 ? 1 : 0;
         }
+    }
+    /** How alike the song is to itself a little earlier or later, at worst: far above what counts as the right sound, or the ear couldn't tell. */
+    double confusion() const
+    {
+        double least = 1.0;
+        for (int at = 4800; at < song.getNumSamples() - 9600; at += 4801)
+            for (int shift = 12; shift <= 960; ++shift)
+                for (int way : { -shift, shift })
+                {
+                    double worst = 0.0;
+                    for (int n = 0; n < soul::Feed::kPiece; n += 60)
+                        worst = juce::jmax (worst, (double) std::abs (song.getSample (0, at + n) - song.getSample (0, at + way + n)));
+                    least = juce::jmin (least, worst);
+                }
+        return least;
     }
     bool allWell() const    { return pieces > 80 && right > pieces * 0.95 && placed > pieces * 0.95; }
     void tell() const       { std::cout << "  " << pieces << " pieces, " << right << " with the right sound, " << placed << " on their exact place (the last was " << off << " samples off)\n"; }

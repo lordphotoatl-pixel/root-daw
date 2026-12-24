@@ -92,7 +92,7 @@ jobs:
       - name: Test the plugin inside REAPER
         if: '!cancelled()'
         timeout-minutes: 8
-        run: ./soul/tests/reaper.ps1
+        run: ./soul/tests/reaper.ps1 *>&1 | Tee-Object reaper.txt
       - name: Make sure WebView2 is here, as on Windows 10 and 11
         if: '!cancelled()'
         run: |
@@ -100,26 +100,9 @@ jobs:
           "WebView2 before: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
           if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { choco install webview2-runtime -y --no-progress }
           "WebView2 now: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
-          # The tests drive the page in Soul's own window. WebView2 only takes that from here in an app that runs as administrator, as everything does on this computer.
-          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item $flags -Force | Out-Null
-          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=WebRtcHideLocalIpsWithMdns' | Out-Null
-      - name: Two people working together, one of them in the real app's window
-        if: '!cancelled()'
-        timeout-minutes: 10
-        working-directory: soul
-        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1 }
-        run: node --test tests/native.test.mjs
-      - name: The same at 44.1 kHz
-        if: '!cancelled()'
-        timeout-minutes: 10
-        working-directory: soul
-        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_RATE: 44100, SOUL_BLOCK: 441 }
-        run: node --test tests/native.test.mjs
       - name: Check the installer
         if: '!cancelled()'
         run: |
-          Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Recurse -ErrorAction SilentlyContinue
           $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"
@@ -148,5 +131,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
+      - name: Let the tests into Soul's own window
+        if: '!cancelled()'
+        run: |
+          # The tests drive the page in Soul's own window. WebView2 only takes that from here in an app that runs as administrator, as everything does on this computer.
+          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $flags -Force | Out-Null
+          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=WebRtcHideLocalIpsWithMdns' | Out-Null
+      - name: Two people working together, one of them in the real app's window
+        if: '!cancelled()'
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1 }
+        run: node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people.txt; exit $LASTEXITCODE
+      - name: The same at 44.1 kHz
+        if: '!cancelled()'
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_RATE: 44100, SOUL_BLOCK: 441 }
+        run: |
+          Get-Process Soul, SoulTests, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people-44100.txt; exit $LASTEXITCODE
+      - name: Keep what those tests said with the draft
+        if: '!cancelled()'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-Item two-people.txt, two-people-44100.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          if ($files) { gh release upload soul-draft $files --clobber }
