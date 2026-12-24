@@ -7,7 +7,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 class LiveView {
   constructor(canvas, app) {
-    this.canvas = canvas; this.app = app; this.frames = []; this.keys = new Set(); this.off = new AbortController();
+    this.canvas = canvas; this.app = app; this.of = app.state.games?.table?.id; this.frames = []; this.keys = new Set(); this.off = new AbortController();
     app.live?.end();
     const on = (target, name, run) => target.addEventListener(name, run, { signal: this.off.signal });
     this.stop = app.core.on('frame', m => { if (m.id === this.table?.id) { this.frames.push({ at: performance.now(), f: m.f }); if (this.frames.length > 6) this.frames.shift(); } });
@@ -19,7 +19,8 @@ class LiveView {
     for (const name of ['pointerup', 'pointercancel']) on(canvas, name, () => { this.finger = null; this.steer(); });
     this.draw = this.draw.bind(this); requestAnimationFrame(this.draw);
   }
-  get table() { return this.app.state.games?.table; }
+  /** The table this belongs to. There's none any more once somebody has gone straight to another game, until the page is drawn again. */
+  get table() { const t = this.app.state.games?.table; return t?.id === this.of ? t : undefined; }
   has(...names) { return names.some(n => this.keys.has(n)); }
   press() {}
   /** Says where to go, but only when that changed. */

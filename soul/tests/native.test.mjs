@@ -126,6 +126,20 @@ test('every room, every game and the character creator, in the app’s own windo
   }
   for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
 });
+test('sitting down at a 3D card table in the app’s own window while the DAW plays: the sound goes on, and the window answers', { timeout: 200000 }, async () => {
+  const home = await a.evaluate(() => soul.core.state.room.studio.id), mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0))), start = b.problems.length;
+  for (const p of [a, b]) await p.evaluate(() => soul.app.enter(soul.core.state.places.find(p => p.kind === 'arcade').id)); for (const p of [a, b]) await until('the arcade', () => p.evaluate(() => soul.app.world?.room?.kind === 'arcade' && soul.core.state.room.people.length === 2));
+  await run(a, 'sendDaw', { source: mix }); await until('music in the arcade', () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await wait(1000);
+  // Picked by hand, as somebody without a graphics card could. Either it's drawn, or Soul goes back to the plan by itself.
+  let before = await lost(); await a.evaluate(() => { soul.app.ui.insists = true; soul.core.state.settings.quality = 'low'; soul.app.setView('world'); soul.app.openGames(); soul.app.play('sit', { game: 'spades', fresh: true }); });
+  const how = await until('a table, in 3D or from above', () => a.evaluate(() => { const { app } = soul; if (soul.core.state.games.table?.game !== 'spades') return null; return app.tabletop?.sitters.size && app.world.warm === app.world.room ? '3D' : app.ui.view === 'plan' || app.ui.flatTables ? 'the plan' : null; }), 90000); console.log(`  at the table in ${how}: ${await lost() - before} gaps while sitting down`);
+  await a.evaluate(() => soul.app.play('act', { move: 'ready' }).then(() => 1)); await until('cards', () => a.evaluate(() => soul.core.state.games.table.view.phase === 'on'));
+  // Time for Soul to notice if it's too much, then eight seconds that have to be clean.
+  await wait(9000); before = await lost(); for (let i = 0; i < 16; ++i) { await a.evaluate(() => { const v = soul.core.state.games.table.view; if (v.phase === 'on' && v.turn === v.you) soul.app.play('act', v.stage === 'bid' ? { move: 'bid', bid: 3 } : { move: 'card', card: v.may[0] }); }); await wait(500); }
+  const more = await lost() - before, view = await a.evaluate(() => soul.app.tabletop ? '3D' : 'the plan'); console.log(`  playing in ${view}: ${more} gaps`); assert.equal(more, 0, `gaps while playing in ${view}`); assert.ok(await b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.001)), 'still heard');
+  await within('getting up', 20000, a.getByRole('button', { name: 'Get up', exact: true }).first().click()); await until('up', () => a.evaluate(() => !soul.core.state.games.table && !soul.app.tabletop)); await a.evaluate(() => { soul.app.ui.games = false; soul.app.setView('plan'); }); await run(a, 'stopMusic');
+  for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk && soul.app.world?.flat === true) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
+});
 test('a Root project goes round: opened here, changed, saved as a new version, and a clash is caught', async () => {
   // The smallest zip there is, made by hand: one stored file.
   const crc = d => { let c = ~0; for (const x of d) { c ^= x; for (let k = 0; k < 8; ++k) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }, body = Buffer.from('{"song":1}'), name = Buffer.from('Night Drive.root');
