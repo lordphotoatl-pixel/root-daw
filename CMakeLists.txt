@@ -16,6 +16,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# On a Mac, a program and a plugin that show each other their insides end up sharing them. Two copies of JUCE that do so crash.
+if(APPLE)
+    foreach(language C CXX OBJC OBJCXX)
+        set(CMAKE_${language}_VISIBILITY_PRESET hidden)
+    endforeach()
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+endif()
+
 # Static runtime, so Root.exe runs on a clean Windows machine with nothing else installed.
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

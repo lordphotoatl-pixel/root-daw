@@ -45,6 +45,23 @@ void askForInputs (std::function<void (bool)> then)
     }];
 }
 
+static std::function<void()>& keysChanged()
+{
+    static std::function<void()> then;
+    return then;
+}
+
+static void tellOfKeys()
+{
+    juce::MessageManager::callAsync ([] { if (keysChanged() != nullptr) keysChanged()(); });
+}
+
+void whenKeysChange (std::function<void()> then)
+{
+    keysChanged() = std::move (then);
+    isKeyHeld (0);      // from here on it's known, so the first note counts too
+}
+
 bool isKeyHeld (char key)
 {
     static std::map<unsigned short, char> held;     // by the key itself, as Shift changes what it says
@@ -62,9 +79,10 @@ bool isKeyHeld (char key)
                 if ([text length] == 1 && [text characterAtIndex: 0] < 128)
                     held[[event keyCode]] = (char) juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) [text characterAtIndex: 0]);
             }
+            tellOfKeys();
             return event;
         }];
-        [[NSNotificationCenter defaultCenter] addObserverForName: NSApplicationDidResignActiveNotification object: nil queue: nil usingBlock: ^(NSNotification*) { held.clear(); }];
+        [[NSNotificationCenter defaultCenter] addObserverForName: NSApplicationDidResignActiveNotification object: nil queue: nil usingBlock: ^(NSNotification*) { held.clear(); tellOfKeys(); }];
         return true;
     }();
     juce::ignoreUnused (listening);

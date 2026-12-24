@@ -153,7 +153,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     transport.onRecord = [this] { toggleRecord(); };
     transport.onExport = song.onExport = [this] { chooseExport(); };
    #if JUCE_MAC
-    mac::isKeyHeld (0);      // from here on it's known, so the first note counts too
+    mac::whenKeysChange ([safe = juce::Component::SafePointer<MainView> (this)] { if (safe != nullptr) safe->keyStateChanged (false); });
    #endif
     transport.onTyping = [this] { setTyping (! view.typeToPlay); };
     transport.onLatencyLimit = [this] (int samples)

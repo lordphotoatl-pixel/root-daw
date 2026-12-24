@@ -52,6 +52,17 @@ sleep 2
 running
 picture mac-song
 
+# Closing a panel leaves Root in front, and not the program behind it.
+for keys in 'key code 122' 'keystroke "p" using command down' 'keystroke "e" using command down' 'key code 122' 'keystroke "p" using command down'; do
+  ask "$keys"
+  sleep 1
+  ask 'key code 53'
+  sleep 1
+  front=$(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')
+  echo "After closing a panel, $front is in front"
+  [ "$front" = Root ] || { echo "Root isn't in front any more"; exit 1; }
+done
+
 # An instrument, played from the keyboard.
 ask 'key code 20'
 sleep 1

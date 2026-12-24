@@ -1514,6 +1514,14 @@ public:
         const auto test = [&] (const juce::String& name, int code, int mods, std::function<bool()> came)
         {
             walker.again();
+           #if JUCE_MAC
+            if (! juce::Process::isForegroundProcess())
+            {
+                rig.say ("    another program came to the front");
+                juce::Process::makeForegroundProcess();
+                Hand::wait (500);
+            }
+           #endif
             rig.hand.key (code, mods);
             Hand::wait (50);
             want (until (came, 800), name);
@@ -1612,6 +1620,9 @@ public:
         const int fill = K::F11Key, fillWith = 0;
        #endif
         test ("F11 fills the screen", fill, fillWith, [&] { return rig.window->getWidth() > size.getWidth(); });
+       #if JUCE_MAC
+        Hand::wait (2500);      // it takes a moment, and listens to nothing until then
+       #endif
         rig.hand.key (fill, fillWith);
         want (until ([&] { return rig.window->getBounds() == size; }), "and goes back");
         test ("+ zooms in", '=', 0, [&] { return state.pixelsPerSecond > 65.0; });

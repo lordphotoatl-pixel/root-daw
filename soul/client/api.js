@@ -28,7 +28,8 @@ export class Api {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Something went wrong.');
     const total = Number(res.headers.get('content-length')), parts = [];
     let got = 0;
-    for await (const part of res.body) { parts.push(part); got += part.length; progress?.(got / total); }
+    const from = res.body.getReader();    // WebKit, which shows Soul on a Mac, can't go through a stream with for
+    for (let next; !(next = await from.read()).done;) { parts.push(next.value); got += next.value.length; progress?.(got / total); }
     return new Blob(parts);
   }
 }
