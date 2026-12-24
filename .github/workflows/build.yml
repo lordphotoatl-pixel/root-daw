@@ -35,6 +35,7 @@ jobs:
           Copy-Item GUIDE.txt Root/
           Copy-Item assets/fonts/OFL.txt "Root/Inter font licence.txt"
           Copy-Item LICENSE Root/LICENSE.txt
+          Copy-Item third_party/LICENCES.txt "Root/Open-source parts.txt"
           Compress-Archive Root/* Root-Windows.zip
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
           if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }

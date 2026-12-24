@@ -34,7 +34,10 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/devices/RootMachines` | Hardware inserts and the sidechain ducker. |
 | `src/bridge` | The Root Bridge, a VST3 plugin that goes into other DAWs. |
 | `src/engine/VoicePitch` | Finds the notes in a recording and re-renders the ones that were moved. |
-| `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. |
+| `src/more` | Over 1,500 further machines for Kiln and Stomp: `More` turns each into an ordinary device, and one file per collection connects its code. |
+| `third_party` | Sound code from other open-source projects, with [where it's from and under which licence](third_party/README.md). |
+| `tools/more` | How those machines were brought in, measured, named and evened out. Root's own Faust definitions are in `tools/more/faust`. |
+| `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. `more-machines.json` lists the further ones. |
 | `src/ui` | The window. |
 
 A track has one chain of machines. Notes come in at the top, from clips or a keyboard. Note machines rewrite them, instruments turn them into sound, and effects process the sound. The chain runs before the fader, and recordings are always dry. After the chain come its own In, Blend, Width and Out, which every machine has. Tracks play into the Mix Bus or into a group, and can send to other groups.
@@ -66,4 +69,4 @@ The Root Bridge reads and writes rings in shared memory. The two programs may us
 
 ## Licence
 
-Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT). The Inter font is under the [SIL Open Font License](assets/fonts/OFL.txt).
+Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT). About 920 machines come from other open-source projects, all under licences that allow this; see [third_party](third_party/README.md). The Inter font is under the [SIL Open Font License](assets/fonts/OFL.txt).

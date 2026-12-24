@@ -44,17 +44,29 @@ private:
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
     bool mayDragToExternalWindows() const override    { return true; }    // onto a track in Root, while this is in a window of its own
     juce::String getTooltipForRow (int row) override;
-    void changeListenerCallback (juce::ChangeBroadcaster*) override    { filter(); }
-    std::vector<const DeviceInfo*> getOffers() const;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override    { collect(); filter(); }
+    void collect();
+    void fillSections();
     void filter();
+    static constexpr int kFirstSection = 10;
     static constexpr const char* kPluginSection = "Your plugins";
 
     juce::TextEditor search;
     juce::ComboBox section;
     juce::TextButton plugins { "Plugins" };
     juce::ListBox list { {}, this };
+    struct Offer
+    {
+        const DeviceInfo* info;
+        juce::String name, text;   // in lower case, to look for words in
+    };
+    std::vector<Offer> all;
+    juce::StringArray sections;    // what the headings after the first few show
     std::vector<const DeviceInfo*> shown;
 };
+
+/** Puts machines in a menu: all together when there are few, or else in a menu for each section. */
+void addMachinesTo (juce::PopupMenu&, const std::vector<const DeviceInfo*>&, std::function<void (const DeviceInfo&)> chosen, bool enabled = true);
 
 /** The device chain of the selected track, in the order the sound passes through it. */
 class Rack : public juce::Component,

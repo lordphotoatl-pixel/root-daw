@@ -6,6 +6,8 @@
 #include "Plugins.h"
 #include "RootMachines.h"
 #include "StompMachines.h"
+#include "../more/More.h"
+#include <unordered_map>
 
 namespace root
 {
@@ -23,6 +25,7 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addStompPedals (list);
         addStompInstruments (list);
         addRootMachines (list);
+        more::addMoreMachines (list);
         return list;
     }();
     return all;
@@ -32,10 +35,15 @@ const DeviceInfo* findDevice (const juce::String& id)
 {
     if (id.startsWith (PluginStore::kPrefix))
         return PluginStore::get().find (id);
-    for (const auto& info : deviceCatalogue())
-        if (info.id == id)
-            return &info;
-    return nullptr;
+    static const auto places = []
+    {
+        std::unordered_map<juce::String, const DeviceInfo*> map;
+        for (const auto& info : deviceCatalogue())
+            map.emplace (info.id, &info);
+        return map;
+    }();
+    const auto found = places.find (id);
+    return found != places.end() ? found->second : nullptr;
 }
 
 DeviceState makeDeviceState (const DeviceInfo& info)

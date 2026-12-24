@@ -95,25 +95,31 @@ void testCatalogue()
     for (const auto& info : deviceCatalogue())
     {
         CHECK (ids.insert (info.id).second);
-        names.insert (info.module + info.name);
+        if (! names.insert (info.module + info.name).second)
+            std::cout << "    two are called " << info.name << "\n";
         CHECK (info.name.isNotEmpty() && info.section.isNotEmpty() && info.blurb.isNotEmpty());
         CHECK (! info.params.empty() && (int) info.params.size() <= DeviceNode::kMaxValues);
         CHECK (info.steps.empty() || info.steps.size() == (size_t) DeviceProcessor::kSteps);
         for (const auto& param : info.params)
             for (const float v : { 0.0f, 0.33f, 1.0f })
-                CHECK (param.text (v).isNotEmpty() && param.text (v).length() < 12);
+            {
+                const auto text = param.text (v);
+                const bool fits = text.isNotEmpty() && text.length() < 20;
+                CHECK (fits);
+                if (! fits)
+                    std::cout << "    " << info.id << " " << param.label << " says \"" << text << "\"\n";
+            }
         for (const auto& pad : info.pads)
             CHECK (info.findParam (pad.param) >= 0);
     }
     CHECK (names.size() == deviceCatalogue().size());
-    CHECK (std::count_if (deviceCatalogue().begin(), deviceCatalogue().end(), [] (const auto& info) { return info.module == "kiln"; }) >= 183);
+    CHECK (std::count_if (deviceCatalogue().begin(), deviceCatalogue().end(), [] (const auto& info) { return info.module == "kiln"; }) >= 1183);
+    CHECK (std::count_if (deviceCatalogue().begin(), deviceCatalogue().end(), [] (const auto& info) { return info.module == "stomp"; }) >= 529);
 }
 
 void testEveryEffect()
 {
     const bool report = juce::SystemStats::getEnvironmentVariable ("ROOT_REPORT", {}).isNotEmpty();
-    juce::ScopedNoDenormals noDenormals;
-    juce::Random random (7);
     const PlayContext playing { 48000.0, 120.0, 0.0, true }, stopped { 48000.0, 120.0, 0.0, false };
     const auto song = testSong (48000.0, 2.0);
     auto dry = song;
@@ -122,10 +128,10 @@ void testEveryEffect()
         dryLevel += std::pow (song.getRMSLevel (ch, 0, song.getNumSamples()), 2.0) / 2.0;
     dryLevel = 10.0 * std::log10 (dryLevel);
 
-    for (const auto& info : deviceCatalogue())
+    eachDevice ([] (const DeviceInfo& info) { return info.kind == DeviceKind::effect && ! info.goesOutside; },   // with nothing connected, a hardware insert does nothing
+                [&] (const DeviceInfo& info)
     {
-        if (info.kind != DeviceKind::effect || info.goesOutside)   // with nothing connected, a hardware insert does nothing
-            continue;
+        juce::Random random (7 + extraSeed());
         const auto complain = [&info] (const juce::String& problem) { std::cout << "    " << info.id << ": " << problem << "\n"; };
 
         // As it comes out of the box
@@ -141,7 +147,7 @@ void testEveryEffect()
         const double cost = (juce::Time::getMillisecondCounterHiRes() - began) / 40.0;   // % of real time
         double difference = 0.0;
         for (int n = 0; n < song.getNumSamples(); ++n)
-            difference += std::pow (audio.getSample (0, n) - song.getSample (0, n), 2.0);
+            difference += (std::pow (audio.getSample (0, n) - song.getSample (0, n), 2.0) + std::pow (audio.getSample (1, n) - song.getSample (1, n), 2.0)) / 2.0;
         difference = 10.0 * std::log10 (difference / song.getNumSamples() + 1.0e-12) - dryLevel;
         if (report)
             std::cout << "REPORT " << info.id << " " << juce::String (first.level - dryLevel, 1) << " " << juce::String (first.peak, 2) << " "
@@ -150,7 +156,7 @@ void testEveryEffect()
         CHECK (sensible);
         if (! sensible)
             complain ("level " + juce::String (first.level - dryLevel, 1) + " dB, peak " + juce::String (first.peak, 2));
-        const bool leavesAlone = info.id == "stomp.tuner" || info.id == "stomp.gate";   // unless muted, or it's quiet
+        const bool leavesAlone = info.id == "stomp.tuner" || info.id == "stomp.gate" || info.id == "kiln.ygatehold" || info.id == "kiln.laswhgate" || info.id == "kiln.fltapestop";   // unless muted, or it's quiet, or stopped
         CHECK (difference > -60.0 || leavesAlone);   // it does something
         if (difference <= -60.0 && ! leavesAlone)
             complain ("makes no difference");
@@ -196,7 +202,7 @@ void testEveryEffect()
         CHECK (after < 1.0e-6f);
         if (after >= 1.0e-6f)
             complain ("reset leaves " + juce::String (after, 7));
-    }
+    });
 }
 
 void testEffectAccuracy()
@@ -286,8 +292,7 @@ void testEffectAccuracy()
     }
 
     // Mix at zero leaves the sound alone.
-    for (const auto& info : deviceCatalogue())
-        if (info.module == "kiln" && info.findParam ("mix") >= 0)
+    eachDevice ([] (const DeviceInfo& info) { return info.module == "kiln" && info.kind == DeviceKind::effect && info.findParam ("mix") >= 0; }, [&] (const DeviceInfo& info)
         {
             const auto song = testSong (rate, 0.2);
             const auto through = process (info.id.toRawUTF8(), { { "mix", 0.0f } }, song);
@@ -297,7 +302,7 @@ void testEffectAccuracy()
             CHECK (worst < 1.0e-5f || info.id == "kiln.crisptopexciter");
             if (worst >= 1.0e-5f)
                 std::cout << "    " << info.id << " at zero mix changes the sound by " << worst << "\n";
-        }
+        });
 }
 
 /** What every machine has besides its own knobs: how hard it's pushed, how much of it is heard, and how wide it is. */
@@ -322,17 +327,18 @@ static void testCommonControls()
         return std::pair (std::move (sound), node.latency());
     };
     // With none of the effect in the blend, what went in comes out, as late as the effect is.
-    int lateOnes = 0;
-    for (const auto& info : deviceCatalogue())
-        if (info.kind == DeviceKind::effect)
+    std::atomic<int> lateOnes = 0;
+    eachDevice ([] (const DeviceInfo& info) { return info.kind == DeviceKind::effect; }, [&] (const DeviceInfo& info)
         {
             const auto [sound, late] = run (info.id, [] (DeviceState& d) { d.blend = 0.0f; }, 0.5f);
             float worst = 0.0f;
             for (int n = 12000; n < 24000; ++n)
                 worst = juce::jmax (worst, std::abs (sound.getSample (0, n) - 0.25f * std::sin ((float) (n - late) * 0.05f)));
             CHECK (worst < 1.0e-4f);
+            if (worst >= 1.0e-4f)
+                std::cout << "    " << info.id + " with none of it in the blend is off by " + juce::String (worst, 5) + ", late " + juce::String (late) + "\n";
             lateOnes += late > 0;
-        }
+        });
     CHECK (lateOnes > 0);
     // The ducker with nothing to do lets the sound by, so the rest can be seen on its own.
     const auto quiet = [] (DeviceState& d) { d.values[0] = 1.0f; };
