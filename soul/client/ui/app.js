@@ -121,8 +121,10 @@ export class App {
   get sounding() { return !!this.state.music.kind || this.state.record.on || Object.values(this.levels ?? {}).some(l => l.music > 0.001); }
   /** Drawing too slowly makes sound stutter too. Whoever picks 3D again gets it, unless there's sound to protect: that always comes first. */
   tooSlow(instead) { const { ui, sounding } = this; if (ui.insists && !sounding) return ''; ui.insists = true; return `3D is too much for this computer${sounding ? ' while sound is running' : ''}, so ${instead}.`; }
+  /** Without a graphics card, building anything in 3D can hold the whole window up for most of a minute, sound included. So with sound running it isn't even tried. */
+  get tooMuch() { return !hasGraphics() && this.sounding; }
   /** Every switch gets a canvas of its own. There and back before the page is drawn again would otherwise keep the old one, and nothing would start on it. */
-  setView(view) { if (view === this.ui.view && this.world) return; this.ui.view = view; ++this.ui.canvas; this.ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world?.dispose(); this.world = null; this.change(); }
+  setView(view) { if (view === this.ui.view && this.world) return; if (view === 'world' && !hasGraphics()) { if (this.sounding) this.toast('3D needs a graphics card while sound is running, so this stays the plan view.'); else this.toast('No graphics card here, so 3D can take a minute to open.'); if (this.sounding) { if (this.world?.flat) return; view = 'plan'; } } this.ui.view = view; ++this.ui.canvas; this.ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world?.dispose(); this.world = null; this.change(); }
   enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */
@@ -131,7 +133,7 @@ export class App {
   /** Sits down at the 3D table when there's one to sit at, and gets up again. */
   seatTable(here) {
     const on = here && seatedAt(this) ? this.state.games.table : null, was = this.tabletop; if (was && (was.gone || was.world !== this.world || was.of !== on?.id)) { was.dispose(); this.tabletop = null; }
-    if (!on || this.tabletop) return;
+    if (!on || this.tabletop) return; if (this.tooMuch) { this.toast('3D needs a graphics card while sound is running, so here’s the table from above.'); this.setView('plan'); return; }
     try { this.tabletop = new Tabletop(this.world, on.game, on.view, this.state.me.id, touchOf(this)); this.tabletop.of = on.id; } catch (error) { console.warn(error); this.ui.flatTables = true; this.toast('This computer can’t draw the 3D table, so here it is from above.'); this.change(); }
   }
   through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }

@@ -81,13 +81,13 @@ Everything here was run in one or more real pages on one computer, on Linux and 
 | Spades, dominoes, Mixdown, Tonk, poker, blackjack at the 3D table, with every number of players each allows | PASS | `games.seated.page.test.mjs`, by clicking the cards on the table |
 | Nobody's page is sent or shows a hidden card at the 3D table | PASS | `games.seated.test.mjs`, whole games of all six, and poker with somebody all in |
 | Watching, switching views, looking around, keyboard only, getting up, small windows, a studio with no card table | PASS | `games.seated.page.test.mjs` |
-| DAW sound while people play spades, one of them at the 3D table | PASS | no gaps while playing. A computer too slow for 3D beside the sound goes to the plan by itself after about five seconds. Before that, sitting down made 0 to 2 gaps on software graphics. `games.sound.test.mjs`, with the stand-in DAW, and `native.test.mjs` |
+| DAW sound while people play spades, one of them at the 3D table | PASS | no gaps while playing. Without a graphics card, 3D isn't started while sound is running: on one such Windows computer it had held Soul's window up for over 45 seconds. A computer that is only too slow goes to the plan by itself after about five seconds. `games.sound.test.mjs`, with the stand-in DAW, and `native.test.mjs` |
 | The 3D table at full speed on a real graphics card, and how the slams sound on real speakers | NOT TESTED | |
 | Basketball between two pages to the final score, HORSE, watching, tournaments, a dropped line | PASS | `npm run test:page` |
 | Workouts, and that machines and mashing don't earn anything | PASS | `npm run test:page` |
 | A whole match each of football and 3 on 3 basketball in 3D with clay characters | PASS | played through once and looked at |
 | Controllers | PASS, simulated | a real Xbox or PlayStation controller is NOT TESTED |
-| DAW sound while people play football | PASS | no gaps while playing. On software graphics, opening the 3D pitch stops the page for up to 2 seconds, with 2 gaps; a computer too slow for it goes to the pitch from above by itself |
+| DAW sound while people play football | PASS | no gaps while playing. Without a graphics card it's the pitch from above while sound is running; a computer that is only too slow goes there by itself |
 | Every room, every game, the creator and a 3D table in Soul's own window, with DAW sound running | PASS | `native.test.mjs` |
 | How smooth the 3D is on a real graphics card | NOT TESTED | |
 
