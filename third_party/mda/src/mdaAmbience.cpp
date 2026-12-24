@@ -37,10 +37,10 @@ mdaAmbience::mdaAmbience(audioMasterCallback audioMaster) : AudioEffectX(audioMa
 
   size = 0;
 
-	buf1 = new float[1024];
-	buf2 = new float[1024];
-	buf3 = new float[1024];
-	buf4 = new float[1024];
+	buf1 = new float[1024]();
+	buf2 = new float[1024]();
+	buf3 = new float[1024]();
+	buf4 = new float[1024]();
 
   fil = 0.0f;
   den = pos=0;

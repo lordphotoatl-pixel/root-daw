@@ -37,8 +37,8 @@ mdaRoundPan::mdaRoundPan(audioMasterCallback audioMaster)	: AudioEffectX(audioMa
 
   //size = 1500;
   //bufpos = 0;
-	//buffer = new float[size];
-  //buffer2 = new float[size];
+	//buffer = new float[size]();
+  //buffer2 = new float[size]();
 
   setNumInputs(2);
 	setNumOutputs(2);

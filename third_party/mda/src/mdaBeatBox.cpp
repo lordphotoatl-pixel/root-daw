@@ -58,9 +58,9 @@ mdaBeatBox::mdaBeatBox(audioMasterCallback audioMaster)	: AudioEffectX(audioMast
   ksb2 = 0;
   wwx = 0;
 
-  hbuf = new float[hbuflen];
-	sbuf = new float[sbuflen]; sbuf2 = new float[sbuflen];
-	kbuf = new float[kbuflen];
+  hbuf = new float[hbuflen]();
+	sbuf = new float[sbuflen](); sbuf2 = new float[sbuflen]();
+	kbuf = new float[kbuflen]();
 
   setNumInputs(2);		    // stereo in
 	setNumOutputs(2);		    // stereo out

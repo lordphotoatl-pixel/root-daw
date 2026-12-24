@@ -46,7 +46,7 @@ mdaLeslieProgram::mdaLeslieProgram()
 mdaLeslie::mdaLeslie(audioMasterCallback audioMaster)	: AudioEffectX(audioMaster, 3, NPARAMS)	// programs, parameters 
 {
   size = 256; hpos = 0;
-	hbuf = new float[size];
+	hbuf = new float[size]();
   fbuf1 = fbuf2 = 0.0f;
   twopi = 6.2831853f;
 

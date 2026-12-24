@@ -38,8 +38,8 @@ mdaShepard::mdaShepard(audioMasterCallback audioMaster)	: AudioEffectX(audioMast
   fParam2 = 0.50f; //level
 
   max = 512;
-	buf1 = new float[max];
-	buf2 = new float[max];
+	buf1 = new float[max]();
+	buf2 = new float[max]();
 
   setNumInputs(2);
 	setNumOutputs(2);

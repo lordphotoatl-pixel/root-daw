@@ -40,8 +40,8 @@ mdaCombo::mdaCombo(audioMasterCallback audioMaster)	: AudioEffectX(audioMaster, 
 
   size = 1024;
   bufpos = 0;
-	buffer = new float[size];
-	buffe2 = new float[size];
+	buffer = new float[size]();
+	buffe2 = new float[size]();
 
   setNumInputs(2);
 	setNumOutputs(2);

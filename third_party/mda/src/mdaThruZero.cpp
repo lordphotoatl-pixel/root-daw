@@ -70,8 +70,8 @@ mdaThruZero::mdaThruZero(audioMasterCallback audioMaster): AudioEffectX(audioMas
 
   ///initialise...
   bufpos  = 0;
-  buffer  = new float[BUFMAX];
-  buffer2 = new float[BUFMAX];
+  buffer  = new float[BUFMAX]();
+  buffer2 = new float[BUFMAX]();
   phi = fb = fb1 = fb2 = deps = 0.0f;
 
   suspend();

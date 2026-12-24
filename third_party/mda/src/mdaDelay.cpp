@@ -38,7 +38,7 @@ mdaDelay::mdaDelay(audioMasterCallback audioMaster)	: AudioEffectX(audioMaster, 
   fParam5 = 0.50f; //output
 
   size = 32766;  //set max delay time at max sample rate
-	buffer = new float[size + 2]; //spare just in case!
+	buffer = new float[size + 2](); //spare just in case!
   ipos = 0;
   fil0 = 0.0f;
 

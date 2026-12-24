@@ -39,7 +39,7 @@ mdaStereo::mdaStereo(audioMasterCallback audioMaster)	: AudioEffectX(audioMaster
 
   size = 4800;
   bufpos = 0;
-	buffer = new float[size];
+	buffer = new float[size]();
 
   setNumInputs(2);
 	setNumOutputs(2);

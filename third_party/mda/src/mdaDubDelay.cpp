@@ -39,7 +39,7 @@ mdaDubDelay::mdaDubDelay(audioMasterCallback audioMaster)	: AudioEffectX(audioMa
   fParam6 = 0.50f; //output
          ///CHANGED///too long?
   size = 323766; //705600; //95998; //32766;  //set max delay time at max sample rate
-	buffer = new float[size + 2]; //spare just in case!
+	buffer = new float[size + 2](); //spare just in case!
   ipos = 0;
   fil0 = 0.0f;
   env  = 0.0f;

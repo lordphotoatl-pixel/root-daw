@@ -47,11 +47,11 @@ mdaTalkBox::mdaTalkBox(audioMasterCallback audioMaster): AudioEffectX(audioMaste
   canProcessReplacing();
 
   ///initialise...
-  buf0 = new float[BUF_MAX];
-  buf1 = new float[BUF_MAX];
-  window = new float[BUF_MAX];
-  car0 = new float[BUF_MAX];
-  car1 = new float[BUF_MAX];
+  buf0 = new float[BUF_MAX]();
+  buf1 = new float[BUF_MAX]();
+  window = new float[BUF_MAX]();
+  car0 = new float[BUF_MAX]();
+  car1 = new float[BUF_MAX]();
   N = 1; //trigger window recalc
   K = 0;
 

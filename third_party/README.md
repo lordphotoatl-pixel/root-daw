@@ -30,7 +30,7 @@ Mistakes in the originals, found by running every machine with AddressSanitizer 
 - cmt: `delay.cpp` (one port too few), `lofi.cpp` (no new memory on the audio thread), `organ.cpp`, `cmt.h`
 - swh: `ringmod_1188.c` and `hermes_filter_1200.c` (sample rate and tables shared by all copies), `chebstortion_1430.c`, `sifter_1210.c`, `util/waveguide_nl.h`, `util/blo.c`, `util/blo.h`
 - tap: `tap_utils.h`, `tap_reflector.c`
-- mda: `mdaRePsycho.cpp`, `mdaPiano.cpp`
+- mda: `mdaRePsycho.cpp`, `mdaPiano.cpp`, and every buffer starts empty
 - guitarix: table lookups that survive a value that isn't a number; arrays of a fixed size
 - plaits_braids: `wavetable_engine.cc`, `lpc_speech_synth_*`, `dx_units.*`, `digital_oscillator.cc`, `macro_oscillator.h`, `stmlib/dsp/dsp.h`
 - Faust's STK headers: `src/more/faust/stk/instrument.h`

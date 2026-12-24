@@ -116,7 +116,7 @@ mdaPiano::mdaPiano(audioMasterCallback audioMaster) : AudioEffectX(audioMaster, 
   volume = 0.2f;
   muff = 160.0f;
   cpos = sustain = activevoices = 0;
-  comb = new float[256];
+  comb = new float[256]();
   memset(comb, 0, sizeof(float) * 256);
 
   guiUpdate = 0;
