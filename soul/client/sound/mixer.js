@@ -33,6 +33,8 @@ export class Mixer {
       this.back.connect(this.backTap);
       this.backTap.port.onmessage = ({ data }) => this.onReturn?.(data.sound);
       this.setVolumes(this.volumes);
+      this.ready = true;
+      for (const [id, p] of this.people) if (p.early) this.voice(id, p.early);
       return this;
     })();
   }
@@ -48,6 +50,8 @@ export class Mixer {
   voice(id, track) {
     const c = this.context, p = this.person(id);
     p.voice?.stop();
+    p.early = null;
+    if (!this.ready) { p.early = track; this.start().catch(() => {}); return; }      // someone was connected before the sound was: start() comes back for them
     const stream = new MediaStream([track]), pull = new Audio();
     pull.srcObject = stream; pull.muted = true; pull.play().catch(() => {});       // without a player attached, Chromium leaves a remote track silent
     const from = c.createMediaStreamSource(stream), level = c.createAnalyser(), wall = c.createBiquadFilter(), place = c.createPanner(), gain = c.createGain();
@@ -61,7 +65,7 @@ export class Mixer {
   /** One packet of someone's music. */
   packet(id, buffer) {
     const p = this.person(id), piece = unpack(buffer);
-    if (!piece || !this.context) return;
+    if (!piece || !this.ready) return;
     if (!p.player) {
       const c = this.context, node = new AudioWorkletNode(c, 'soul-player', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { delay: this.delay } }), gain = c.createGain();
       gain.gain.value = p.muted ? 0 : p.musicVolume ?? 1;

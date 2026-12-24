@@ -127,6 +127,13 @@ test('after the server restarts, everyone finds each other again and a take made
   for (const page of [a, b]) await until('coming back', page, () => soul.core.state.online && soul.core.state.room?.people.length === 2, null, 25000);
   await until('the kept take', a, n => soul.core.state.desk?.files.filter(f => f.kind === 'take').length === n, had + 1); await until('a line', a, () => [...soul.core.mesh.lines.values()].some(l => l.pc.connectionState === 'connected'));
 });
+test('a voice that arrives before the sound has started is heard once it has', async () => {
+  const got = await a.evaluate(async () => {
+    const was = soul.core.mixer, m = new was.constructor(was.worklet), c = new AudioContext(), tone = c.createOscillator(), to = c.createMediaStreamDestination(), real = AudioWorklet.prototype.addModule; tone.connect(to); tone.start();
+    AudioWorklet.prototype.addModule = async function (...x) { await new Promise(done => setTimeout(done, 400)); return real.apply(this, x); };
+    try { m.voice('early', to.stream.getAudioTracks()[0]); m.voice('gone', to.stream.getAudioTracks()[0]); m.forget('gone'); await m.wake(); m.out.gain.value = 0; await new Promise(done => setTimeout(done, 1500)); const l = m.levels(); return { early: l.early.voice, gone: l.gone ?? null }; } finally { AudioWorklet.prototype.addModule = real; m.forget('early'); await m.context.close(); await c.close(); }
+  }); assert.ok(got.early > 0.05, JSON.stringify(got)); assert.equal(got.gone, null);
+});
 test('turning someone into a listener stops their music, and taking them out ends everything', async () => {
   await b.evaluate(() => { const c = soul.core.mixer.context, sound = c.createBuffer(1, 48000 * 20, 48000), d = sound.getChannelData(0); for (let i = 0; i < d.length; ++i) d[i] = Math.sin(i * 0.05) * 0.3; c.decodeAudioData = async () => sound; return soul.core.do('playFile', { name: 'beat.wav', blob: new Blob(['x']) }); });
   await until('their music', a, () => Object.values(soul.app.levels).some(l => l.music > 0.1)); const id = await b.evaluate(() => soul.core.state.me.id);

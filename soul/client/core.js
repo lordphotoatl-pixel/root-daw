@@ -21,7 +21,7 @@ export class Core {
     this.mixer = new Mixer(worklet);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
-      changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.stopMusic(id); this.linesChanged(); } });
+      changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); } });
     this.sender = new MusicSender(bytes => this.mesh.music(bytes));
     this.recorder = new Recorder(this.mixer);
     this.ownSong = new SongClock();
