@@ -1515,6 +1515,7 @@ public:
         {
             walker.again();
            #if JUCE_MAC
+            Hand::wait (300);       // a program without a bundle, as this one is, loses the front a moment after one of its windows closes
             if (! juce::Process::isForegroundProcess())
             {
                 rig.say ("    another program came to the front");

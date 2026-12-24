@@ -52,15 +52,30 @@ sleep 2
 running
 picture mac-song
 
-# Closing a panel leaves Root in front, and not the program behind it.
+# Closing a window leaves Root in front, and not the program behind it.
+infront() {
+  sleep 2
+  local front=$(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')
+  echo "After $1, $front is in front"
+  [ "$front" = Root ] || { echo "Root isn't in front any more"; exit 1; }
+}
+ask 'key code 97 using shift down'      # Kiln in a window of its own
+sleep 2
+ask 'keystroke "w" using command down'
+infront "putting a window back"
+ask 'key code 101'
+sleep 2
+ask 'key code 101'
+infront "putting all windows back"
+ask 'keystroke "f" using {command down, control down}'
+sleep 4
+ask 'keystroke "f" using {command down, control down}'
+infront "leaving full screen"
 for keys in 'key code 122' 'keystroke "p" using command down' 'keystroke "e" using command down' 'key code 122' 'keystroke "p" using command down'; do
   ask "$keys"
   sleep 1
   ask 'key code 53'
-  sleep 1
-  front=$(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')
-  echo "After closing a panel, $front is in front"
-  [ "$front" = Root ] || { echo "Root isn't in front any more"; exit 1; }
+  infront "closing a panel"
 done
 
 # An instrument, played from the keyboard.

@@ -18,6 +18,8 @@ int main (int argc, char** argv)
     {
         const PluginHostProcess host (arguments);
         juce::MessageManager::getInstance()->runDispatchLoop();
+        // On a Mac that comes straight back in a program that isn't an app, and a plugin's process has to stay.
+        while (juce::MessageManager::getInstance()->runDispatchLoopUntil (1000)) {}
         return 0;
     }
     constexpr double rate = 48000.0;
@@ -81,7 +83,7 @@ int main (int argc, char** argv)
             std::cout << "  " << (p == nullptr ? "It isn't there" : p->hasCrashed() ? "It stopped working" : p->isReady() ? "It's there, without a place in Soul" : "It isn't ready") << ". " << (p != nullptr ? p->takeProblem() : juce::String()) << "\n";
        #if JUCE_MAC
         if (failures > 0)    // what the process with the plugin is doing instead
-            juce::ignoreUnused (std::system ("sleep 1; ps -Ao pid,etime,command | grep -i '[S]oulInRoot'; for one in $(pgrep SoulInRoot); do sample $one 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-200 | head -60; done"));
+            juce::ignoreUnused (std::system ("sleep 1; ps -Ao pid,etime,command | grep -i '[S]oulInRoot'; for one in $(pgrep SoulInRoot); do sample $one 1 -mayDie -file /dev/stdout 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-200 | head -60; done"));
        #endif
         if (auto* slot = mine())
         {
