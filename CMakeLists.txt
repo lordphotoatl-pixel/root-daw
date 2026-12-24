@@ -28,8 +28,35 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# What makes and reads kinds of audio file that JUCE can't. See third_party/README.txt.
+set(ROOT_OPUS_DIR "" CACHE PATH "Path to a local checkout of Opus")
+set(OPUS_BUILD_TESTING OFF)
+set(OPUS_BUILD_PROGRAMS OFF)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF)
+set(OPUS_STATIC_RUNTIME ON)
+if(ROOT_OPUS_DIR)
+    add_subdirectory("${ROOT_OPUS_DIR}" "${CMAKE_BINARY_DIR}/opus" EXCLUDE_FROM_ALL)
+else()
+    include(FetchContent)
+    FetchContent_Declare(opus
+        GIT_REPOSITORY https://github.com/xiph/opus.git
+        GIT_TAG        v1.5.2
+        GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(opus)
+endif()
+
+file(GLOB ROOT_CODEC_SOURCES CONFIGURE_DEPENDS third_party/lame/libmp3lame/*.c third_party/alac/*.c third_party/alac/*.cpp)
+add_library(RootCodecs STATIC ${ROOT_CODEC_SOURCES})
+target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac PRIVATE third_party/lame third_party/lame/libmp3lame)
+target_compile_definitions(RootCodecs PRIVATE HAVE_CONFIG_H=1 TARGET_RT_LITTLE_ENDIAN=1 $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS>)
+target_compile_options(RootCodecs PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
+target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid>)
+
 set(ROOT_ENGINE_SOURCES
     src/engine/AudioData.cpp
+    src/engine/Codecs.cpp
+    src/engine/MixCheck.cpp
     src/engine/AudioGraph.cpp
     src/engine/MixRenderer.cpp
     src/engine/Engine.cpp
@@ -51,7 +78,8 @@ set(ROOT_ENGINE_SOURCES
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
     src/devices/NoteMachines.cpp
-    src/devices/RootMachines.cpp)
+    src/devices/RootMachines.cpp
+    src/devices/Mastering.cpp)
 
 set(ROOT_UI_SOURCES
     src/ui/Glass.cpp
@@ -77,6 +105,7 @@ set(ROOT_UI_SOURCES
     src/ui/Stomp.cpp
     src/ui/Visuals.cpp
     src/ui/Inspector.cpp
+    src/ui/MasterView.cpp
     src/ui/Sidebar.cpp
     src/ui/Pages.cpp
     src/ui/Programs.cpp
@@ -86,6 +115,7 @@ set(ROOT_DEFINITIONS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_ASIO=1
     JUCE_PLUGINHOST_VST3=1
     JUCE_APPLICATION_NAME_STRING="Root"
@@ -119,6 +149,7 @@ target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
 target_link_libraries(Root PRIVATE
     RootAssets
     RootData
+    RootCodecs
     juce::juce_audio_utils
     juce::juce_dsp
     juce::juce_gui_extra
@@ -144,12 +175,13 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
         RootAssets
         RootData
+        RootCodecs
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_gui_extra

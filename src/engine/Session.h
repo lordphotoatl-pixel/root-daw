@@ -103,6 +103,9 @@ public:
     /** Copies files into the project and adds them as clips. The first lands on trackId (0 = a new track). */
     void importFiles (const juce::Array<juce::File>& files, int trackId, double time);
     AudioDataPtr getAudio (const juce::File& file) const    { return pool.get (file); }
+    /** Copies a finished song into the project, to compare with. An empty file takes it out again. Not part of undo. */
+    void setReference (const juce::File& file);
+    AudioDataPtr getReference() const                       { return project.reference != juce::File() ? pool.get (project.reference) : nullptr; }
     bool isMissing (const juce::File& file) const           { return missing.count (file.getFullPathName()) > 0; }
     bool isLoading() const                                  { return jobsInFlight > 0; }
     const AudioPool& getPool() const                        { return pool; }

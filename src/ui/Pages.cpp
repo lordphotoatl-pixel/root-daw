@@ -60,8 +60,10 @@ void Switch::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-SongPage::SongPage (Context context) : timeline (context), mixer (context), notes (context), inspector (context)
+SongPage::SongPage (Context context) : timeline (context), c (context), mixer (context), notes (context), inspector (context), master (context)
 {
+    master.onExport = [this] { if (onExport) onExport(); };
+    addChildComponent (master);
     for (auto* child : std::initializer_list<juce::Component*> { &timeline, &inspector, &mixer, &tabs, &divider })
         addAndMakeVisible (child);
     addChildComponent (notes);
@@ -79,6 +81,8 @@ void SongPage::showDock (int which)
 {
     dockShown = true;
     tabs.show (which);
+    if (which == 2)
+        c.view.select (Project::kMaster, 0);
     resized();
 }
 
@@ -93,14 +97,22 @@ void SongPage::place (bool live)
 {
     slabs.clear();
     auto area = getLocalBounds();
-    const bool showNotes = tabs.getChosen() == 1;
+    const bool showNotes = tabs.getChosen() == 1, mastering = dockShown && tabs.getChosen() == 2;
     inspector.setBounds (addPanel (area.removeFromRight (Inspector::kWidth), 12));
     area.removeFromRight (kGap);
-    mixer.setVisible (dockShown && ! showNotes);
+    mixer.setVisible (dockShown && ! showNotes && ! mastering);
     notes.setVisible (dockShown && showNotes);
     tabs.setVisible (dockShown);
-    divider.setVisible (dockShown);
-    if (dockShown)
+    divider.setVisible (dockShown && ! mastering);
+    timeline.setVisible (! mastering);
+    if (mastering)
+    {
+        auto all = addPanel (area);
+        tabs.setBounds (all.removeFromTop (28).removeFromLeft (tabs.getIdealWidth()));
+        master.setBounds (all.withTrimmedTop (8));
+    }
+    master.setVisible (mastering);
+    if (dockShown && ! mastering)
     {
         auto dock = addPanel (area.removeFromBottom (juce::jmin (dockHeight, area.getHeight() - 200)));
         divider.setBounds (area.removeFromBottom (kGap));
@@ -110,7 +122,8 @@ void SongPage::place (bool live)
         else
             mixer.setBounds (dock.withTrimmedTop (6));
     }
-    timeline.setBounds (addPanel (area, 8));
+    if (! mastering)
+        timeline.setBounds (addPanel (area, 8));
     inspector.setShowsMix (! mixer.isShowingMix());
     if (onLayout)
         onLayout (live);

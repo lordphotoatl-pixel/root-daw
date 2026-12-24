@@ -19,7 +19,7 @@ struct ViewState : juce::ChangeBroadcaster
     int selectedClip = 0, selectedTrack = 0;     // the track can be Project::kMaster
     std::set<int> selectedClips;                 // all of them, selectedClip among them
     std::set<int> automationShown;               // tracks whose automation is open in the timeline
-    enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes };     // the last three open a page at one of its parts
+    enum Page { kMixer, kNotes, kKiln, kEcho, kStomp, kInstruments = 100, kPitch, kTakes, kMastering };     // the last ones open a page at one of its parts
     int featured = 0;                            // the machine that Kiln shows large
     std::function<void (int x, const juce::ModifierKeys&, const juce::MouseWheelDetails&)> wheelTimeline;   // scrolls or zooms it from elsewhere
     std::function<void (int page)> openDock;     // brings up a page, or a panel of one

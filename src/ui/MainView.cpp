@@ -148,7 +148,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     transport.onPlay = [this] { togglePlay(); };
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
-    transport.onExport = [this] { chooseExport(); };
+    transport.onExport = song.onExport = [this] { chooseExport(); };
     transport.onTyping = [this] { setTyping (! view.typeToPlay); };
     transport.onLatencyLimit = [this] (int samples)
     {
@@ -472,6 +472,9 @@ void MainView::openPart (int page)
         case ViewState::kMixer: case ViewState::kNotes:
             song.showDock (page);
             return showApp (App::root);
+        case ViewState::kMastering:
+            song.showDock (2);
+            return showApp (App::root);
         case ViewState::kInstruments:
             kiln.showInstruments();
             return showApp (App::kiln);
@@ -561,12 +564,12 @@ void MainView::chooseExport()
     if (p.getLength() <= 0.0)
         return showMessage ("There is nothing to export yet.");
 
-    showExportOptions (*this, settings, p, [safe = SafePointer<MainView> (this)] (ExportPlan plan)
+    showExportOptions (*this, settings, p, engine.getSampleRate(), [safe = SafePointer<MainView> (this)] (ExportPlan plan)
     {
         if (safe == nullptr)
             return;
         auto& self = *safe;
-        const auto extension = getExtension (plan.settings.format);
+        const auto extension = juce::String (getFileKind (plan.settings.kind).extension);
         const auto folder = self.session.getProjectFile().getParentDirectory();
         const auto songName = self.session.getProjectFile().getFileNameWithoutExtension();
         if (plan.mix)
@@ -604,6 +607,7 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
     {
         auto e = plan.settings;
         e.file = file;
+        e.title = exported->name;
         jobs.push_back ({ e, [this, exported, rate] { return buildMix (*exported, session.getPool(), rate); } });
     }
     juce::File folder;
@@ -623,7 +627,8 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
         {
             auto e = plan.settings;
             e.loudness.reset();
-            e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (exported->findTrack (id)->name) + getExtension (e.format));
+            e.title = exported->findTrack (id)->name;
+            e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (exported->findTrack (id)->name) + getFileKind (e.kind).extension);
             jobs.push_back ({ e, [this, exported, rate, id, through = plan.throughMixBus] { return buildMix (isolateTrack (*exported, id, through), session.getPool(), rate); } });
         }
     }
@@ -641,7 +646,7 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
         {
             if (plan.mix)
             {
-                text = "Exported to " + file.getFullPathName() + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
+                text = "Exported to " + file.getFullPathName() + ", " + describeSize ((double) file.getSize()) + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
                 if (! plan.settings.loudness.has_value() && first.peak > 1.0f && plan.settings.bitsPerSample != 32)
                     text = "Exported " + file.getFileName() + ", but it clips: the mix peaks " + juce::String (juce::Decibels::gainToDecibels (first.peak), 1)
                              + " dB over the limit. Turn the Mix Bus down, or choose a loudness when you export.";
@@ -1116,6 +1121,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     else if (is (juce::KeyPress::endKey))                           { if (! session.isRecording()) engine.seek ((juce::int64) (session.getProject().getLength() * engine.getSampleRate())); }
     else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))  timeline.deleteSelection();
     else if (key.getKeyCode() >= '1' && key.getKeyCode() <= '5' && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');
+    else if (is ('6'))                                              view.openDock (ViewState::kMastering);
     else if (is ('s', ctrl))                                        save();
     else if (is ('e', ctrl))                                        chooseExport();
     else if (is ('d', ctrl))                                        timeline.duplicateSelection();

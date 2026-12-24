@@ -79,6 +79,7 @@ void testAutomation (const juce::File& folder);
 void testWritingAutomation (const juce::File& folder);
 void testBackups (const juce::File& folder);
 void testLoudness (const juce::File& folder);
+void testMastering (const juce::File& folder);
 void waitForSession (root::Session& session);
 void testPlugins (const juce::File& folder);
 void testPresets (const juce::File& folder);

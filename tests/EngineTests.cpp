@@ -373,6 +373,7 @@ int main (int argc, char** argv)
         { "writing automation",  [&] { testWritingAutomation (folder); } },
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
+        { "mastering",           [&] { testMastering (folder); } },
         { "presets",             [&] { testPresets (folder); } },
         { "graph",               [&] { testGraph(); } },
         { "sidechain",           [&] { testSidechain (folder); } },

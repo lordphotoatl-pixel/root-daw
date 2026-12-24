@@ -2,6 +2,7 @@
 
 #include "Echo.h"
 #include "Inspector.h"
+#include "MasterView.h"
 #include "Mixer.h"
 #include "Notes.h"
 #include "PitchEditor.h"
@@ -103,13 +104,16 @@ public:
     void resized() override;
 
     Timeline timeline;
+    std::function<void()> onExport;
 
 private:
+    Context c;
     void place (bool live);
     Mixer mixer;
     NoteEditor notes;
     Inspector inspector;
-    Switch tabs { { { "Mixer", "Levels, pan and meters (1)" }, { "Notes", "Piano roll for the selected note clip (2)" } } };
+    Switch tabs { { { "Mixer", "Levels, pan and meters (1)" }, { "Notes", "Piano roll for the selected note clip (2)" }, { "Mastering", "Finish the song: tone, loudness, and a song to compare with (6)" } } };
+    MasterView master;
     Divider divider { true };
     int dockHeight = 336, heightBefore = 0;
     bool dockShown = true;

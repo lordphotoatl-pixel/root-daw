@@ -2,6 +2,7 @@
 #include "EchoMachines.h"
 #include "Instruments.h"
 #include "KilnMachines.h"
+#include "Mastering.h"
 #include "NoteMachines.h"
 #include "Plugins.h"
 #include "RootMachines.h"
@@ -23,6 +24,7 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addStompPedals (list);
         addStompInstruments (list);
         addRootMachines (list);
+        addMastering (list);
         return list;
     }();
     return all;

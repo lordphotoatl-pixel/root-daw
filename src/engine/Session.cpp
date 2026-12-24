@@ -362,6 +362,7 @@ juce::Result Session::saveTemplate (const juce::File& file)
     capturePlugins();
     auto bare = project;
     bare.markers.clear();
+    bare.reference = juce::File();
     bare.masterAutomation.clear();
     bare.loopOn = false;
     for (auto& track : bare.tracks)
@@ -492,6 +493,13 @@ juce::Result Session::saveCopy (const juce::File& parentFolder, const juce::Stri
                 }
                 clip.file = target;
             }
+    if (copy.reference.existsAsFile())
+    {
+        const auto target = audio.getNonexistentChildFile (copy.reference.getFileNameWithoutExtension(), copy.reference.getFileExtension(), false);
+        if (! copy.reference.copyFileTo (target))
+            return juce::Result::fail (copy.reference.getFileName() + " couldn't be copied. The disk may be full.");
+        copy.reference = target;
+    }
     return writeSafely (folder.getChildFile (safeName + ".root"), copy.toJson (folder)) ? juce::Result::ok()
                                                                                          : juce::Result::fail ("The copy couldn't be saved. The disk may be full.");
 }
@@ -656,6 +664,7 @@ void Session::rebuild()
     devices = std::move (keptDevices);
     suspendSlowDevices();
     state->recording = activePass;
+    state->reference = getReference();
     engine.setState (std::move (state));
 }
 
@@ -1180,6 +1189,8 @@ void Session::loadProjectAudio()
             for (const auto& clip : *list)
                 if (! clip.isNotes && pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
                     wanted.insert (clip.file.getFullPathName());
+    if (project.reference != juce::File() && pool.get (project.reference) == nullptr && missing.count (project.reference.getFullPathName()) == 0)
+        wanted.insert (project.reference.getFullPathName());
 
     if (wanted.empty())
         return;
@@ -1304,6 +1315,64 @@ void Session::importFiles (const juce::Array<juce::File>& files, int trackId, do
             }
             if (! errors.isEmpty())
                 self->say (errors.joinIntoString ("\n"));
+            self->sendChangeMessage();
+        });
+    });
+}
+
+void Session::setReference (const juce::File& source)
+{
+    if (! isOpen())
+        return;
+    const auto put = [this] (const juce::File& file)
+    {
+        project.reference = file;
+        for (auto* stack : { &undoStack, &redoStack })      // so undoing something else doesn't take it away
+            for (auto& earlier : *stack)
+                earlier.reference = file;
+        dirty = true;
+        ++revision;
+        rebuild();
+        sendChangeMessage();
+    };
+    if (source == juce::File())
+        return put ({});
+    ++jobsInFlight;
+    sendChangeMessage();
+    loader.addJob ([this, weak = juce::WeakReference<Session> (this), asked = generation, rate = engine.getSampleRate(), folder = getAudioFolder(), source, put]
+    {
+        juce::String error;
+        auto data = pool.loadFile (source, rate, error);
+        if (data != nullptr && ! source.isAChildOf (folder))
+        {
+            const auto copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
+            if (folder.createDirectory() && source.copyFileTo (copy))
+            {
+                auto moved = std::make_shared<AudioData> (*data);
+                moved->file = copy;
+                data = moved;
+            }
+            else
+            {
+                error = source.getFileName() + " couldn't be copied into the project. The disk may be full.";
+                data = nullptr;
+            }
+        }
+        juce::MessageManager::callAsync ([weak, asked, rate, data, error, put]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+            if (asked == self->generation && data != nullptr)
+            {
+                if (std::abs (rate - self->engine.getSampleRate()) < 0.01)
+                    self->pool.put (data);
+                put (data->file);
+                self->loadProjectAudio();
+            }
+            if (error.isNotEmpty())
+                self->say (error);
             self->sendChangeMessage();
         });
     });

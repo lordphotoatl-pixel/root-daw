@@ -837,6 +837,8 @@ juce::String Project::toJson (const juce::File& folder) const
     top->setProperty ("loopStart", loopStart);
     top->setProperty ("loopEnd", loopEnd);
     top->setProperty ("masterDb", masterDb);
+    if (reference != juce::File())
+        top->setProperty ("reference", reference.isAChildOf (folder) ? reference.getRelativePathFrom (folder).replaceCharacter ('\\', '/') : reference.getFullPathName());
 
     juce::Array<juce::var> trackList;
     for (const auto& track : tracks)
@@ -1099,6 +1101,8 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     project.loopStart   = readNumber (document, "loopStart", 0.0, 0.0, longest);
     project.loopEnd     = readNumber (document, "loopEnd", 8.0, 0.0, longest);
     project.masterDb    = (float) readNumber (document, "masterDb", 0.0, -100.0, 12.0);
+    if (const auto path = document["reference"].toString(); path.isNotEmpty())
+        project.reference = folder.getChildFile (path);
 
     for (int i = 0; i < document["vcas"].size(); ++i)
     {

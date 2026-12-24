@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Codecs.h"
 #include "Session.h"
 #include <optional>
 
@@ -8,13 +9,13 @@ namespace root
 
 struct ExportSettings
 {
-    enum class Format { wav, flac, ogg };
-
     juce::File file;
     double start = 0.0, end = 0.0;   // seconds
     int bitsPerSample = 24;          // 16, 24, or 32 for floating point (WAV only)
+    int kbps = 256;                  // for the kinds that leave out what's hard to hear
     bool tail = false;               // carry on past the end until echoes and reverbs have died away
-    Format format = Format::wav;
+    FileKind kind = FileKind::wav;
+    juce::String title;              // for players to show
     double sampleRate = 0.0;         // 0: the same as the project
     std::optional<float> loudness {};// bring it to this many LUFS, holding the peaks under the ceiling
     float ceilingDb = -1.0f;         // true peak
@@ -47,6 +48,5 @@ std::vector<int> getStemGroups (const Project& project);
     record the Mix Bus on a track instead (Track::kMixInput). */
 bool usesHardware (const Project& project);
 
-juce::String getExtension (ExportSettings::Format format);
 
 } // namespace root

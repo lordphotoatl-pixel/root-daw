@@ -34,10 +34,11 @@ static void closeDialog (juce::Component& inside)
 class ExportOptions : public juce::Component
 {
 public:
-    ExportOptions (juce::PropertiesFile& s, const Project& p, std::function<void (ExportPlan)> callback)
-        : settings (s), length (p.getLength()), loopStart (p.loopStart), loopEnd (p.loopEnd), then (std::move (callback))
+    ExportOptions (juce::PropertiesFile& s, const Project& p, double rateNow, std::function<void (ExportPlan)> callback)
+        : settings (s), songRate (rateNow), length (p.getLength()), loopStart (p.loopStart), loopEnd (p.loopEnd), then (std::move (callback))
     {
-        const int stems = (int) getStemTracks (p).size(), groups = (int) getStemGroups (p).size();
+        stems = (int) getStemTracks (p).size();
+        groups = (int) getStemGroups (p).size();
         hardware = usesHardware (p);
         const bool hasLoop = p.loopEnd > p.loopStart;
         add (what, "What", { "The mix", "A file for each track (" + juce::String (stems) + ")", "A file for each group (" + juce::String (groups) + ")",
@@ -51,13 +52,19 @@ public:
         range.setItemEnabled (2, hasLoop);
         if (! hasLoop || ! p.loopOn)
             range.setSelectedId (1, juce::dontSendNotification);
-        add (format, "Kind of file", { "WAV", "FLAC, smaller with nothing lost", "Ogg Vorbis, small, for sending around" }, "exportFormat");
-        add (bits, "Quality", { "24 bit, right for most things", "16 bit, for CDs", "32 bit float, for more mixing" }, "exportBits");
+        addRow (format, "Kind of file");
+        addRow (quality, "Quality");
+        format.setTooltip ("How large each kind will be is worked out from the length of the song");
+        chosenKind = (FileKind) (juce::jlimit (1, (int) getFileKinds().size(), settings.getIntValue ("exportFormat", 1)) - 1);
+        if (! canMake (chosenKind))
+            chosenKind = FileKind::mp3;
         add (rate, "Sample rate", { "Same as the project", "44.1 kHz", "48 kHz", "96 kHz" }, "exportRate");
         add (loudness, "Loudness", { "As it is", "-14 LUFS, for streaming", "-16 LUFS, for podcasts", "-9 LUFS, loud" }, "exportLoudness");
         add (dither, "Dither", { "On, so quiet endings fade cleanly", "Off" }, "exportDither");
         add (speed, "Speed", { "As it is", "Pulled down 0.1%, for film shown as video", "Pulled up 0.1%, for video shown as film" }, "exportSpeed");
-        format.onChange = bits.onChange = what.onChange = [this] { update(); };
+        format.onChange = [this] { chosenKind = (FileKind) (format.getSelectedId() - 1); update(); };
+        quality.onChange = [this] { settings.setValue (qualityKey(), quality.getSelectedId()); update(); };
+        what.onChange = range.onChange = rate.onChange = [this] { update(); };
         update();
 
         go.setColour (juce::TextButton::buttonColourId, accent());
@@ -66,7 +73,7 @@ public:
         cancel.onClick = [this] { closeDialog (*this); };
         addAndMakeVisible (go);
         addAndMakeVisible (cancel);
-        setSize (560, 38 * (int) rows.size() + 134);
+        setSize (620, 38 * (int) rows.size() + 162);
     }
 
     void paint (juce::Graphics& g) override
@@ -77,7 +84,10 @@ public:
         for (const auto& row : rows)
             g.drawText (row.name, 20, row.box->getY(), 140, row.box->getHeight(), juce::Justification::centredLeft, false);
         g.setFont (font (14.0f));
-        g.drawFittedText (note, 20, 38 * (int) rows.size() + 20, getWidth() - 40, 54, juce::Justification::topLeft, 3, 1.0f);
+        g.drawFittedText (note, 20, 38 * (int) rows.size() + 48, getWidth() - 40, 54, juce::Justification::topLeft, 3, 1.0f);
+        g.setFont (font (16.0f, Weight::semibold));
+        g.setColour (Colours::text);
+        g.drawText (size, 20, 38 * (int) rows.size() + 20, getWidth() - 40, 22, juce::Justification::centredLeft, true);
     }
 
     void resized() override
@@ -93,26 +103,64 @@ public:
 
 private:
     struct Row { juce::String name; juce::ComboBox* box; const char* key; };
+    const FileKindInfo& kind() const    { return getFileKind (chosenKind); }
+    bool isLossy() const                { return ! kind().qualities.empty(); }
+    juce::String qualityKey() const     { return isLossy() ? "exportQuality" + juce::String (kind().name).removeCharacters (" ") : juce::String ("exportBitDepth"); }
+    double getRate() const              { return fitRate (chosenKind, kRates[rate.getSelectedId() - 1] > 0.0 ? kRates[rate.getSelectedId() - 1] : songRate); }
+    double getSeconds() const           { return range.getSelectedId() == 2 ? loopEnd - loopStart : length; }
+    int getQuality (const FileKindInfo& of) const
+    {
+        const bool lossy = ! of.qualities.empty();
+        const auto& all = lossy ? of.qualities : of.bits;
+        const int saved = settings.getIntValue (lossy ? "exportQuality" + juce::String (of.name).removeCharacters (" ") : juce::String ("exportBitDepth"), all.front());
+        return std::find (all.begin(), all.end(), saved) != all.end() ? saved : all.front();
+    }
+    double getSize (const FileKindInfo& of, int q) const
+    {
+        const double at = fitRate (of.kind, kRates[rate.getSelectedId() - 1] > 0.0 ? kRates[rate.getSelectedId() - 1] : songRate);
+        return estimateFileSize (of.kind, getSeconds(), at, q, q);
+    }
 
     void add (juce::ComboBox& box, const juce::String& name, const juce::StringArray& choices, const char* key)
     {
+        rows.push_back ({ name, &box, key });
         box.addItemList (choices, 1);
         box.setSelectedId (juce::jlimit (1, choices.size(), settings.getIntValue (key, 1)), juce::dontSendNotification);
         box.setTitle (name);
         addAndMakeVisible (box);
-        rows.push_back ({ name, &box, key });
+    }
+    void addRow (juce::ComboBox& box, const juce::String& name)
+    {
+        rows.push_back ({ name, &box, nullptr });
+        box.setTitle (name);
+        addAndMakeVisible (box);
     }
 
     void update()
     {
         const int files = what.getSelectedId();
-        const bool ogg = format.getSelectedId() == 3, onlyTracks = files == 2 || files == 3;
+        const bool onlyTracks = files == 2 || files == 3;
+        format.clear (juce::dontSendNotification);
+        for (const auto k : { FileKind::wav, FileKind::aiff, FileKind::flac, FileKind::alac, FileKind::mp3, FileKind::aac, FileKind::ogg, FileKind::opus })
+            if (const auto& info = getFileKind (k); canMake (k))
+                format.addItem (juce::String (info.name) + ", " + describeSize (getSize (info, getQuality (info))) + ": " + info.blurb, (int) k + 1);
+        format.setSelectedId ((int) chosenKind + 1, juce::dontSendNotification);
+        const int now = getQuality (kind());
+        quality.clear (juce::dontSendNotification);
+        for (const int q : isLossy() ? kind().qualities : kind().bits)
+            quality.addItem ((isLossy() ? juce::String (q) + " kbps" + (q == kind().qualities.front() ? ", the best" : q == 128 ? ", good for sending around" : q == 64 ? ", for speech" : "")
+                                        : q == 24 ? "24 bit, right for most things" : q == 16 ? "16 bit, for CDs" : "32 bit float, for more mixing") + ", " + describeSize (getSize (kind(), q)), q);
+        quality.setSelectedId (now, juce::dontSendNotification);
+        for (int id = 2; id <= 4; ++id)
+            rate.setItemEnabled (id, std::abs (fitRate (chosenKind, kRates[id - 1]) - kRates[id - 1]) < 1.0);
+        rate.setEnabled (kind().rates.size() != 1);
+        if (! rate.isItemEnabled (rate.getSelectedId()))
+            rate.setSelectedId (1, juce::dontSendNotification);
+        const int count = (files == 1 || files >= 4 ? 1 : 0) + (files == 2 || files == 4 || files == 6 ? stems : 0) + (files == 3 || files == 5 || files == 6 ? groups : 0);
+        size = "About " + describeSize (getSize (kind(), now) * count) + (count > 1 ? " for all " + juce::String (count) + " files" : juce::String())
+                 + ", at " + juce::String (getRate() / 1000.0, std::fmod (getRate(), 1000.0) > 0.0 ? 1 : 0) + " kHz";
         through.setEnabled (files != 1);
-        bits.setEnabled (! ogg);
-        bits.setItemEnabled (3, format.getSelectedId() == 1);
-        if (bits.getSelectedId() == 3 && format.getSelectedId() != 1)
-            bits.setSelectedId (1, juce::dontSendNotification);
-        dither.setEnabled (! ogg && bits.getSelectedId() != 3);
+        dither.setEnabled (! isLossy() && now != 32);
         loudness.setEnabled (! onlyTracks);
         note = hardware ? "This song goes out to real gear, and a file is made faster than gear can play. To have the gear in it, set a track to record The finished mix and play the song through, then export that track."
              : files == 1 ? "With a loudness chosen, peaks are held under -1 dBTP so nothing clips after it's compressed for streaming."
@@ -123,7 +171,9 @@ private:
     void finish()
     {
         for (const auto& row : rows)
-            settings.setValue (row.key, row.box->getSelectedId());
+            if (row.key != nullptr)
+                settings.setValue (row.key, row.box->getSelectedId());
+        settings.setValue ("exportFormat", (int) chosenKind + 1);
         ExportPlan plan;
         const int files = what.getSelectedId();
         plan.mix = files == 1 || files >= 4;
@@ -135,10 +185,11 @@ private:
         e.start = loop ? loopStart : 0.0;
         e.end = loop ? loopEnd : length;
         e.tail = ! loop || loopEnd >= length;
-        e.format = (ExportSettings::Format) (format.getSelectedId() - 1);
-        static constexpr int kBits[] = { 24, 16, 32 };
-        e.bitsPerSample = kBits[bits.getSelectedId() - 1];
-        static constexpr double kRates[] = { 0.0, 44100.0, 48000.0, 96000.0 };
+        e.kind = chosenKind;
+        if (isLossy())
+            e.kbps = quality.getSelectedId();
+        else
+            e.bitsPerSample = quality.getSelectedId();
         e.sampleRate = kRates[rate.getSelectedId() - 1];
         e.dither = dither.getSelectedId() == 1;
         static constexpr double kSpeeds[] = { 1.0, ExportSettings::kPullDown, ExportSettings::kPullUp };
@@ -152,18 +203,22 @@ private:
     }
 
     juce::PropertiesFile& settings;
-    const double length, loopStart, loopEnd;
+    static constexpr double kRates[] = { 0.0, 44100.0, 48000.0, 96000.0 };
+    const double songRate, length, loopStart, loopEnd;
     std::function<void (ExportPlan)> then;
-    juce::ComboBox what, through, range, format, bits, rate, loudness, dither, speed;
+    juce::ComboBox what, through, range, format, quality, rate, loudness, dither, speed;
+    FileKind chosenKind = FileKind::wav;
+    int stems = 0, groups = 0;
+    juce::String size;
     bool hardware = false;
     std::vector<Row> rows;
     juce::String note;
     juce::TextButton go { "Choose a place" }, cancel { "Cancel" };
 };
 
-void showExportOptions (juce::Component& parent, juce::PropertiesFile& settings, const Project& project, std::function<void (ExportPlan)> then)
+void showExportOptions (juce::Component& parent, juce::PropertiesFile& settings, const Project& project, double rate, std::function<void (ExportPlan)> then)
 {
-    launch (parent, "Export " + project.name, std::make_unique<ExportOptions> (settings, project, std::move (then)));
+    launch (parent, "Export " + project.name, std::make_unique<ExportOptions> (settings, project, rate, std::move (then)));
 }
 
 //==============================================================================
