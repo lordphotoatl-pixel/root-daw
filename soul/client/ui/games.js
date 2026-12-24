@@ -1,6 +1,6 @@
 // The games screen: what's being played here, and the table you're at. The server has the rules; this only shows and asks.
 import { h, icon } from './dom.js';
-import { PitchView, PongView } from './play.js';
+import { PitchView, PitchView3D, PongView } from './play.js';
 
 const GAMES = {
   poker: { name: 'Poker', more: 'Texas Hold’em for 2 to 6. Computer players can fill the table.' }, blackjack: { name: 'Blackjack', more: 'Up to 5 of you against the dealer.' },
@@ -12,7 +12,7 @@ const count = n => n.toLocaleString('en-US');
 
 const card = (c, i, small) => c === '??' ? h('span', { class: `playing back ${small ? 'little' : ''}`, key: `b${i}`, role: 'img', 'aria-label': 'Hidden card' })
   : h('span', { class: `playing ${'hd'.includes(c[1]) ? 'warm' : ''} ${small ? 'little' : ''}`, key: c + i, role: 'img', 'aria-label': `${{ T: '10', J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' }[c[0]] ?? c[0]} of ${WORD[c[1]]}` }, h('b', null, c[0] === 'T' ? '10' : c[0]), h('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' }, h('path', { d: SUIT[c[1]] })));
-const chips = n => h('span', { class: 'chips' }, h('i'), count(n));
+const chips = n => h('span', { class: 'tally' }, h('i'), count(n));
 /** Runs down by itself, so the page isn't drawn again for it. */
 const clock = (app, table, all) => { const { until } = table.view; if (!table.ends) return null; if (app.ui.clock?.until !== until) app.ui.clock = { until, delay: Math.min(0, table.ends - Date.now() - all) }; return h('div', { class: 'runs', key: `runs${table.view.until}` }, h('i', { style: `animation-duration:${all}ms;animation-delay:${app.ui.clock.delay}ms` })); };
 const button = (words, act, more = {}) => h('button', { class: `button ${more.main ? 'main' : ''}`, key: more.key ?? words, disabled: more.off, onClick: act }, words);
@@ -57,9 +57,9 @@ const shows = {
       : [h('span', { class: 'soft', key: 's' }, v.turn !== null ? `${v.seats[v.turn]?.name ?? ''} is thinking` : ''), v.seats.includes(null) && button('Add a computer player', () => act(app, 'bot'), { key: 'bot' }), v.seats.some(s => s?.bot) && ['waiting', 'show'].includes(v.phase) && button('Only people', () => act(app, 'no bots'), { key: 'nobots' }), short && may >= 10 && button(`Add ${count(may)} chips`, () => act(app, 'buy', { amount: may }), { key: 'buy' })])];
   },
   football(app, table) {
-    const { view: v } = table, mine = v.men[v.you], over = v.phase === 'waiting' || v.phase === 'over', name = id => id === app.state.me.id ? 'You' : table.names[id] ?? 'Computer', last = v.goals.at(-1);
+    const { view: v } = table, mine = v.men[v.you], over = v.phase === 'waiting' || v.phase === 'over', name = id => id === app.state.me.id ? 'You' : table.names[id] ?? 'Computer', last = v.goals.at(-1), solid = app.ui.view !== 'plan' && !app.ui.flatPitch;
     return [h('div', { class: 'score', key: 'score' }, h('span', { class: 'side red' }, 'Red'), h('b', null, `${v.score[0]} : ${v.score[1]}`), h('span', { class: 'side ice' }, 'Blue'), h('span', { class: 'soft', 'data-left': 1 }, '')),
-      h('div', { class: 'field', key: 'field' }, h('canvas', { key: 'pitch' + table.id, tabindex: 0, 'aria-label': 'The pitch, from above', ready: el => { app.live = new PitchView(el, app); } }), v.phase !== 'on' && h('div', { class: 'overfield', key: 'o' }, h('b', null, { waiting: 'Ready when you are', ready: 'Get ready', goal: last ? `${last.own ? 'Own goal' : 'Goal'}${last.by ? ` by ${name(last.by)}` : ''}!` : 'Goal!', over: v.score[0] === v.score[1] ? 'A draw' : `${v.score[0] > v.score[1] ? 'Red' : 'Blue'} wins` }[v.phase]), over && mine && h('div', { class: 'row', key: 'b' }, button('Change sides', () => act(app, 'side')), button(v.phase === 'over' ? 'Play again' : 'Kick off', () => act(app, 'start'), { main: true, key: 'start' })))),
+      h('div', { class: 'field', key: 'field' }, h('canvas', { key: `pitch${table.id}${solid}`, tabindex: 0, 'aria-label': solid ? 'The pitch' : 'The pitch, from above', ready: el => { app.live = new (solid ? PitchView3D : PitchView)(el, app); } }), v.phase !== 'on' && h('div', { class: 'overfield', key: 'o' }, h('b', null, { waiting: 'Ready when you are', ready: 'Get ready', goal: last ? `${last.own ? 'Own goal' : 'Goal'}${last.by ? ` by ${name(last.by)}` : ''}!` : 'Goal!', over: v.score[0] === v.score[1] ? 'A draw' : `${v.score[0] > v.score[1] ? 'Red' : 'Blue'} wins` }[v.phase]), over && mine && h('div', { class: 'row', key: 'b' }, button('Change sides', () => act(app, 'side')), button(v.phase === 'over' ? 'Play again' : 'Kick off', () => act(app, 'start'), { main: true, key: 'start' })))),
       h('div', { class: 'moves', key: 'moves' }, mine ? [h('span', { class: 'soft', key: 'k' }, `You’re ${mine.team ? 'Blue' : 'Red'}. Arrows or WASD to run, Shift to sprint, or hold the mouse on the pitch.`), h('button', { class: 'button', key: 'pass', onPointerDown: () => act(app, 'pass') }, 'Pass or tackle (K)'), h('button', { class: 'button main', key: 'shoot', onPointerDown: () => act(app, 'shoot') }, 'Shoot (J)')] : null),
       h('p', { class: 'hint', key: 'who', style: 'text-align:center' }, [0, 1].map(t => `${t ? 'Blue' : 'Red'}: ${v.men.filter(m => m.team === t && m.id).map(m => name(m.id)).join(', ') || 'computer players'}`).join('.  '))];
   },

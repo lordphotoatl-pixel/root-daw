@@ -1,4 +1,7 @@
-// Draws the games that move, from the positions the server sends. Plain 2D drawing, 30 times a second at most, so the sound beside it isn't disturbed.
+// Draws the games that move, from the positions the server sends, 30 times a second at most, so the sound beside it isn't disturbed.
+// Plain 2D drawing, except football where there's a graphics card for it.
+import { Pitch } from '../world/pitch.js';
+
 const DELAY = 90;       // draws a little in the past, so there's always a next position to move towards
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -28,6 +31,7 @@ class LiveView {
     return [list[i - 1].f, list[i].f, (want - list[i - 1].at) / (list[i].at - list[i - 1].at || 1)];
   }
   draw(t) {
+    if (this.over) return undefined;
     if (!this.canvas.isConnected) return this.end();
     requestAnimationFrame(this.draw);
     if (document.hidden || !this.table || t - (this.drawn ?? 0) < 30) return undefined;
@@ -36,12 +40,13 @@ class LiveView {
     if (!['on', 'ready'].includes(this.table.view.phase)) this.frames = [];
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight, s = Math.min(devicePixelRatio, 2);
     if (!w || !h) return undefined;
+    if (this.solid) { if (this.finger) this.steer(); return this.paint3(t, w, h, s, ...this.now(), this.table.view); }
     if (c.width !== Math.round(w * s) || c.height !== Math.round(h * s)) { c.width = Math.round(w * s); c.height = Math.round(h * s); }
     const g = c.getContext('2d'); g.setTransform(s, 0, 0, s, 0, 0); g.clearRect(0, 0, w, h);
     if (this.finger) this.steer();
     return this.paint(g, w, h, ...this.now(), this.table.view);
   }
-  end() { clearTimeout(this.later); this.stop(); this.off.abort(); if (this.app.live === this) this.app.live = null; }
+  end() { this.over = true; clearTimeout(this.later); this.stop(); this.off.abort(); if (this.app.live === this) this.app.live = null; }
 }
 
 export class PitchView extends LiveView {
@@ -62,12 +67,30 @@ export class PitchView extends LiveView {
       if (self) { this.you = [x, y]; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, size + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, b.p[i])); g.stroke(); }
       g.fillStyle = 'rgba(8,14,12,.35)'; g.beginPath(); g.ellipse(x + 2, y + 3, size, size * 0.8, 0, 0, 7); g.fill();
       g.fillStyle = m.team ? '#7fb0dc' : '#d93848'; g.strokeStyle = m.keeper ? '#f0b34a' : 'rgba(255,255,255,.8)'; g.lineWidth = m.keeper ? 3 : 1.5; g.beginPath(); g.arc(x, y, size, 0, 7); g.fill(); g.stroke();
-      g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.cos(turn) * size * 0.35, y + Math.sin(turn) * size * 0.35); g.lineTo(x + Math.cos(turn) * size * 0.95, y + Math.sin(turn) * size * 0.95); g.stroke();
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.sin(turn) * size * 0.35, y + Math.cos(turn) * size * 0.35); g.lineTo(x + Math.sin(turn) * size * 0.95, y + Math.cos(turn) * size * 0.95); g.stroke();
       if (m.id) { g.fillStyle = '#fff'; g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(self ? 'You' : names[m.id] ?? '', x, y - size - 8); }
     });
     g.fillStyle = '#fff'; g.strokeStyle = '#1c242a'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(mix(a.b[0], b.b[0], t)), Y(mix(a.b[1], b.b[1], t)), Math.max(4, 0.2 * s), 0, 7); g.fill(); g.stroke();
+    this.clock(b);
+  }
+  clock(b) {
     const left = this.canvas.closest('.gametable')?.querySelector('[data-left]'), words = `${Math.floor(b.l / 60)}:${String(b.l % 60).padStart(2, '0')}`; if (left && left.textContent !== words) left.textContent = words;
   }
+}
+
+/** The same match in 3D. If it can't be drawn, or not fast enough to leave the sound alone, the pitch from above comes back. */
+export class PitchView3D extends PitchView {
+  constructor(canvas, app) { super(canvas, app); this.solid = true; canvas.addEventListener('webglcontextlost', () => { if (this.pitch) this.giveUp('The graphics card dropped out, so here’s the pitch from above.'); }, { signal: this.off.signal }); }
+  giveUp(words) { this.app.ui.flatPitch = true; this.app.toast(words); this.app.change(); }
+  paint3(now, w, h, s, a, b, t, v) {
+    if (!this.pitch) try { this.pitch = new Pitch(this.canvas, v.pitch, this.app.state.settings.quality, [w, h, s]); return; } catch (error) { console.warn(error); this.end(); this.giveUp('This computer can’t draw the 3D pitch, so here it is from above.'); return; }
+    const dt = Math.min(0.1, (now - (this.before ?? now)) / 1000), { app } = this; this.before = now; this.clock(b);
+    this.pitch.fit(w, h, s); this.pitch.dress(v, this.table.names, app.state.room?.people ?? [], app.state.me.id); const drawn = this.pitch.frames; this.you = this.pitch.draw(now, dt, a, b, t, v, w, h) ?? null;
+    this.canvas.parentElement.classList.toggle('loading', !this.pitch.frames);
+    if (!drawn) { this.since = now; this.slow = 0; return; }
+    this.slow = this.slow * 0.8 + dt * 0.2; if (this.slow > 0.095 && now - this.since > 5000 && !app.ui.insists) { this.since = Infinity; app.ui.insists = true; this.giveUp('3D is too much for this computer, so here’s the pitch from above.'); }
+  }
+  end() { const { pitch } = this; this.pitch = null; super.end(); pitch?.dispose(); }
 }
 
 export class PongView extends LiveView {

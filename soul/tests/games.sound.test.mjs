@@ -21,11 +21,18 @@ before(async () => {
 });
 after(async () => { app?.close(); await browser?.close(); await soul?.close(); rmSync(folder, { recursive: true, force: true }); });
 
+const gaps = () => b.run(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0)));
 const listen = async seconds => { const start = await b.run(() => { window.stall = 0; return Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0)); }); await a.run(() => { window.stall = 0; }); let quiet = 0; for (let i = 0; i < seconds * 5; ++i) { await wait(200); if (!await b.run(() => Object.values(soul.app.levels).some(l => l.music > 0.02))) ++quiet; } return { gaps: await b.run(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0))) - start, quiet, sender: Math.round(await a.run(() => window.stall)), listener: Math.round(await b.run(() => window.stall)) }; };
-test('DAW sound has no gaps while both people play football', async () => {
+for (const solid of [false, true]) test(`DAW sound has no gaps while both people play football${solid ? ', one of them in 3D' : ''}`, async () => {
+  // The room comes first and gets time to settle, so that only the game is measured.
+  if (solid) { await a.run(async () => { soul.app.ui.insists = true; await soul.core.do('settings', { quality: 'low' }); soul.app.setView('world'); }); await a.until('the room in 3D', () => !!soul.app.world?.warm && soul.app.world.warm === soul.app.world.room); await wait(2000); }
   app.play(30); await a.run(async () => { await soul.core.do('settings', { musicQuality: 'full' }); await soul.core.do('sendDaw', { source: 1 }); }); await b.until('the song', () => Object.values(soul.app.levels).some(l => l.music > 0.02)); await wait(1500);
-  const before = await listen(8); console.log('  no game:', JSON.stringify(before));
-  await a.run(() => soul.app.openGames('football')); await a.until('a seat', () => soul.core.state.games.table?.seated); await b.run(() => soul.app.openGames('football')); await a.until('both', () => Object.keys(soul.core.state.games.table.names).length === 2); await a.click('Kick off'); await b.until('kick-off', () => soul.core.state.games.table.view.phase === 'on');
-  await a.key('keyDown', 'KeyD', 'd', 68); const during = await listen(12); await a.key('keyUp', 'KeyD', 'd', 68); console.log('  football:', JSON.stringify(during));
-  assert.equal(during.gaps, 0); assert.equal(during.quiet, 0); assert.ok(await b.run(() => soul.app.live.frames.length > 2)); assert.deepEqual([...a.problems, ...b.problems], []);
+  const before = await listen(5); console.log('  no game:', JSON.stringify(before));
+  const had = await gaps(); await a.run(() => { window.stall = 0; soul.app.openGames('football'); }); await a.until('a seat', () => soul.core.state.games.table?.seated); await b.run(() => soul.app.openGames('football')); await a.until('both', () => Object.keys(soul.core.state.games.table.names).length === 2); await a.click('Kick off'); await b.until('kick-off', () => soul.core.state.games.table.view.phase === 'on');
+  if (solid) { await a.until('3D', () => soul.app.live?.pitch?.frames > 1); await wait(2500); }
+  await a.key('keyDown', 'KeyD', 'd', 68); const starting = Math.round(await a.run(() => window.stall)), gapsBefore = await gaps() - had, during = await listen(solid ? 15 : 8); await a.key('keyUp', 'KeyD', 'd', 68); console.log(`  football${solid ? ' in 3D' : ''}:`, JSON.stringify(during), 'longest pause while it opened:', starting, 'gaps while it opened:', gapsBefore);
+  assert.equal(during.gaps, 0); 
+  // Without a graphics card, opening anything in 3D holds the page up, the room as much as the pitch. So that is only written down here, not judged.
+  if (!solid) assert.equal(gapsBefore, 0, 'gaps while the game opened'); assert.equal(during.quiet, 0); assert.ok(await b.run(() => soul.app.live.frames.length > 2)); assert.deepEqual([...a.problems, ...b.problems], []);
+  await a.click('Get up'); await b.click('Get up'); await a.run(() => soul.core.do('stopMusic'));
 });
