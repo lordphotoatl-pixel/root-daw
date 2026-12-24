@@ -28,7 +28,7 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# Machines from open-source projects. See third_party/README.md. Their own code, left as it is, so without our warnings.
+# Machines from open-source projects. See third_party/README.md. Their own code, changed only where README says, so without our warnings.
 file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
     third_party/airwindows/*.cpp
     third_party/guitarix/*.cpp third_party/guitarix/zita/*.cc
