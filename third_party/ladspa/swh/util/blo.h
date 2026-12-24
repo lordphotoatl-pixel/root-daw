@@ -18,7 +18,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <unistd.h>
 
 #include "ladspa-util.h"
 

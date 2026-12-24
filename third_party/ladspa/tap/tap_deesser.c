@@ -95,8 +95,8 @@ LADSPA_Data fast_lin2db(LADSPA_Data lin) {
 
 	/* sanity checks */
 	if (mant == 0.0f)
-		return(-1.0f/0.0f); /* -inf */
-	if (mant == 1.0f/0.0f) /* +inf */
+		return(-INFINITY); /* -inf */
+	if (mant == INFINITY) /* +inf */
 		return(mant);
 
         while (mant < 1.0f) {
