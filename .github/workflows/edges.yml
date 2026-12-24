@@ -1,0 +1,11 @@
+name: Window edges check
+on: { push: { branches: [claude/aac-check] } }
+permissions: { contents: write }
+jobs:
+  edges:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: ./edges.ps1
