@@ -98,7 +98,7 @@ test('a DAW track is heard by someone else, on its place in the song, and stops 
     const got = await a.evaluate(() => new Promise(done => { const old = soul.core.bridge.on.sound; let n = 0; const all = []; soul.core.bridge.on.sound = (s, at) => { old(s, at); all.push({ seconds: at.seconds, beats: at.beats, bpm: at.bpm, playing: at.playing, left: Array.from(s.filter((_, i) => i % 2 === 0)) }); if (++n === 100) { soul.core.bridge.on.sound = old; done(all); } }; }));
     for (const [i, p] of got.entries()) { const k = Math.round(p.seconds * 48000), want = song(k, 960); if (i) assert.equal(k, Math.round(got[i - 1].seconds * 48000) + 960, 'no gaps'); assert.ok(p.playing && p.bpm === 120 && Math.abs(p.beats - p.seconds * 2) < 1e-6); for (let n = 0; n < 960; ++n) assert.ok(Math.abs(p.left[n] - want[n]) < 1e-6, `piece ${i}, sample ${n}`); }
   }
-  const { gaps, held } = await b.evaluate(async () => { await new Promise(done => setTimeout(done, 5000)); return Object.values(soul.app.levels).find(l => l.music > 0.001); }); console.log(`  after 5 seconds: ${gaps} gaps, ${Math.round(held * 1000)} ms behind`);
+  await wait(5000); const { gaps, held } = await until('still hearing it', () => b.evaluate(() => Object.values(soul.app.levels).find(l => l.music > 0.001)), 3000); console.log(`  after 5 seconds: ${gaps} gaps, ${Math.round(held * 1000)} ms behind`);
   await run(a, 'stopMusic'); await until('the plugin stopping', () => !now.sending); await until('silence', () => b.evaluate(() => Object.values(soul.app.levels).every(l => !(l.music > 0.001))));
 });
 test('someone else’s voice comes into the DAW', async () => {

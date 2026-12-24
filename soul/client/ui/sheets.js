@@ -2,6 +2,8 @@
 import { h, ago } from './dom.js';
 import { creator } from './creator.js';
 
+/** These are about the studio you’re in, so they close when you’re no longer in one. */
+export const OF_A_ROOM = ['studio', 'closeStudio', 'invite', 'kick', 'deleteFile', 'words', 'clash'];
 export function sheets(app) {
   const s = app.ui.sheet, close = () => app.sheet(null);
   return h('div', { class: 'sheet', key: 'sheet', onPointerDown: e => { if (e.target.classList.contains('sheet')) close(); } }, h('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true', key: s.name }, all[s.name](app, s, close)));

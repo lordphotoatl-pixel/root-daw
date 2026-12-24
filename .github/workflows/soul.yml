@@ -34,9 +34,9 @@ jobs:
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults: { run: { working-directory: soul } }
-    env: { SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_BROWSER: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
+    env: { SOUL_PATIENCE: 3, SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_BROWSER: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -62,7 +62,7 @@ jobs:
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs
       - name: Keep the pictures in an unpublished draft
-        if: '!cancelled()'
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

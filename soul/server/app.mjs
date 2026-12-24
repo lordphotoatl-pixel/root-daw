@@ -734,7 +734,8 @@ export async function createSoul(options = {}) {
     if (new URL(req.url, 'http://soul').pathname !== '/ws' || sockets.clients.size > 5000) return socket.destroy();
     return sockets.handleUpgrade(req, socket, head, ws => {
       const connection = { socket: ws, user: null, token: null, room: null, alive: true, allowance: new Allowance(200, 60) };
-      const hurry = setTimeout(() => ws.close(4001), 10000);
+      // Too slow to say hello isn’t signed out: a busy computer just tries again.
+      const hurry = setTimeout(() => ws.close(4008), settings.hello ?? 30000);
       ws.on('pong', () => { connection.alive = true; });
       ws.on('error', () => {});
       ws.on('close', () => {

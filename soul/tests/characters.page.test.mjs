@@ -1,9 +1,9 @@
 // The character creator on Soul's own page: everything in it is pressed, saved, still there after coming back, and seen by somebody else.
 import { test } from 'node:test';
-import { assert, person, rest, skip } from './sports.page.mjs';
+import { assert, PATIENCE, person, rest, skip } from './sports.page.mjs';
 
 const PICTURES = process.env.SOUL_PICTURES, three = !!PICTURES, look = '(() => { const { me } = soul.app.state; return me.avatar; })()';
-test('every choice in the creator works, is kept, and is what others see', { skip, timeout: PICTURES ? 900000 : 240000 }, async () => {
+test('every choice in the creator works, is kept, and is what others see', { skip, timeout: (PICTURES ? 900000 : 240000) * PATIENCE }, async () => {
   const a = await person('Creator', 'gym', { three, view: three ? 'world' : 'plan', width: 1360, height: 860 }), b = await person('Watcher', 'gym');
   await a.run('soul.app.sheet("look")'); await a.until('!!document.querySelector(".creator canvas")'); await rest(1500);
   const tabs = await a.run('[...document.querySelectorAll(".creator [role=tab]")].map(t => t.textContent)'); assert.deepEqual(tabs, ['Body', 'Face', 'Hair', 'Clothes', 'Extras']);

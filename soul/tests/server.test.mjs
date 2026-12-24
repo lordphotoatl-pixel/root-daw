@@ -346,6 +346,12 @@ test('a session that ends closes the connection', async () => {
   assert.equal(await new Promise(done => nobody.on('close', done)), 4001);
 });
 
+test('somebody too slow to say hello is asked to try again, not signed out', async () => {
+  const slow = await createSoul({ folder: mkdtempSync(path.join(tmpdir(), 'soul-slow-')), hello: 50 }), line = new WebSocket(`ws://127.0.0.1:${await slow.listen(0, '127.0.0.1')}/ws`);
+  assert.equal(await new Promise(done => line.on('close', done)), 4008);
+  await slow.close();
+});
+
 test('odd and hostile messages don’t hurt', async () => {
   const c = await new Client(await join('Odd')).open();
   await c.enter('club');

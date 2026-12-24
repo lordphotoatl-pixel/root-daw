@@ -1,6 +1,6 @@
 // Playing on the page: two people in two browsers' worth of storage, on one server.
 import { describe, test } from 'node:test';
-import { PAD, assert, person, rest, skip, soul, walkTo } from './sports.page.mjs';
+import { PAD, assert, person, rest, skip, soul, walkTo, PATIENCE } from './sports.page.mjs';
 import { TRUST } from '../server/sports/match.mjs';
 /** Listens in on the server for one jump shot. The result says whether the call was the right one for what the page sent and when it came. */
 function overhear(page) {
@@ -15,7 +15,7 @@ async function jumper(page) { await page.key('j', true); await page.until('soul.
 describe('on the page', { concurrency: true }, () => {
 // Everybody who shoots around shares one court, so these two take turns.
 describe('shooting around', { concurrency: 1 }, () => {
-test('shooting around: walk, dribble, shoot, and the meter answers', { skip, timeout: 90000 }, async () => {
+test('shooting around: walk, dribble, shoot, and the meter answers', { skip, timeout: 90000 * PATIENCE }, async () => {
   const page = await person('Shooter'); await page.click('Shoot around'); await page.until('soul.app.sport.game?.last?.phase === "live"');
   assert.ok(await page.until('soul.app.sport.game.hasBall || null', 6000).catch(() => null) || await walkTo(page, ...(await page.run('(() => { const b = soul.app.sport.game.last.b[0]; return [b[0], b[2]]; })()'))), 'got to a ball');
   await page.until('soul.app.sport.game.hasBall', 6000); assert.ok(await walkTo(page, 9.5, 0.5), 'walked to the spot');
@@ -26,7 +26,7 @@ test('shooting around: walk, dribble, shoot, and the meter answers', { skip, tim
   assert.deepEqual(page.errors, []); await page.tap('Escape'); await page.click('Leave', '.sheet button'); await page.until('!soul.app.sport.game', 5000); await page.close();
 });
 
-test('a controller plays: stick, shot, right stick dribble, vibration, menus', { skip, timeout: 90000 }, async () => {
+test('a controller plays: stick, shot, right stick dribble, vibration, menus', { skip, timeout: 90000 * PATIENCE }, async () => {
   const page = await person('Pad Player', 'court', { before: PAD }); await page.until('soul.app.sport.input.padId'); await page.run('push(12, true)'); await rest(120); await page.run('push(12, false)');
   await page.click('Shoot around'); await page.until('soul.app.sport.game?.last?.phase === "live"'); await page.run('window.heard = []; soul.core.on("game", m => { if (m.what === "tick") heard.push(...m.e ?? []); })');
   // Steers with the left stick until it holds a ball at the free throw line.
@@ -39,7 +39,7 @@ test('a controller plays: stick, shot, right stick dribble, vibration, menus', {
 
 });
 
-test('two people play a private game to its end, and both see the same score', { skip, timeout: 170000 }, async () => {
+test('two people play a private game to its end, and both see the same score', { skip, timeout: 170000 * PATIENCE }, async () => {
   const [one, two] = await Promise.all([person('Home Side'), person('Away Side')]); await one.click('To 7'); await one.click('Computer players may fill in', 'label'); await one.click('Private'); const code = await one.until('soul.app.sport.lobby?.code');
   await two.fill('.board input[name=code]', code); await two.click('Join'); await Promise.all([one, two].map(p => p.until('soul.app.sport.lobby?.people.length === 2'))); if (await two.run('soul.app.sport.lobby.people.find(p => p.id === soul.app.state.me.id).team') === 0) await two.click('Go here'); await one.until('new Set(soul.app.sport.lobby.people.map(p => p.team)).size === 2'); await shoot(one, 'lobby');
   await one.click('Start'); await Promise.all([one, two].map(p => p.until('soul.app.sport.game?.last?.phase === "live"', 9000)));
@@ -56,7 +56,7 @@ test('two people play a private game to its end, and both see the same score', {
   assert.deepEqual(a.score, b.score); assert.notEqual(a.mine.won, b.mine.won); assert.ok(drift[Math.floor(drift.length * 0.95)] < 1.7, 'your own player stays near where the server has them'); assert.deepEqual([...one.errors, ...two.errors], []); await Promise.all([one.close(), two.close()]);
 });
 
-test('HORSE, a game with computers, and watching one', { skip, timeout: 90000 }, async () => {
+test('HORSE, a game with computers, and watching one', { skip, timeout: 90000 * PATIENCE }, async () => {
   const [one, two] = await Promise.all([person('Setter'), person('Watcher')]); await one.click('2v2'); await one.click('Open to all'); await one.until('soul.app.sport.lobby'); await one.click('Start'); await one.until('soul.app.sport.game?.players.size === 4');
   const id = soul.sports.games.in.get(one.id).id; await two.click('Look again'); await two.until(i => !!document.querySelector(`[data-game="${i}"] button`), 6000, id); await two.click('Watch', `[data-game="${id}"] button`); await two.until('soul.app.sport.game?.watching && soul.app.sport.game.players.size === 4 && soul.app.sport.game.last?.phase === "live"', 9000); await rest(6000); await shoot(two, 'watching'); await two.click('Leave game').catch(() => {}); await two.until('!soul.app.sport.game', 5000);
   await one.tap('Escape'); await one.click('Leave', '.sheet button'); await one.until('!soul.app.sport.game', 5000); await one.click('On we go').catch(() => {}); await one.click('HORSE'); await one.click('PIG'); await one.click('Private'); const code = await one.until('soul.app.sport.lobby?.code'); await two.fill('.board input[name=code]', code); await two.click('Join'); await one.until('soul.app.sport.lobby?.people.length === 2'); await one.click('Start');

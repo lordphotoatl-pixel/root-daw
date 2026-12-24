@@ -32,7 +32,7 @@ export class Portrait {
     const face = headHeight(one), y = 0.94 + (face - 0.94) * this.close, tall = 2.12 + (0.56 * headSize(one) - 2.12) * this.close;
     if (!this.renderer) {      // by hand: only when something changed
       if (!one.levels[one.shown ?? 1]) { this.stale = true; return; } if (!this.stale) return; this.stale = false;
-      const k = devicePixelRatio > 1.4 ? 1.5 : 2; if (canvas.width !== Math.round(w * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); } one.blinkAt = 9; one.update(0.05, 9); paint(canvas, one, { turn: this.turn, view: { y, tall } }); return;
+      const k = devicePixelRatio > 1.4 ? 1.5 : 2; if (canvas.width !== Math.round(w * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); } one.blinkAt = 9; for (let i = 0; i < 6; ++i) one.update(0.1, 9); paint(canvas, one, { turn: this.turn, view: { y, tall } }); return;
     }
     if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(2, devicePixelRatio)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     one.group.rotation.y = this.turn; one.update(dt, 0); this.camera.position.set(0, y + 0.06, tall / 2 / Math.tan(Math.PI / 18)); this.camera.lookAt(0, y, 0); this.renderer.render(this.scene, this.camera);

@@ -6,7 +6,7 @@ import { clouds } from '../world/textures.js';
 import { pages, worldPage } from './pages.js';
 import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
-import { sheets } from './sheets.js';
+import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
@@ -36,7 +36,7 @@ export class App {
   async start() {
     const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
     if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
-    core.on('state', part => { if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
+    core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('toast', m => this.toast(m.text, m.kind));
@@ -150,6 +150,7 @@ export class App {
     const { state, ui } = this;
     if (!state) return draw(this.root, h('div', { class: 'window' }, h('div', { class: 'empty', style: 'grid-row:3' }, h('b', null, 'Waiting for the Soul window'), 'It holds your session, and this view shows it.')));
     if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, welcome(this)), ui.sheet && sheets(this)); }
+    if (ui.sheet && !this.room && OF_A_ROOM.includes(ui.sheet.name)) this.sheet(null);
     const page = (NAV.find(n => n[0] === ui.page)?.[2] ?? 0) > (this.room ? this.rank >= 1 ? 2 : 1 : 0) ? 'home' : ui.page;
     const inWorld = page === 'world', right = ui.right && (inWorld || page === 'files' || !!this.room);
     if (this.world) { this.world.paused = document.hidden || !inWorld || !!ui.games; if (this.world.paused) this.world.report?.(); }

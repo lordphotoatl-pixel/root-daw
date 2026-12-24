@@ -4,7 +4,7 @@ import { after, before } from 'node:test';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasBrowser, openBrowser, rest } from './sports.browser.mjs';
+import { hasBrowser, openBrowser, rest, PATIENCE } from './sports.browser.mjs';
 import { createSoul } from '../server/app.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-page-'));
 export const skip = !hasBrowser ? 'no Edge or Chrome here' : !existsSync(path.join(dist, 'soul.js')) ? 'run node build.mjs first' : false;
 export let soul, port, browser; let people = 0, deep = null;
-before(async () => { if (skip) return; soul = await createSoul({ folder, client: dist, admins: ['boss'], trustProxy: true, sports: { court: 'free' } }); port = await soul.listen(0, '127.0.0.1'); browser = await openBrowser({ plain: true }); });
+before(async () => { if (skip) return; soul = await createSoul({ folder, client: dist, admins: ['boss', 'boss small', 'boss phone'], trustProxy: true, sports: { court: 'free' } }); port = await soul.listen(0, '127.0.0.1'); browser = await openBrowser({ plain: true }); });
 after(async () => { await browser?.close(); await (await deep)?.close(); await soul?.close(); rmSync(folder, { recursive: true, force: true }); });
 /** A pretend controller, as the browser would report it: an Xbox layout unless told otherwise. Real ones are read through the same call. */
 export const PAD = `window.pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), shaken: [], vibrationActuator: { playEffect: (kind, o) => { window.pad.shaken.push(o); return Promise.resolve('complete'); } } }; navigator.getGamepads = () => [window.pad]; window.push = (i, down) => { window.pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; };`;
@@ -29,4 +29,4 @@ export async function walkTo(page, x, z, near = 0.6, ms = 8000) {
   const down = new Set(), keys = async want => { for (const k of ['w', 'a', 's', 'd']) if (want.has(k) !== down.has(k)) { await page.key(k, want.has(k)); if (want.has(k)) down.add(k); else down.delete(k); } }, end = Date.now() + ms;
   try { for (;;) { const p = await page.run('(() => { const m = soul.app.sport.game?.mine; return m && [m[1], m[3]]; })()'); if (!p) return false; const dx = x - p[0], dz = z - p[1]; if (Math.hypot(dx, dz) < near) return true; if (Date.now() > end) { console.log('walking stopped short', JSON.stringify({ at: p, to: [x, z], down: [...down], page: await page.run('({ want: soul.app.sport.want(), doing: soul.app.sport.game?.mine?.[6], active: soul.app.sport.active, ready: soul.app.sport.input.ready(), focus: document.activeElement?.tagName, held: [...soul.app.sport.input.held.keys()] })') })); return false; } await keys(new Set([Math.abs(dx) > 0.25 && (dx > 0 ? 'd' : 'a'), Math.abs(dz) > 0.25 && (dz > 0 ? 's' : 'w')].filter(Boolean))); await rest(25); } } finally { await keys(new Set()); }
 }
-export { assert, rest };
+export { assert, rest, PATIENCE };
