@@ -32,8 +32,9 @@ for (const solid of [false, true]) test(`DAW sound has no gaps while both people
   if (solid) {
     await a.until('3D', () => soul.app.live?.pitch?.frames > 1 || soul.app.ui.view === 'plan' || soul.app.ui.flatPitch); await wait(2500);
     // A computer that can't draw it fast enough beside the sound has to give 3D up by itself, and soon. Then the sound is judged as ever.
-    if (await a.run(() => soul.app.live.pitch?.frames && soul.app.live.slow > 0.095)) { await a.until('3D to make way for the sound', () => soul.app.ui.flatPitch || soul.app.live.slow < 0.08); await wait(3000); }
-    console.log('  drawn in 3D:', await a.run(() => !!soul.app.live.pitch));
+    if (await a.run(() => soul.app.live.pitch?.frames && soul.app.live.slow > 0.095)) { await a.until('3D to make way for the sound', () => soul.app.ui.flatPitch || soul.app.live.slow < 0.08); }
+    // Giving up is part of opening, also when it was done before anyone looked: its gaps are written down below, and only what comes after it is judged.
+    const drawn = await a.run(() => !!soul.app.live.pitch); if (!drawn) await wait(3000); console.log('  drawn in 3D:', drawn);
   }
   await a.key('keyDown', 'KeyD', 'd', 68); const starting = Math.round(await a.run(() => window.stall)), gapsBefore = await gaps() - had, during = await listen(solid ? 15 : 8); await a.key('keyUp', 'KeyD', 'd', 68); console.log(`  football${solid ? ' in 3D' : ''}:`, JSON.stringify(during), 'longest pause while it opened:', starting, 'gaps while it opened:', gapsBefore);
   assert.equal(during.gaps, 0); 
