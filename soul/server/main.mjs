@@ -10,6 +10,7 @@ const folder = path.resolve(env.SOUL_DATA ?? 'data');
 const gigabytes = (value, otherwise) => Number(value) > 0 ? Number(value) * 1024 ** 3 : otherwise;
 const soul = await createSoul({
   folder, client: env.SOUL_CLIENT ?? path.join(here, '..', 'dist'), open: env.SOUL_SIGNUPS !== 'closed', trustProxy: env.SOUL_TRUST_PROXY === '1',
+  sports: { court: env.SOUL_COURT === 'premium' ? 'premium' : 'free', seasonDays: Number(env.SOUL_SEASON_DAYS) > 0 ? Number(env.SOUL_SEASON_DAYS) : 90 },
   maxFile: gigabytes(env.SOUL_MAX_FILE_GB, 1024 ** 3), maxStudio: gigabytes(env.SOUL_MAX_STUDIO_GB, 5 * 1024 ** 3) });
 const port = await soul.listen(Number(env.SOUL_PORT ?? 8787), env.SOUL_HOST ?? '127.0.0.1');
 console.log(`Soul is open on port ${port}`);

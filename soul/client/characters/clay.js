@@ -1,0 +1,86 @@
+// The fine work on clay people, drawn by the graphics card from where each spot was sculpted: stitches, seams, ribs, zip teeth, strands of hair, finger marks.
+// Nothing here adds a triangle, and none of it is used from afar or on a weak computer.
+import { EYE } from './rig.js';
+import { PARTS } from './look.js';
+export const STUFF = { plain: 0, skin: 1, denim: 2, cotton: 3, fleece: 4, rib: 5, puffer: 6, track: 7, zip: 8, lace: 9, sole: 10, shoe: 11, mesh: 12, canvas: 13, knit: 14, strands: 15, curls: 16, short: 17, metal: 18, leather: 19 };
+const S = STUFF, HEMS = { jeans: 0.055, bigjeans: 0.004, baggy: 0.012, shorts: 0.575, court: 0.475, joggers: 0.115, trackpants: 0.04, leggings: 0.09, tee: 0.905, bigtee: 0.845, longsleeve: 0.905, crop: 1.115, shirt: 0.885, hoodie: 0.915, jacket: 0.94, track: 0.92, puffer: 0.925, jersey: 0.86, tank: 0.9 }, SLEEVES = { tee: 0.155, bigtee: 0.235, crop: 0.12, longsleeve: 0.485, shirt: 0.485 };
+const CLOTH = { jeans: S.denim, bigjeans: S.denim, baggy: S.cotton, shorts: S.cotton, court: S.mesh, jersey: S.mesh, joggers: S.fleece, hoodie: S.fleece, trackpants: S.track, track: S.track, puffer: S.puffer, leggings: S.plain, skirt: S.plain, bra: S.plain, dress: S.plain };
+const CURLY = ['afro', 'puffs', 'hightop', 'curls'], CLOSE = ['buzz', 'fade'], HAT = ['cap', 'snapback', 'backwards', 'bucket'];
+/** What one spot of one part is made of: [stuff, height of the hem, length of the sleeve]. */
+export function stuffOf(name, tag, y) {
+  const [group, kind] = name.split('.'), hem = HEMS[kind] ?? -9, sleeve = SLEEVES[kind] ?? 9;
+  if (!kind) return [name === 'lashes' || name === 'mouth' ? 0 : S.skin, -9, 9];
+  if (group === 'extra') return [tag === 5 || kind === 'diamonds' ? S.metal : 0, -9, 9];
+  if (group === 'beard' || group === 'brows') return [S.short, -9, 9];
+  if (group === 'hair') return [tag === 0 ? CURLY.includes(kind) ? S.curls : CLOSE.includes(kind) || HAT.includes(kind) ? S.short : S.strands : HAT.includes(kind) ? S.canvas : kind === 'beanie' ? S.knit : 0, -9, 9];
+  if (group === 'shoes') return [kind === 'slides' ? 0 : y < 0.02 && tag !== 0 && tag !== 1 ? S.sole : tag === 2 || tag === 3 ? S.lace : tag === 5 ? 0 : kind === 'boots' ? S.leather : S.shoe, -9, 9];
+  if (tag === 5) return [S.zip, -9, 9];
+  if (tag === 2) return [kind === 'hoodie' ? S.lace : 0, -9, 9];
+  if (tag === 1 && ['hoodie', 'jacket', 'track', 'tee', 'bigtee', 'longsleeve', 'crop', 'joggers'].includes(kind)) return [S.rib, -9, 9];
+  if (tag === 4) return [S.cotton, -9, 9];
+  return [CLOTH[kind] ?? S.cotton, hem, sleeve];
+}
+void PARTS;
+const f = v => v.toFixed(5);
+/** work(): changes the colour `c` and the height `h` (metres) of one spot. */
+export const WORK = `
+float lump( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); vec4 n = dot( i, vec3( 1.0, 57.0, 113.0 ) ) + vec4( 0.0, 1.0, 57.0, 58.0 ), a = fract( sin( n ) * 43758.5453 ), b = fract( sin( n + 113.0 ) * 43758.5453 ), c = mix( a, b, f.z ); vec2 d = mix( c.xy, c.zw, f.y ); return mix( d.x, d.y, f.x ); }
+// A seam: a groove where two pieces meet, and a row of thick thread on each side of it.
+void seam( float d, float along, vec3 thread, float show, inout vec3 c, inout float h ) {
+  h -= 0.0016 * exp( - d * d / 0.0000036 ) * show; float row = smoothstep( 0.0018, 0.0008, abs( abs( d ) - 0.0056 ) ) * smoothstep( 0.12, 0.24, abs( fract( along * 88.0 ) - 0.5 ) ) * show;
+  h += row * 0.0013; c = mix( c, thread, row * 0.85 ); c *= 1.0 - 0.3 * exp( - d * d / 0.000003 ) * show;
+}
+void work( vec3 stuff, vec3 r, inout vec3 c, inout float h ) {
+  int k = int( stuff.x + 0.5 ); if ( k == 0 ) return;
+  float size = fwidth( r.x ) + fwidth( r.y ) + fwidth( r.z ), fine = 1.0 - smoothstep( 0.0007, 0.0026, size ), show = 1.0 - smoothstep( 0.0025, 0.0075, size ), X = abs( r.x ), along = ( X - 0.163 ) * 0.7193 - ( r.y - 1.372 ) * 0.6947, over = ( X - 0.163 ) * 0.6947 + ( r.y - 1.372 ) * 0.7193; bool top = r.y > 0.8 && k != 2, arm = top && along > 0.0 && over > -0.09;
+  if ( k == 1 ) {
+    h += ( lump( r * 620.0 ) - 0.5 ) * 0.0005 * fine;
+    if ( r.y > 1.47 && r.z > 0.04 ) {
+      vec2 p = vec2( X, r.y ), a = vec2( 0.0225, 1.567 ), b = vec2( 0.0405, 1.531 ) - a; float t = clamp( dot( p - a, b ) / dot( b, b ), 0.0, 1.0 ), d = length( p - a - b * t - vec2( sin( t * 3.14 ) * 0.003, 0.0 ) ); h -= 0.0013 * exp( - d * d / 0.000012 ) * sin( min( 1.0, t + 0.25 ) * 2.6 );
+      vec2 e = p - vec2( ${f(EYE[0])}, ${f(EYE[1])} ); d = length( e * vec2( 1.0, 1.3 ) ) - 0.0325; if ( e.y < -0.006 ) h -= 0.0009 * exp( - d * d / 0.000006 ) * smoothstep( 0.024, 0.0, abs( e.x + 0.004 ) ); d = length( e * vec2( 1.0, 1.25 ) ) - 0.0305; if ( e.y > 0.008 ) h -= 0.0012 * exp( - d * d / 0.000004 );
+      if ( X < 0.032 && abs( r.y - 1.53 ) < 0.0125 && r.z > 0.074 ) h += sin( r.x * 1500.0 + sin( r.y * 300.0 ) ) * 0.00018 * fine;
+    }
+    return;
+  }
+  if ( k <= 7 || k == 12 ) {
+    // Big soft folds, deepest where an arm or a leg bends.
+    float down = arm ? along : r.y, bend = arm ? exp( - pow( ( along - 0.26 ) / 0.07, 2.0 ) ) : exp( - pow( ( r.y - 0.47 ) / 0.09, 2.0 ) ) + exp( - pow( ( r.y - 0.84 ) / 0.05, 2.0 ) ) * 0.7 + exp( - pow( ( r.y - 1.0 ) / 0.06, 2.0 ) ) * 0.5;
+    if ( k != 5 ) h += ( lump( vec3( r.x * 13.0, down * 38.0 + X * 22.0, r.z * 15.0 ) + 9.0 ) - 0.5 ) * 0.0075 * ( 0.45 + bend );
+  }
+  vec3 thread = k == 2 ? vec3( 0.62, 0.33, 0.1 ) : dot( c, vec3( 0.33 ) ) > 0.3 ? c * 0.62 : c * 1.7 + 0.03;
+  if ( k == 2 || k == 3 || k == 4 || k == 7 || k == 12 ) {
+    if ( ! top || r.y < 1.0 && stuff.y < 0.8 ) {
+      if ( X > 0.12 ) seam( r.z + 0.004, r.y, thread, show, c, h );
+      if ( r.z > 0.02 && r.y > 0.87 && k == 2 ) { seam( length( vec2( X - 0.155, r.y - 0.99 ) ) - 0.062, atan( X - 0.155, r.y - 0.99 ) * 0.062, thread, show, c, h ); if ( r.x > 0.0 && r.y > 0.88 ) seam( r.x - 0.018, r.y, thread, show, c, h ); }
+    } else { if ( ! arm && r.y < 1.27 && X > 0.09 ) seam( r.z + 0.006, r.y, thread, show * 0.8, c, h ); if ( over > -0.085 && stuff.z < 8.5 || over > -0.085 && ( k == 4 || k == 7 ) ) seam( along - 0.014, atan( r.z + 0.012, over ) * 0.055, thread, show, c, h ); if ( arm && stuff.z < 8.5 ) seam( along - stuff.z + 0.022, atan( r.z + 0.012, over ) * 0.055, thread, show, c, h ); }
+    if ( ! arm && stuff.y > -1.0 ) seam( r.y - stuff.y - 0.024, atan( top ? r.x : X - 0.104, r.z ) * ( top ? 0.13 : 0.09 ), thread, show, c, h );
+  }
+  if ( k == 2 ) { float t = sin( ( r.x + r.z ) * 1500.0 + r.y * 2100.0 ); c *= 1.0 + 0.14 * t * fine; h += t * 0.00012 * fine; c = mix( c, c * 1.75 + 0.02, 0.55 * exp( - pow( ( r.y - 0.56 ) / 0.15, 2.0 ) - pow( ( X - 0.108 ) / 0.045, 2.0 ) ) * smoothstep( 0.0, 0.05, r.z ) * ( 0.6 + 0.6 * lump( r * vec3( 60.0, 160.0, 60.0 ) ) ) ); }
+  else if ( k == 3 ) h += sin( r.y * 2300.0 ) * sin( ( r.x + r.z ) * 2300.0 ) * 0.00014 * fine;
+  else if ( k == 4 ) h += ( lump( r * 420.0 ) - 0.5 ) * 0.0008 * fine;
+  else if ( k == 5 ) { float turn = along > 0.2 && over > -0.09 ? atan( r.z + 0.012, over ) * 22.0 : r.y > 1.3 ? atan( r.x, r.z + 0.02 ) * 46.0 : r.y < 0.3 ? atan( X - 0.104, r.z ) * 24.0 : atan( r.x, r.z ) * 62.0, s = sin( turn ) * show; h += s * 0.0011; c *= 1.0 + 0.14 * s; }
+  else if ( k == 6 ) { float v = arm && along > 0.05 ? along : r.y + 0.012, d = ( fract( v / 0.066 + 0.5 ) - 0.5 ) * 0.066, u = arm ? atan( r.z + 0.012, over ) * 0.07 : atan( r.x, r.z ) * 0.16, near = exp( - d * d / 0.00022 ); h += sin( u * 620.0 + lump( r * 40.0 ) * 7.0 ) * 0.0011 * near * show; float row = smoothstep( 0.0024, 0.001, abs( d ) ) * smoothstep( 0.12, 0.24, abs( fract( u * 88.0 ) - 0.5 ) ) * show; c = mix( c * ( 1.0 - 0.22 * near ), thread, row * 0.7 ); }
+  else if ( k == 8 ) { float s = smoothstep( -0.3, 0.3, sin( r.y * 1150.0 + ( r.x * sign( r.x ) > 0.0 && r.x > 0.0 ? 3.14 : 0.0 ) ) ); h += s * 0.0016 * show; c *= mix( 1.0, 0.45 + 0.75 * s, show ); }
+  else if ( k == 9 ) { float s = sin( ( r.x + r.y ) * 1250.0 ) * sin( ( r.x - r.y ) * 1250.0 ); h += s * 0.0006 * fine; c *= 1.0 + 0.16 * s * fine; }
+  else if ( k == 10 ) { float ridge = r.y < -0.012 ? sin( ( r.z * 0.8 + X ) * 640.0 ) : 0.0; h += ridge * 0.0009 * show; c *= 1.0 + 0.1 * ridge * show; float d = r.y + 0.0085; h -= 0.0016 * exp( - d * d / 0.000003 ); c *= 1.0 - 0.35 * exp( - d * d / 0.000003 ) * show; float row = smoothstep( 0.0016, 0.0007, abs( r.y - 0.0045 ) ) * smoothstep( 0.12, 0.24, abs( fract( ( r.z + X ) * 100.0 ) - 0.5 ) ) * show; h += row * 0.0008; c *= 1.0 - 0.45 * row; }
+  else if ( k == 11 || k == 19 ) {
+    float side = smoothstep( 0.018, 0.026, abs( X - 0.108 ) ); if ( r.z < 0.07 ) { seam( r.z - 0.012 - r.y * 0.55, r.y, thread, show * side, c, h ); seam( r.z + 0.046 + r.y * 0.22, r.y, thread, show, c, h ); }
+    if ( k == 11 && r.z > 0.095 && r.y > 0.036 ) { vec2 g = vec2( X - 0.113, r.z ) / 0.0085; float o = length( fract( g + 0.5 ) - 0.5 ); float hole = smoothstep( 0.24, 0.16, o ) * step( length( vec2( X - 0.113, r.z - 0.115 ) ), 0.024 ) * show; h -= hole * 0.0012; c *= 1.0 - 0.6 * hole; }
+    h += ( lump( r * 300.0 ) - 0.5 ) * ( k == 19 ? 0.001 : 0.0004 ) * fine;
+  }
+  else if ( k == 12 ) { vec2 g = vec2( ( X + r.z ) / 0.0062, r.y / 0.0062 ); g.x += 0.5 * mod( floor( g.y ), 2.0 ); float hole = smoothstep( 0.3, 0.18, length( fract( g ) - 0.5 ) ) * show * ( 1.0 - smoothstep( 0.0012, 0.003, size ) ); h -= hole * 0.0007; c *= 1.0 - 0.35 * hole; }
+  else if ( k == 13 ) {
+    float turn = atan( r.x, r.z + 0.012 ) / 1.0471976 + 0.5, d = ( fract( turn + 0.5 ) - 0.5 ) * 1.0472 * length( r.xz + vec2( 0.0, 0.012 ) ), out1 = length( vec2( r.x, r.z + 0.012 ) );
+    if ( r.y > 1.692 && r.y < 1.762 ) { seam( d, r.y, thread, show, c, h ); vec2 q = vec2( ( fract( turn ) - 0.5 ) * 1.0472 * out1, r.y - 1.733 ); float o = length( q ); h += 0.0011 * smoothstep( 0.0022, 0.0008, abs( o - 0.0042 ) ) * show; c *= 1.0 - 0.6 * smoothstep( 0.0032, 0.002, o ) * show; }
+    if ( out1 > 0.112 && r.y < 1.69 ) { float rows = ( fract( ( out1 - 0.112 ) / 0.0105 ) - 0.5 ) * 0.0105, row = smoothstep( 0.0016, 0.0007, abs( rows ) ) * smoothstep( 0.12, 0.24, abs( fract( atan( r.x, r.z ) * 13.0 ) - 0.5 ) ) * show; h += row * 0.0009; c = mix( c, thread, row * 0.7 ); }
+    h += sin( r.y * 1900.0 ) * sin( ( r.x + r.z ) * 1900.0 ) * 0.00012 * fine;
+  }
+  else if ( k == 14 ) h += sin( r.y * 820.0 ) * 0.0007 * show;
+  else if ( k == 15 ) { float s = r.x * 820.0 + r.z * 640.0 + sin( r.y * 60.0 ) * 5.0 + lump( r * 70.0 ) * 5.0, w = 1.0 - smoothstep( 0.8, 2.6, fwidth( s ) ), v = sin( s ) * 0.6 + sin( s * 0.43 + 1.0 ) * 0.4; h += v * 0.0009 * w; c *= 1.0 + 0.24 * v * w; }
+  else if ( k == 16 ) { float a = lump( r * 150.0 ), b = lump( r * 330.0 ); h += ( a * 0.0045 + b * 0.0018 ) * show; c *= mix( 1.0, 0.62 + 0.75 * a, show ); }
+  else if ( k == 17 ) { float s = lump( vec3( r.x * 420.0 + r.y * 160.0 * sign( r.x ), r.y * 130.0, r.z * 300.0 ) ); h += s * 0.0016 * show; c *= mix( 1.0, 0.72 + 0.56 * s, show ); }
+}
+`;
+/** Pressed by hand: shallow dents, and the lines of a fingertip when seen close. Then all of it tilts the light. */
+export const PRESS = `vec3 e = vRest; float near = 1.0 - smoothstep( 0.0004, 0.0016, fwidth( e.x ) + fwidth( e.y ) ), h = high + ( lump( e * 48.0 ) * 0.0034 + lump( e * 130.0 ) * 0.0011 + near * sin( length( e - ( floor( e * 26.0 ) + 0.5 ) / 26.0 ) * 4200.0 ) * 0.00009 * smoothstep( 0.5, 0.7, lump( floor( e * 26.0 ) + 7.0 ) ) ) * dents;
+vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx ); float det = dot( sx, r1 ) * faceDirection; normal = normalize( abs( det ) * normal - sign( det ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 ) );`;

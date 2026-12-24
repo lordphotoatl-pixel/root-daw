@@ -2,7 +2,7 @@
 
 A studio other people can walk into, with your DAW's sound in it. The fifth Dark Tools program, next to Root, Kiln, Echo and Stomp. It's a program and a plugin of its own: nothing in Root's engine or the other programs changes, and Root loads Soul as it does any VST3.
 
-[GUIDE.txt](GUIDE.txt) is for people using it, [SERVER.md](SERVER.md) for whoever runs a server, [CHECKLIST.md](CHECKLIST.md) says what has and hasn't been tested.
+[GUIDE.txt](GUIDE.txt) is for people using it, [SERVER.md](SERVER.md) for whoever runs a server, [CHECKLIST.md](CHECKLIST.md) says what has and hasn't been tested, and [SPORTS.md](SPORTS.md) is about the gym and the basketball court.
 
 ## How it fits together
 
@@ -20,11 +20,17 @@ A studio other people can walk into, with your DAW's sound in it. The fifth Dark
 - **`client/`** is the studio itself, in WebView2 inside the app, inside the plugin (as a second view of the same session), or in a browser. DAW sound goes over WebRTC data channels in Soul's own packets, as Opus or 24-bit PCM, because WebRTC's own audio path is made for speech and changes timing. Takes are recorded from the microphone before anything is done to it, and stamped with their place in the song.
 - **`server/`** decides everything that needs permission. The page hiding a button is only politeness. SQLite, plain files, no other services.
 
+## Games
+
+`server/games/` holds the rules, and everything that matters happens there: it shuffles, deals, counts chips and moves the ball. A page sends only what its player wants to do, and gets only what its player may see, so other people's cards never leave the server before the hand is over. Each room has its own tables. `chips.mjs` keeps play chips in the database: there is no way to buy them, send them or cash them out, and there shouldn't be one. Chips on a table when the server stops go back to their owners. `client/ui/games.js` draws the tables and `client/ui/play.js` Pong and the football pitch from above, on a plain canvas, so they work without a graphics card. `client/world/pitch.js` draws the same match in 3D with everyone's own character in a team kit; it only shows what the server says, and gives way to the pitch from above when 3D is missing or too slow. The 3D world rests while a game is open.
+
+All of it was written for Soul. No code was taken from other games.
+
 ## Building
 
 `npm ci && node build.mjs`, then `cmake -S native -B build && cmake --build build --config Release`. The Soul workflow does the same on Windows and makes `Soul-Setup.exe`.
 
-Tests: `node --test tests/server.test.mjs tests/sound.test.mjs`, `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
+Tests: `npm test` (rules and server of everything, no browser), `tests/games.page.test.mjs` (two pages playing each other in an installed Chrome or Edge, after `node build.mjs`), `npm run test:page` (the gym and the court in Edge or Chrome), `tests/games.sound.test.mjs` (a stand-in DAW playing to a friend during football), then by itself `npm run test:load`, `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
 
 ## Installing over an older version, and going back
 

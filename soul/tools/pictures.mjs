@@ -19,6 +19,7 @@ const shots = [
   ...['overcast', 'day', 'golden', 'night', 'neon', 'focus'].map(l => ({ n: `studio-${l}`, a: ['studio', l === 'neon' ? 'producer' : 'engineer', l, studio, [[-0.55, -1.5, 2.7, 0, A]]], at })),
   { n: 'club', a: ['club', '', 'neon', { x: 0, z: 4.5, yaw: 0, pitch: 0.04 }, [[-1.6, 0.2, 0.5, 4, A], [1.2, 0.8, -0.7, 4, B], [0, -0.9, 2.6, 4, C]]], at },
   { n: 'beats', a: ['beats', '', 'neon', { x: 0, z: 3.2, yaw: 0.1, pitch: 0.1 }, [[0.9, -0.6, 2.8, 4, B]]], at }, { n: 'lounge', a: ['lounge', '', 'golden', { x: 0.4, z: 4.2, yaw: 0, pitch: 0.12 }, []], at },
+  { n: 'arcade', a: ['arcade', '', 'neon', { x: -1.6, z: 3.6, yaw: 0.55, pitch: 0.2, fov: 66 }, [[-4.4, 1.95, 0, 0, A], [-5.9, -0.9, 0.6, 0, B]]], at },
   { n: 'welcome', a: ['studio', 'engineer', 'overcast', { x: -1.1, z: 3.0, yaw: -0.13, pitch: 0.09, fov: 66 }, [[-0.7, -1.2, 2.5, 0, A], [1.35, 0.2, -2.6, 0, C]]], at: { width: 1000, height: 1040 } }].filter(s => !only.length || only.includes(s.n));
 await Promise.all([0, 1, 2].map(async k => { const page = await browser.newPage(); page.on('pageerror', e => console.log(e.stack)); await page.goto(`http://127.0.0.1:${server.address().port}`); await page.waitForFunction('window.go');
   for (const s of shots.filter((_, i) => i % 3 === k)) { await page.setViewportSize(s.at); await page.evaluate(a => window.go(...a), s.a); await page.waitForFunction('w.frames >= 4', null, { timeout: 240000 }); await page.screenshot({ path: path.join(soul, 'client', 'pictures', `${s.n}.jpg`), type: 'jpeg', quality: 86 }); console.log(s.n); } }));

@@ -9,6 +9,9 @@ import { Transform } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
+import { clean as cleanAvatar } from '../client/characters/look.js';
+import { createGames, GAMES_SPACES } from './games/index.mjs';
+import { createSports, SPORTS_SPACES } from './sports/index.mjs';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -24,7 +27,7 @@ const refuse = (status, message, more) => { throw new Refused(status, message, m
 const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
-  { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }];
+  { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
 const COLUMNS = ['ideas', 'doing', 'review', 'done'];
 
 // What a shared file may be, and how its first bytes must look where the kind has a signature.
@@ -79,12 +82,6 @@ export async function createSoul(options = {}) {
   const nameOf = userId => person(userId)?.name ?? 'Someone who left';
   const card = user => ({ id: user.id, name: user.name, guest: !!user.guest, role: user.role, bio: user.bio, avatar: JSON.parse(user.avatar) });
   const isAdmin = user => !user.guest && settings.admins.includes(user.name.toLowerCase());
-  const cleanAvatar = a => {
-    const from = a && typeof a === 'object' ? a : {}, result = {};
-    for (const part of ['skin', 'hair', 'top', 'legs', 'shoes']) if (/^#[0-9a-f]{6}$/i.test(from[part])) result[part] = from[part].toLowerCase();
-    for (const part of ['style', 'wear', 'build']) if (Number.isInteger(from[part]) && from[part] >= 0 && from[part] < 12) result[part] = from[part];
-    return result;
-  };
   const newToken = (userId, days) => {
     const token = id(32);
     store.run('INSERT INTO tokens (hash, user, expires) VALUES (?, ?, ?)', sha256(token), userId, Date.now() + days * DAY);
@@ -137,7 +134,7 @@ export async function createSoul(options = {}) {
   };
   const tellFriends = userId => { const where = whereabouts(userId); for (const other of friendsOf(userId)) tell(other, { t: 'friend', id: userId, ...where }); };
 
-  function leave(connection, quietly) {
+  function leave(connection, quietly, gone = false) {
     const room = rooms.get(connection.room);
     if (!room) return;
     const studioId = connection.room;
@@ -148,6 +145,8 @@ export async function createSoul(options = {}) {
       if (room.leader === connection.user.id) { room.leader = null; room.transport = null; tellRoom(studioId, { t: 'transport', transport: null }); }
     }
     if (!room.here.size && !room.knocks.size) rooms.delete(studioId);
+    games.left(studioId, connection.user.id, gone);
+    sports.left(studioId, connection.user.id, gone);
     if (!quietly) tellFriends(connection.user.id);
   }
   function roomOf(studioId) {
@@ -157,21 +156,24 @@ export async function createSoul(options = {}) {
   }
   function enter(connection, studioId) {
     const user = person(connection.user.id), s = need(studioId, user, 'visitor');
+    sports.mayEnter(s, user);
     const most = s.kind === 'studio' ? settings.roomSize : settings.publicSize;
-    for (const other of online.get(user.id) ?? []) if (other !== connection && other.room) { send(other, { t: 'moved' }); leave(other, true); }
+    for (const other of online.get(user.id) ?? []) if (other !== connection && other.room) { send(other, { t: 'moved' }); leave(other, true, other.room === s.id); }
     if (hereCount(s.id) - (connection.room === s.id ? 1 : 0) >= most) refuse(409, 'It’s full right now.');
     const room = roomOf(s.id), tellThem = () => send(connection, { t: 'room', studio: { ...brief(s, user), layout: JSON.parse(s.layout) }, you: user.id, people: [...room.here.values()].map(presence), transport: room.transport, leader: room.leader,
       now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
     // Asking twice isn't leaving and coming back: that would hang up everyone's lines to them.
     const already = room.here.get(user.id);
-    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); return; }
-    leave(connection, true); rooms.set(s.id, room);
+    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); return; }
+    leave(connection, true, connection.room === s.id); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
     const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, moved: false };
     tellRoom(s.id, { t: 'joined', person: presence(p) });
     room.here.set(user.id, p);
     tellThem();
+    games.entered(s, user);
+    sports.entered(s, user);
     tellFriends(user.id);
   }
   /** Someone's role changed or was taken away: what they're doing there has to follow. */
@@ -193,7 +195,7 @@ export async function createSoul(options = {}) {
     leave(c) { leave(c); },
     move(c, m, p) {
       p.x = number(m.x, -40, 40); p.y = number(m.y, 0, 6); p.z = number(m.z, -40, 40); p.a = number(m.a, -7, 7);
-      p.pose = number(m.pose, 0, 9); p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+      p.pose = number(m.pose, 0, 10); p.zone = text(m.zone, 16) || 'main'; p.moved = true;
     },
     status(c, m, p) { p.status = STATUSES.includes(m.status) ? m.status : STATUSES[0]; tellRoom(c.room, { t: 'person', person: presence(p) }); tellFriends(c.user.id); },
     chat(c, m, p) {
@@ -594,6 +596,7 @@ export async function createSoul(options = {}) {
     need(params.id, user, 'artist');      // they may have been taken out while it was coming in
     const version = (store.get('SELECT MAX(version) AS v FROM files WHERE studio = ? AND name = ?', s.id, name).v ?? 0) + 1;
     store.run('INSERT INTO files (id, studio, name, version, kind, size, sha, meta, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', fileId, s.id, name, version, meta.take ? 'take' : got.kind, got.size, got.sha, JSON.stringify(meta), user.id, Date.now());
+    if (meta.take && !user.guest) sports.progress.take(user.id, got.sha, meta.seconds, got.size);
     audit(s.id, user.id, meta.take ? 'sent a take' : 'shared a file', `${name}, version ${version}`);
     changed(s.id, 'files', { by: user.name, name, take: !!meta.take });
     return { id: fileId, version, sha: got.sha };
@@ -636,7 +639,7 @@ export async function createSoul(options = {}) {
     limit('upload ' + user.id, 30, 0.5);
     const got = await receive(req, s.id, 'project.zip');
     need(params.id, user, 'editor');
-    return store.together(() => {
+    const saved = store.together(() => {
       let project = projectId && !fork ? agree(find()) : null;
       if (!project) { project = { id: id() }; store.run('INSERT INTO projects (id, studio, name, created) VALUES (?, ?, ?, ?)', project.id, s.id, name, Date.now()); }
       const count = store.get('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM revisions WHERE project = ?', project.id).n, revision = id();
@@ -646,6 +649,8 @@ export async function createSoul(options = {}) {
       changed(s.id, 'projects', { by: user.name, name });
       return { project: project.id, revision, number: count };
     });
+    if (!user.guest) sports.progress.version(user.id, saved.project, got.sha, parent && store.get('SELECT by FROM revisions WHERE id = ?', parent)?.by);
+    return saved;
   });
   /** Going back is a new version with old contents, so nothing is ever lost. */
   route('POST', '/studios/:id/projects/:project/restore', ({ user, params, body }) => {
@@ -676,6 +681,13 @@ export async function createSoul(options = {}) {
     }
     return { iceServers: servers };
   });
+
+  // The arcade's games keep to themselves; this is all they get to touch.
+  const games = createGames({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  Object.assign(on, games.on);
+  // The gym and the court keep to themselves; this is all they get to touch.
+  const sports = createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need });
+  Object.assign(on, sports.on);
 
   // The outside --------------------------------------------------------------------------------------------------
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
@@ -728,7 +740,7 @@ export async function createSoul(options = {}) {
       ws.on('close', () => {
         clearTimeout(hurry);
         if (!connection.user) return;
-        leave(connection, true);
+        leave(connection, true, true);
         for (const room of rooms.values()) room.knocks.delete(connection.user.id);
         const mine = online.get(connection.user.id);
         mine?.delete(connection);
@@ -797,11 +809,13 @@ export async function createSoul(options = {}) {
   ];
   for (const timer of timers) timer.unref();
   return {
-    server, store, settings,
+    server, store, settings, games, sports,
     listen: (port, host) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, host, () => done(server.address().port)); }),
     async close() {
       closing = true;
       timers.forEach(clearInterval);
+      games.close();
+      sports.close();
       for (const ws of sockets.clients) ws.terminate();
       await new Promise(done => { server.close(done); server.closeAllConnections(); });
       await new Promise(done => setTimeout(done, 20));

@@ -96,6 +96,7 @@ const SURFACES = {
   herringboneFloor: ['herringbone', '#96693f', '#64401f', { seed: 5 }, 1.6, { roughness: 1 }], concreteFloor: ['concrete', '#74767a', '#5a5c62', { seed: 6, bump: 0.3 }, 3, { roughness: 0.75 }],
   carpetFloor: ['carpet', '#3b3f4c', '#2a2d37', { seed: 7, bump: 0.8 }, 1.4, {}],
   oakWall: ['wood', '#b58d5c', '#8a6238', { planks: 10, seed: 8, bump: 1.4 }, 1.7, {}], walnutWall: ['wood', '#7d4f32', '#4f3019', { planks: 10, seed: 9, bump: 1.4 }, 1.7, {}],
+  charcoalWall: ['brick', '#474d54', '#30353a', { seed: 11, bump: 1.6 }, 1.0, {}],
   plasterWall: ['plaster', '#8f8b88', null, { seed: 10, bump: 0.25 }, 2, {}], brickWall: ['brick', '#a65b43', '#b5aca1', { seed: 11, bump: 1.6 }, 1.0, {}], fabricWall: ['weave', '#666a7c', '#535665', { seed: 12 }, 0.8, {}],
   ceiling: ['plaster', '#6b6a72', null, { seed: 13, bump: 0.2 }, 2, {}],
   oak: ['wood', '#a77b4c', '#7a5330', { planks: 1, seed: 14, bump: 0.4 }, 1.3, { roughness: 0.95 }], walnut: ['wood', '#5b3823', '#352013', { planks: 1, seed: 15, bump: 0.4 }, 1.3, { roughness: 0.85 }],

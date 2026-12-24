@@ -6,8 +6,10 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { buildStudio, buildClub, buildBeats, buildLounge } from './rooms.js';
+import { buildStudio, buildClub, buildBeats, buildLounge, buildArcade } from './rooms.js';
+import { buildGym, buildCourt } from '../sports/rooms.js';
 import { Avatar, lookFor } from './avatar.js';
+import { Character, DETAIL } from '../characters/character.js';
 import { idleScreen } from './models.js';
 
 import { skipPictures } from './textures.js';
@@ -47,7 +49,7 @@ export class World {
   // How much work it does ----------------------------------------------------------------------------------------
   setQuality(name) {
     if (this.flat) return;
-    this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
+    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
     this.composer = null;
@@ -76,7 +78,7 @@ export class World {
   enter(kind, layout, spawn = true) {
     const videos = this.video;
     this.room?.dispose();
-    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : buildStudio(layout, { editing: !!this.editing });
+    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
     this.scene.add(this.room.group);
     this.lightRoom();
@@ -136,7 +138,7 @@ export class World {
       if (!this.flat) this.scene.add(one.avatar.group);
     } else if (one.dressed !== dressed) { one.avatar.dress(look); one.dressed = dressed; }
     if (one.badge !== badge) { one.badge = badge; one.avatar.rename(p.name, { talking: p.media?.mic, music: p.media?.daw }); }
-    one.zone = p.zone;
+    one.zone = p.zone; one.look = look;
   }
   removePerson(id) { const one = this.people.get(id); if (one) { one.avatar.dispose(); this.people.delete(id); } }
   movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; Object.assign(one, { tx: x, ty: y, tz: z, ta: a, pose, zone }); if (Math.hypot(x - one.x, z - one.z) > 4) Object.assign(one, { x, y, z, a }); }
@@ -149,7 +151,8 @@ export class World {
     this.off = new AbortController();
     const on = (target, name, run, more) => target.addEventListener(name, run, { signal: this.off.signal, ...more });
     on(window, 'keydown', e => {
-      if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+      if (this.paused || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+      if (this.sport?.active) return;      // the game has the keys
       const key = e.code;
       if (/^(Key[WASD]|Arrow|Shift)/.test(key)) { this.keys.add(key); this.path = null; if (key.startsWith('Arrow')) e.preventDefault(); }
       if (key === 'KeyC') this.first = !this.first;
@@ -159,7 +162,7 @@ export class World {
     });
     on(window, 'keyup', e => this.keys.delete(e.code));
     on(window, 'blur', () => this.keys.clear());
-    on(c, 'pointerdown', e => { c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); down.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (this.editing && e.button === 0) this.grab(e); });
+    on(c, 'pointerdown', e => { if (this.sport?.active) { e.preventDefault(); c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); this.sport.pointer(e, true); return; } c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); down.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (this.editing && e.button === 0) this.grab(e); });
     on(c, 'pointermove', e => {
       const from = down.get(e.pointerId);
       if (!from) return;
@@ -171,8 +174,8 @@ export class World {
       this.yaw -= dx * 0.0052; this.pitch = Math.max(this.editing ? 0.35 : -0.5, Math.min(this.editing ? 1.5 : 0.95, this.pitch + dy * 0.004));
       return undefined;
     });
-    on(c, 'pointerup', e => { down.delete(e.pointerId); if (this.held) { this.held = null; this.calls.onItem?.(this.editing.chosen, this.layout.items[this.editing.chosen]); return; } if (moved < 6 && e.button === 0) this.click(e); });
-    on(c, 'pointercancel', e => { down.delete(e.pointerId); this.held = null; });
+    on(c, 'pointerup', e => { if (this.sport?.active && !down.has(e.pointerId)) { this.sport.pointer(e, false); return; } if (!down.has(e.pointerId)) return; down.delete(e.pointerId); if (this.held) { this.held = null; this.calls.onItem?.(this.editing.chosen, this.layout.items[this.editing.chosen]); return; } if (moved < 6 && e.button === 0) this.click(e); });
+    on(c, 'pointercancel', e => { if (this.sport?.active) this.sport.pointer(e, false); down.delete(e.pointerId); this.held = null; });
     on(c, 'wheel', e => { e.preventDefault(); this.zoom = Math.max(0.9, Math.min(this.editing ? 16 : 5.5, this.zoom * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
     on(c, 'contextmenu', e => e.preventDefault());
     on(c, 'webglcontextlost', e => { e.preventDefault(); if (!this.off.signal.aborted) this.calls.onLost?.(); });
@@ -266,7 +269,7 @@ export class World {
       this.pose = went ? 1 : 0;
     } else if (this.pose === 1) this.pose = 0;
     this.zone = this.room.zoneAt(this.at.x, this.at.z);
-    const near = this.room.doors.filter(q => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 0.95)[0] ?? null;
+    const near = this.room.doors.filter(q => Math.hypot(q.x - this.at.x, q.z - this.at.z) < (q.reach ?? 0.95))[0] ?? null;
     if (near !== this.near) { this.near = near; this.calls.onNear?.(near); }
     this.report(!moving);
   }
@@ -327,8 +330,8 @@ export class World {
     const before = this.drawn;
     this.drawn = now;
     if (!this.fit()) return;
-    if (!this.editing) this.walk(dt);
-    if (!this.flat) this.look(dt);
+    if (this.sport?.busy) { this.sport.step(dt); if (!this.flat && this.sport?.busy) this.sport.look(this.camera, dt); this.far = 3; }
+    else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); if (!this.flat) this.look(dt); }
     this.mark.material.opacity *= 0.94;
     const t = now / 1000;
     for (const [id, p] of this.people) {
@@ -337,7 +340,7 @@ export class World {
       else { const e = 1 - Math.exp(-dt * 9); p.x += (p.tx - p.x) * e; p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; p.a += turnTo(p.a, p.ta) * e; }
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
-      g.visible = !(self && (this.editing || (this.first ? true : this.far < 0.55)));
+      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy) || this.far < 0.55))) && !this.sport?.hides(id, p);
       p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0;
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.update(dt, distance);
@@ -347,10 +350,12 @@ export class World {
     if (this.flat) return drawPlan(this);
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
-      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); this.renderer.compileAsync(this.scene, this.camera).then(ready, ready); this.renderer.setRenderTarget(null); }
+      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); const waiting = this.renderer.compile(this.scene, this.camera); this.renderer.setRenderTarget(null);
+        // three's own compileAsync stops for good if somebody leaves, and their materials with them, while it waits.
+        const check = () => { if (this.warming !== room) return; for (const m of waiting) { const p = this.renderer.properties.get(m).currentProgram; if (!p || p.isReady()) waiting.delete(m); } if (waiting.size) setTimeout(check, 10); else ready(); }; setTimeout(check, 10); }
       return;
     }
-    for (const move of this.room.moving) move(t, this.music);
+    for (const move of this.room.moving) move(t, this.music, dt, this.people);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;

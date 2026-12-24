@@ -22,8 +22,13 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci && node build.mjs
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
-      - run: node --test tests/server.test.mjs tests/sound.test.mjs
+      - run: npm test
       - run: node --test tests/session.test.mjs
+      # The character creator, the games, the gym and the court, on Soul's own page.
+      - if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/characters.page.test.mjs tests/games.page.test.mjs
+      - if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
 
   windows:
     runs-on: windows-latest

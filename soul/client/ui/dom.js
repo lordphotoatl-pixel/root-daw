@@ -24,6 +24,8 @@ function props(el, next) {
 }
 function kids(el, list, svg) {
   const old = [...el.childNodes], keyed = new Map(old.filter(n => n.key !== undefined).map(n => [n.key, n]));
+  // What's gone goes first, so that nothing after it has to move: a button that's moved while it's pressed loses the click.
+  const stay = new Set(list.map(v => v.props?.node ?? keyed.get(v.props?.key))); for (const n of keyed.values()) if (!stay.has(n)) n.remove();
   let at = 0;
   for (const v of list) {
     const now = el.childNodes[at];
