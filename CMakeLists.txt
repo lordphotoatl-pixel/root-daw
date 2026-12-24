@@ -51,7 +51,7 @@ add_library(RootCodecs STATIC ${ROOT_CODEC_SOURCES})
 target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac PRIVATE third_party/lame third_party/lame/libmp3lame)
 target_compile_definitions(RootCodecs PRIVATE HAVE_CONFIG_H=1 TARGET_RT_LITTLE_ENDIAN=1 $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS>)
 target_compile_options(RootCodecs PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
-target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid>)
+target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid$<SEMICOLON>shlwapi>)
 
 # Machines from open-source projects. See third_party/README.md. Their own code, changed only where README says, so without our warnings.
 file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
