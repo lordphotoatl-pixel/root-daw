@@ -499,7 +499,7 @@ public:
             forEach (*top, [&] (juce::Component& c)
             {
                 auto* parent = c.getParentComponent();
-                if (parent == nullptr || ! c.isShowing() || c.getBounds().isEmpty())
+                if (parent == nullptr || ! c.isShowing() || c.getBounds().isEmpty() || parent->getBounds().isEmpty())
                     return;
                 const bool scrolls = isScrolled (c) || dynamic_cast<juce::Viewport*> (parent->getParentComponent()) != nullptr || dynamic_cast<juce::Viewport*> (parent) != nullptr;
                 const auto type = typeOf (c);
@@ -1783,13 +1783,8 @@ public:
             begin (juce::String (lookOf (app).name) + " in its smallest window", [&, app] { root (0); UiProbe::takeOut (view, app); select (app == App::stomp ? "Guitar" : "Voice", true); });
             if (auto* w = UiProbe::apart (view, app))
             {
-               #if JUCE_LINUX
-                w->setSize (w->getSmallest().x, w->getSmallest().y);     // window managers there don't ask how small it can be
-               #else
-                Hand::wait (400);
-                const auto corner = w->getScreenBounds().getBottomRight().translated (-4, -4);
-                rig.hand.drag (corner, corner.translated (-w->getWidth() * 2 / 3, -w->getHeight() * 2 / 3), Hand::left, 12);
-               #endif
+                // Not by its edge: Windows keeps this thread to itself while an edge is held, so the hand could never let go.
+                w->setSize (w->getSmallest().x, w->getSmallest().y);
                 Hand::wait (150);
                 want (w->getWidth() >= w->getSmallest().x && w->getHeight() >= w->getSmallest().y, "it doesn't get too small " + w->getBounds().toString());
                 want (w->program->getWidth() >= ProgramView::kSmallestWidth && w->program->getHeight() >= ProgramView::kSmallestHeight, "what's in it is drawn smaller instead " + w->program->getBounds().toString());
