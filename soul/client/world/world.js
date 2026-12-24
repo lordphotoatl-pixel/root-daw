@@ -359,7 +359,7 @@ export class World {
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
-    if (this.real > 0.2 && now - this.since > 5000 && !document.hidden) { this.since = Infinity; this.calls.onSlow?.(); return; }
+    if (this.real > 0.2 && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
     this.judged ??= now;

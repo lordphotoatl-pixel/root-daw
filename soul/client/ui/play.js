@@ -88,7 +88,7 @@ export class PitchView3D extends PitchView {
     this.pitch.fit(w, h, s); this.pitch.dress(v, this.table.names, app.state.room?.people ?? [], app.state.me.id); const drawn = this.pitch.frames; this.you = this.pitch.draw(now, dt, a, b, t, v, w, h) ?? null;
     this.canvas.parentElement.classList.toggle('loading', !this.pitch.frames);
     if (!drawn) { this.since = now; this.slow = 0; return; }
-    this.slow = this.slow * 0.8 + dt * 0.2; if (this.slow > 0.095 && now - this.since > 5000 && !app.ui.insists) { this.since = Infinity; app.ui.insists = true; this.giveUp('3D is too much for this computer, so here’s the pitch from above.'); }
+    this.slow = this.slow * 0.8 + dt * 0.2; if (this.slow > 0.095 && now - this.since > 5000) { this.since = now; const words = app.tooSlow('here’s the pitch from above'); if (words) this.giveUp(words); }
   }
   end() { const { pitch } = this; this.pitch = null; super.end(); pitch?.dispose(); }
 }

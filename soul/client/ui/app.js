@@ -110,12 +110,15 @@ export class App {
       this.world = new World(canvas, {
         onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
-        // Drawing that slowly would make the sound stutter too. Whoever picks 3D again gets it.
-        onSlow: () => { if (this.ui.insists) return; this.ui.insists = true; this.toast('3D is too much for this computer, so here’s the plan view.'); this.setView('plan'); } }, { flat });
+        onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
       this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world);
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
+  /** Whether a DAW's sound or a take is running here. */
+  get sounding() { return !!this.state.music.kind || this.state.record.on || Object.values(this.levels ?? {}).some(l => l.music > 0.001); }
+  /** Drawing too slowly makes sound stutter too. Whoever picks 3D again gets it, unless there's sound to protect: that always comes first. */
+  tooSlow(instead) { const { ui, sounding } = this; if (ui.insists && !sounding) return ''; ui.insists = true; return `3D is too much for this computer${sounding ? ' while sound is running' : ''}, so ${instead}.`; }
   setView(view) { if (view === this.ui.view && this.world) return; this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; ++this.ui.canvas; this.change(); }
   enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }

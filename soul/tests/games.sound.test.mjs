@@ -29,7 +29,12 @@ for (const solid of [false, true]) test(`DAW sound has no gaps while both people
   app.play(30); await a.run(async () => { await soul.core.do('settings', { musicQuality: 'full' }); await soul.core.do('sendDaw', { source: 1 }); }); await b.until('the song', () => Object.values(soul.app.levels).some(l => l.music > 0.02)); await wait(1500);
   const before = await listen(5); console.log('  no game:', JSON.stringify(before));
   const had = await gaps(); await a.run(() => { window.stall = 0; soul.app.openGames('football'); }); await a.until('a seat', () => soul.core.state.games.table?.seated); await b.run(() => soul.app.openGames('football')); await a.until('both', () => Object.keys(soul.core.state.games.table.names).length === 2); await a.click('Kick off'); await b.until('kick-off', () => soul.core.state.games.table.view.phase === 'on');
-  if (solid) { await a.until('3D', () => soul.app.live?.pitch?.frames > 1); await wait(2500); }
+  if (solid) {
+    await a.until('3D', () => soul.app.live?.pitch?.frames > 1 || soul.app.ui.view === 'plan' || soul.app.ui.flatPitch); await wait(2500);
+    // A computer that can't draw it fast enough beside the sound has to give 3D up by itself, and soon. Then the sound is judged as ever.
+    if (await a.run(() => soul.app.live.pitch?.frames && soul.app.live.slow > 0.095)) { await a.until('3D to make way for the sound', () => soul.app.ui.flatPitch || soul.app.live.slow < 0.08); await wait(3000); }
+    console.log('  drawn in 3D:', await a.run(() => !!soul.app.live.pitch));
+  }
   await a.key('keyDown', 'KeyD', 'd', 68); const starting = Math.round(await a.run(() => window.stall)), gapsBefore = await gaps() - had, during = await listen(solid ? 15 : 8); await a.key('keyUp', 'KeyD', 'd', 68); console.log(`  football${solid ? ' in 3D' : ''}:`, JSON.stringify(during), 'longest pause while it opened:', starting, 'gaps while it opened:', gapsBefore);
   assert.equal(during.gaps, 0); 
   // Without a graphics card, opening anything in 3D holds the page up, the room as much as the pitch. So that is only written down here, not judged.
