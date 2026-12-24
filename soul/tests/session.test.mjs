@@ -43,7 +43,7 @@ function readWav(bytes) { const v = new DataView(bytes.buffer, bytes.byteOffset,
 
 before(async () => {
   soul = await createSoul({ folder, client: dist }); server = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`;
-  browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   app = new Companion(dist); a = await open(await app.start() + '?test', 'A');
 });
 after(async () => { app?.close(); await browser?.close(); await soul?.close(); rmSync(folder, { recursive: true, force: true }); });
@@ -83,14 +83,15 @@ for (const [quality, least] of [['full', 0.99], ['high', 0.97]]) test(`DAW sound
   await run(a, 'settings', { musicQuality: quality }); app.play(30); await run(a, 'sendDaw', { source: 1 });
   await until('hearing the song', b, () => Object.values(soul.app.levels).some(l => l.music > 0.02));
   if (quality === 'full') { await run(a, 'stopMusic'); await wait(300); await singAlong(); const late = await run(b, 'measure'); console.log(`  this browser hears itself ${(late * 1000).toFixed(1)} ms late`); await run(a, 'sendDaw', { source: 1 }); }
-  await wait(900); await run(b, 'record', { on: true }); await wait(2500); await run(b, 'record', { on: false });
+  // Gaps are counted while the take is made. Fetching it and finding its place keeps this computer busy enough to cause one of its own.
+  const gaps = () => b.evaluate(() => Math.max(...Object.values(soul.app.levels).map(l => l.gaps ?? 0)));
+  await wait(900); const before = await gaps(); await run(b, 'record', { on: true }); await wait(2500); await run(b, 'record', { on: false }); assert.equal(await gaps() - before, 0, 'no gaps in the take');
   const take = await until('the take', a, n => { const t = soul.core.state.desk?.files.filter(f => f.kind === 'take') ?? []; return t.length === n && t[0]; }, quality === 'full' ? 1 : 2);
   assert.ok(take.meta.startSeconds > 30 && take.meta.startSeconds < 45, `starts at ${take.meta.startSeconds}`); assert.equal(take.meta.bpm, 120); assert.ok(Math.abs(take.meta.startBeats - take.meta.startSeconds * 2) < 0.001);
   const bytes = await a.evaluate(async id => { const f = soul.core.state.desk.files.find(x => x.id === id), blob = await soul.app.fetchFile(f), all = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < all.length; i += 30000) s += String.fromCharCode(...all.subarray(i, i + 30000)); return btoa(s); }, take.id);
   const wav = readWav(new Uint8Array(Buffer.from(bytes, 'base64'))), place = placeOf(wav.sound, wav.stamp);
   console.log(`  ${quality}: ${place.off} samples off its place, match ${place.match.toFixed(4)}`);
   assert.ok(place.match > least, `match ${place.match}`); assert.ok(Math.abs(place.off) <= 48, `it’s ${place.off} samples from where it says`);
-  const gaps = await b.evaluate(() => Math.max(...Object.values(soul.app.levels).map(l => l.gaps ?? 0))); assert.equal(gaps, 0);
 });
 test('stopping stops at once, for the DAW and for everyone listening', async () => {
   await run(a, 'stopMusic'); assert.equal(await a.evaluate(() => soul.core.state.music.kind), null);
