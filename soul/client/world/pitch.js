@@ -15,8 +15,8 @@ addMove('kick', (p, t) => {
 });
 // Low, with one leg reaching for the ball.
 addMove('tackle', (p, t) => {
-  const k = rise(t, 0, 0.12) * (1 - rise(t, 0.3, 0.55)); p.shift(0, -0.24 * k, 0); p.turn('spine', 0.28 * k); p.turn('head', -0.25 * k);
-  p.turn('thighR', -1.15 * k, 0, -0.1 * k); p.turn('shinR', 0.35 * k); p.turn('footR', -0.2 * k); p.turn('thighL', -0.2 * k); p.turn('shinL', 1.25 * k); p.turn('armL', 0.4 * k, 0, 0.8 * k); p.turn('armR', -0.3 * k, 0, -0.8 * k); p.both('forearm', -0.5 * k);
+  const k = rise(t, 0, 0.12) * (1 - rise(t, 0.3, 0.55)); p.shift(0, -0.18 * k * k, 0); p.turn('spine', 0.28 * k); p.turn('head', -0.25 * k);
+  p.turn('thighR', -1.35 * k, 0, -0.1 * k); p.turn('shinR', 0.35 * k); p.turn('footR', -0.2 * k); p.turn('thighL', -0.75 * k); p.turn('shinL', 1.8 * k); p.turn('footL', -0.2 * k); p.turn('armL', 0.4 * k, 0, 0.8 * k); p.turn('armR', -0.3 * k, 0, -0.8 * k); p.both('forearm', -0.5 * k);
 });
 // Head down, hands on knees, for the side that let one in.
 addMove('beaten', (p, t) => { const b = sin(t * 2.6) * 0.02; p.shift(0, -0.06, -0.05); p.turn('spine', 0.42 + b); p.turn('chest', 0.28); p.turn('head', 0.2); p.both('thigh', -0.42, 0.05, 0.06); p.both('shin', 0.5); p.both('foot', -0.1); p.both('arm', -0.62, 0, 0.06); p.both('forearm', -0.25); });
@@ -91,13 +91,15 @@ export class Pitch {
   draw(now, dt, a, b, t, view, w, h) {
     this.make(now); const mix = (x, y) => x + (y - x) * t, ball = [mix(a.b[0], b.b[0]), mix(a.b[1], b.b[1])], holder = b.b[2], on = view.phase === 'on';
     // Somebody had the ball and now nobody does: they kicked it. The other side has it: it was taken.
-    if (on && this.holder !== undefined && holder !== this.holder) { const from = this.men[this.holder], to = this.men[holder]; if (holder < 0 && from?.c) from.c.play('kick', { once: 0.42, fade: 0.05 }); else if (from && to?.c && from.team !== to.team) to.c.play('tackle', { once: 0.5, fade: 0.06 }); } this.holder = on ? holder : undefined;
+    if (on && this.holder !== undefined && holder !== this.holder) { const from = this.men[this.holder], to = this.men[holder]; const act = (man, move, seconds) => { man.c.change(move, { once: seconds, fade: 0.05 }); man.acting = now + seconds * 1000 - 40; }; if (holder < 0 && from?.c) act(from, 'kick', 0.42); else if (from && to?.c && from.team !== to.team) act(to, 'tackle', 0.5); } this.holder = on ? holder : undefined;
     const goal = view.phase === 'goal' ? view.goals.at(-1) : null, over = view.phase === 'over' && view.score[0] !== view.score[1] ? { team: view.score[0] > view.score[1] ? 0 : 1 } : null, won = goal ?? over;
     this.men.forEach((man, i) => {
       const x = mix(a.m[i][0], b.m[i][0]), z = mix(a.m[i][1], b.m[i][1]), jump = hypot(x - man.x, z - man.z), speed = dt > 0 && jump < 1.5 ? jump / dt : 0; man.v += (speed - man.v) * (1 - exp(-dt * 10)); man.x = x; man.z = z;
       if (man.sign) man.sign.position.set(x, (man.c?.height ?? 1.8) + 0.5, z);
       if (!man.c) return; const c = man.c, turn = Math.atan2(sin(b.m[i][2] - c.group.rotation.y), cos(b.m[i][2] - c.group.rotation.y)); c.group.position.set(x, 0, z); c.group.rotation.y += turn * (1 - exp(-dt * 14));
-      if (won) c.change(won.team === man.team ? 'cheer' : 'beaten'); else if (man.v > 3.4) { c.change('run'); c.state.phase += dt * (6 + man.v * 1.25); } else if (man.v > 0.5) { c.change('walk'); c.state.phase += dt * (3 + man.v * 3); } else c.change(man.keeper || on ? 'ready' : 'idle');
+      if (won) c.change(won.team === man.team ? 'cheer' : 'beaten');
+      // A kick or a tackle has the whole body for its moment. Running on top would hide it.
+      else if (now < man.acting) c.state.phase += dt * 6; else if (man.v > 3.4) { c.change('run'); c.state.phase += dt * (6 + man.v * 1.25); } else if (man.v > 0.5) { c.change('walk'); c.state.phase += dt * (3 + man.v * 3); } else c.change(man.keeper || on ? 'ready' : 'idle');
       c.expression.smile = won ? won.team === man.team ? 1 : 0 : 0.35;
       // The lens is long, so people look nearer than they are.
       c.update(dt, this.camera.position.distanceTo(c.group.position) * 0.55);
