@@ -35,7 +35,9 @@ your ears. Press it for low latency, and slow machines step aside while you reco
 in Settings, Audio helps the most.
 
 MACHINES (KILN)
-Open Kiln (3). It lists 183 effects, 27 instruments and 11 note machines.
+Open Kiln (3). It lists over 1,200 machines: about 960 effects, 250 instruments and 11 note machines.
+Type in Search to find one by its name, what it does or who made it: "tape", "plate reverb", "bell".
+The menu under it shows one kind at a time, with how many there are. Rest the mouse on one to read about it.
 Double-click one to add it to the selected track, or drag it where you want it in the chain.
 You can also drag a machine onto a track, or below the tracks to start a new one.
 Sound runs left to right. Drag a machine by its name to move it. The light turns it off.
@@ -56,7 +58,7 @@ Machines: the whole chain the voice goes through, with every knob.
 To record several takes, turn the loop on (L) and record. Every round is kept as a take.
 
 GUITARS, KEYS AND DRUMS (STOMP)
-Open Stomp (5).
+Open Stomp (5). It has over 530 pedals, amps and instruments, found the same way as in Kiln.
 The board: the pedals, amps and instruments on the track. Click a footswitch to turn a pedal on or off.
    To play your own guitar, set the track's input, add pedals and an amp, and turn on Listen.
    Compass is the tuner. The amp has a panel of its own below.

@@ -23,6 +23,8 @@ public:
     ~MainView() override;
 
     void openProject (const juce::File& file);
+    /** Goes to a program, now or as soon as a song is open. */
+    void startIn (App);
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
@@ -103,6 +105,7 @@ private:
     Timeline& timeline = song.timeline;
     PluginWindows pluginWindows { context };
     bool open = false, sideShown = true, wasRecording = false;
+    std::optional<App> wanted;               // the program to open the next song in
 
     Fleet fleet;
     GlassWindow* window = nullptr;

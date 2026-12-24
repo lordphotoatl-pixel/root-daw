@@ -121,6 +121,7 @@ struct DeviceInfo
     juce::String look;                             // "pedal" or "amp", or empty for a rack plate
     std::uint32_t colour = 0;                      // of a pedal or amp
     juce::String surface;                          // what an instrument is played on in Stomp: "keys", "strings", "bass" or "pads"
+    juce::String origin;                           // the open-source project it comes from, or "Made for Root". Empty for the ones Root started with
     juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
     bool plugin = false, missing = false;          // someone else's, and not on this computer

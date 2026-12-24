@@ -268,11 +268,27 @@ void MainView::showStage (bool projectOpen)
         openWindows();
     else
         closeWindows();
+    if (open && wanted.has_value())
+        showApp (*std::exchange (wanted, {}));
     view.sendChangeMessage();
     if (projectOpen)
         grabKeyboardFocus();
     else if (isShowing())
         launcher.focusName();
+}
+
+void MainView::startIn (App app)
+{
+    if (auto* top = findParentComponentOfClass<GlassWindow>())
+    {
+        top->setMinimised (false);
+        top->toFront (true);
+    }
+    if (open)
+        return showApp (app);
+    wanted = app;
+    if (app != App::root)
+        showMessage ("Open a song or start a new one, and " + juce::String (lookOf (app).name) + " opens with it.");
 }
 
 void MainView::showApp (App app)

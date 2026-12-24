@@ -1,4 +1,5 @@
 #include "Sidebar.h"
+#include "Rack.h"
 #include "engine/Presets.h"
 
 namespace root
@@ -194,15 +195,11 @@ void Sidebar::showSounds (int group, juce::Component& near)
     };
     juce::PopupMenu menu;
     const bool canEdit = ! c.session.isRecording();
+    std::vector<const DeviceInfo*> those;
     for (const auto& info : deviceCatalogue())
         if (belongs (info))
-        {
-            juce::PopupMenu::Item item (info.name);
-            item.shortcutKeyDescription = info.category;
-            item.isEnabled = canEdit;
-            item.action = [this, &info] { addSound (info); };
-            menu.addItem (std::move (item));
-        }
+            those.push_back (&info);
+    addMachinesTo (menu, those, [this] (const DeviceInfo& info) { addSound (info); }, canEdit);
 
     const auto chains = Presets::listChains();
     bool titled = false;
