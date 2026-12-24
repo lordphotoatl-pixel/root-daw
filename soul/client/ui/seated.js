@@ -29,7 +29,7 @@ export function seatedPanel(app, table, flat) {
     h('div', { class: 'space', key: 'space' }, getting ? h('div', { class: 'getready', key: 'ready' }, list) : inside(flat, has('summary')).map(x => ({ ...x, props: { ...x.props, class: 'summary board' } }))),
     !getting && h('div', { class: 'bottomline', key: 'bottom' }, keep, h('div', { class: 'unseen', key: 'mine', 'aria-label': 'Your cards' }, at('mine')), at('moves')));
 }
-seatedPanel.buttons = app => { const quiet = localStorage.getItem(QUIET) === 'yes', top = app.tabletop; return h('span', { class: 'row', key: 'views' }, h('button', { class: 'button small', key: 'over', title: 'C', onClick: () => { top?.key({ code: 'KeyC' }); } }, top?.over ? 'Your own eyes' : 'See the table'), h('button', { class: 'button small', key: 'straight', title: 'Drag to look around, scroll to look closer', onClick: () => top?.straight() }, 'Look ahead'), h('button', { class: `quiet ${quiet ? '' : 'on'}`, key: 'sound', title: quiet ? 'Table sounds are off' : 'Table sounds are on', 'aria-label': 'Table sounds', 'aria-pressed': !quiet, onClick: () => { localStorage.setItem(QUIET, quiet ? 'no' : 'yes'); app.change(); } }, icon(quiet ? 'micoff' : 'sound'))); };
+seatedPanel.buttons = app => { const quiet = localStorage.getItem(QUIET) === 'yes', top = app.tabletop; return h('span', { class: 'row', key: 'views' }, h('button', { class: 'button small', key: 'over', title: 'C', onClick: () => { top?.key({ code: 'KeyC' }); } }, top?.over ? 'Your own eyes' : 'See the table'), h('button', { class: 'button small', key: 'straight', title: 'Drag to look around, scroll to look closer', onClick: () => top?.straight() }, 'Look ahead'), h('button', { class: `quiet ${quiet ? '' : 'on'}`, key: 'sound', title: quiet ? 'Table sounds are off' : 'Table sounds are on', 'aria-label': 'Table sounds', 'aria-pressed': !quiet, onClick: () => { localStorage.setItem(QUIET, localStorage.getItem(QUIET) === 'yes' ? 'no' : 'yes'); app.change(); } }, icon(quiet ? 'micoff' : 'sound'))); };
 
 /** What the table asks the page. */
 export const touchOf = app => { const of = tap => { const [what, ...rest] = (tap ?? '').split(':'); return [app.ui.touch?.[what], rest.join(':')]; };
@@ -37,6 +37,9 @@ export const touchOf = app => { const of = tap => { const [what, ...rest] = (tap
     // Nothing of the table ends up in a recording.
     quiet: () => !!app.state.record?.on || localStorage.getItem(QUIET) === 'yes' }; };
 export function hearTable(app) {
-  const top = app.tabletop, table = app.state.games?.table; if (!top || !table || top.of !== table.id) return;
-  app.world.rate = app.state.music.kind || app.state.record.on ? 30 : undefined; top.hear(table.view, sitting(app, table), app.room?.people ?? [], app.ui.touch?.lifted ?? []);
+  const top = app.tabletop, table = app.state.games?.table; if (!app.world) return;
+  // While music passes through this page, the table is drawn less often, and always at the same size: on a computer without a graphics card, changing the size holds the page up for a third of a second.
+  const busy = !!top && !!(app.state.music?.kind || app.state.record?.on); app.world.rate = busy ? 30 : undefined; app.world.adapt = busy ? false : undefined;
+  if (!top || !table || top.of !== table.id) return;
+  top.hear(table.view, sitting(app, table), app.room?.people ?? [], app.ui.touch?.lifted ?? []);
 }

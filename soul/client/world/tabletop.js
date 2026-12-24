@@ -91,7 +91,7 @@ export class Tabletop {
     this.origin = V(best.x, 0, best.z); this.dim();
   }
   /** Lamps made to light a whole table from afar are too much for cards held under your eyes, and some have a bar hanging in their way. */
-  dim() { this.dimmed = this.world.room.lights.filter(l => l.isSpotLight && hypot(l.target.position.x - this.origin.x, l.target.position.z - this.origin.z) < 1.4).map(l => { const was = [l.intensity, l.position.clone(), l.angle, l.target.position.clone()]; l.intensity *= 0.36 * (1.52 / (l.position.y - TOP)) ** 1.7; l.position.set(this.origin.x, 2.28, this.origin.z); l.target.position.copy(this.origin); l.angle = 1.08; return () => { [l.intensity, , l.angle] = was; l.position.copy(was[1]); l.target.position.copy(was[3]); }; }); }
+  dim() { this.dimmed = this.world.room.lights.filter(l => l.isSpotLight && hypot(l.target.position.x - this.origin.x, l.target.position.z - this.origin.z) < 1.4).map(l => { const was = [l.intensity, l.position.clone(), l.angle, l.target.position.clone()]; const high = ['poker', 'blackjack'].includes(this.game) ? 2.28 : l.position.y; l.intensity *= 0.36 * ((high - TOP) / (l.position.y - TOP)) ** 1.7; l.position.set(this.origin.x, high, this.origin.z); l.target.position.copy(this.origin); l.angle = 1.08; return () => { [l.intensity, , l.angle] = was; l.position.copy(was[1]); l.target.position.copy(was[3]); }; }); }
   mine(s) { return s.i === this.you; }
   distance(s) { return this.mine(s) && !this.over ? 0.5 : max(this.world.qualityName === 'high' ? 0 : 3, this.world.camera.position.distanceTo(s.character.group.position)); }
 
@@ -201,12 +201,12 @@ export class Tabletop {
     this.bumps = this.bumps.filter(b => time - b.t < 0.2); for (const s of this.sitters.values()) s.step(dt, this.ui.voice(this.people?.[s.i]?.id));
     this.shake *= exp(-dt * 11); this.look(camera, dt); this.showPlates(camera);
   }
-  /** A dealer isn't opposite everybody, so looking ahead at such a table means looking between the middle and the dealer. */
-  get home() { const { ring } = this; if (!ring.dealer) return 0; const to = ring.at(ring.n, 0.3).sub(ring.at(ring.me, ring.out)), a = Math.atan2(-to.x, -to.z) - ring.angle(ring.me); return Math.atan2(sin(a), cos(a)); }
+  /** Looking ahead means looking between the middle and whoever is there: a dealer isn't opposite everybody, and two at a table for six sit side by side. */
+  get home() { const { ring } = this, others = ring.dealer ? [ring.n] : (this.people ?? []).flatMap((s, i) => s && i !== ring.me ? [i] : []); if (!others.length) return 0; const to = others.reduce((p, i) => p.add(ring.at(i, 0.3).setY(0).divideScalar(others.length)), V()).sub(ring.at(ring.me, ring.out).setY(0)), a = Math.atan2(-to.x, -to.z) - ring.angle(ring.me); return Math.atan2(sin(a), cos(a)); }
   look(c, dt) {
     const w = this.ring.ways(this.ring.me), o = this.origin, me = this.sitters.get(this.you), over = this.over || this.you < 0, lean = over ? 0 : me?.lean ?? 0, eye = over ? this.ring.at(this.ring.me, this.you < 0 ? this.ring.out + 0.5 : 0.5, 0, this.you < 0 ? 1 : 1.16) : this.ring.at(this.ring.me, this.ring.out + 0.02 - lean * 0.1, 0, EYE - TOP + 0.03 - lean * 0.03); eye.add(o);
     this.eye ??= eye.clone(); this.eye.lerp(eye, 1 - exp(-dt * 8)); if (this.covers === undefined || this.time - this.covers.t > 0.3) this.covers = { t: this.time, n: over ? 0 : clamp(this.ui.covers() - 0.06, 0, 0.3), now: this.covers?.now ?? 0 }; this.covers.now += (this.covers.n - this.covers.now) * (1 - exp(-dt * 6));
-    const yaw = this.ring.angle(this.ring.me) + this.yaw + (over ? 0 : this.home), pitch = clamp(this.pitch + this.covers.now * c.fov * PI / 180 + (this.you < 0 ? 0.2 : over ? 0.78 : 0), -0.7, 1.5), fov = clamp(clamp(2 * Math.atan(0.93 / c.aspect) * 180 / PI, 58, 80) * this.zoom, 26, 88); if (abs(c.fov - fov) > 0.05) { c.fov += (fov - c.fov) * (1 - exp(-dt * 10)); c.updateProjectionMatrix(); }
+    const yaw = this.ring.angle(this.ring.me) + this.yaw + (over ? 0 : this.turned = (this.turned ?? this.home) + (this.home - (this.turned ?? this.home)) * (1 - exp(-dt * 4))), pitch = clamp(this.pitch + this.covers.now * c.fov * PI / 180 + (this.you < 0 ? 0.2 : over ? 0.78 : 0), -0.7, 1.5), fov = clamp(clamp(2 * Math.atan(0.93 / c.aspect) * 180 / PI, 58, 80) * this.zoom, 26, 88); if (abs(c.fov - fov) > 0.05) { c.fov += (fov - c.fov) * (1 - exp(-dt * 10)); c.updateProjectionMatrix(); }
     c.position.copy(this.eye); if (!this.still) c.position.y -= sin(this.time * 70) * this.shake * 0.006; c.lookAt(V(-sin(yaw) * cos(pitch), -sin(pitch), -cos(yaw) * cos(pitch)).add(c.position));
   }
   /** Names lie at the table's edge, in front of whoever they belong to. They're part of the page, so they stay sharp and can be read aloud. */
