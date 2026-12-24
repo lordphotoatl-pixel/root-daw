@@ -143,6 +143,7 @@ public:
     DevicePanel (Context context, const DeviceState& state, const DeviceInfo& deviceInfo, Size panelSize)
         : deviceId (state.id), info (deviceInfo), c (context), size (panelSize), style (makeStyle (deviceInfo)), stepRow (style.accent, deviceInfo.stepNames)
     {
+        setName (info.name);
         for (size_t i = 0; i < info.params.size() && ! info.plugin; ++i)
         {
             auto knob = std::make_unique<Knob> (info.params[i], style.accent);
@@ -1610,10 +1611,12 @@ void Feature::resized()
         panel->setBounds (getLocalBounds());
     if (buttons.empty())
         return;
-    const int width = juce::jmin (150, (getWidth() - 20) / (int) buttons.size());
-    auto row = getLocalBounds().withSizeKeepingCentre (width * (int) buttons.size(), 32).translated (0, 24);
-    for (auto& button : buttons)
-        button->setBounds (row.removeFromLeft (width).reduced (4, 0));
+    // In one row, or in two where the names wouldn't fit.
+    const int count = (int) buttons.size(), rows = (getWidth() - 20) / count < 104 && count > 2 ? 2 : 1, across = (count + rows - 1) / rows;
+    const int width = juce::jmin (150, (getWidth() - 20) / across);
+    const auto all = getLocalBounds().withSizeKeepingCentre (width * across, 32).translated (0, 24);
+    for (int i = 0; i < count; ++i)
+        buttons[(size_t) i]->setBounds (all.withWidth (width).translated ((i % across) * width, (i / across) * 40).reduced (4, 0));
 }
 
 } // namespace root

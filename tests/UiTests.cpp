@@ -1,6 +1,8 @@
 #include "Testing.h"
 #include "Hand.h"
 #include "devices/Plugins.h"
+#include "devices/Mastering.h"
+#include "engine/MixCheck.h"
 #include "engine/Presets.h"
 #include "ui/Controls.h"
 #include "ui/Dialogs.h"
@@ -39,6 +41,7 @@ struct UiProbe
     static void showSide (MainView& v)               { if (! v.sideShown) { v.sideShown = true; v.resized(); } }
     static juce::String message (MainView& v)        { return v.message.isVisible() ? v.message.getText() : juce::String(); }
     static void hideMessage (MainView& v)            { v.message.setVisible (false); }
+    static void close (MainView& v)                  { v.showStage (false); }
     static void typed (MainView& v)                  { v.typist.releaseAll(); v.octaves.clear(); v.shownInstrument = 0; v.endNudge(); for (auto* view : views (v)) view->controls.clear(); }
     static std::vector<GlassView*> views (MainView& v)
     {
@@ -444,13 +447,13 @@ public:
     /** What nobody should press while testing: they open other programs, or the system's own file dialogs. */
     static bool isOutside (const juce::String& name)
     {
-        for (const auto* text : { "Show the project's folder", "Show the presets folder", "Read the licence", "Change folder", "Open a project", "Add a folder", "Choose a folder" })
+        for (const auto* text : { "Show the project's folder", "Show the presets folder", "Read the licence", "Change folder", "Open a project", "Add a folder", "Choose a folder", "Choose a place", "Choose a song", "Pick a finished song" })
             if (name.containsIgnoreCase (text))
                 return true;
         return false;
     }
 
-    void visit (const juce::String& name, std::function<void()> openIt)
+    void visit (const juce::String& name, std::function<void()> openIt, int every = 1)
     {
         const auto started = juce::Time::getMillisecondCounter();
         screen = name;
@@ -458,11 +461,13 @@ public:
         reset();
         checkLayout (name);
         const auto parts = collect();
-        int pressed = 0;
+        int pressed = 0, turn = 0;
         static const auto justOne = juce::SystemStats::getEnvironmentVariable ("ROOT_UI_PART", {});
         for (const auto& part : parts)
         {
             if (justOne.isNotEmpty() && ! part.what.contains (justOne))
+                continue;
+            if (turn++ % every != 0)
                 continue;
             const auto key = part.what + "@" + name;
             if (! done.insert (part.place + key).second)
@@ -580,6 +585,15 @@ public:
         Hand::wait (50);
     }
 
+    /** For the jobs: opens a screen with everything as it was at first, and does that again. */
+    void begin (const juce::String& name, std::function<void()> openIt)
+    {
+        screen = name;
+        open = std::move (openIt);
+        reset();
+    }
+    void again()    { reset(); }
+
     std::vector<juce::Component*> menus()
     {
         std::vector<juce::Component*> all;
@@ -692,6 +706,7 @@ private:
     }
 
     //==========================================================================
+public:
     /** A place where the mouse really lands on it, on the screen. */
     std::optional<juce::Point<int>> placeOn (juce::Component& c)
     {
@@ -714,6 +729,7 @@ private:
         return {};
     }
 
+private:
     /** Everything that could change when something's pressed, as text. */
     juce::String look()
     {
@@ -871,7 +887,7 @@ private:
             else
             {
                 const auto came = outcome (before, json);
-                rig.say ("    clicked:" + came + (c.isEnabled() ? "" : " (it's greyed out)"));
+                rig.say ("    clicked:" + came + (safe == nullptr || safe->isEnabled() ? "" : " (it's greyed out)"));
                 checkUndo (what, json);
             }
         }
@@ -887,7 +903,7 @@ private:
             else if (const auto came = outcome (before, json); came != " NOTHING")
                 rig.say ("    right-clicked:" + came);
         }
-        if (! isControl (*part.top) && safe != nullptr && ! dynamic_cast<juce::Slider*> (safe.getComponent()))
+        if (safe != nullptr && ! dynamic_cast<juce::Slider*> (safe.getComponent()))
         {
             rig.hand.wheel (-1);
             rig.hand.wheel (1);
@@ -1049,6 +1065,694 @@ private:
     std::set<juce::String> done, usedItems;
 };
 
+
+//==============================================================================
+/** Whole pieces of work, done with the mouse and the keyboard, and what should have come of them. */
+class Jobs
+{
+public:
+    Jobs (Rig& r, Walker& w) : rig (r), walker (w), view (r.view()) {}
+
+    void begin (const juce::String& name, std::function<void()> open)
+    {
+        job = name;
+        walker.begin (name, std::move (open));
+    }
+    bool want (bool good, const juce::String& what)
+    {
+        rig.say ("  " + job + ": " + what + (good ? ": yes" : ": NO"));
+        return rig.expect (good, job + ": " + what);
+    }
+    template <typename Condition> bool until (Condition&& condition, int milliseconds = 5000)
+    {
+        for (int i = 0; i < milliseconds / 20 && ! condition(); ++i)
+            Hand::wait (20);
+        return condition();
+    }
+    juce::Component* named (const juce::String& type, juce::Component* on = nullptr)
+    {
+        juce::Component* found = nullptr;
+        for (auto* top : on != nullptr ? std::vector<juce::Component*> { on } : desktopWindows())
+            forEach (*top, [&] (juce::Component& c) { if (found == nullptr && c.isShowing() && typeOf (c) == type) found = &c; });
+        return found;
+    }
+    juce::Button* button (const juce::String& text, juce::Component* on = nullptr)
+    {
+        for (auto* top : on != nullptr ? std::vector<juce::Component*> { on } : desktopWindows())
+            if (auto* b = findIn<juce::Button> (*top, [&] (juce::Button& x) { return x.isShowing() && (x.getButtonText() == text || x.getTooltip().startsWith (text)); }))
+                return b;
+        return nullptr;
+    }
+    bool press (const juce::String& text, juce::Component* on = nullptr)
+    {
+        auto* b = button (text, on);
+        if (! want (b != nullptr, "there's a button \"" + text + "\""))
+            return false;
+        rig.hand.click (b->getScreenBounds().getCentre());
+        Hand::wait (60);
+        return true;
+    }
+    /** Where a moment on a track is, on the screen. */
+    juce::Point<int> placeOf (const char* track, double seconds, float down = 0.6f)
+    {
+        auto* lanes = named ("Timeline::Lanes");
+        int y = 0;
+        for (const auto& t : rig.project().tracks)
+        {
+            if (t.name == track)
+                break;
+            y += Timeline::kTrackHeight + (rig.state().isShowingAutomation (t.id) ? Timeline::kLaneHeight * juce::jmax (1, (int) t.automation.size()) : 0);
+        }
+        return lanes->localPointToGlobal (juce::Point<int> (juce::roundToInt ((seconds - rig.state().scrollSeconds) * rig.state().pixelsPerSecond), y - rig.state().scrollY + juce::roundToInt (down * Timeline::kTrackHeight)));
+    }
+    const Track& track (const char* name)    { return *rig.project().findTrack (rig.trackId (name)); }
+    double seconds()                         { return UiProbe::context (view).playheadSeconds(); }
+    void select (const char* name, bool withClip = false)
+    {
+        const int id = juce::String (name) == "master" ? (int) Project::kMaster : rig.trackId (name);
+        const auto* t = rig.project().findTrack (id);
+        rig.state().select (id, withClip && t != nullptr && ! t->clips.empty() ? t->clips[0].id : 0);
+        Hand::wait (30);
+    }
+    void root (int dock)    { UiProbe::putAllBack (view); UiProbe::show (view, App::root); UiProbe::song (view).showDock (dock); rig.state().automationShown.clear(); }
+
+    //==========================================================================
+    void timeline()
+    {
+        begin ("Clips", [this] { root (0); });
+        const auto& clip = [this] () -> const Clip& { return track ("Voice").clips[0]; };
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Voice", 5.0));
+        want (near (clip().start, 2.0, 0.01), "a clip moves with the mouse, onto the grid (" + juce::String (clip().start) + ")");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (near (clip().start, 0.0, 0.001), "Ctrl+Z puts it back");
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Guitar", 9.5));
+        want (track ("Voice").clips.empty() && track ("Guitar").clips.size() == 2, "a clip goes to another track");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.drag (placeOf ("Voice", 5.98), placeOf ("Voice", 4.0));
+        want (near (clip().length, 4.0, 0.06), "its end can be dragged (" + juce::String (clip().length) + ")");
+        rig.hand.drag (placeOf ("Voice", 0.02), placeOf ("Voice", 1.02));
+        want (near (clip().start, 1.0, 0.06) && near (clip().offset, 1.0, 0.06), "its start can be dragged (" + juce::String (clip().start) + ")");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        const double fade = clip().fadeIn;
+        rig.hand.drag (placeOf ("Voice", fade + 5.0 / 60.0, 0.16f), placeOf ("Voice", fade + 1.0, 0.16f));
+        want (clip().fadeIn > fade + 0.4, "the fade can be dragged (" + juce::String (clip().fadeIn) + ")");
+        walker.again();
+
+        rig.hand.click (placeOf ("Voice", 7.0));
+        rig.hand.click (placeOf ("Voice", 3.0));
+        want (rig.state().selectedClip == clip().id, "a click selects a clip");
+        rig.engine().seek ((juce::int64) (3.0 * rig.engine().getSampleRate()));
+        Hand::wait (60);
+        rig.hand.key ('s');
+        want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, 3.0, 0.01), "S cuts it at the playhead");
+        rig.hand.key (juce::KeyPress::deleteKey);
+        want (track ("Voice").clips.size() == 1, "Delete takes a clip out");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
+        want (rig.state().selectedClips.size() == 5, "Ctrl+A selects them all (" + juce::String ((int) rig.state().selectedClips.size()) + ")");
+        walker.again();
+        rig.hand.click (placeOf ("Voice", 3.0));
+        rig.hand.key ('c', juce::ModifierKeys::ctrlModifier);
+        rig.engine().seek ((juce::int64) (8.0 * rig.engine().getSampleRate()));
+        Hand::wait (60);
+        rig.hand.key ('v', juce::ModifierKeys::ctrlModifier);
+        want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, 8.0, 0.02), "copying and pasting puts it at the playhead");
+        rig.hand.key ('d', juce::ModifierKeys::ctrlModifier);
+        want (track ("Voice").clips.size() == 3, "Ctrl+D duplicates it");
+        rig.hand.key ('x', juce::ModifierKeys::ctrlModifier);
+        want (track ("Voice").clips.size() == 2, "Ctrl+X cuts it");
+        walker.again();
+        rig.hand.doubleClick (placeOf ("Keys", 3.0));
+        want (UiProbe::song (view).getDock() == 1, "a double click opens the notes");
+
+        begin ("The ruler", [this] { root (0); });
+        auto* ruler = named ("Timeline::Ruler");
+        const auto on = [&] (double t, int y) { return ruler->localPointToGlobal (juce::Point<int> (juce::roundToInt (t * rig.state().pixelsPerSecond), y)); };
+        rig.hand.drag (on (1.0, 7), on (6.0, 7));
+        want (rig.project().loopOn && near (rig.project().loopStart, 1.0, 0.02) && near (rig.project().loopEnd, 6.0, 0.02), "dragging along the top sets the loop");
+        rig.hand.click (on (5.0, 48));
+        want (near (seconds(), 5.0, 0.3), "a click along the bottom moves the playhead (" + juce::String (seconds()) + ")");
+        rig.hand.drag (on (4.0, 23).translated (6, 0), on (7.0, 23).translated (6, 0));
+        want (near (rig.project().markers.back().time, 7.0, 0.3), "a marker can be dragged (" + juce::String (rig.project().markers.back().time) + ")");
+        rig.hand.doubleClick (on (9.0, 23));
+        want (rig.project().markers.size() == 3, "a double click adds a marker");
+        const double zoom = rig.state().pixelsPerSecond;
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.hold (juce::ModifierKeys::ctrlModifier);
+        rig.hand.wheel (2);
+        rig.hand.letGoOf (juce::ModifierKeys::ctrlModifier);
+        want (rig.state().pixelsPerSecond > zoom * 1.05, "Ctrl and the wheel zooms");
+
+        begin ("Automation", [this] { root (0); rig.state().automationShown = { rig.trackId ("Voice") }; });
+        const auto* lane = track ("Voice").automation.data();
+        const size_t points = lane->points.size();
+        const auto laneAt = [&] (double t, float down) { return placeOf ("Voice", t, 1.0f + down * (float) Timeline::kLaneHeight / (float) Timeline::kTrackHeight); };
+        rig.hand.click (laneAt (5.5, 0.6f));
+        if (track ("Voice").automation[0].points.size() == points)
+            rig.hand.doubleClick (laneAt (5.5, 0.6f));
+        want (track ("Voice").automation[0].points.size() == points + 1, "the mouse adds a point");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (track ("Voice").automation[0].points.size() == points, "and Ctrl+Z takes it away");
+
+        begin ("Dragging a sound in", [this] { root (0); });
+        juce::Component* row = nullptr;
+        forEach (view, [&] (juce::Component& c) { if (row == nullptr && c.isShowing() && typeOf (c).contains ("Browser")) row = &c; });
+        want (row != nullptr, "the files are listed");
+    }
+
+    void notes()
+    {
+        begin ("Drawing notes", [this] { root (1); select ("Keys", true); });
+        auto* roll = named ("NoteEditor::Roll");
+        if (! want (roll != nullptr, "the notes are shown"))
+            return;
+        const auto clipNotes = [this] () -> const std::vector<Note>& { return track ("Keys").clips[0].notes; };
+        const auto count = clipNotes().size();
+        // An empty spot
+        const auto middle = roll->getScreenBounds();
+        juce::Point<int> spot;
+        for (int x = 80; x < roll->getWidth() - 60 && clipNotes().size() == count; x += 33)
+        {
+            spot = middle.getTopLeft().translated (x, 26);
+            rig.hand.click (spot);
+        }
+        want (clipNotes().size() == count + 1, "a click draws a note");
+        const auto drawn = clipNotes().back();
+        rig.hand.drag (spot.translated (0, 0), spot.translated (0, 40));
+        want (clipNotes().size() == count + 1 && clipNotes().back().pitch != drawn.pitch, "it can be dragged to another pitch");
+        rig.hand.key (juce::KeyPress::upKey);
+        rig.hand.key (juce::KeyPress::rightKey);
+        want (clipNotes().back().start > drawn.start, "the arrows move it");
+        rig.hand.key (juce::KeyPress::deleteKey);
+        want (clipNotes().size() == count, "Delete takes it out");
+        rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('c', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('d', juce::ModifierKeys::ctrlModifier);
+        want (clipNotes().size() > count, "Ctrl+D doubles them");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('q');
+        want (clipNotes().size() == count, "Q keeps every note");
+    }
+
+    void pitch()
+    {
+        begin ("Pitch", [this] { UiProbe::show (view, App::echo); select ("Voice", true); });
+        auto* sheet = named ("PitchEditor::Sheet");
+        if (! want (sheet != nullptr, "the melody is shown"))
+            return;
+        want (until ([this] { return button ("Correct") != nullptr && button ("Correct")->isEnabled(); }, 15000), "it finds what was sung");
+        const auto before = rig.json();
+        press ("Correct");
+        want (rig.json() != before, "Correct changes it");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (rig.json() == before, "and Ctrl+Z puts it back");
+        // Somewhere on one of the notes: they light up the pointer's row
+        bool moved = false;
+        for (int y = 20; y < sheet->getHeight() - 10 && ! moved; y += 9)
+        {
+            const auto at = sheet->localPointToGlobal (juce::Point<int> (sheet->getWidth() / 3, y));
+            rig.hand.drag (at, at.translated (0, 30));
+            moved = rig.json() != before;
+        }
+        want (moved, "a note can be dragged to another pitch");
+    }
+
+    void record()
+    {
+        begin ("Recording", [this] { root (0); select ("Guitar"); });
+        rig.hand.key ('t', juce::ModifierKeys::ctrlModifier);
+        const int id = rig.project().tracks.back().id;
+        rig.state().select (id, 0);
+        Hand::wait (50);
+        if (! rig.project().findTrack (id)->armed)
+            rig.hand.key ('r', juce::ModifierKeys::shiftModifier);
+        want (rig.project().findTrack (id)->armed, "Shift+R arms the track");
+        rig.hand.key ('r');
+        want (until ([this] { return rig.session().isRecording(); }), "R starts recording");
+        Hand::wait (4500);
+        want (seconds() > 1.0, "the playhead moves (" + juce::String (seconds()) + ")");
+        rig.hand.key (juce::KeyPress::spaceKey);
+        want (until ([this] { return ! rig.session().isRecording() && ! rig.session().isLoading(); }), "Space ends it");
+        Hand::wait (300);
+        const auto& clips = rig.project().findTrack (id)->clips;
+        if (want (clips.size() == 1 && clips[0].length > 1.0, "there's a clip as long as the recording"))
+        {
+            const auto data = rig.session().getAudio (clips[0].file);
+            want (data != nullptr && data->buffer.getMagnitude (0, data->buffer.getNumSamples()) > 0.1f, "with the voice in it");
+            want (clips[0].file.existsAsFile(), "and it's on the disk");
+        }
+        want (! rig.engine().isPlaying(), "it's standing still");
+        want (rig.session().save().wasOk(), "it can be saved");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (rig.project().findTrack (id) == nullptr || rig.project().findTrack (id)->clips.empty(), "Ctrl+Z takes the recording out of the song");
+        for (int i = 0; i < 10 && rig.project().tracks.size() > 6; ++i)
+            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+    }
+
+    void mastering()
+    {
+        begin ("Mastering", [this] { root (2); });
+        want (rig.state().selectedTrack == Project::kMaster, "the Mix Bus is chosen");
+        const auto machine = [this] () -> const DeviceState*
+        {
+            for (const auto& d : rig.project().masterDevices)
+                if (d.type == "root.master")
+                    return &d;
+            return nullptr;
+        };
+        auto* page = named ("MasterView");
+        if (! want (page != nullptr, "the page is shown"))
+            return;
+        const auto loud = [this]
+        {
+            Profiler profiler (rig.engine().getSampleRate());
+            juce::String error;
+            const auto file = rig.folder.getChildFile ("mastered.wav");
+            ExportSettings settings { file, 0.0, rig.project().getLength() };
+            const auto mix = buildMix (rig.project(), rig.session().getPool(), rig.engine().getSampleRate());
+            const auto result = exportMix (mix, rig.engine().getSampleRate(), settings, [] (double) { return true; });
+            file.deleteFile();
+            return result;
+        };
+        const auto listened = [&] { return until ([&] { return button ("Measure", page) != nullptr; }, 60000); };
+        for (const auto& [style, target] : { std::pair ("Hip hop", -9.0), std::pair ("Acoustic", -16.0), std::pair ("Podcast", -16.0) })
+        {
+            press (style, page);
+            Hand::wait (100);
+            want (listened() && machine() != nullptr, juce::String (style) + " gets there");
+            const auto result = loud();
+            rig.say ("    " + juce::String (style) + ": " + juce::String (result.loudness, 2) + " LUFS, " + juce::String (result.truePeakDb, 2) + " dB");
+            want (near (result.loudness, target, 2.6) && result.truePeakDb < -0.8f, juce::String (style) + " is about as loud as it should be, and under the ceiling (" + juce::String (result.loudness, 1) + " LUFS, " + juce::String (result.truePeakDb, 1) + " dB)");
+        }
+        if (machine() == nullptr)
+            return;
+        // The handles in the picture
+        juce::Component* body = nullptr;
+        const auto handle = [&] (const char* name) { body = nullptr; forEach (*page, [&] (juce::Component& c) { if (c.getTitle() == name && typeOf (c).contains ("Handle")) body = &c; }); return body; };
+        if (want (handle ("Body") != nullptr, "the EQ has a handle for the body"))
+        {
+            auto was = machine()->values;
+            const auto at = body->getScreenBounds().getCentre();
+            rig.hand.drag (at, at.translated (60, -30));
+            want (machine()->values[4] > was[4] && machine()->values[5] > was[5], "dragging it changes how much and where");
+            was = machine()->values;
+            rig.hand.wheel (2);
+            want (std::abs (machine()->values[6] - was[6]) > 0.001f, "the wheel changes how wide it is");
+            rig.hand.doubleClick (body->getScreenBounds().getCentre());
+            want (near (get (mastering::bodyGain, machine()->values[5]), 0.0, 0.01), "a double click resets it");
+        }
+        // Another song to compare with
+        const auto other = rig.folder.getChildFile ("Somebody else.wav");
+        writeWav (other, sine (330.0, 48000.0, 20.0, 0.5f, 2), 48000.0);
+        rig.session().setReference (other);
+        want (until ([this] { return ! rig.session().isLoading() && rig.session().getReference() != nullptr; }), "another song comes in");
+        until ([&] { return button ("The other", page) != nullptr && button ("The other", page)->isEnabled(); });
+        Hand::wait (600);
+        walker.checkLayout ("Mastering with another song");
+        press ("The other", page);
+        want (rig.engine().hearReference, "the other song is heard");
+        rig.hand.key (juce::KeyPress::spaceKey);
+        Hand::wait (500);
+        const auto mine = rig.session().getReference();
+        want (rig.engine().referencePosition.load() > 1000, "and it plays");
+        want (rig.engine().referenceGain.load() < 1.0f, "turned to match the song (" + juce::String (juce::Decibels::gainToDecibels (rig.engine().referenceGain.load()), 1) + " dB)");
+        if (auto* wave = named ("MasterView::Wave", page))
+        {
+            rig.hand.click (wave->getScreenBounds().getCentre());
+            want (rig.engine().referencePosition.load() > mine->buffer.getNumSamples() * 2 / 5, "a click on its picture goes there");
+        }
+        else
+            want (false, "its picture is shown");
+        press ("Your song", page);
+        want (! rig.engine().hearReference, "and back to the song");
+        press ("The other", page);
+        rig.hand.key ('1');
+        want (! rig.engine().hearReference, "leaving the page goes back to the song");
+        rig.session().stopTransport();
+        rig.session().setReference ({});
+        Hand::wait (60);
+    }
+
+    void machinesByMouse()
+    {
+        begin ("Machines by mouse", [this] { UiProbe::show (view, App::kiln); select ("Guitar"); });
+        auto* list = findIn<juce::ListBox> (view, [] (juce::ListBox& l) { return l.isShowing(); });
+        if (! want (list != nullptr, "the machines are listed"))
+            return;
+        const auto count = track ("Guitar").devices.size();
+        const auto rowAt = list->getScreenBounds().getTopLeft().translated (60, 20);
+        rig.hand.doubleClick (rowAt);
+        Hand::wait (80);
+        want (track ("Guitar").devices.size() == count + 1, "a double click adds a machine");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        juce::Component* rack = named ("Rack::Content");
+        if (want (rack != nullptr, "the chain is shown"))
+        {
+            auto to = rack->getScreenBounds().getIntersection (rack->getParentComponent()->getScreenBounds());
+            rig.hand.drag (rowAt, to.getCentre(), Hand::left, 14);
+            Hand::wait (120);
+            want (track ("Guitar").devices.size() == count + 1, "it can be dragged into the chain");
+        }
+    }
+
+    void magnets()
+    {
+        begin ("Separate windows", [this] { UiProbe::putAllBack (view); UiProbe::show (view, App::root); });
+        UiProbe::takeAllOut (view);
+        Hand::wait (500);
+        auto* kiln = UiProbe::apart (view, App::kiln);
+        auto* echo = UiProbe::apart (view, App::echo);
+        auto* stomp = UiProbe::apart (view, App::stomp);
+        if (! want (kiln != nullptr && echo != nullptr && stomp != nullptr, "all three come out"))
+            return;
+        const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        for (juce::Component* w : { (juce::Component*) rig.window.get(), (juce::Component*) kiln, (juce::Component*) echo, (juce::Component*) stomp })
+            want (screen.expanded (2).contains (w->getScreenBounds()), w->getName() + " is on the screen " + w->getScreenBounds().toString());
+        want (! rig.window->getScreenBounds().reduced (3).intersects (kiln->getScreenBounds()) && ! kiln->getScreenBounds().reduced (3).intersects (stomp->getScreenBounds()), "none lies over another");
+        walker.checkLayout ("Separate windows");
+        for (auto* w : { kiln, echo, stomp })
+        {
+            // Its own bar, by the empty part of it
+            const auto from = w->getScreenBounds().getTopLeft().translated (w->getWidth() / 4, 22);
+            const auto was = w->getScreenBounds(), before = rig.window->getScreenBounds();
+            rig.hand.drag (from, from.translated (-40, 26), Hand::left, 10);
+            Hand::wait (150);
+            want (w->getScreenBounds() != was || rig.window->getScreenBounds() != before, w->getName() + " can be moved by its bar");
+        }
+        // The same track is chosen everywhere, and playing works from every window
+        select ("Guitar");
+        for (auto* w : { kiln, echo, stomp })
+        {
+            w->toFront (true);
+            Hand::wait (150);
+            rig.hand.click (w->getScreenBounds().getTopLeft().translated (w->getWidth() / 4, 22));
+            rig.hand.key (juce::KeyPress::spaceKey);
+            want (until ([this] { return rig.engine().isPlaying(); }, 1000), "Space plays from " + w->getName());
+            rig.hand.key (juce::KeyPress::spaceKey);
+            want (until ([this] { return ! rig.engine().isPlaying(); }, 1000), "and stops from " + w->getName());
+        }
+        UiProbe::putAllBack (view);
+        Hand::wait (300);
+        want (UiProbe::apart (view, App::kiln) == nullptr, "they go back into Root");
+    }
+
+    //==========================================================================
+    void keys()
+    {
+        using K = juce::KeyPress;
+        constexpr int ctrl = juce::ModifierKeys::ctrlModifier, shift = juce::ModifierKeys::shiftModifier;
+        begin ("Keys", [this] { root (0); select ("Keys"); });
+        const auto test = [&] (const juce::String& name, int code, int mods, std::function<bool()> came)
+        {
+            walker.again();
+            rig.hand.key (code, mods);
+            Hand::wait (50);
+            want (until (came, 800), name);
+        };
+        auto& engine = rig.engine();
+        auto& state = rig.state();
+        const auto beat = [&] { return rig.project().secondsPerBeat(); };
+        const int tracks = (int) rig.project().tracks.size();
+        test ("Space plays", K::spaceKey, 0, [&] { return engine.isPlaying(); });
+        rig.hand.key (K::spaceKey);
+        want (until ([&] { return ! engine.isPlaying(); }), "Space stops");
+        test ("End goes to the end", K::endKey, 0, [&] { return near (seconds(), rig.project().getLength(), 0.05); });
+        rig.hand.key (K::homeKey);
+        want (until ([&] { return near (seconds(), 0.0, 0.01); }), "Home goes to the start");
+        test ("Right goes a beat on", K::rightKey, 0, [&] { return near (seconds(), beat(), 0.02); });
+        rig.hand.key (K::leftKey);
+        want (until ([&] { return near (seconds(), 0.0, 0.02); }), "Left goes a beat back");
+        test ("Shift+Right goes a bar on", K::rightKey, shift, [&] { return near (seconds(), rig.project().secondsPerBar(), 0.02); });
+        test ("L loops", 'l', 0, [&] { return rig.project().loopOn; });
+        test ("K is the metronome", 'k', 0, [&] { return engine.metronome.load(); });
+        test ("A writes automation", 'a', 0, [&] { return rig.session().isWritingAutomation(); });
+        test ("M drops a marker", 'm', 0, [&] { return rig.project().markers.size() == 3; });
+        test (". goes to the next marker", '.', 0, [&] { return near (seconds(), 4.0, 0.02); });
+        rig.hand.key (',');
+        want (until ([&] { return near (seconds(), 0.0, 0.02); }), ", goes to the one before");
+        test ("Up chooses the track above", K::upKey, 0, [&] { return state.selectedTrack == rig.trackId ("Voice"); });
+        test ("Down chooses the track below", K::downKey, 0, [&] { return state.selectedTrack == rig.trackId ("Guitar"); });
+        test ("Shift+Up turns it up", K::upKey, shift, [&] { return track ("Keys").gainDb > 0.5f; });
+        test ("Shift+Down turns it down", K::downKey, shift, [&] { return track ("Keys").gainDb < -0.5f; });
+        test ("Shift+M mutes", 'm', shift, [&] { return track ("Keys").mute; });
+        test ("Shift+S solos", 's', shift, [&] { return track ("Keys").solo; });
+        test ("Shift+R arms", 'r', shift, [&] { return track ("Keys").armed; });
+        test ("Shift+A shows its automation", 'a', shift, [&] { return state.isShowingAutomation (rig.trackId ("Keys")); });
+        test ("Ctrl+Right goes to the next machine", K::rightKey, ctrl, [&] { return state.featured != 0; });
+        test ("Ctrl+Shift+D duplicates the track", 'd', ctrl | shift, [&] { return (int) rig.project().tracks.size() == tracks + 1; });
+        test ("Ctrl+Delete deletes the track", K::deleteKey, ctrl, [&] { return (int) rig.project().tracks.size() == tracks - 1; });
+        test ("Ctrl+T adds a track", 't', ctrl, [&] { return (int) rig.project().tracks.size() == tracks + 1; });
+        test ("Ctrl+G adds a group", 'g', ctrl, [&] { return (int) rig.project().tracks.size() == tracks + 1 && rig.project().tracks.back().isGroup; });
+        test ("Ctrl+R asks for a name", 'r', ctrl, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
+        Hand::wait (400);
+        rig.hand.key ('a', ctrl);
+        rig.hand.type ("lead");
+        rig.hand.key (K::returnKey);
+        want (until ([&] { return rig.trackId ("lead") != 0; }, 1000), "and takes it");
+        for (const auto& [code, app, name] : { std::tuple (K::F6Key, App::kiln, "F6 is Kiln"), std::tuple (K::F7Key, App::echo, "F7 is Echo"), std::tuple (K::F8Key, App::stomp, "F8 is Stomp") })
+        {
+            test (name, code, 0, [&, a = app] { return UiProbe::page (view, a).isShowing(); });
+            rig.hand.key (K::F5Key);
+            want (until ([&] { return UiProbe::song (view).isShowing(); }), "F5 is Root");
+            test (juce::String (name) + " in a window with Shift", code, shift, [&, a = app] { return UiProbe::apart (view, a) != nullptr; });
+            Hand::wait (300);
+            rig.hand.key ('w', ctrl);
+            want (until ([&, a = app] { return UiProbe::apart (view, a) == nullptr; }), "and Ctrl+W puts it back");
+            UiProbe::putAllBack (view);
+        }
+        test ("F9 takes them all out", K::F9Key, 0, [&] { return UiProbe::apart (view, App::kiln) != nullptr && UiProbe::apart (view, App::stomp) != nullptr; });
+        Hand::wait (300);
+        rig.hand.key (K::F9Key);
+        want (until ([&] { return UiProbe::apart (view, App::kiln) == nullptr; }), "and F9 brings them back");
+        for (const auto& [key, dock, name] : { std::tuple ('1', 0, "1 is the mixer"), std::tuple ('2', 1, "2 is the notes"), std::tuple ('6', 2, "6 is mastering") })
+        {
+            root (key == '1' ? 1 : 0);
+            rig.hand.key (key);
+            want (until ([&, d = dock] { return UiProbe::song (view).getDock() == d; }), name);
+        }
+        test ("3 is Kiln", '3', 0, [&] { return UiProbe::page (view, App::kiln).isShowing(); });
+        test ("4 is Echo", '4', 0, [&] { return UiProbe::page (view, App::echo).isShowing(); });
+        test ("5 is Stomp", '5', 0, [&] { return UiProbe::page (view, App::stomp).isShowing(); });
+        const auto before = view.getWidth();
+        juce::ignoreUnused (before);
+        test ("Ctrl+B hides the side bar", 'b', ctrl, [&] { return named ("Sidebar") == nullptr; });
+        rig.hand.key ('b', ctrl);
+        want (until ([&] { return named ("Sidebar") != nullptr; }), "and brings it back");
+        test ("Ctrl+M hides the mixer", 'm', ctrl, [&] { return named ("Mixer") == nullptr; });
+        rig.hand.key ('m', ctrl);
+        want (until ([&] { return named ("Mixer") != nullptr; }), "and brings it back");
+        test ("F1 shows the keys", K::F1Key, 0, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
+        test ("Ctrl+P is Settings", 'p', ctrl, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
+        test ("Ctrl+E is Export", 'e', ctrl, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
+        test ("F10 is the menu", K::F10Key, 0, [&] { return ! walker.menus().empty(); });
+        test ("Ctrl+F finds a machine", 'f', ctrl, [&] { return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr; });
+        const auto size = rig.window->getBounds();
+        test ("F11 fills the screen", K::F11Key, 0, [&] { return rig.window->getWidth() > size.getWidth(); });
+        rig.hand.key (K::F11Key);
+        want (until ([&] { return rig.window->getBounds() == size; }), "and goes back");
+        test ("+ zooms in", '=', 0, [&] { return state.pixelsPerSecond > 65.0; });
+        test ("- zooms out", '-', 0, [&] { return state.pixelsPerSecond < 55.0; });
+        test ("F shows the whole song", 'f', 0, [&] { return std::abs (state.pixelsPerSecond - 60.0) > 1.0; });
+        walker.again();
+        rig.hand.key ('t', ctrl);
+        rig.hand.key ('z', ctrl);
+        want ((int) rig.project().tracks.size() == tracks, "Ctrl+Z undoes");
+        rig.hand.key ('y', ctrl);
+        want ((int) rig.project().tracks.size() == tracks + 1, "Ctrl+Y does it again");
+        rig.hand.key ('s', ctrl);
+        want (until ([&] { return ! rig.session().hasUnsavedChanges(); }), "Ctrl+S saves");
+
+        // Round every control on every page with Tab. Each can be turned or pressed.
+        for (const auto app : { App::root, App::kiln, App::echo, App::stomp })
+        {
+            begin ("Tab in " + juce::String (lookOf (app).name), [&, app] { root (0); UiProbe::show (view, app); select ("Voice", app != App::stomp); });
+            std::set<juce::Component*> seen;
+            for (int i = 0; i < 120; ++i)
+            {
+                rig.hand.key (K::tabKey);
+                auto* now = view.controls.getChosen();
+                if (now == nullptr || ! seen.insert (now).second)
+                    break;
+                if (auto* slider = dynamic_cast<juce::Slider*> (now); slider != nullptr && slider->isEnabled())
+                {
+                    const double was = slider->getValue();
+                    rig.hand.key (was < (slider->getMinimum() + slider->getMaximum()) * 0.5 ? K::upKey : K::downKey);
+                    want (std::abs (slider->getValue() - was) > 1.0e-9, "arrows turn " + nameOf (*slider));
+                }
+            }
+            want (seen.size() > 15, "Tab goes round the controls (" + juce::String ((int) seen.size()) + ")");
+            rig.hand.key (K::escapeKey);
+            want (view.controls.getChosen() == nullptr, "Esc lets go");
+        }
+
+        // Playing
+        begin ("Playing from the keyboard", [this] { root (0); });
+        for (const auto* name : { "Keys", "Drums" })
+        {
+            select (name);
+            rig.hand.key (K::F2Key);
+            want (state.typeToPlay, "F2 starts playing");
+            PretendDevice::loudest = 0.0f;
+            const juce::String letters = juce::String (name) == "Drums" ? "1234qwerasdfzxcv" : "awsedftgyhujkolp;'1234567";
+            for (const auto letter : letters)
+            {
+                rig.hand.keyDown ((int) letter);
+                want (until ([&] { return state.typed.any(); }, 300), juce::String (name) + ": " + juce::String::charToString (letter) + " plays");
+                Hand::wait (20);
+                rig.hand.keyUp ((int) letter);
+                want (until ([&] { return state.typed.none(); }, 300), juce::String (name) + ": " + juce::String::charToString (letter) + " lets go");
+            }
+            want (PretendDevice::loudest > 0.01f, juce::String (name) + " is heard");
+            if (juce::String (name) == "Keys")
+            {
+                const int octave = state.playOctave;
+                rig.hand.key ('x');
+                want (state.playOctave == octave + 1, "X goes an octave up");
+                rig.hand.key ('z');
+                want (state.playOctave == octave, "Z goes an octave down");
+                const float touch = state.touch;
+                rig.hand.key ('v');
+                want (state.touch > touch, "V plays harder");
+                rig.hand.key ('c');
+                want (near (state.touch, touch, 0.001), "C plays softer");
+                rig.hand.key ('b');
+                want (state.ring, "B holds");
+                rig.hand.key ('a');
+                want (state.typed.any(), "and notes ring on");
+                rig.hand.key ('b');
+                want (until ([&] { return state.typed.none(); }, 300), "until it's turned off");
+            }
+            rig.hand.key (K::F2Key);
+            want (! state.typeToPlay, "F2 goes back to shortcuts");
+        }
+    }
+
+    //==========================================================================
+    /** Every machine there is, on a playing track, with every knob turned. */
+    void machines (const juce::String& module)
+    {
+        begin ("Machines", [this] { UiProbe::putAllBack (view); UiProbe::show (view, App::kiln); select ("Keys"); });
+        int tried = 0, turned = 0;
+        rig.session().adjust ([] (Project& p) { p.loopOn = true; p.loopStart = 0.0; p.loopEnd = 8.0; });
+        for (const auto& info : deviceCatalogue())
+        {
+            if (info.plugin || (module.isNotEmpty() && info.module != module) || info.goesOutside)
+                continue;
+            ++tried;
+            const int id = rig.trackId ("Keys");
+            int device = 0;
+            rig.session().edit ([&] (Project& p)
+            {
+                p.findTrack (id)->devices.clear();
+                device = p.addDevice (id, info.id);
+                if (info.kind == DeviceKind::notes || info.kind == DeviceKind::effect)
+                    p.addDevice (id, "kiln.westfold");
+            });
+            rig.state().select (id, 0);
+            rig.state().featured = device;
+            UiProbe::show (view, info.module == "stomp" ? App::stomp : App::kiln);
+            rig.state().sendChangeMessage();
+            if (! rig.engine().isPlaying())
+                rig.engine().play();
+            Hand::wait (90);
+            const auto find = [&] { const auto* d = rig.project().findDeviceState (device); return d; };
+            if (! want (find() != nullptr, info.name + " goes on a track"))
+                continue;
+            walker.checkLayout (info.name);
+            juce::Component* panel = nullptr;
+            for (auto* top : desktopWindows())
+                forEach (*top, [&] (juce::Component& c)
+                {
+                    if (typeOf (c) != "DevicePanel" || ! c.isShowing() || ! c.getName().equalsIgnoreCase (info.name))
+                        return;
+                    if (panel == nullptr || c.getWidth() * c.getHeight() > panel->getWidth() * panel->getHeight())
+                        panel = &c;
+                });
+            if (! want (panel != nullptr, info.name + " is shown"))
+                continue;
+            std::vector<juce::Component::SafePointer<juce::Slider>> knobs;
+            forEach (*panel, [&] (juce::Component& c) { if (auto* s = dynamic_cast<juce::Slider*> (&c); s != nullptr && s->isShowing() && s->isEnabled()) knobs.push_back (s); });
+            want ((int) knobs.size() >= juce::jmin ((int) info.params.size(), 1), info.name + " shows its knobs (" + juce::String ((int) knobs.size()) + " of " + juce::String ((int) info.params.size()) + ")");
+            for (auto& knob : knobs)
+            {
+                if (knob == nullptr)
+                    continue;
+                const auto what = nameOf (*knob);
+                const auto at = walker.placeOn (*knob);
+                if (! at)
+                {
+                    want (false, info.name + ": can't be reached: " + what);
+                    continue;
+                }
+                const double was = knob->getValue();
+                const auto before = rig.json();
+                rig.hand.drag (*at, at->translated (0, was > (knob->getMinimum() + knob->getMaximum()) * 0.5 ? 55 : -55), Hand::left, 3);
+                ++turned;
+                rig.expect (knob != nullptr && std::abs (knob->getValue() - was) > 1.0e-9 && rig.json() != before, info.name + ": doesn't turn: " + what);
+            }
+            want (! PretendDevice::bad.exchange (false), info.name + " only makes numbers");
+            const float loud = PretendDevice::loudest.exchange (0.0f);
+            if (loud < 1.0e-4f)
+                rig.say ("    " + info.name + " is silent");
+            if (loud > 8.0f)
+                rig.say ("    " + info.name + " is loud: " + juce::String (juce::Decibels::gainToDecibels (loud), 1) + " dB");
+        }
+        rig.session().stopTransport();
+        std::cout << "  Tried " << tried << " machines and turned " << turned << " knobs" << std::endl;
+    }
+
+    /** Every page at every size a window can have. */
+    void sizes()
+    {
+        const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        for (const auto& [width, height] : { std::pair (1160, 700), std::pair (1280, 720), std::pair (1366, 768), std::pair (1480, 880), std::pair (1600, 1000), std::pair (1920, 1040) })
+        {
+            if (width > screen.getWidth() || height > screen.getHeight())
+                continue;
+            for (int page = 0; page < 8; ++page)
+            {
+                static constexpr const char* kNames[] = { "Root, mixer", "Root, notes", "Root, mastering", "Root, no mixer", "Kiln", "Echo", "Stomp", "Root, no side bar" };
+                begin (juce::String (kNames[page]) + " at " + juce::String (width) + " x " + juce::String (height), [&]
+                {
+                    root (page < 3 ? page : 0);
+                    rig.window->setBounds (screen.getX(), screen.getY(), width, height);
+                    if (page >= 4 && page < 7)
+                        UiProbe::show (view, (App) (page - 3));
+                    select (page == 1 ? "Keys" : page == 6 ? "Guitar" : page == 2 ? "master" : "Voice", true);
+                });
+                Hand::wait (60);
+                walker.checkLayout (job);
+                want (rig.window->getWidth() == width && rig.window->getHeight() == height, "the window takes that size");
+            }
+        }
+        for (const auto app : { App::kiln, App::echo, App::stomp })
+        {
+            begin (juce::String (lookOf (app).name) + " in its smallest window", [&, app] { root (0); UiProbe::takeOut (view, app); select (app == App::stomp ? "Guitar" : "Voice", true); });
+            if (auto* w = UiProbe::apart (view, app))
+            {
+               #if JUCE_LINUX
+                w->setSize (w->getSmallest().x, w->getSmallest().y);     // window managers there don't ask how small it can be
+               #else
+                Hand::wait (400);
+                const auto corner = w->getScreenBounds().getBottomRight().translated (-4, -4);
+                rig.hand.drag (corner, corner.translated (-w->getWidth() * 2 / 3, -w->getHeight() * 2 / 3), Hand::left, 12);
+               #endif
+                Hand::wait (150);
+                want (w->getWidth() >= w->getSmallest().x && w->getHeight() >= w->getSmallest().y, "it doesn't get too small " + w->getBounds().toString());
+                want (w->program->getWidth() >= ProgramView::kSmallestWidth && w->program->getHeight() >= ProgramView::kSmallestHeight, "what's in it is drawn smaller instead " + w->program->getBounds().toString());
+                walker.checkLayout (job);
+            }
+        }
+    }
+
+private:
+    Rig& rig;
+    Walker& walker;
+    MainView& view;
+    juce::String job;
+};
+
 } // namespace root
 
 //==============================================================================
@@ -1087,6 +1791,44 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
         walker.visit ("Echo", [&] { UiProbe::show (view, App::echo); select ("Voice", true); });
     if (wanted ("stomp"))
         walker.visit ("Stomp", [&] { UiProbe::show (view, App::stomp); select ("Guitar"); });
+    if (wanted ("mastering"))
+        walker.visit ("Mastering", [&]
+        {
+            UiProbe::putAllBack (view);
+            UiProbe::show (view, App::root);
+            UiProbe::song (view).showDock (2);
+            if (rig.project().masterDevices.size() == 1)
+                rig.session().edit ([] (Project& p) { p.addDevice (Project::kMaster, "root.master"); });
+        });
+    if (wanted ("dialogs"))
+    {
+        static constexpr const char* kPages[] = { "Settings, audio", "Settings, recording", "Settings, plugins", "Settings, look", "Settings, about" };
+        for (int page = 0; page < 5; ++page)
+            walker.visit (kPages[page], [&, page] { UiProbe::settings (view, page); Hand::wait (150); });
+        walker.visit ("Export", [&] { UiProbe::exportDialog (view); Hand::wait (150); });
+        walker.visit ("The keys", [&] { showShortcuts (view); Hand::wait (150); });
+        walker.visit ("The launcher", [&] { UiProbe::close (view); Hand::wait (150); });
+    }
+    if (wanted ("apart"))
+        walker.visit ("Separate windows", [&] { if (UiProbe::apart (view, App::kiln) == nullptr) { UiProbe::takeAllOut (view); Hand::wait (300); } select ("Voice", true); }, 5);
+    Jobs jobs (rig, walker);
+    if (wanted ("jobs"))
+    {
+        jobs.timeline();
+        jobs.notes();
+        jobs.pitch();
+        jobs.record();
+        jobs.machinesByMouse();
+        jobs.mastering();
+        jobs.magnets();
+    }
+    if (wanted ("keys"))
+        jobs.keys();
+    for (const auto* module : { "kiln", "echo", "stomp", "root" })
+        if (only.isEmpty() || only.contains ("machines") || only.contains (juce::String ("machines-") + module))
+            jobs.machines (module);
+    if (wanted ("sizes"))
+        jobs.sizes();
     rig.expect (! PretendDevice::bad, "Something that isn't a number came out of the speakers");
     std::cout << "  Loudest thing heard: " << juce::Decibels::gainToDecibels (PretendDevice::loudest.load()) << " dB" << std::endl;
     return 0;

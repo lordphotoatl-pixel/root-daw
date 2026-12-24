@@ -98,6 +98,7 @@ class SongPage : public Page
 public:
     explicit SongPage (Context context);
     void showDock (int which);
+    int getDock() const    { return dockShown ? tabs.getChosen() : -1; }
     void toggleDock()           { dockShown = ! dockShown; resized(); }
     bool isDockShown() const    { return dockShown; }
     bool handleKey (const juce::KeyPress&, juce::Component*) override;

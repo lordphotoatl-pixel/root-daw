@@ -466,7 +466,7 @@ void MasterView::changeListenerCallback (juce::ChangeBroadcaster*)
     target.setItemEnabled (6, other.has_value() && ! other->isSilent());
     if (target.getSelectedId() == 6 && ! target.isItemEnabled (6))
         target.setSelectedId (1, juce::dontSendNotification);
-    measure.setButtonText (check.isRunning() ? "Stop" : "Measure the song");
+    measure.setButtonText (check.isRunning() ? "Stop" : "Measure");
     reach.setEnabled (! check.isRunning());
     resized();
     repaint();

@@ -366,9 +366,10 @@ public:
             lines.setBounds (row.removeFromRight (18).withSizeKeepingCentre (18, 18));
             vca.setBounds (row.removeFromLeft (18).withSizeKeepingCentre (18, 18));
         }
-        level.setBounds (area.removeFromBottom (22));
+        auto row = area.removeFromBottom (22);
         if (trackId == 0)
-            lines.setBounds (level.getBounds().removeFromRight (18).withSizeKeepingCentre (18, 18));
+            lines.setBounds (row.removeFromRight (18).withSizeKeepingCentre (18, 18));
+        level.setBounds (row);
         area.removeFromTop (3);
         meter.setBounds (area.removeFromRight (trackId == 0 ? 26 : 18));
         fader.setBounds (area);

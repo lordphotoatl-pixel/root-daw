@@ -52,7 +52,7 @@ private:
     std::unique_ptr<Tone> tone;
     std::vector<std::unique_ptr<Knob>> knobs;    // one for each of mastering::Knob, empty where something else sets it
     juce::ToggleButton eq { "EQ" }, even { "Compressor" }, colour { "Warmth and width" }, limit { "Limiter" };
-    juce::TextButton start { "Start with everything flat" }, measure { "Measure the song" }, reach { "Reach it" }, exportNow { "Export" };
+    juce::TextButton start { "Start with everything flat" }, measure { "Measure" }, reach { "Reach it" }, exportNow { "Export" };
     juce::ComboBox target;
     std::array<juce::Rectangle<int>, 4> panels;          // compressor, warmth and width, limiter, loudness
     std::array<float, 5> shown {};

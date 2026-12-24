@@ -15,17 +15,25 @@ public:
         setTextBoxStyle (NoTextBox, true, 0, 0);
         setRange (0.0, 1.0, param.choices > 1 ? 1.0 / (param.choices - 1) : 0.0);
         setDoubleClickReturnValue (true, param.initial);
-        setMouseDragSensitivity (180);
+        setMouseDragSensitivity (getTravel());
         setColour (rotarySliderFillColourId, accent);
         setColour (textBoxTextColourId, juce::Colours::white);
         setTitle (param.label);
-        setTooltip ("Drag up or down. Hold Shift for fine steps, double-click to reset.");
+        setTooltip (param.choices == 2 ? "Click to switch it. Double-click to reset." : "Drag up or down. Hold Shift for fine steps, double-click to reset.");
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        setMouseDragSensitivity (e.mods.isShiftDown() ? 1400 : 180);
+        setMouseDragSensitivity (e.mods.isShiftDown() && param.choices == 0 ? 1400 : getTravel());
         MenuSlider::mouseDown (e);
+    }
+
+    /** One with only two settings goes to the other when it's clicked. */
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (param.choices == 2 && isEnabled() && ! e.mods.isPopupMenu() && ! e.mouseWasDraggedSinceMouseDown() && e.getNumberOfClicks() == 1)
+            setValue (getValue() > 0.5 ? 0.0 : 1.0, juce::sendNotificationSync);
+        MenuSlider::mouseUp (e);
     }
 
     /** Automated knobs wear a dot, because they'll move by themselves. */
@@ -57,6 +65,8 @@ public:
     }
 
 private:
+    /** How far the mouse goes from one end to the other. */
+    int getTravel() const    { return param.choices > 1 ? juce::jlimit (60, 180, param.choices * 32) : 180; }
     const DeviceParam& param;
     bool automated = false;
 };
