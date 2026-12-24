@@ -24,11 +24,16 @@
 
 #ifndef RB_FILTER_H
 #define RB_FILTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Filter_.h"
 class RBFilter:public Filter_
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   RBFilter (int Ftype, float Ffreq, float Fq,
 	    int Fstages);

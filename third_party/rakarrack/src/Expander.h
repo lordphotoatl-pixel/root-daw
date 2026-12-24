@@ -30,12 +30,17 @@
 
 #ifndef EXPANDER_H
 #define EXPANDER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
 
 class Expander
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
 

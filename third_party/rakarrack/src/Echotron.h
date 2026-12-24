@@ -23,6 +23,7 @@
 
 #ifndef ECHOTRON_H
 #define ECHOTRON_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -34,6 +35,10 @@
 
 class Echotron
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Echotron (float * efxoutl_, float * efxoutr_);
   ~Echotron ();

@@ -22,6 +22,11 @@
 #ifndef LADSPA_INCLUDED
 #define LADSPA_INCLUDED
 
+#ifndef __cplusplus
+#include <stdlib.h>
+#define malloc(size) calloc (1, (size))   /* Root: some of the plugins count on new memory being empty */
+#endif
+
 #define LADSPA_VERSION "1.1"
 #define LADSPA_VERSION_MAJOR 1
 #define LADSPA_VERSION_MINOR 1

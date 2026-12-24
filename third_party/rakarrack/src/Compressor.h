@@ -27,11 +27,16 @@
 
 #ifndef COMPRESSOR_H
 #define COMPRESSOR_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class Compressor
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
 

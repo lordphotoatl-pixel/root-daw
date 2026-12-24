@@ -72,7 +72,7 @@ struct tableprinceton_imp {
 double inline princetonclip(double x) {
     double f = fabs(x);
     f = f * princeton_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = princeton_table.data[0];
     } else if (i >= princeton_table.size-1) {

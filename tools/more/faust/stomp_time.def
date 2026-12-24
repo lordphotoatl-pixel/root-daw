@@ -66,7 +66,7 @@ process = ped(_ <: _,(fol(0.02,0.35):ba.linear2db:\(e).(max(0,e+{Peak 28 5 48 dB
 process = ped(fi.crossover2LR4(260) : cm(0.02,0.25),cm(0.003,0.1) :> out(5)) with { cm(a,r)=_ <: _,(fol(a,r):ba.linear2db:\(e).(max(0,e+{Threshold 26 5 48 dB})*(1/{Ratio 4 1 12}-1)):lin) : *; };
 # c_blend | Both Ways | Parallel compressor | Crushed and untouched, side by side.
 process = ped(_ <: *(1-m),((_ <: _,(fol(0.001,{Release 0.09 0.02 0.6 s}):\(e).(0.35/(0.015+e))) : *)*m) :> out(0)) with { m={Blend 0.5 0 1}; };
-# c_gate2 | Hush | Noise gate | Kills the buzz between riffs, leaves the notes alone.
+# c_gate2 | Shush Box | Noise gate | Kills the buzz between riffs, leaves the notes alone.
 process = ped(_ <: _,(fol(0.0005,{Hold 0.1 0.01 0.8 s}):\(e).(min(1,pow(e/{Threshold 0.015 0.001 0.2},{Hardness 3 1 8}))):si.smooth(0.985)) : *);
 # c_swellgate | Bow Arm | Slow gear | Removes the pick, note by note, faster or slower.
 process = ped(_ <: _,(_ <: fol(0.001,0.03),fol(0.08,0.2) : \(f,s).(f>(s*{Sensitivity 1.6 1.05 4}+0.004)):\(h).(1-h):si.onePoleSwitching({Attack 0.4 0.03 2 s},0.004)) : * : out(2));

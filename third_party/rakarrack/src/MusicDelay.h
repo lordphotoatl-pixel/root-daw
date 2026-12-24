@@ -24,12 +24,17 @@
 
 #ifndef MUSDELAY_H
 #define MUSDELAY_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 
 class MusicDelay
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   MusicDelay (float * efxoutl_, float * efxoutr_);
   ~MusicDelay ();

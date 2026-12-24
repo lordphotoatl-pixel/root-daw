@@ -101,6 +101,6 @@ process = two(*(lin({Drive 16 0 36 dB})) : aa.hyperbolic : *(lin({Output -2 -24 
 # fl_aa_asinh | Endless Curve | Saturation | Squeezes loud parts without ever clipping them.
 process = two(*(lin({Drive 18 0 40 dB})) : aa.asinh1 : *(lin({Output -10 -30 6 dB}))) with { aa = library("aanl.lib"); };
 # fl_mesh | Drumskin Verb | Physical reverb | Your sound shakes a small square of drum skin.
-process = _,_ :> *(0.5) <: *(1-m), (mesh:*(m)) :> _ <: _,_ with { m = {Mix 0.5 0 1}; n = 4; d = {Ring 0.992 0.9 0.9995}; mesh(x) = (par(i,4*n,_) , (x<:par(i,4*n,_)) : ro.interleave(4*n,2) : par(i,4*n,+) : ef.mesh_square(n))~par(i,4*n,*(d)) :> *(0.12); };
+process = keep({Mix 0.5 0 1},(mesh <: _,_)) with { n = 4; d = {Ring 0.992 0.9 0.9995}; mesh(x) = (par(i,4*n,_) , (x<:par(i,4*n,_)) : ro.interleave(4*n,2) : par(i,4*n,+) : ef.mesh_square(n))~par(i,4*n,*(d)) :> *(0.12); };
 # fl_blower | Air Slot | Granular | Chops the sound into grains and scatters them.
-process = _,_ :> *(0.5) <: *(1-m),(gr*m) :> _ <: _,_ with { m = {Mix 0.6 0 1}; size = {Size 0.08 0.01 0.4 s}; gr = sum(i,4,g(i)); g(i,x) = x : dll(0.02+0.9*{Scatter 0.4 0 1}*(no.noise*0.5+0.5:ba.sAndH(ph<ph@1))) : *(sin(ma.PI*ph)^2) : *(0.7) with { ph = os.phasor(1,1/size) + i/4 : ma.frac; }; };
+process = keep({Mix 0.6 0 1},(gr <: _,_)) with { size = {Size 0.08 0.01 0.4 s}; gr = _ <: par(i,4,g(i)) :> _; g(i,x) = x : dll(0.02+0.9*{Scatter 0.4 0 1}*(no.noise*0.5+0.5:ba.sAndH(ph<ph@1))) : *(sin(ma.PI*ph)^2) : *(0.7) with { ph = os.phasor(1,1/size) + i/4 : ma.frac; }; };

@@ -29,12 +29,17 @@
 
 #ifndef SYNTHFILTER_H
 #define SYNTHFILTER_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 
 
 class Synthfilter
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Synthfilter (float * efxoutl_, float * efxoutr_);
   ~Synthfilter ();

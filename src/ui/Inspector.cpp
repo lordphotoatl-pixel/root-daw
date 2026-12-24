@@ -1,5 +1,6 @@
 #include "Inspector.h"
 #include "Routing.h"
+#include "Rack.h"
 
 namespace root
 {
@@ -174,30 +175,28 @@ void Inspector::addMachine()
     const bool effectsOnly = track == nullptr || track->isGroup;
     for (const auto& [module, title] : { std::pair ("kiln", "Kiln"), std::pair ("echo", "Echo"), std::pair ("stomp", "Stomp") })
     {
-        juce::PopupMenu machines;
-        std::map<juce::String, juce::PopupMenu> sections;
-        juce::StringArray order;
+        std::vector<const DeviceInfo*> play, notes, effects;
         for (const auto& info : deviceCatalogue())
             if (info.module == module && ! (effectsOnly && info.kind != DeviceKind::effect))
+                (info.kind == DeviceKind::instrument ? play : info.kind == DeviceKind::notes ? notes : effects).push_back (&info);
+        const auto chosen = [this] (const DeviceInfo& info)
+        {
+            const int target = c.view.selectedTrack;
+            if (const auto* chain = c.session.getProject().findChain (target); chain != nullptr && (int) chain->size() >= Project::kMaxDevices)
+                return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
+            c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (target, info.id); });
+        };
+        juce::PopupMenu machines;
+        for (const auto& [name, those] : { std::pair ("Instruments", &play), std::pair ("Note machines", &notes) })
+            if (! those->empty())
             {
-                const auto section = info.kind == DeviceKind::instrument ? juce::String ("Instruments") : info.kind == DeviceKind::notes ? juce::String ("Note machines") : info.section;
-                order.addIfNotAlreadyThere (section);
-                juce::PopupMenu::Item item (info.name);
-                item.shortcutKeyDescription = info.category;
-                item.action = [this, id = info.id]
-                {
-                    const int target = c.view.selectedTrack;
-                    if (const auto* chain = c.session.getProject().findChain (target); chain != nullptr && (int) chain->size() >= Project::kMaxDevices)
-                        return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
-                    c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (target, id); });
-                };
-                sections[section].addItem (std::move (item));
+                juce::PopupMenu some;
+                addMachinesTo (some, *those, chosen);
+                machines.addSubMenu (name, some);
             }
-        for (const auto& section : order)
-            if (order.size() == 1)
-                machines = sections[section];
-            else
-                machines.addSubMenu (section, sections[section]);
+        if (machines.getNumItems() > 0)
+            machines.addSeparator();
+        addMachinesTo (machines, effects, chosen);
         menu.addSubMenu (title, machines);
     }
     juce::PopupMenu routing;

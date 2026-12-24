@@ -24,11 +24,16 @@
 
 #ifndef WAVESHAPER_H
 #define WAVESHAPER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class Waveshaper
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Waveshaper ();
   ~Waveshaper ();

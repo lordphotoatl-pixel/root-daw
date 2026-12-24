@@ -25,12 +25,17 @@
 
 #ifndef FILTER_PARAMS_H
 #define FILTER_PARAMS_H
+#include "../../zeroed.h"
 
 
 #include "../global.h"
 
 class FilterParams
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   FilterParams (unsigned char Ptype_, unsigned char Pfreq, unsigned char Pq_);
    ~FilterParams ();

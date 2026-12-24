@@ -442,7 +442,7 @@ struct tabletiltdrivepro_out_3_neg_imp {
 double inline tiltdrivepro_out_3_negclip(double x) {
     double f = fabs(x);
     f = f * tiltdrivepro_out_3_neg_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = tiltdrivepro_out_3_neg_table.data[0];
     } else if (i >= tiltdrivepro_out_3_neg_table.size-1) {

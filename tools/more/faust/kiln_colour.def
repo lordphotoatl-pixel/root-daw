@@ -6,7 +6,7 @@ process = two(*(lin({Drive 12 0 36 dB})) : st(0.2) : fi.highpass(1,60) : *(1.8) 
 # c_transist | Germanium Bite | Transistor drive | Starved, sputtering and rude at the edges.
 process = two(*(lin({Drive 24 0 48 dB})) : (\(x).(nl(x)-nl(0))) : dc : fi.lowpass(1,{Tone 5000 900 14000 Hz}) : *(lin({Output -6 -24 12 dB}))) with { nl(x)=max(-0.35,min(1,x+{Bias 0.3 0 1})); };
 # c_rectify | Half Wave | Rectifier | Flips the bottom half up, for an octave that growls.
-process = two(mix({Mix 0.6 0 1},((_ <: *(1-r),(abs*r) :> _):dc:*(1.6))) : fi.lowpass(1,{Tone 7000 800 18000 Hz})) with { r={Flip 0.8 0 1}; };
+process = two(mix({Mix 0.6 0 1},((_ <: *(1-r),(abs*r) :> _):dc:*(1.6) : fi.lowpass(1,{Tone 7000 800 18000 Hz})))) with { r={Flip 0.8 0 1}; };
 # c_cheby | Harmonic Ladder | Harmonic generator | Pick which harmonics to add, second to fifth.
 process = two(min(1) : max(-1) <: _,(\(x).((2*x*x)*{Second 0.3 0 1} + (4*x*x*x-3*x)*{Third 0.3 0 1} + (8*x*x*x*x-8*x*x)*{Fourth 0.1 0 1} + (16*x*x*x*x*x-20*x*x*x+5*x)*{Fifth 0.1 0 1})) :> dc);
 # c_split | Bandsaw Split | Multiband drive | Only the middle gets sawn up. Lows and highs stay whole.
@@ -62,7 +62,7 @@ process = two((\(x,y).(ba.if(d,y,x)))~(dl({Loop 0.04 0.01 0.2 s})):fi.lowpass(2,
 # g_repeat | Skipping Record | Beat repeat | Grabs a slice every so often and says it again.
 process = two((\(x,y).(ba.if(r,y,x)))~dl(max(1.1/ma.SR,L)-1/ma.SR)) with { L={Slice 0.12 0.02 0.8 s}; T={Every 1.5 0.3 6 s}; r=os.lf_sawpos(1/T) > (1-{Part 0.5 0 1}); };
 # g_grainspray | Pollen | Granular | Forty tiny grains a second, thrown about in time and pitch.
-process = _,_ :> *(0.5) <: *(1-m),*(1-m),(_ <: par(k,2,par(i,4,g(i,k)) :> *(0.6*m))) :> _,_ with { m={Mix 0.6 0 1}; z={Size 0.09 0.01 0.4 s}; g(i,k,x)=x:dll(0.02+D+z*(1-R)*ph+z)*sin(ma.PI*ph)^2 with { o=i/4+k/8; ph=ma.frac(os.phasor(1,1/z)+o); t=ph<ph'; D={Scatter 0.4 0 2}*u(no.multinoise(8):ba.selectn(8,i+4*k):ba.sAndH(t)); R=pow(2,{Pitch 0 -12 12 st}/12)*(1+{Spray 0 0 0.5}*(no.multinoise(8):ba.selectn(8,7-i-4*k):ba.sAndH(t))); }; };
+process = keep({Mix 0.6 0 1},(_ <: par(k,2,(_ <: par(i,4,g(i,k)) :> *(0.6))))) with { z={Size 0.09 0.01 0.4 s}; g(i,k,x)=x:dll(0.02+D+z*(1-R)*ph+z)*sin(ma.PI*ph)^2 with { o=i/4+k/8; ph=ma.frac(os.phasor(1,1/z)+o); t=ph<ph'; D={Scatter 0.4 0 2}*u(no.multinoise(8):ba.selectn(8,i+4*k):ba.sAndH(t)); R=pow(2,{Pitch 0 -12 12 st}/12)*(1+{Spray 0 0 0.5}*(no.multinoise(8):ba.selectn(8,7-i-4*k):ba.sAndH(t))); }; };
 # g_reverser | Backwards Slices | Reverse | Turns every slice round, in time.
 process = two(mix({Mix 0.8 0 1},(_ <: par(i,2,dll(2*L*p(i))*sin(ma.PI*p(i))^{Edge 0.5 0.1 2}) :> _))) with { L={Slice 0.3 0.05 1.2 s}; p(i)=ma.frac(os.lf_sawpos(1/L)+i/2); };
 # g_halftime | Half Pace | Half-speed | Plays every bar at half speed, an octave down.

@@ -8,6 +8,7 @@ mono = _,_ :> *(0.5);
 wide(f) = _,_ : ((_,_ <: (+:*(0.5)),(-:*(0.5))) : f) <: (+),(-);
 mix(m,f) = _ <: *(1-m),(f:*(m)) :> _;              // dry and wet, one side
 mix2(m,f) = _,_ <: (*(1-m),*(1-m)),(f:*(m),*(m)) :> _,_;
+keep(m,f) = _,_ <: *(1-m),*(1-m),(+ : *(0.5) : f : *(m),*(m)) :> _,_;   // f hears both sides as one, and the dry sound stays wide
 lin = ba.db2linear;
 tilt(t) = fi.lowshelf(1,-t,900) : fi.highshelf(1,t,900);
 sat(x) = ma.tanh(x);

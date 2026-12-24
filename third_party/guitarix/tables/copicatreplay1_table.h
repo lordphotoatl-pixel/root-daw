@@ -442,7 +442,7 @@ struct tablecopicatreplay1_imp {
 double inline copicatreplay1clip(double x) {
     double f = fabs(x);
     f = f * copicatreplay1_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = copicatreplay1_table.data[0];
     } else if (i >= copicatreplay1_table.size-1) {

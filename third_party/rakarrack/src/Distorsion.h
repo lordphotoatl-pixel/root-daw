@@ -24,6 +24,7 @@
 
 #ifndef DISTORSION_H
 #define DISTORSION_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -31,6 +32,10 @@
 
 class Distorsion
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Distorsion (float * efxoutl_, float * efxoutr_);
   ~Distorsion ();

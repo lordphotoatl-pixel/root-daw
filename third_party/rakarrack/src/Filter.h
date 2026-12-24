@@ -24,6 +24,7 @@
 
 #ifndef FILTER_H
 #define FILTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Filter_.h"
@@ -35,6 +36,10 @@
 
 class Filter
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Filter (FilterParams * pars);
   ~Filter ();

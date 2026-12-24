@@ -25,12 +25,17 @@
 
 #ifndef Opticaltrem_H
 #define Opticaltrem_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "EffectLFO.h"
 
 class Opticaltrem
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
 

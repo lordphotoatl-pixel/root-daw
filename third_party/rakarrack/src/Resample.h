@@ -24,6 +24,7 @@
 
 #ifndef RESAMPLE_H
 #define RESAMPLE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
@@ -32,6 +33,10 @@
 
 class Resample
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Resample(int type);	
 /*

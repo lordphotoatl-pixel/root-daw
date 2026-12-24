@@ -24,11 +24,16 @@
 
 #ifndef CHORUS_H
 #define CHORUS_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 
 class Chorus
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
   Chorus (float * efxoutl_, float * efxoutr_);

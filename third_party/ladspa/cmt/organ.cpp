@@ -70,7 +70,7 @@ static LADSPA_Data *g_triangle_table;
 static LADSPA_Data *g_pulse_table;
 static int          ref_count;
 
-class Organ : CMT_PluginInstance
+class Organ : public CMT_PluginInstance
 {
   LADSPA_Data sample_rate;
 

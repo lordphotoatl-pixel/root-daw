@@ -22,11 +22,16 @@
 
 #ifndef SUSTAINER_H
 #define SUSTAINER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class Sustainer
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Sustainer (float * efxoutl_, float * efxoutr_);
   ~Sustainer ();

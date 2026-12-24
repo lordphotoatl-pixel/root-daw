@@ -24,11 +24,16 @@
 
 #ifndef PHASER_H
 #define PHASER_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 
 class Phaser
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Phaser (float * efxoutl_, float * efxoutr_);
   ~Phaser ();

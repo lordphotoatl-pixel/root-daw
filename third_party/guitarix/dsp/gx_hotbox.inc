@@ -442,7 +442,7 @@ void Dsp::init_static(uint32_t samplingFreq, PluginLV2 *p)
 double inline Dsp::nonlin(double x) {
     double f = fabs(x);
     f = (f/(3.0+f) - nolintable.low) * nolintable.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = nolintable.data[0];
     } else if (i >= nolintable.size-1) {

@@ -1,6 +1,7 @@
 // What the Guitarix circuits in dsp/ need around them, cut down from Guitarix's gx_plugin.h, gx_pluginlv2.h, gx_faust_support.h
 // and gx_resampler.h (GPL 2 or later) for Root.
 #pragma once
+#include "../zeroed.h"
 
 #include <algorithm>
 #include <cassert>
@@ -42,6 +43,9 @@ enum { PGN_STEREO = 1, PGN_PRE = 2, PGN_POST = 4, PGN_GUI = 8, PGN_POST_PRE = 16
 
 struct PluginDef
 {
+public:
+    ROOT_ZEROED
+
     int version; int flags;
     const char* id; const char* name; const char** groups; const char* description; const char* category; const char* shortname;
     void (*mono_audio) (int count, float *input, float *output, PluginDef *plugin);
@@ -56,6 +60,9 @@ struct PluginDef
 
 struct PluginLV2
 {
+public:
+    ROOT_ZEROED
+
     int version;
     const char* id; const char* name;
     void (*mono_audio) (int count, float *input, float *output, PluginLV2 *plugin);

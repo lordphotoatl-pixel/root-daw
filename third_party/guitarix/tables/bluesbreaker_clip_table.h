@@ -72,7 +72,7 @@ struct tablebluesbreaker_clip_imp {
 double inline bluesbreaker_clipclip(double x) {
     double f = fabs(x);
     f = f * bluesbreaker_clip_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = bluesbreaker_clip_table.data[0];
     } else if (i >= bluesbreaker_clip_table.size-1) {

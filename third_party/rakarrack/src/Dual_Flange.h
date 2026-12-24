@@ -29,12 +29,17 @@
 
 #ifndef DUAL_FLANGE_H
 #define DUAL_FLANGE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "EffectLFO.h"
 
 class Dflange
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Dflange (float * efxoutl_, float * efxoutr_);
   ~Dflange ();

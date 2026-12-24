@@ -25,6 +25,7 @@
 
 #ifndef HARM_ENHANCER_H
 #define HARM_ENHANCER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -33,6 +34,10 @@
 
 class HarmEnhancer
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   HarmEnhancer(float *harmonics, float hfreq, float lfreq, float gain);
   ~HarmEnhancer(); 

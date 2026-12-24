@@ -30,7 +30,7 @@ struct table1d_imp {
 static inline double ts9nonlin(double x) {
     double f = fabs(x);
     f = (f/(3.0 + f) - ts9table.low) * ts9table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = ts9table.data[0];
     } else if (i >= ts9table.size-1) {

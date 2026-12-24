@@ -29,12 +29,17 @@
 
 #ifndef NOISEGATE_H
 #define NOISEGATE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
 
 class Gate
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
 

@@ -1108,7 +1108,7 @@ void Dsp::init_static(uint32_t samplingFreq, PluginLV2 *p)
 double inline Dsp::nonlin(double x) {
     double f = fabs(x);
     f = (f/(3.0+f) - nonlintab.low) * nonlintab.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = nonlintab.data[0];
     } else if (i >= nonlintab.size-1) {
@@ -1122,7 +1122,7 @@ double inline Dsp::nonlin(double x) {
 
 double inline Dsp::Ftube(double Vgk) {
     double f = (Vgk - tubetab.low) * tubetab.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0)
         return tubetab.data[0];
     if (i >= tubetab.size-1)

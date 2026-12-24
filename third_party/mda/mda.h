@@ -1,5 +1,6 @@
 // What the mda plugins need from a host, in place of lvz/audioeffectx.h and LV2. Written for Root.
 #pragma once
+#include "../zeroed.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,9 @@ inline LV2_Atom_Event* lv2_atom_sequence_next (const LV2_Atom_Event* e)         
 
 class AudioEffect
 {
+public:
+    ROOT_ZEROED
+
 public:
     virtual ~AudioEffect() {}
     virtual void setParameter (int32_t, float) = 0;

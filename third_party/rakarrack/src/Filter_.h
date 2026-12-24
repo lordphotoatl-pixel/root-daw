@@ -24,6 +24,7 @@
 
 #ifndef FILTER__H
 #define FILTER__H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
@@ -31,6 +32,10 @@
 
 class Filter_
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   virtual ~ Filter_ ()  {};
   virtual void filterout (float * smp) { };

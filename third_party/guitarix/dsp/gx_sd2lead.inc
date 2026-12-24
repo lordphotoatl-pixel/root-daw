@@ -235,7 +235,7 @@ void Dsp::init_static(uint32_t samplingFreq, PluginLV2 *p)
 double inline Dsp::sd1nonlin(double x) {
     double f = fabs(x);
     f = (f/(3.0 + f) - sd1table.low) * sd1table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = sd1table.data[0];
     } else if (i >= sd1table.size-1) {
@@ -250,7 +250,7 @@ double inline Dsp::sd1nonlin(double x) {
 double inline Dsp::sd2nonlin(double x) {
     double f = fabs(x);
     f = (f/(3.0 + f) - sd2table.low) * sd2table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = sd2table.data[0];
     } else if (i >= sd2table.size-1) {

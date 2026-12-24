@@ -72,7 +72,7 @@ struct tableunicab_p3_imp {
 double inline unicab_p3clip(double x) {
     double f = fabs(x);
     f = f * unicab_p3_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = unicab_p3_table.data[0];
     } else if (i >= unicab_p3_table.size-1) {

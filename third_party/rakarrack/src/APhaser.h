@@ -26,12 +26,17 @@
 
 #ifndef APHASER_H
 #define APHASER_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 
 
 class Analog_Phaser
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Analog_Phaser (float * efxoutl_, float * efxoutr_);
   ~Analog_Phaser ();

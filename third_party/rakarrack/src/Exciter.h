@@ -21,6 +21,7 @@
 
 #ifndef EXCITER_H
 #define EXCITER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "HarmonicEnhancer.h"
@@ -28,6 +29,10 @@
 
 class Exciter
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Exciter (float * efxoutl_, float * efxoutr_);
   ~Exciter ();

@@ -22,6 +22,7 @@
 
 #ifndef COILCRAFTER_H
 #define COILCRAFTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "HarmonicEnhancer.h"
@@ -29,6 +30,10 @@
 
 class CoilCrafter
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   CoilCrafter (float * efxoutl_, float * efxoutr_);
   ~CoilCrafter ();

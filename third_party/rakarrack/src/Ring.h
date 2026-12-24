@@ -23,12 +23,17 @@
 
 #ifndef RING_H
 #define RING_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 
 class Ring
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Ring (float * efxoutl_, float * efxoutr_);
   ~Ring ();

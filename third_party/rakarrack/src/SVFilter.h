@@ -24,11 +24,16 @@
 
 #ifndef SV_FILTER_H
 #define SV_FILTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Filter_.h"
 class SVFilter:public Filter_
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   SVFilter (unsigned char Ftype, float Ffreq, float Fq,
 	    unsigned char Fstages);

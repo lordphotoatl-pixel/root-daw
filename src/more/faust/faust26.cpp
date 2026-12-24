@@ -6247,7 +6247,7 @@ class Fr_swell : public dsp {
 			fVec1[IOTA0 & 511] = fTemp6;
 			fRec18[0] = fConst11 * fVec1[(IOTA0 - iConst10) & 511] + fConst9 * fVec1[(IOTA0 - iConst7) & 511];
 			float fRec19 = 0.6f * fTemp6;
-			float fTemp7 = fRec1[1] + fRec19 + fRec18[1];
+			float fTemp7 = fRec18[1] + fRec19 + fRec1[1];
 			fVec2[IOTA0 & 16383] = fTemp7;
 			int iTemp8 = 1 - iVec0[1];
 			int iTemp9 = iConst15 + iRec24[1];
@@ -8235,7 +8235,7 @@ class Fr_dark : public dsp {
 			fVec1[IOTA0 & 511] = fTemp1;
 			fRec18[0] = fConst7 * fVec1[(IOTA0 - iConst6) & 511] + fConst5 * fVec1[(IOTA0 - iConst3) & 511];
 			float fRec19 = 0.6f * fTemp1;
-			float fTemp2 = fRec1[1] + fRec19 + fRec18[1];
+			float fTemp2 = fRec18[1] + fRec19 + fRec1[1];
 			fVec2[IOTA0 & 16383] = fTemp2;
 			int iTemp3 = 1 - iVec0[1];
 			int iTemp4 = iSlow4 + iRec22[1];

@@ -20523,7 +20523,7 @@ class Fp_choirpad : public dsp {
 			fRec76[0] = 2.0f * fTemp114 - fRec76[1];
 			fRec77[0] = 2.0f * (fRec77[1] + fSlow8 * fTemp114) - fRec77[1];
 			float fRec78 = 0.6f * fTemp114;
-			float fTemp115 = fRec79[1] - fSlow11 * (fSlow10 * fRec79[1] + fTemp112 + 0.16666667f * fRec79[1] + fRec80[1]);
+			float fTemp115 = fRec79[1] - fSlow11 * (fRec80[1] + fTemp112 + 0.16666667f * fRec79[1] + fSlow10 * fRec79[1]);
 			fRec79[0] = 2.0f * fTemp115 - fRec79[1];
 			fRec80[0] = 2.0f * (fRec80[1] + fSlow10 * fTemp115) - fRec80[1];
 			float fRec81 = fTemp115;

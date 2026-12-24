@@ -25,6 +25,7 @@
 
 #ifndef MBVVOL_H
 #define MBVVOL_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "EffectLFO.h"
@@ -32,6 +33,10 @@
 
 class MBVvol
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   MBVvol (float * efxoutl_, float * efxoutr_);
   ~MBVvol ();

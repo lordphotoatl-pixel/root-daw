@@ -25,11 +25,16 @@
 
 #ifndef EFFECT_LFO_H
 #define EFFECT_LFO_H
+#include "../../zeroed.h"
 #include "../global.h"
 
 
 class EffectLFO
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   EffectLFO ();
   ~EffectLFO ();

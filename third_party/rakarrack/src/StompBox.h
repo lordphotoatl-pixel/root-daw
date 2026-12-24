@@ -21,6 +21,7 @@
 
 #ifndef STOMPBOX_H
 #define STOMPBOX_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -28,6 +29,10 @@
 
 class StompBox
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   StompBox (float * efxoutl_, float * efxoutr_);
   ~StompBox ();

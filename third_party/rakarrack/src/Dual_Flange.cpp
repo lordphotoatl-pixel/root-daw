@@ -48,10 +48,10 @@ Dflange::Dflange (float * efxoutl_, float * efxoutr_)
 
   
   maxx_delay = (int) SAMPLE_RATE * D_FLANGE_MAX_DELAY;
-  ldelay = new float[maxx_delay];  
-  rdelay = new float[maxx_delay];
-  zldelay = new float[maxx_delay];  
-  zrdelay = new float[maxx_delay];  
+  ldelay = new float[maxx_delay + 16384];   // Root: room for the longest zero delay and the one past the end  
+  rdelay = new float[maxx_delay + 16384];   // Root: room for the longest zero delay and the one past the end
+  zldelay = new float[maxx_delay + 16384];   // Root: room for the longest zero delay and the one past the end  
+  zrdelay = new float[maxx_delay + 16384];   // Root: room for the longest zero delay and the one past the end  
   fsubtract = 0.5f;
   fhidamp = 1.0f;
   fwidth = 800;
@@ -80,7 +80,7 @@ void
 Dflange::cleanup ()
 {
   int i;
-  for (i = 0; i < maxx_delay; i++)
+  for (i = 0; i < maxx_delay + 16384; i++)
   {
     ldelay[i] = 0.0;
     rdelay[i] = 0.0;   
@@ -128,11 +128,11 @@ Dflange::out (float * smpsl, float * smpsr)
 
   if (lmodfreq > 10000.0f)
     lmodfreq = 10000.0f;
-  else if (lmodfreq < 10.0f)
+  else if (!(lmodfreq >= 10.0f))   // Root: not a number either
     lmodfreq = 10.0f;
   if (rmodfreq > 10000.0)
     rmodfreq = 10000.0f;
-  else if (rmodfreq < 10.0f)
+  else if (!(rmodfreq >= 10.0f))
     rmodfreq = 10.0f;
 
  rflange0 = fSAMPLE_RATE * 0.5f/rmodfreq;		//Turn the notch frequency into a number for delay

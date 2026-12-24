@@ -2,7 +2,7 @@
 @by Root
 @surface pedal
 @section drive
-# s_green | Moss Drive | Overdrive | Middle first, everything else second. Makes amps sing.
+# s_green | Swamp Moss | Overdrive | Middle first, everything else second. Makes amps sing.
 process = ped((_ <: _,(hp1(700):*(lin({Drive 24 0 48 dB})):di(2):*(0.7)) :> _) : lp1(700+{Tone 2600 300 7000 Hz}) : out(-4));
 # s_moss2 | Moss Drive Bass | Overdrive | The same idea with the bottom left in.
 process = ped(_ <: (fi.lowpass(2,180)*{Low 1 0 2}),(hp1(180):*(lin({Drive 22 0 48 dB})):di(1.5):lp1({Tone 3200 500 9000 Hz}):*(0.7)) :> out(-3));

@@ -50,7 +50,7 @@ AIRWINDOWS_KIND = {"PointyDeluxe2": ("amp", "Amp"), "Dynamics4": ("dynamics", "D
                    "StereoChorus": ("modulation", "Chorus"), "StereoEnsemble": ("modulation", "Ensemble"), "Vibrato": ("modulation", "Vibrato"), "Flutter": ("modulation", "Tape flutter"),
                    "Flutter2": ("modulation", "Tape flutter"), "DeEss": ("vocal", "De-esser"), "DeBess": ("vocal", "De-esser"), "Podcast": ("vocal", "Voice compressor"), "PodcastDeluxe": ("vocal", "Voice compressor"),
                    "Pop": ("dynamics", "Compressor"), "ADT": ("vocal", "Doubler"), "GuitarConditioner": ("colour", "Tone colour")}
-LEAVE = {"LRConvolve", "LRConvolve2", "LRConvolve3", "Infrasonic", "Recurve", "cmt_am", "swh_waveTerrain", "swh_sc3", "ampegsvtp1", "ampegsvtp2", "ampegsvtp4_1", "ampegsvtp4_2", "ampegsvtp4_3", "ampegsvtp5", "cabsim", "driver"}
+LEAVE = {"p.chiptune", "swh_lookaheadLimiter", "LRConvolve", "LRConvolve2", "LRConvolve3", "Infrasonic", "Recurve", "cmt_am", "swh_waveTerrain", "swh_sc3", "ampegsvtp1", "ampegsvtp2", "ampegsvtp4_1", "ampegsvtp4_2", "ampegsvtp4_3", "ampegsvtp5", "cabsim", "driver"}
 FAUST_SECTIONS = [("reverb", "reverb|granular"), ("delay", "delay"), ("dynamics", "compress|limiter|expander"), ("modulation", "phaser|flanger|widener|pitch and level"), ("glitch", "tape stop"),
                   ("lofi", "lo-fi"), ("spectral", "vocoder|pitch shift|resonator"), ("eq", "exciter"), ("distortion", "distortion|fold|clip|saturation"), ("filter", "filter"),
                   ("drums", "drum|percussion"), ("bass", "bass"), ("keys", "organ|fm synth"), ("bells", "bell"), ("plucks", "pluck"), ("lead", "brass|voice"), ("textures", "sound effect")]
@@ -75,6 +75,13 @@ def number(v):
     v = round(float(v), 6)
     return int(v) if v == int(v) else v
 
+# Machines whose first settings do nothing: the knobs to change, from 0 to 1.
+STARTS = {"ShortBuss": {"ShortBs": 0.5}, "Highpass2": {"Hipass": 0.3}, "Overdrive": {"Drive": 0.5}, "swh_gate": {"Threshold": 0.6, "Output select": 0.5}, "Point": {"Input Trim": 0.5, "Point": 0.8},
+          "swh_sc1": {"Threshold level": 0.3, "Ratio": 0.33, "Makeup gain": 0.25}, "swh_sc4": {"Threshold level": 0.3, "Ratio": 0.16, "Makeup gain": 0.25}, "Swell": {"Thresh": 0.5},
+          "fl_tapestop": {"Stop": 0}, "bitdowner": {"Bits": 0.45, "Sample rate": 0.05}}
+RELABEL = {("wah_autowah", "Mix"): "Blend"}   # it isn't the clean sound that's mixed in
+LEVELS = json.load(open(here / "levels.json")) if (here / "levels.json").exists() else {}
+
 def params(r):
     shown, seen, ids, tuned = [], collections.Counter(), collections.Counter(), {int(i): v for i, v in r.get("set", {}).items()}
     knobs = [k for k in r["knobs"] if k["high"] > k["low"]]
@@ -92,7 +99,8 @@ def params(r):
         value = min(high, max(low, tuned.get(k["i"], k["initial"])))
         log = bool(k["log"]) and low > 0 or unit == "Hz" and low > 0 and high / low > 20
         part = math.log(value / low) / math.log(high / low) if log else (value - low) / (high - low)
-        text = label(name, seen)
+        text = label(RELABEL.get((r["key"], name), name), seen)
+        part = STARTS.get(r["key"], {}).get(text, part)
         pid = re.sub(r"[^a-z0-9]", "", text.lower()) or f"k{k['i']}"
         ids[pid] += 1
         p = {"i": k["i"], "id": pid if ids[pid] == 1 else f"{pid}{ids[pid]}", "label": text, "def": round(part, 4)}
@@ -170,7 +178,7 @@ for (source, key), r in good.items():
         if plays: m["surface"] = {"guitar": "strings", "bass": "bass", "percussion": "pads", "keys": "keys", "winds": "keys"}.get(section, surface or "strings")
         else: m["look"] = "amp" if section == "amp" else "pedal"
         m["colour"] = colour(key, section)
-    db = level(r, plays)
+    db = round((0 if key in STARTS else level(r, plays)) + LEVELS.get(id, 0), 1)
     if db: m["level"] = db
     if fixed: m["fixed"] = fixed
     m["params"] = shown

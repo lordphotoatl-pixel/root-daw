@@ -25,6 +25,7 @@
 
 #ifndef SHUFFLE_H
 #define SHUFFLE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -32,6 +33,10 @@
 
 class Shuffle
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Shuffle (float * efxoutl_, float * efxoutr_);
   ~Shuffle ();

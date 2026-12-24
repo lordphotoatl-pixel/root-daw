@@ -25,12 +25,17 @@
 
 #ifndef Vibe_H
 #define Vibe_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "EffectLFO.h"
 
 class Vibe
 {
+public:
+    ROOT_ZEROED
+private:
+
 
 public:
 

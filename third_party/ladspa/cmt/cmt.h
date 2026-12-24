@@ -1,3 +1,4 @@
+#include "../../zeroed.h"
 /* cmt.h
 
    Computer Music Toolkit - a library of LADSPA plugins. Copyright (C)
@@ -118,6 +119,10 @@ void registerNewPluginDescriptor(CMT_Descriptor * psDescriptor);
     which ports were added to the corresponding CMT_Descriptor
     object. */
 class CMT_PluginInstance {
+public:
+    ROOT_ZEROED
+private:
+
 private:
 
   CMT_PluginInstance &operator=(const CMT_PluginInstance &) {

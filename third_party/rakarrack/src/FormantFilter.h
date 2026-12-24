@@ -25,6 +25,7 @@
 
 #ifndef FORMANT_FILTER_H
 #define FORMANT_FILTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Filter_.h"
@@ -33,6 +34,10 @@
 
 class FormantFilter:public Filter_
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   FormantFilter (class FilterParams * pars);
   ~FormantFilter ();

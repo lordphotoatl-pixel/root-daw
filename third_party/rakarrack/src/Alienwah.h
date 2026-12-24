@@ -25,6 +25,7 @@
 
 #ifndef ALIENWAH_H
 #define ALIENWAH_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 
@@ -37,6 +38,10 @@ struct COMPLEXTYPE
 
 class Alienwah
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Alienwah (float * efxoutl_, float * efxoutr_);
   ~Alienwah ();

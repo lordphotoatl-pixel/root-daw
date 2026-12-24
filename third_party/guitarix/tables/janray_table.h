@@ -72,7 +72,7 @@ struct tablejanray_imp {
 double inline janrayclip(double x) {
     double f = fabs(x);
     f = f * janray_table.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = janray_table.data[0];
     } else if (i >= janray_table.size-1) {

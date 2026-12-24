@@ -26,11 +26,16 @@
 
 #ifndef RBECHO_H
 #define RBECHO_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class RBEcho
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   RBEcho (float * efxoutl_, float * efxoutr_);
   ~RBEcho ();

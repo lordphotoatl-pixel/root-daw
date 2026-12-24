@@ -25,6 +25,7 @@
 
 #ifndef MBDIST_H
 #define MBDIST_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -32,6 +33,10 @@
 
 class MBDist
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   MBDist (float * efxoutl_, float * efxoutr_);
   ~MBDist ();

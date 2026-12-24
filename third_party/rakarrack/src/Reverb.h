@@ -24,6 +24,7 @@
 
 #ifndef REVERB_H
 #define REVERB_H
+#include "../../zeroed.h"
 
 
 #include "../global.h"
@@ -31,6 +32,10 @@
 
 class Reverb
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Reverb (float * efxoutl_, float * efxoutr_);
   ~Reverb ();

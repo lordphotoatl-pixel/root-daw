@@ -9,6 +9,7 @@
 
 #ifndef AIRWIN_CONSOLIDATED_AIRWINBASE_H
 #define AIRWIN_CONSOLIDATED_AIRWINBASE_H
+#include "../zeroed.h"
 
 #include <cstdint>
 #include <cassert>
@@ -27,6 +28,9 @@ static constexpr int32_t kVstMaxVendorStrLen{32};
 
 struct AirwinConsolidatedBase
 {
+public:
+    ROOT_ZEROED
+
     AirwinConsolidatedBase(audioMasterCallback m, int, int) {}
     virtual ~AirwinConsolidatedBase() = default;
 

@@ -20,12 +20,17 @@
 
 #ifndef SHELFBOOST_H
 #define SHELFBOOST_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
 
 class ShelfBoost
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   ShelfBoost (float * efxoutl_, float * efxoutr_);
   ~ShelfBoost ();

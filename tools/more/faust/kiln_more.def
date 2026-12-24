@@ -2,7 +2,7 @@
 @by Root
 @section spectral
 # v_vocode | Paper Voice | Self vocoder | Listens to the sound in eight bands and speaks it through noise.
-process = _,_ :> *(0.5) <: *(1-m),*(1-m),(par(i,10,b(i)) :> *(m) <: _,_) :> _,_ with { m={Mix 0.8 0 1}; b(i)=fi.resonbp(fq(i),6,1) : fol(0.003,{Blur 0.03 0.005 0.5 s}) : *(((no.noise*(1-t)+os.sawtooth({Pitch 110 40 500 Hz})*t) : fi.resonbp(min(15000,fq(i)*{Shift 1 0.5 2}),6,1))*5); fq(i)=180*pow(1.55,i); t={Tone 0 0 1}; };
+process = keep({Mix 0.8 0 1},(_ <: par(i,10,b(i)) :> _ <: _,_)) with { b(i)=fi.resonbp(fq(i),6,1) : fol(0.003,{Blur 0.03 0.005 0.5 s}) : *(((no.noise*(1-t)+os.sawtooth({Pitch 110 40 500 Hz})*t) : fi.resonbp(min(15000,fq(i)*{Shift 1 0.5 2}),6,1))*5); fq(i)=180*pow(1.55,i); t={Tone 0 0 1}; };
 # v_resbank | Glass Comb | Resonator bank | Six tuned glasses ringing along with everything.
 process = two(_ <: *(1-m),(_ <: par(i,6,fi.resonbp({Root 110 40 600 Hz}*ba.take(i+1,(1,1.5,2,3,4,6)),{Ring 90 10 600},1/(1+i*0.3))) :> *(2.5*m)) :> _) with { m={Mix 0.6 0 1}; };
 # v_chordres | Sympathetic | Chord resonator | Strings that aren't played, humming the chord you choose.

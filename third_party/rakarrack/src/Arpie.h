@@ -24,11 +24,16 @@
 
 #ifndef ARPIE_H
 #define ARPIE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class Arpie
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Arpie (float * efxoutl_, float * efxoutr_);
   ~Arpie ();

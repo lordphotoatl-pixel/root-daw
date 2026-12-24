@@ -24,12 +24,17 @@
 
 #ifndef DYNAMICFILTER_H
 #define DYNAMICFILTER_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 #include "Filter.h"
 
 class DynamicFilter
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   DynamicFilter (float * efxoutl_, float * efxoutr_);
   ~DynamicFilter ();

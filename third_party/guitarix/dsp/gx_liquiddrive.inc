@@ -195,7 +195,7 @@ void Dsp::init_static(uint32_t samplingFreq, PluginLV2 *p)
 double inline Dsp::symclip(double x) {
     double f = fabs(x);
     f = f * clip1.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip1.data[0];
     } else if (i >= clip1.size-1) {
@@ -210,7 +210,7 @@ double inline Dsp::symclip(double x) {
 double inline Dsp::asymclip(double x) {
     double f = fabs(x);
     f = f * clip2.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip2.data[0];
     } else if (i >= clip2.size-1) {

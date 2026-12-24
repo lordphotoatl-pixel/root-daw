@@ -24,12 +24,17 @@
 
 #ifndef EQ_H
 #define EQ_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
 
 class EQ
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   EQ (float * efxoutl_, float * efxoutr_);
   ~EQ ();

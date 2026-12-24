@@ -1,6 +1,7 @@
 #include "More.h"
 #include "RootData.h"
 #include "../devices/Ranges.h"
+#include <mutex>
 
 namespace root::more
 {
@@ -159,10 +160,14 @@ struct Scale
     }
 };
 
+constexpr int kVolume = -1;   // the one knob of a machine that has none of its own
+
 struct Recipe
 {
     juce::String source, key;
     float level = 1.0f;
+    int mix = -1;                               // which knob blends it with what came in
+    float usualMix = 1.0f;
     std::vector<Scale> scales;
     std::vector<std::pair<int, float>> fixed;   // knobs that aren't shown, and where they're left
 };
@@ -171,43 +176,103 @@ class MoreProcessor : public DeviceProcessor
 {
 public:
     MoreProcessor (std::shared_ptr<const Recipe> r, double rate, DeviceKind k)
-        : recipe (std::move (r)), kind (k), machine (makeMachine (recipe->source, recipe->key, rate)), last (recipe->scales.size(), -1.0f), late (machine->latency())
+        : recipe (std::move (r)), plays (k == DeviceKind::instrument), tail ((int) (rate * 18.0)), fade (1.0f / (float) (rate * 1.5)), release (std::exp (-1.0f / (float) (rate * 0.15)))
     {
+        {
+            static std::mutex making;   // some of them fill tables that all of their kind share
+            const std::scoped_lock lock (making);
+            machine = makeMachine (recipe->source, recipe->key, rate);
+        }
+        last.assign (recipe->scales.size(), -1.0f);
+        late = machine->latency();
+        open = plays ? 1.0f : 0.0f;
+        quiet = tail;
         for (const auto& [knob, value] : recipe->fixed)
             machine->set (knob, value);
     }
-    void reset() override                     { machine->reset(); }
+    void reset() override
+    {
+        machine->reset();
+        open = plays ? 1.0f : 0.0f;
+        quiet = tail;
+        held = 1.0f;
+    }
     int latency() const noexcept override     { return late; }
     void note (int pitch, float velocity) noexcept override    { machine->note (pitch, velocity); }
-    void process (float* l, float* r, int n, const float* values, const int*, const PlayContext&) noexcept override
+    void process (float* l, float* r, int n, const float* values, const int*, const PlayContext& context) noexcept override
     {
         for (size_t i = 0; i < last.size(); ++i)
             if (std::abs (values[i] - last[i]) > 1.0e-6f)
             {
                 last[i] = values[i];
-                machine->set (recipe->scales[i].knob, recipe->scales[i].get (values[i]));
+                const float value = recipe->scales[i].get (values[i]);
+                if (recipe->scales[i].knob == kVolume)
+                    volume = juce::Decibels::decibelsToGain (value);
+                else
+                    machine->set (recipe->scales[i].knob, value);
             }
-        machine->process (l, r, n);
-        for (int i = 0; i < n; ++i)
+
+        // Many of them hiss, hum or ring for good. With the song stopped and nothing coming in, that fades away.
+        if (! plays)
         {
-            l[i] = juce::jlimit (-kLoudest, kLoudest, l[i] * recipe->level);
-            r[i] = juce::jlimit (-kLoudest, kLoudest, r[i] * recipe->level);
+            const auto left = juce::FloatVectorOperations::findMinAndMax (l, n), right = juce::FloatVectorOperations::findMinAndMax (r, n);
+            const bool sound = std::max ({ -left.getStart(), left.getEnd(), -right.getStart(), right.getEnd() }) > 1.0e-6f;
+            quiet = sound || context.playing ? 0 : std::min (quiet + n, tail);
+            if (quiet == 0)
+                open = 1.0f;
+            else if (open <= 0.0f)
+            {
+                std::fill_n (l, n, 0.0f);
+                std::fill_n (r, n, 0.0f);
+                return;
+            }
         }
-        if (! std::isfinite (l[n - 1] + r[n - 1]))   // it has blown up, and would stay that way: silence, and a fresh start
+
+        machine->process (l, r, n);
+
+        bool sane = true;
+        for (int i = 0; i < n; ++i)
+            sane = sane && std::abs (l[i]) + std::abs (r[i]) < 1.0e6f;   // not a number isn't less than anything
+        if (! sane)   // it has blown up, and would stay that way: silence, and a fresh start
         {
             std::fill_n (l, n, 0.0f);
             std::fill_n (r, n, 0.0f);
             machine->reset();
+            return;
         }
+
+        // How loud it is was evened out for its own sound, so not for the part that goes by it.
+        const float level = volume * (recipe->mix < 0 ? recipe->level : std::pow (recipe->level, std::min (1.0f, values[recipe->mix] / recipe->usualMix)));
+        if (gain < 0.0f)
+            gain = level;
+        const float step = (level - gain) / (float) n;
+        const float ceiling = plays ? 1.9f : kLoudest;
+        for (int i = 0; i < n; ++i)
+        {
+            gain += step;
+            if (! plays && quiet >= tail)
+                open = std::max (0.0f, open - fade);
+            l[i] *= gain * open;
+            r[i] *= gain * open;
+            const float peak = std::max (std::abs (l[i]), std::abs (r[i]));
+            held = std::min (peak * held > ceiling ? ceiling / peak : held, 1.0f);
+            l[i] *= held;
+            r[i] *= held;
+            held = 1.0f - (1.0f - held) * release;
+        }
+        gain = level;
     }
 
 private:
     static constexpr float kLoudest = 8.0f;   // 18 dB over full scale. Nothing gets there unless a feedback runs away
     std::shared_ptr<const Recipe> recipe;
-    const DeviceKind kind;
+    const bool plays;
+    const int tail;                 // in samples: how long it may go on after the last sound
+    const float fade, release;
     std::unique_ptr<Machine> machine;
     std::vector<float> last;
-    const int late;
+    float volume = 1.0f, gain = -1.0f, open = 1.0f, held = 1.0f;
+    int quiet = 0, late = 0;
 };
 
 /** The machine itself, asked what its knobs would show. Made when one is first looked at. Message thread only. */
@@ -259,6 +324,18 @@ std::unique_ptr<Machine> makePolyphonic (std::function<std::unique_ptr<Voice>()>
     return std::make_unique<Polyphonic> (make, voices, rate);
 }
 
+static juce::String originOf (const juce::String& source, const juce::String& key)
+{
+    if (source == "Faust")        return key.startsWith ("fi_") || key.startsWith ("fl_") ? "From the Faust libraries" : "Made for Root";
+    if (source == "Airwindows")   return "From Airwindows, by Chris Johnson";
+    if (source == "Guitarix")     return "From Guitarix";
+    if (source == "Rakarrack")    return "From Rakarrack";
+    if (source == "Mda")          return "From mda, by Paul Kellett";
+    if (source == "Modules")      return "From the open-source modules of Emilie Gillet";
+    return key.startsWith ("swh") ? "From Steve Harris's LADSPA plugins" : key.startsWith ("tap") ? "From Tom Szilagyi's TAP plugins"
+         : key.startsWith ("cmt") ? "From the Computer Music Toolkit" : "From Fons Adriaensen's LADSPA plugins";
+}
+
 void addMoreMachines (std::vector<DeviceInfo>& list)
 {
     const auto json = juce::JSON::parse (juce::String::fromUTF8 (RootData::moremachines_json, RootData::moremachines_jsonSize));
@@ -287,6 +364,7 @@ void addMoreMachines (std::vector<DeviceInfo>& list)
         auto recipe = std::make_shared<Recipe>();
         recipe->source = m["source"].toString();
         recipe->key = m["key"].toString();
+        info.origin = originOf (recipe->source, recipe->key);
         recipe->level = juce::Decibels::decibelsToGain ((float) m["level"]);
         if (const auto* fixed = m["fixed"].getArray())
             for (const auto& f : *fixed)
@@ -316,9 +394,25 @@ void addMoreMachines (std::vector<DeviceInfo>& list)
                     param.text = [probe, recipe, scale] (float t) { return probe->ask (*recipe, scale.knob, scale.get (t)); };
                 else
                     param.text = [scale, unit = p["unit"].toString()] (float t) { return show (scale.get (t), unit, std::abs (scale.high - scale.low)); };
+                if ((param.id == "mix" || param.id == "drywet" || param.id == "wet") && scale.low == 0.0f && ! scale.log && info.kind == DeviceKind::effect)
+                {
+                    recipe->mix = (int) info.params.size();
+                    recipe->usualMix = std::max (0.05f, param.initial);
+                }
                 info.params.push_back (std::move (param));
                 recipe->scales.push_back (scale);
             }
+        if (info.params.empty())
+        {
+            const Scale scale { kVolume, -24.0f, 12.0f, 0.0f, false };
+            DeviceParam param;
+            param.id = "volume";
+            param.label = "Volume";
+            param.initial = 24.0f / 36.0f;
+            param.text = [scale] (float t) { return juce::String (scale.get (t), 1) + " dB"; };
+            info.params.push_back (std::move (param));
+            recipe->scales.push_back (scale);
+        }
         jassert (info.params.size() <= DeviceNode::kMaxValues);
         info.create = [recipe, kind = info.kind] (double rate) { return std::make_unique<MoreProcessor> (recipe, rate, kind); };
         list.push_back (std::move (info));

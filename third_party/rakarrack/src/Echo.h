@@ -26,11 +26,16 @@
 
 #ifndef ECHO_H
 #define ECHO_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 
 class Echo
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Echo (float * efxoutl_, float * efxoutr_);
   ~Echo ();

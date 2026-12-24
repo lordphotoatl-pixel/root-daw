@@ -23,6 +23,7 @@
 
 #ifndef VALVE_H
 #define VALVE_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -30,6 +31,10 @@
 
 class Valve
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   Valve (float * efxoutl_, float * efxoutr_);
   ~Valve ();

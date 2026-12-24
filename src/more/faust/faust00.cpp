@@ -109,7 +109,7 @@ class Ffl_moogvcf : public dsp {
 		float fSlow9 = 2.0f - fSlow1;
 		float fSlow10 = fSlow4 * fSlow3;
 		float fSlow11 = fSlow4 * (fSlow10 + fSlow9) + 1.0f;
-		float fSlow12 = std::max<float>(-0.9999999f, std::min<float>(0.9999999f, (fSlow4 * (fSlow10 - fSlow9) + 1.0f) / fSlow11));
+		float fSlow12 = std::max<float>(-0.9999999f, std::min<float>(0.9999999f, (1.0f - fSlow4 * (fSlow9 - fSlow10)) / fSlow11));
 		float fSlow13 = fSlow1 + fSlow2 + 1.0f;
 		float fSlow14 = fSlow13 * fSlow5;
 		float fSlow15 = fSlow14 + 1.0f;
@@ -130,8 +130,8 @@ class Ffl_moogvcf : public dsp {
 		float fSlow30 = std::max<float>(0.00048828122f, 2.0f * (std::sqrt(std::max<float>(0.0f, fSlow29 * fSlow7)) / fSlow11));
 		float fSlow31 = fSlow5 * fSlow30 / fSlow19;
 		float fSlow32 = std::max<float>(0.00048828122f, 2.0f * (std::sqrt(std::max<float>(0.0f, fSlow6)) / fSlow7));
-		float fSlow33 = fSlow4 * (fSlow1 + fSlow10 + -2.0f);
-		float fSlow34 = 4.0f * ((1.0f - fSlow33) / (fSlow7 * fSlow32));
+		float fSlow33 = fSlow4 * (2.0f - (fSlow1 + fSlow10));
+		float fSlow34 = 4.0f * ((fSlow33 + 1.0f) / (fSlow7 * fSlow32));
 		float fSlow35 = 2.0f * (fSlow29 + 2.0f);
 		float fSlow36 = 1.0f / (fSlow11 * fSlow30);
 		float fSlow37 = fSlow4 * (fSlow18 + (-2.0f - fSlow1));
@@ -141,7 +141,7 @@ class Ffl_moogvcf : public dsp {
 		float fSlow41 = std::max<float>(0.00048828122f, 2.0f * (fSlow23 / fSlow40));
 		float fSlow42 = 1.0f / (fSlow40 * fSlow41);
 		float fSlow43 = std::max<float>(-0.9999999f, std::min<float>(0.9999999f, (fSlow37 + 1.0f) / fSlow40));
-		float fSlow44 = fSlow5 * std::max<float>(-0.9999999f, std::min<float>(0.9999999f, (fSlow33 + 1.0f) / fSlow11)) / fSlow40;
+		float fSlow44 = fSlow5 * std::max<float>(-0.9999999f, std::min<float>(0.9999999f, (1.0f - fSlow33) / fSlow11)) / fSlow40;
 		float fSlow45 = fSlow5 / fSlow11;
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
 			float fTemp0 = float(input0[i0]);
@@ -163,7 +163,7 @@ class Ffl_moogvcf : public dsp {
 			fRec8[0] = fSlow32 * fTemp5 - fSlow8 * fRec8[1];
 			fRec6[0] = fSlow8 * fTemp5 + fSlow32 * fRec8[1];
 			float fRec7 = fRec8[0];
-			output1[i0] = FAUSTFLOAT(fSlow45 * (fSlow30 * fRec6[1] + fSlow44 * (fSlow43 * fTemp3 + fSlow41 * fRec9[1] + fSlow42 * (fSlow39 * fRec9[0] + fSlow38 * fRec10)) + fSlow36 * (fSlow35 * fRec6[0] + fSlow34 * fRec7)));
+			output1[i0] = FAUSTFLOAT(fSlow45 * (fSlow30 * fRec6[1] + fSlow44 * (fSlow43 * fTemp3 + fSlow41 * fRec9[1] + fSlow42 * (fSlow38 * fRec10 + fSlow39 * fRec9[0])) + fSlow36 * (fSlow35 * fRec6[0] + fSlow34 * fRec7)));
 			fRec5[1] = fRec5[0];
 			fRec3[1] = fRec3[0];
 			fRec2[1] = fRec2[0];

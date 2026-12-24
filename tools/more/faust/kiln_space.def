@@ -18,7 +18,7 @@ process = two(mix({Mix 0.5 0 1}, _ <: par(i,24,dll(T*(i+0.5+0.4*ma.frac(i*0.618)
 # r_tiles | Bathroom Tile | Room reverb | Hard walls a few feet away. Slap and ring.
 process = two(mix({Mix 0.35 0 1},(+(_)~(dl(0.0113):fi.lowpass(1,{Hardness 8000 1500 16000 Hz}):*(g))) <: par(i,7,dl(0.003*(i+1)*(1+0.13*i)*{Size 1 0.4 2.5})*pow(0.85,i)) :> *(0.35) : fi.allpass_fcomb(2048,331,0.7) : fi.allpass_fcomb(2048,113,0.7))) with { g = {Ring 0.7 0 0.95}; };
 # r_spring2 | Coil Tank | Spring reverb | Two springs of all-pass coils, with a chirp on every hit.
-process = _,_ :> *(0.5) <: *(1-m),(sp*m) :> _ <: _,_ with { m={Mix 0.4 0 1}; sp = _ <: coil(0.041,0.62),coil(0.0533,0.58) :> *(0.7) : fi.lowpass(4,{Tone 3800 1200 7000 Hz}); coil(t,a) = (+ : seq(i,30,ap(a)) : dl(t) : fi.highpass(1,90))~*(0-{Decay 0.75 0.2 0.93}); ap(a) = fi.tf1(0-a,1,0-a); };
+process = keep({Mix 0.4 0 1},(sp <: _,_)) with { sp = _ <: coil(0.041,0.62),coil(0.0533,0.58) :> *(0.7) : fi.lowpass(4,{Tone 3800 1200 7000 Hz}); coil(t,a) = (+ : seq(i,30,ap(a)) : dl(t) : fi.highpass(1,90))~*(0-{Decay 0.75 0.2 0.93}); ap(a) = fi.tf1(0-a,1,0-a); };
 # r_plate2 | Steel Sheet | Plate reverb | Dense from the very first moment, as steel is.
 process = mix2({Mix 0.35 0 1},(seq(i,4,two(fi.allpass_fcomb(4096,int(113+i*97),0.7))) : fdn(8,{Decay 1.8 0.3 8 s},0.35,{Damping 6500 1500 16000 Hz}) : two(fi.highpass(1,{Low cut 150 30 600 Hz}))));
 # r_cloudbank | Cloudbank | Diffuse reverb | No echoes and no walls, only ten all-passes blurring into fog.
@@ -28,7 +28,7 @@ process = _,_ <: _,_,((ro.interleave(2,2) : +,+ : ro.cross(2) : dl(t),dl(t*1.31)
 # r_bloomer | Slow Bloom | Swelling reverb | The room opens up only after you stop playing.
 process = _,_ <: *(1-m*0.3),*(1-m*0.3),(_,_ <: (two(_):fdn(16,{Decay 4 0.5 15 s},1.6,{Damping 7000 1000 15000 Hz})),(+:fol(0.005,{Bloom 0.4 0.05 2 s})) : d) :> _,_ with { m={Mix 0.6 0 1}; d(a,b,e)=a*g,b*g with { g = m/(1+e*{Duck 14 0 40}); }; };
 # r_resroom | Tuned Room | Resonant reverb | A room whose walls hum one chord.
-process = _,_ :> *(0.5) <: *(1-m),(ch*m) :> _ <: _,_ with { m={Mix 0.4 0 1}; f0={Root 110 55 440 Hz}; ch = _ <: par(i,8,(+:fi.lowpass(1,{Tone 5000 800 12000 Hz}))~(dl(1/(f0*r(i)))*{Ring 0.96 0.8 0.995})) :> *(0.09) : fi.allpass_fcomb(4096,877,0.6); r(i)=ba.take(i+1,(1,1.5,2,2.5,3,3.75,4,5)); };
+process = keep({Mix 0.4 0 1},(ch <: _,_)) with { f0={Root 110 55 440 Hz}; ch = _ <: par(i,8,(+:fi.lowpass(1,{Tone 5000 800 12000 Hz}))~(dl(1/(f0*r(i)))*{Ring 0.96 0.8 0.995})) :> *(0.09) : fi.allpass_fcomb(4096,877,0.6); r(i)=ba.take(i+1,(1,1.5,2,2.5,3,3.75,4,5)); };
 # r_nonlin | Flat Tail | Nonlinear reverb | Holds one level, then stops dead. Drums love it.
 process = two(mix({Mix 0.45 0 1}, _ <: par(i,32,dl(T*(i+ma.frac(i*0.7548))/32)*(1-2*(ma.frac(i*0.37)>0.5))) :> *(0.22) : fi.bandpass(1,{Low cut 120 30 800 Hz},{High cut 8000 1500 16000 Hz}))) with { T={Length 0.22 0.05 0.49 s}; };
 @section delay

@@ -24,12 +24,17 @@
 
 #ifndef RYANWAH_H
 #define RYANWAH_H
+#include "../../zeroed.h"
 #include "../global.h"
 #include "EffectLFO.h"
 #include "RBFilter.h"
 
 class RyanWah
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   RyanWah (float * efxoutl_, float * efxoutr_);
   ~RyanWah ();

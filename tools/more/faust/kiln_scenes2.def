@@ -51,7 +51,7 @@ process = sin(2*ma.PI*p*{Grain pitch 5 1 24})*(p<w)*sin(ma.PI*min(1,p/w)) : *(vo
 # ls_walshy | Square Family | Walsh synth | Built from squares instead of sines. Blocky and proud.
 process = os.lf_squarewave(freq)*0.5+(os.lf_squarewave(freq)*os.lf_squarewave(freq*2))*{Second 0.4 0 1}+(os.lf_squarewave(freq*2)*os.lf_squarewave(freq*4))*{Third 0.3 0 1}+(os.lf_squarewave(freq)*os.lf_squarewave(freq*8))*{Fourth 0.2 0 1} : dc : fi.lowpass(2,{Tone 5000 500 14000 Hz}) : *(vol(0.003,0.3,0.7,0.1)*0.6);
 # ls_twotone | Beat Frequency | Interference synth | Two tones you barely hear, and the third one they make.
-process = op(freq*{Upper 7 2 16}+freq,0)*op(freq*{Upper},0)*(1-m)+op(freq,0)*m : *(vol({Attack 0.05 0.002 3 s},0.1,1,{Release 0.4 0.02 5 s})) with { m={Mix 0.3 0 1}; };
+process = op(freq*{Upper 7 2 16}+freq,0)*op(freq*{Upper},0)*(1-m)+op(freq,0)*m : *(vol({Attack 0.05 0.002 3 s},0.1,1,{Release 0.4 0.02 5 s})) with { m={Bottom 0.3 0 1}; };
 # ls_resnoise | Tuned Static | Noise synth | A radio between stations that plays in key.
 process = par(k,2,no.sparse_noise({Density 3000 50 12000}) <: fi.resonbp(freq,{Focus 40 4 200},1),(fi.resonbp(min(16000,freq*{Second 3 1 8}),40,0.6)) :> *(vol({Attack 0.05 0.002 3 s},0.1,1,{Release 0.4 0.02 5 s})*8)) : two(ma.tanh);
 @section pop

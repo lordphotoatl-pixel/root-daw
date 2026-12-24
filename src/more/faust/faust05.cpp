@@ -5615,9 +5615,9 @@ class Fc_rectify : public dsp {
 	float fConst1;
 	float fRec2[2];
 	FAUSTFLOAT fHslider1;
-	FAUSTFLOAT fHslider2;
 	float fConst2;
 	float fRec0[2];
+	FAUSTFLOAT fHslider2;
 	float fVec1[2];
 	float fRec5[2];
 	float fRec3[2];
@@ -5639,8 +5639,8 @@ class Fc_rectify : public dsp {
 	}
 	virtual void instanceResetUserInterface() {
 		fHslider0 = FAUSTFLOAT(0.8f);
-		fHslider1 = FAUSTFLOAT(0.6f);
-		fHslider2 = FAUSTFLOAT(7e+03f);
+		fHslider1 = FAUSTFLOAT(7e+03f);
+		fHslider2 = FAUSTFLOAT(0.6f);
 	}
 	virtual void instanceClear() {
 		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
@@ -5679,12 +5679,12 @@ class Fc_rectify : public dsp {
 	}
 	virtual void buildUserInterface(UI* ui_interface) {
 		ui_interface->openVerticalBox("stdin");
-		ui_interface->declare(&fHslider1, "1", "");
-		ui_interface->addHorizontalSlider("Mix", &fHslider1, FAUSTFLOAT(0.6f), FAUSTFLOAT(0.0f), FAUSTFLOAT(1.0f), FAUSTFLOAT(0.001f));
-		ui_interface->declare(&fHslider2, "2", "");
-		ui_interface->declare(&fHslider2, "scale", "log");
-		ui_interface->declare(&fHslider2, "unit", "Hz");
-		ui_interface->addHorizontalSlider("Tone", &fHslider2, FAUSTFLOAT(7e+03f), FAUSTFLOAT(8e+02f), FAUSTFLOAT(1.8e+04f), FAUSTFLOAT(17.2f));
+		ui_interface->declare(&fHslider2, "1", "");
+		ui_interface->addHorizontalSlider("Mix", &fHslider2, FAUSTFLOAT(0.6f), FAUSTFLOAT(0.0f), FAUSTFLOAT(1.0f), FAUSTFLOAT(0.001f));
+		ui_interface->declare(&fHslider1, "2", "");
+		ui_interface->declare(&fHslider1, "scale", "log");
+		ui_interface->declare(&fHslider1, "unit", "Hz");
+		ui_interface->addHorizontalSlider("Tone", &fHslider1, FAUSTFLOAT(7e+03f), FAUSTFLOAT(8e+02f), FAUSTFLOAT(1.8e+04f), FAUSTFLOAT(17.2f));
 		ui_interface->declare(&fHslider0, "3", "");
 		ui_interface->addHorizontalSlider("Flip", &fHslider0, FAUSTFLOAT(0.8f), FAUSTFLOAT(0.0f), FAUSTFLOAT(1.0f), FAUSTFLOAT(0.001f));
 		ui_interface->closeBox();
@@ -5696,31 +5696,30 @@ class Fc_rectify : public dsp {
 		FAUSTFLOAT* output1 = outputs[1];
 		float fSlow0 = float(fHslider0);
 		float fSlow1 = 1.0f - fSlow0;
-		float fSlow2 = float(fHslider1);
-		float fSlow3 = 1.6f * fSlow2;
-		float fSlow4 = 1.0f - fSlow2;
-		float fSlow5 = std::tan(std::max<float>(0.0f, std::min<float>(fConst2 * float(fHslider2), 1.5676547f)));
-		float fSlow6 = fSlow5 * std::min<float>(3.4028235e+38f, 1.0f / (fSlow5 + 1.0f));
-		float fSlow7 = 2.0f * fSlow6;
+		float fSlow2 = std::tan(std::max<float>(0.0f, std::min<float>(fConst2 * float(fHslider1), 1.5676547f)));
+		float fSlow3 = fSlow2 * std::min<float>(3.4028235e+38f, 1.0f / (fSlow2 + 1.0f));
+		float fSlow4 = 2.0f * fSlow3;
+		float fSlow5 = float(fHslider2);
+		float fSlow6 = 1.0f - fSlow5;
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
 			float fTemp0 = float(input0[i0]);
 			float fTemp1 = fSlow0 * std::fabs(fTemp0);
 			float fTemp2 = fSlow1 * fTemp0;
 			fVec0[0] = fTemp2 + fTemp1;
 			fRec2[0] = fTemp1 + fConst1 * fRec2[1] + fTemp2 - fVec0[1];
-			float fTemp3 = fSlow4 * fTemp0 + fSlow3 * fRec2[0] - fRec0[1];
-			fRec0[0] = fRec0[1] + fSlow7 * fTemp3;
-			float fRec1 = fRec0[1] + fSlow6 * fTemp3;
-			output0[i0] = FAUSTFLOAT(fRec1);
+			float fTemp3 = 1.6f * fRec2[0] - fRec0[1];
+			fRec0[0] = fRec0[1] + fSlow4 * fTemp3;
+			float fRec1 = fRec0[1] + fSlow3 * fTemp3;
+			output0[i0] = FAUSTFLOAT(fSlow6 * fTemp0 + fSlow5 * fRec1);
 			float fTemp4 = float(input1[i0]);
 			float fTemp5 = fSlow0 * std::fabs(fTemp4);
 			float fTemp6 = fSlow1 * fTemp4;
 			fVec1[0] = fTemp6 + fTemp5;
 			fRec5[0] = fTemp5 + fConst1 * fRec5[1] + fTemp6 - fVec1[1];
-			float fTemp7 = fSlow4 * fTemp4 + fSlow3 * fRec5[0] - fRec3[1];
-			fRec3[0] = fRec3[1] + fSlow7 * fTemp7;
-			float fRec4 = fRec3[1] + fSlow6 * fTemp7;
-			output1[i0] = FAUSTFLOAT(fRec4);
+			float fTemp7 = 1.6f * fRec5[0] - fRec3[1];
+			fRec3[0] = fRec3[1] + fSlow4 * fTemp7;
+			float fRec4 = fRec3[1] + fSlow3 * fTemp7;
+			output1[i0] = FAUSTFLOAT(fSlow6 * fTemp4 + fSlow5 * fRec4);
 			fVec0[1] = fVec0[0];
 			fRec2[1] = fRec2[0];
 			fRec0[1] = fRec0[0];

@@ -24,6 +24,7 @@
 
 #ifndef NEWDIST_H
 #define NEWDIST_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "AnalogFilter.h"
@@ -35,6 +36,10 @@
 
 class NewDist
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   NewDist (float * efxoutl_, float * efxoutr_);
   ~NewDist ();

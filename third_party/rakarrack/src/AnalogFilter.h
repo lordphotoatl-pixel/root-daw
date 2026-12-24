@@ -24,12 +24,17 @@
 
 #ifndef ANALOG_FILTER_H
 #define ANALOG_FILTER_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Filter_.h"
 
 class AnalogFilter:public Filter_
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   AnalogFilter (unsigned char Ftype, float Ffreq, float Fq,
 		unsigned char Fstages);

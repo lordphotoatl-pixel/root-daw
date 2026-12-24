@@ -99,7 +99,7 @@ table1d *tranytab2[TRANY_TABLE_SIZE] = {
 static inline double Ftrany(int table, double Vgk) {
     const table1d& tab = *tranytab[table];
     double f = (Vgk - tab.low) * tab.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0)
         return tab.data[0];
     if (i >= tab.size-1)
@@ -111,7 +111,7 @@ static inline double Ftrany(int table, double Vgk) {
 static inline double Rtrany(int table, double Vgk) {
     const table1d& tab = *tranytab2[table];
     double f = (Vgk - tab.low) * tab.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0)
         return tab.data[0];
     if (i >= tab.size-1)

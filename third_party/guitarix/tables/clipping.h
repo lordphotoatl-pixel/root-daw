@@ -61,7 +61,7 @@ static inline double asymclip(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -79,7 +79,7 @@ static inline double asymclip2(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -97,7 +97,7 @@ static inline double asymclip3(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -115,7 +115,7 @@ static inline double asymclip4(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -132,7 +132,7 @@ static inline double opamp(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -150,7 +150,7 @@ static inline double opamp1(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -167,7 +167,7 @@ static inline double opamp2(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -185,7 +185,7 @@ static inline double asymhardclip(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f ) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -204,7 +204,7 @@ static inline double asymhardclip2(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f  - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {
@@ -221,7 +221,7 @@ static inline double symclip(double x) {
     const table1dc& clip = *cliptable[table];
     double f = fabs(x);
     f = (f/(3.0 + f) - clip.low) * clip.istep;
-    int i = static_cast<int>(f);
+    int i = f > -1.0e9 && f < 1.0e9 ? static_cast<int>(f) : 0;   // Root: safe with what is not a number
     if (i < 0) {
         f = clip.data[0];
     } else if (i >= clip.size-1) {

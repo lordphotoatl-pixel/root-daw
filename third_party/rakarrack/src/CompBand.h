@@ -29,6 +29,7 @@
 
 #ifndef COMPBANDL_H
 #define COMPBANDL_H
+#include "../../zeroed.h"
 
 #include "../global.h"
 #include "Compressor.h"
@@ -36,6 +37,10 @@
 
 class CompBand
 {
+public:
+    ROOT_ZEROED
+private:
+
 public:
   CompBand (float * efxoutl_, float * efxoutr_);
   ~CompBand ();
