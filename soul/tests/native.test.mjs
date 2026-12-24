@@ -86,6 +86,7 @@ test('signing in, and a guest coming in by link', async () => {
   b = await open(`${server}/?test#join=${code}`); await b.fill('input[autocomplete=username]', 'Ana'); await b.click('button.main');
   for (const page of [a, b]) await until('a line', () => page.evaluate(() => [...soul.core.mesh.lines.values()].some(l => l.pc.connectionState === 'connected' && l.music.readyState === 'open')));
   await until('the plugin counting two', () => now.people === 2);
+  if (windows) { const busy = () => Number(spawnSync('pwsh', ['-NoProfile', '-Command', '(Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum'], { encoding: 'utf8', timeout: 30000 }).stdout), was = busy(), at = Date.now(); await wait(6000); console.log(`  Soul’s window in a studio, seen from above: ${((busy() - was) * 100000 / (Date.now() - at)).toFixed(0)}% of one core, without a graphics card`); }
 });
 test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
   const sources = await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; })); const mix = sources.find(s => s.mode === 'send');
