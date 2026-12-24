@@ -38,17 +38,5 @@ Settings '<VALUE name="window" val="300 200 1100 700"/>'
 Copy-Item tests/check.root song.root
 Start-Process Root/Root.exe -ArgumentList "`"$pwd/song.root`""; Start-Sleep 8
 Write-Host "RESULT alone: $([U]::List((Pids)))"
-$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h); [U]::Drag($r.l + 330, $r.t + 14, 70, 50)
-Write-Host "RESULT by its title bar: now $([U]::Where($h)) answers=$([U]::Answers($h))"
-Try-Edges 'Root'; Shot 'edge-1.png'
-foreach ($p in 'echo','stomp','kiln','root') { Start-Process Root/Root.exe -ArgumentList "--program=$p"; Start-Sleep 5; Write-Host "RESULT --program=$p while it runs: $((Pids).Count) running: $([U]::List((Pids)))" }
-Shot 'edge-2.png'
-Get-Process Root | Stop-Process; Start-Sleep 2
-Settings '<VALUE name="window" val="60 40 880 480"/><VALUE name="window.Kiln" val="open 940 40 880 480"/><VALUE name="window.Echo" val="open 60 520 880 480"/><VALUE name="window.Stomp" val="open 940 520 880 480"/>'
-Start-Process Root/Root.exe -ArgumentList "`"$pwd/song.root`""; Start-Sleep 8
-Write-Host "RESULT four: $([U]::List((Pids)))"
-$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h); [U]::Drag($r.r - 3, $r.t + 200, -120, 0)
-Write-Host "RESULT four, Root's right edge by -120: $([U]::List((Pids))) answers=$([U]::Answers($h))"
-Shot 'edge-3.png'
-Start-Sleep 1; Write-Host "RESULT still running: $((Pids).Count)"
-gh release upload draft-2 edge-1.png edge-2.png edge-3.png --clobber
+foreach ($p in 'echo','stomp','kiln','root') { Start-Process Root/Root.exe -ArgumentList "--program=$p"; Start-Sleep 5; Shot "start-$p.png"; Write-Host "RESULT --program=$p while it runs: $((Pids).Count) running: $([U]::List((Pids)))" }
+gh release upload draft-2 start-echo.png start-stomp.png start-kiln.png start-root.png --clobber
