@@ -19,7 +19,7 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 
 ### Mac (beta)
 
-On a Mac, `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"`, then `cmake --build build` and `installer/mac/package.sh build`, which makes `Root-Mac-Beta.dmg`. To do that on GitHub, run the **Build** workflow by hand with `mac` as the system. It also runs the tests, installs the download and tries it, and keeps the result in the draft release `draft-mac`. It doesn't run on pull requests, because Mac minutes cost six times what Windows ones do. The app isn't signed with an Apple developer account, so people have to allow it in System Settings once.
+On a Mac, `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"`, then `cmake --build build` and `installer/mac/package.sh build`, which makes `Root-Mac-Beta.dmg`. To do that on GitHub, run the **Build** workflow by hand with `mac` as the system. It also runs the tests, installs the download and tries it, and keeps the result in the draft release `draft-mac`. It doesn't run on pull requests, because Mac minutes cost six times what Windows ones do. The app isn't signed with an Apple developer account, so people have to allow it in System Settings once. With `soul-mac` as the system, the same workflow makes `Soul-Mac-Beta.dmg` (macOS 13.5 or later) and tries it, in the draft release `draft-soul-mac`.
 
 ## How it fits together
 

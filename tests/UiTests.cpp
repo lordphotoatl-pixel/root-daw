@@ -290,6 +290,9 @@ struct Rig
 
     void openWindow()
     {
+       #if JUCE_MAC
+        juce::Process::setDockIconVisible (true);    // a program without an icon in the Dock can't be in front, so it'd get no keys
+       #endif
         window = std::make_unique<RootWindow> (devices, settings, [this] { ++quits; });
         juce::Process::makeForegroundProcess();
         window->toFront (true);
