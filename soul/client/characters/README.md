@@ -23,6 +23,10 @@ c.update(dt, camera.position.distanceTo(c.group.position));   // the distance pi
 c.dispose();
 ```
 
+Moves are written for ordinary proportions. On a clay body, arms grow by up to about a third as they rise past the big head, so a ball held up high still clears it. A hand led by `reach` keeps its ordinary length.
+
+Clay people move twelve times a second. In a game, where a hand has to stay with a ball, make them with `new Character(look, { smooth: true })`, or set `c.smooth = true` at any time. They still look like clay, and nothing about it is saved in their look.
+
 `c.height` is how tall they are in metres, hair and shoes included. `c.dress(look)` changes them. `c.target` is a plain cylinder to aim a Raycaster at; the body itself doesn't answer rays.
 
 ## Moving

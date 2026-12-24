@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { build, load, loaded } from './build.js';
 import { meet, met, missing, buildPerson, clothesOf } from './people.js';
 import { WORK, PRESS } from './clay.js';
-import { BONES, BONE, PARENT, onHand, artOf } from './rig.js';
+import { BONES, BONE, PARENT, onHand, artOf, ARTS } from './rig.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
 
@@ -31,14 +31,16 @@ const dress = () => materials ??= [
 /** Whether this look can be shown right now, and getting what it needs. Someone ready-made whose files aren't here is made from the rest of the look. */
 export const ready = look => look.who && !missing(look.who) ? !!met(look.who) : loaded();
 const fetchFor = async look => { if (!(look.who && await meet(look.who))) await load(); };
-const ZERO = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+const [A, B, C] = [0, 1, 2].map(() => new THREE.Vector3());
 /** Nearest first: how far away (metres) each level is good for. A weak computer starts further down. */
 export const DETAIL = { high: [5, 14], medium: [2.6, 9], low: [0, 4.5] };
 
 export class Character {
   static detail = 'medium';
-  /** look: from look.js. Add `group` to a scene and call update(dt) before drawing. */
-  constructor(look) {
+  /** look: from look.js. Add `group` to a scene and call update(dt) before drawing.
+   *  smooth: clay that moves on every frame, for games. It belongs to this one on screen, not to the look, so nothing saved changes. */
+  constructor(look, { smooth = false } = {}) {
+    this.smooth = smooth;
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); this.time = Math.random() * 20; this.levels = [null, null, null]; this.height = 1.75; this.playing = new Map(); this.extra = [];
     this.state = { time: this.time, phase: 0, speed: 1, seed: Math.random() * 6 }; this.expression = { blink: 0, talk: 0, smile: 0.45, brows: 0 }; this.blinkAt = 1 + Math.random() * 3; this.pose = new Pose(); this.turns = BONES.map(() => [0, 0, 0, 1]); this.shifts = { jaw: [0, 0, 0], lip: [0, 0, 0], brow: [0, 0, 0] };
     this.bones = BONES.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; }); this.bones.forEach((b, i) => { if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }); this.body.add(this.bones[0]);
@@ -83,7 +85,7 @@ export class Character {
     const s = this.state; s.time = this.time += dt; if (!this.levels[this.shown ?? 1]) return;
     const [near, mid] = DETAIL[Character.detail] ?? DETAIL.medium; this.show(distance < near ? 0 : distance < mid ? 1 : 2);
     // Far away people move in bigger steps, and clay is moved by hand: twelve pictures a second.
-    this.owed = (this.owed ?? 0) + dt; if (this.owed < (artOf(this.look) === 'clay' && !this.look.who ? 0.082 : distance > 12 ? 0.06 : 0)) return; dt = this.owed; this.owed = 0;
+    this.owed = (this.owed ?? 0) + dt; if (this.owed < (artOf(this.look) === 'clay' && !this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : 0)) return; dt = this.owed; this.owed = 0;
     const p = this.pose; p.clear(); let whole = 0, over = 0;
     for (const [name, m] of this.playing) { m.t += dt * m.speed; m.left -= dt; if (m.left <= 0) m.to = 0; m.now += (m.to - m.now) * (1 - Math.exp(-dt * 3 / Math.max(0.01, m.fade))); if (!m.to && m.now < 0.004) { this.playing.delete(name); continue; } if (m.whole) whole += m.now; else over = Math.max(over, m.now); }
     for (const m of this.playing.values()) { p.much = m.whole ? m.now / (whole || 1) : m.now; if (m.whole && over) { this.mask(p, m, s); continue; } p.only = m.only; m.run(p, m.t, s); }
@@ -93,17 +95,29 @@ export class Character {
     for (let i = 0; i < this.bones.length; ++i) { const q = this.turns[i]; this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
     const hips = this.bones[0], leg = this.joints[BONE.thighL][1] / 0.9; hips.position.set(hips.userData.at.x + p.at[0], hips.userData.at.y + p.at[1] * leg, hips.userData.at.z + p.at[2]);
     for (const [n, k] of [['jaw', 'jaw'], ['lipL', 'lip'], ['lipR', 'lip'], ['browL', 'brow'], ['browR', 'brow']]) { const b = this.bone(n), v = this.shifts[k]; b.position.set(b.userData.at.x + v[0] * (n.endsWith('R') ? -1 : 1), b.userData.at.y + v[1], b.userData.at.z + v[2]); }
+    const big = this.look.who ? 0 : ARTS[artOf(this.look)]?.head ?? 0; if (this.grown) { for (const side of ['L', 'R']) { this.bone('arm' + side).scale.setScalar(1); this.bone('hand' + side).scale.setScalar(1); } } this.grown = big > 0.3; if (this.grown) for (const side of ['L', 'R']) if (!this.reaching?.[side]) this.clear(side, 1 + big);
     if (this.reaching) for (const side of Object.keys(this.reaching)) this.bend(side, this.reaching[side]);
   }
   /** A move for part of the body replaces what the rest would have done there. */
   mask(p, m, s) { const before = p.turns.slice(); m.run(p, m.t, s); for (const o of this.playing.values()) if (o.only) for (const b of o.only) for (let k = b * 3; k < b * 3 + 3; ++k) p.turns[k] = before[k] + (p.turns[k] - before[k]) * (1 - Math.min(1, o.now)); }
-  bend(side, { point, much }) {
+  /** Moves are made for a head of ordinary size. With a bigger one, arms grow a little as they go up past it, so a ball held high is still above the forehead, and then go around it. */
+  clear(side, size) {
+    const head = this.bone('head'), fore = this.bone('forearm' + side), hand = this.bone('hand' + side), arm = this.bone('arm' + side); this.body.updateMatrixWorld(true);
+    const into = v => { head.worldToLocal(v); v.y -= 0.075 * size; return v; }, e = into(fore.getWorldPosition(A)), w = into(hand.getWorldPosition(B)); if (w.y < -0.2 * size) return;
+    const up = Math.min(1, (w.y + 0.2 * size) / (0.25 * size)), long = 1 + (size - 1) * 0.5 * up * up * (3 - 2 * up); arm.scale.setScalar(long); hand.scale.setScalar(1 / long); arm.updateMatrixWorld(true); into(fore.getWorldPosition(A)); into(hand.getWorldPosition(B)); const far = w.distanceTo(e);
+    // The point of the forearm or palm that's deepest inside an egg around the head. The egg is larger for a palm, in front and on top.
+    let deep = 0, k = 1; for (const t of [0.5, 0.75, 1 + 0.08 / far]) { const [rx, ry, rz] = this.egg(size, t > 1, C.copy(w).sub(e).multiplyScalar(t).add(e)), d = 1 - Math.hypot(C.x / rx, C.y / ry, C.z / rz); if (d > deep) { deep = d; k = t; } } if (!deep) return;
+    C.copy(w).sub(e).multiplyScalar(k).add(e); const l = Math.max(0.2, 1 - deep); w.addScaledVector(C, (1 / l - 1) / Math.max(0.7, k)); w.y += 0.075 * size;
+    this.bend(side, { point: head.localToWorld(w), much: 1, elbow: fore.getWorldPosition(new THREE.Vector3()) });
+  }
+  egg(size, palm, at) { const up = palm ? Math.min(1, Math.max(0, at.y / 0.12 + 0.5)) : 0, front = up * Math.min(1, Math.max(0, at.z / 0.1 + 0.5)); return [0.085 * size + 0.045 + 0.02 * up, 0.115 * size + 0.05 + 0.08 * up, 0.1 * size + 0.05 + 0.08 * front]; }
+  bend(side, { point, much, elbow: from }) {
     const arm = this.bone('arm' + side), fore = this.bone('forearm' + side), hand = this.bone('hand' + side), g = side === 'L' ? 1 : -1; this.group.updateMatrixWorld(true);
-    const a = arm.getWorldPosition(new THREE.Vector3()), size = this.group.getWorldScale(new THREE.Vector3()).x * this.scale, u = fore.position.length() * size, l = hand.position.length() * size, to = point.clone().sub(a), d = Math.min(u + l - 0.002, Math.max(0.08, to.length())); to.normalize();
-    const back = new THREE.Vector3(g * 0.35, -0.8, -0.5).applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion())), across = back.addScaledVector(to, -back.dot(to)).normalize(), k = (u * u + d * d - l * l) / (2 * u * d), elbow = to.clone().multiplyScalar(k * u).addScaledVector(across, Math.sqrt(Math.max(0, 1 - k * k)) * u);
+    const a = arm.getWorldPosition(new THREE.Vector3()), size = this.group.getWorldScale(new THREE.Vector3()).x * this.scale, long = arm.scale.x, u = fore.position.length() * size * long, l = hand.position.length() * size * long, to = point.clone().sub(a), d = Math.min(u + l - 0.002, Math.max(0.08, to.length())); to.normalize();
+    const back = from ? from.sub(a) : new THREE.Vector3(g * 0.35, -0.8, -0.5).applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion())), across = back.addScaledVector(to, -back.dot(to)).normalize(), k = (u * u + d * d - l * l) / (2 * u * d), elbow = to.clone().multiplyScalar(k * u).addScaledVector(across, Math.sqrt(Math.max(0, 1 - k * k)) * u);
     const aim = (bone, child, way) => { const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), want = new THREE.Quaternion().setFromUnitVectors(child.position.clone().normalize(), way.clone().normalize().applyQuaternion(parent)); bone.quaternion.slerp(want, much); bone.updateMatrixWorld(true); };
     aim(arm, fore, elbow); aim(fore, hand, to.multiplyScalar(d).sub(elbow));
   }
   dispose() { this.gone = true; this.group.removeFromParent(); for (const m of this.levels) m?.geometry.dispose(); this.target.geometry.dispose(); this.target.material.dispose(); this.skeleton.dispose(); }
 }
-void ZERO; void ONE;
+

@@ -39,3 +39,17 @@ test('clay people are light from afar, and every spot knows what it is made of',
   assert.ok(near.triangles < 80000); assert.ok(mid.triangles < 24000, `${mid.triangles} in the middle`); assert.ok(far.triangles < 9000, `${far.triangles} far away`);
   assert.equal(mid.groups.find(g => g.material === 1)?.material, 1); assert.deepEqual(stuffOf('head', 0, 1.6).length, 3);
 });
+
+test('a game can have clay move on every frame, without touching the look', async () => {
+  await load(); const { Character } = await import('../client/characters/character.js'), look = lookFor({}, 'ana'), before = JSON.stringify(look);
+  const moved = c => { c.change('run', { fade: 0.01 }); let n = 0, was = ''; for (let i = 0; i < 60; ++i) { c.state.phase += 0.15; c.update(1 / 60, 5); const now = c.bone('thighL').quaternion.toArray().join(); if (now !== was) ++n; was = now; } return n; };
+  const slow = new Character(look), quick = new Character(look, { smooth: true }); assert.ok(moved(slow) <= 13); assert.ok(moved(quick) >= 59); slow.smooth = true; assert.ok(moved(slow) >= 59);
+  assert.equal(JSON.stringify(look), before); assert.ok(!('smooth' in clean({ ...look, smooth: true }))); slow.dispose(); quick.dispose();
+});
+
+test('raised arms go past a big head smoothly, and are their own length again afterwards', async () => {
+  await load(); const { Character, addMove } = await import('../client/characters/character.js'), THREE = await import('three'); let angle = 0; addMove('testRaise', p => { p.both('arm', -angle); p.both('forearm', -1.2); });
+  const c = new Character(lookFor({ head: 50 }, 'ana'), { smooth: true }), at = () => { c.group.updateMatrixWorld(true); return c.palm('R').getWorldPosition(new THREE.Vector3()); }; c.change('testRaise', { fade: 0.001 }); for (let i = 0; i < 30; ++i) c.update(1 / 60, 1);
+  let was = at(), most = 0; for (; angle < 3; angle += 0.02) { c.update(1 / 60, 1); const now = at(); most = Math.max(most, now.distanceTo(was)); was = now; } assert.ok(most < 0.05, `${most} m in one step`);
+  const head = c.bone('head').getWorldPosition(new THREE.Vector3()); assert.ok(was.y > head.y + 0.2); assert.ok(c.bone('armR').scale.x > 1.1); angle = 0; c.update(1 / 60, 1); assert.equal(c.bone('armR').scale.x, 1); assert.equal(c.bone('handR').scale.x, 1); c.dispose();
+});
