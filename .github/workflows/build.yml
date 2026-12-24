@@ -165,6 +165,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv Soul-window-missing.png out/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
           gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."

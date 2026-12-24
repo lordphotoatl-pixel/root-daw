@@ -257,7 +257,10 @@ private:
                         else
                         {
                             const auto answer = ask (said.toUTF8()) + "\n";
-                            line->write (answer.toRawUTF8(), (int) answer.getNumBytesAsUTF8());
+                            const auto* rest = answer.toRawUTF8();
+                            for (int left = (int) answer.getNumBytesAsUTF8(), sent = 0; left > 0 && line->waitUntilReady (false, 5000) > 0; rest += sent, left -= sent)
+                                if (sent = line->write (rest, left); sent < 0)
+                                    break;
                             said.reset();
                         }
                 }

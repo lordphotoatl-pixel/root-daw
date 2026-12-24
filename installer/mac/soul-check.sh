@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs Soul's download the way a person would, and tries it: installer/mac/soul-check.sh <dmg> <folder for the pictures>
 set -euo pipefail
+trap 'killall Soul 2>/dev/null || true' EXIT
 dmg=$1 out=$2
 disk=$(hdiutil attach -nobrowse -readonly "$dmg" | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
 ls -la "$disk"
@@ -18,6 +19,13 @@ done
 $app/Helpers/node --version
 arch -x86_64 $app/Helpers/node --version || echo "The Intel half of Node.js didn't start here"
 plutil -p $app/Info.plist
+# The server that people can run on their own Mac.
+$app/Helpers/node $app/Resources/server/soul-server.mjs --host=0.0.0.0 --port=8787 --client=none --data="$(mktemp -d)" > "$out/soul-server.txt" 2>&1 &
+server=$!
+for i in $(seq 1 60); do curl -fs http://127.0.0.1:8787/api/hello && break; sleep 0.5; done
+echo " after about $((i / 2)) seconds"
+cat "$out/soul-server.txt"
+kill $server
 
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 auval -v aufx Soul Dktl > "$out/soul-auval.log" 2>&1 || { tail -40 "$out/soul-auval.log"; echo "The Audio Unit doesn't pass Apple's own check"; exit 1; }

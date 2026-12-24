@@ -163,7 +163,7 @@ export class App {
   render() {
     const { state, ui } = this;
     if (!state) return draw(this.root, h('div', { class: 'window' }, h('div', { class: 'empty', style: 'grid-row:3' }, h('b', null, 'Waiting for the Soul window'), 'It holds your session, and this view shows it.')));
-    if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, welcome(this)), ui.sheet && sheets(this)); }
+    if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, this.kind === 'main' && this.frameBar(), welcome(this)), ui.sheet && sheets(this)); }
     if (ui.sheet && !this.room && OF_A_ROOM.includes(ui.sheet.name)) this.sheet(null);
     const page = (NAV.find(n => n[0] === ui.page)?.[2] ?? 0) > (this.room ? this.rank >= 1 ? 2 : 1 : 0) ? 'home' : ui.page;
     const inWorld = page === 'world', right = ui.right && (inWorld || page === 'files' || !!this.room);
@@ -174,10 +174,14 @@ export class App {
       h('aside', { class: 'right', 'aria-label': 'Details' }, right && inspector(this, page))), ui.sheet && sheets(this));
     hearTable(this); return drawn;
   }
+  /** What a window needs that has no frame of its own: something to take hold of, and its three buttons. */
+  handle() { const win = what => e => { if (this.kind === 'main' && !e.target.closest('button,input,.found')) this.core.bridge?.say({ t: 'window', what }); }; return { onPointerDown: win('drag'), onDblClick: win('max') }; }
+  dots() { const win = what => () => this.core.bridge?.say({ t: 'window', what }); return h('div', { class: 'dots' }, h('button', { title: 'Close', 'aria-label': 'Close', onClick: win('close') }), h('button', { title: 'Minimise', 'aria-label': 'Minimise', onClick: win('min') }), h('button', { title: 'Maximise', 'aria-label': 'Maximise', onClick: win('max') })); }
+  frameBar() { return h('header', { class: 'bar bare', key: 'frame', ...this.handle() }, this.dots()); }
   titleBar() {
-    const { ui } = this, win = what => () => this.core.bridge?.say({ t: 'window', what });
-    return h('header', { class: 'bar', onPointerDown: e => { if (this.kind === 'main' && !e.target.closest('button,input,.found')) win('drag')(); }, onDblClick: e => { if (this.kind === 'main' && !e.target.closest('button,input,.found')) win('max')(); } },
-      this.kind === 'main' && h('div', { class: 'dots' }, h('button', { title: 'Close', 'aria-label': 'Close', onClick: win('close') }), h('button', { title: 'Minimise', 'aria-label': 'Minimise', onClick: win('min') }), h('button', { title: 'Maximise', 'aria-label': 'Maximise', onClick: win('max') })),
+    const { ui } = this;
+    return h('header', { class: 'bar', ...this.handle() },
+      this.kind === 'main' && this.dots(),
       h('button', { class: 'quiet', title: 'Sidebar', onClick: () => { ui.left = !ui.left; this.change(); } }, icon('side')), h('button', { class: 'quiet', title: 'Back', disabled: !ui.past.length, onClick: () => this.step(-1) }, icon('back')), h('button', { class: 'quiet', title: 'Forward', disabled: !ui.ahead.length, onClick: () => this.step(1) }, icon('next')),
       h('div', { class: 'search' }, icon('search', 16), h('input', { placeholder: 'Search studios, people and files, or paste an invite', value: ui.found, 'aria-label': 'Search', onInput: e => { ui.found = e.target.value; this.change(); }, onKeyDown: e => { if (e.key === 'Escape') { ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } if (e.key === 'Enter') { const f = this.finds()[0]; if (f) { f[2](); ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } } } }), ui.found && this.found()),
       this.room && h('button', { class: 'quiet', title: 'Details', onClick: () => { if (innerWidth <= 760) ui.panel = !ui.panel; else ui.right = !ui.right; this.change(); } }, icon('side')),

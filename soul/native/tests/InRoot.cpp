@@ -77,6 +77,8 @@ int main (int argc, char** argv)
         FakeDevice audio (engine, 480);
         const auto until = [&] (auto happened) { for (int i = 0; i < 1000 && ! happened(); ++i) { audio.run (1); session.pump(); pump (10); } return happened(); };
         CHECK (until ([&] { auto* p = dynamic_cast<HostedPlugin*> (session.getDevice (id)->getProcessor()); return p != nullptr && p->isReady() && mine() != nullptr; }));
+        if (auto* p = dynamic_cast<HostedPlugin*> (session.getDevice (id)->getProcessor()); p == nullptr || ! p->isReady() || mine() == nullptr)
+            std::cout << "  " << (p == nullptr ? "It isn't there" : p->hasCrashed() ? "It stopped working" : p->isReady() ? "It's there, without a place in Soul" : "It isn't ready") << ". " << (p != nullptr ? p->takeProblem() : juce::String()) << "\n";
         if (auto* slot = mine())
         {
             std::cout << "  Root's plugin on \"" << slot->name.get() << "\"\n";
