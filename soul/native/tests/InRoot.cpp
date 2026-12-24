@@ -23,7 +23,11 @@ int main (int argc, char** argv)
     constexpr double rate = 48000.0;
     const auto folder = juce::File::createTempFile ("soul-in-root");
     folder.createDirectory();
+   #ifdef SOUL_PLUGIN
     juce::File bundle (SOUL_PLUGIN);
+   #else
+    juce::File bundle (juce::SystemStats::getEnvironmentVariable ("SOUL_PLUGIN", {}));
+   #endif
     while (bundle.getParentDirectory() != bundle && ! (bundle.isDirectory() && bundle.hasFileExtension ("vst3")))
         bundle = bundle.getParentDirectory();
     CHECK (bundle.copyDirectoryTo (folder.getChildFile ("Plugins").getChildFile (bundle.getFileName())));

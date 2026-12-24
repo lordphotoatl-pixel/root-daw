@@ -632,9 +632,14 @@ LocalServer::Answer Companion::takeIn (const LocalServer::Request& r)
 //==============================================================================
 juce::String Companion::host()
 {
-    const auto here = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getChildFile ("server");
-    const juce::File node (juce::SystemStats::getEnvironmentVariable ("SOUL_NODE", here.getChildFile ("node.exe").getFullPathName())),
-                     script (juce::SystemStats::getEnvironmentVariable ("SOUL_SERVER", here.getChildFile ("soul-server.mjs").getFullPathName()));
+    const auto here = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+   #if JUCE_MAC
+    const auto ownNode = here.getSiblingFile ("Helpers/node"), ownScript = here.getSiblingFile ("Resources/server/soul-server.mjs");
+   #else
+    const auto ownNode = here.getChildFile ("server/node.exe"), ownScript = here.getChildFile ("server/soul-server.mjs");
+   #endif
+    const juce::File node (juce::SystemStats::getEnvironmentVariable ("SOUL_NODE", ownNode.getFullPathName())),
+                     script (juce::SystemStats::getEnvironmentVariable ("SOUL_SERVER", ownScript.getFullPathName()));
     if (! node.existsAsFile() || ! script.existsAsFile())
         return "The server isn't installed with this copy of Soul.";
     juce::String address = "127.0.0.1";

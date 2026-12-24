@@ -705,7 +705,7 @@ export async function createSoul(options = {}) {
         const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|jpg|ttf|woff2)$/.test(name) ? path.join(settings.client, name) : null;
         if (!file || !existsSync(file) || req.method !== 'GET') return answer(404, { error: 'There’s nothing here.' });
         res.writeHead(200, { 'Content-Type': TYPES[name.split('.').pop()], 'Cache-Control': 'no-cache',
-          'Content-Security-Policy': "default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' ws: wss: http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+          'Content-Security-Policy': "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' ws: wss: http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
         return res.end(readFileSync(file));
       }
       limit('address ' + address(req), 300, 60);

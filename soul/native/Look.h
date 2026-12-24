@@ -15,6 +15,8 @@ juce::Font font (float size, bool bold = false);
 void paintSky (juce::Graphics&, juce::Rectangle<int>);
 void paintGlass (juce::Graphics&, juce::Rectangle<float>, float corner = 12.0f, float strength = 1.0f);
 void paintLogo (juce::Graphics&, juce::Rectangle<float>);
+/** Only the letter, in one colour. */
+void paintLogoShape (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
 
 class GlassButton : public juce::Button
 {

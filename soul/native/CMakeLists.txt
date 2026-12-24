@@ -4,7 +4,11 @@ if(POLICY CMP0091)
 endif()
 
 # Soul is a program of its own, built apart from Root so that neither can break the other. It borrows three small files from Root.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.5" CACHE STRING "The oldest macOS that Node.js 24 runs on, which runs the server")
 project(Soul VERSION 0.1.0 LANGUAGES C CXX)
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -24,6 +28,7 @@ endif()
 
 # On Windows the pages are shown by Edge's WebView2, which is part of Windows 10 and 11. Its loader is linked in, so there's no extra DLL.
 set(SOUL_WEB JUCE_WEB_BROWSER=0)
+set(SOUL_FORMATS VST3)
 set(SOUL_WEBVIEW FALSE)
 if(WIN32)
     FetchContent_Declare(webview2 URL https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.3485.44 DOWNLOAD_NAME webview2.zip
@@ -58,7 +63,33 @@ if(WIN32)
 endif()
 
 if(APPLE)
+    # WKWebView, which is part of macOS, shows the pages. As on Windows, it has to play before anyone clicks and go on behind the DAW, and JUCE has no option for that.
     set(SOUL_WEB JUCE_WEB_BROWSER=1)
+    set(SOUL_MAC Mac.mm)
+    set(SOUL_FORMATS VST3 AU)
+    if(ROOT_JUCE_DIR)
+        set(SOUL_JUCE "${ROOT_JUCE_DIR}")
+    else()
+        set(SOUL_JUCE "${juce_SOURCE_DIR}")
+    endif()
+    set(where "${SOUL_JUCE}/modules/juce_gui_extra/native/juce_WebBrowserComponent_mac.mm")
+    set(line "[preferences setValue:@(true) forKey:@\"fullScreenEnabled\"];")
+    set(more "[config.get() setMediaTypesRequiringUserActionForPlayback: WKAudiovisualMediaTypeNone];")
+    file(READ "${where}" text)
+    string(FIND "${text}" "${more}" done)
+    string(FIND "${text}" "${line}" found)
+    if(done EQUAL -1)
+        if(found EQUAL -1)
+            message(FATAL_ERROR "JUCE's WKWebView code has changed, so Soul can't give it its options")
+        elseif(ROOT_JUCE_DIR)
+            message(WARNING "Your own JUCE isn't changed: Soul may be silent until its window is clicked")
+        else()
+            string(APPEND more " if (@available (macOS 14.0, *)) [config.get() preferences].inactiveSchedulingPolicy = WKInactiveSchedulingPolicyNone;")
+            string(APPEND more " @try { [preferences setValue:@(false) forKey:@\"hiddenPageDOMTimerThrottlingEnabled\"]; } @catch (NSException*) {}")
+            string(REPLACE "${line}" "${line} ${more}" text "${text}")
+            file(WRITE "${where}" "${text}")
+        endif()
+    endif()
 endif()
 
 set(ROOT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../src")
@@ -75,8 +106,9 @@ set_target_properties(SoulPages SoulFonts PROPERTIES POSITION_INDEPENDENT_CODE O
 juce_add_gui_app(SoulApp
     PRODUCT_NAME "Soul" COMPANY_NAME "Dark Tools" BUNDLE_ID "audio.darktools.soul"
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "So people in your studio can hear you, when you turn your microphone on." NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
+    PLIST_TO_MERGE "<plist version=\"1.0\"><dict><key>NSLocalNetworkUsageDescription</key><string>So Soul can reach a server and people on your own network.</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict></dict></plist>"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-1024.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-128.png")
-target_sources(SoulApp PRIVATE ${SHARED_SOURCES} App.cpp Companion.cpp LocalServer.cpp Look.cpp)
+target_sources(SoulApp PRIVATE ${SHARED_SOURCES} App.cpp Companion.cpp LocalServer.cpp Look.cpp ${SOUL_MAC})
 target_include_directories(SoulApp PRIVATE "${ROOT_SOURCES}")
 target_compile_definitions(SoulApp PRIVATE ${SOUL_WEB} JUCE_USE_CURL=0 JUCE_REPORT_APP_USAGE=0 JUCE_APPLICATION_NAME_STRING="Soul" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(SoulApp PRIVATE SoulPages SoulFonts juce::juce_gui_extra juce::juce_audio_basics juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
@@ -86,12 +118,18 @@ endif()
 
 juce_add_plugin(SoulPlugin
     PRODUCT_NAME "Soul" COMPANY_NAME "Dark Tools" BUNDLE_ID audio.darktools.soul.plugin NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
-    PLUGIN_MANUFACTURER_CODE Dktl PLUGIN_CODE Soul FORMATS VST3 VST3_CATEGORIES Fx Network
+    PLUGIN_MANUFACTURER_CODE Dktl PLUGIN_CODE Soul FORMATS ${SOUL_FORMATS} VST3_CATEGORIES Fx Network AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_AUTO_MANIFEST FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(SoulPlugin PRIVATE ${SHARED_SOURCES} Plugin.cpp Look.cpp)
+target_sources(SoulPlugin PRIVATE ${SHARED_SOURCES} Plugin.cpp Look.cpp ${SOUL_MAC})
 target_include_directories(SoulPlugin PRIVATE "${ROOT_SOURCES}")
 target_compile_definitions(SoulPlugin PUBLIC ${SOUL_WEB} JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0)
 target_link_libraries(SoulPlugin PRIVATE SoulFonts juce::juce_audio_utils juce::juce_gui_extra PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+if(APPLE)
+    foreach(target SoulApp SoulPlugin)
+        target_link_libraries(${target} PRIVATE "-framework WebKit" "-framework Carbon" "-framework QuartzCore")
+    endforeach()
+endif()
 
 option(SOUL_BUILD_TESTS "Build the tests" ON)
 if(SOUL_BUILD_TESTS)
@@ -107,12 +145,18 @@ if(SOUL_BUILD_TESTS)
     add_dependencies(SoulTests SoulPlugin_VST3)
 
     # Soul inside Root's own engine.
-    file(GLOB ROOT_ENGINE CONFIGURE_DEPENDS "${ROOT_SOURCES}/engine/*.cpp" "${ROOT_SOURCES}/devices/*.cpp")
-    juce_add_binary_data(SoulRootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES ../../assets/data/kiln-effects.json ../../assets/data/kiln-instruments.json)
-    juce_add_console_app(SoulInRoot PRODUCT_NAME "SoulInRoot")
-    target_sources(SoulInRoot PRIVATE ${ROOT_ENGINE} Shared.cpp tests/InRoot.cpp)
-    target_include_directories(SoulInRoot PRIVATE "${ROOT_SOURCES}")
-    target_compile_definitions(SoulInRoot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_APPLICATION_NAME_STRING="Root" JUCE_APPLICATION_VERSION_STRING="0" SOUL_PLUGIN="${SOUL_PLUGIN_PATH}")
-    target_link_libraries(SoulInRoot PRIVATE SoulRootData juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
-    add_dependencies(SoulInRoot SoulPlugin_VST3)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
+        # From 0.8 on Root's engine has many parts, so Root's own build makes this one, with the plugin from here.
+        set(ROOT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        add_subdirectory(../.. "${CMAKE_BINARY_DIR}/root" EXCLUDE_FROM_ALL)
+    else()
+        file(GLOB ROOT_ENGINE CONFIGURE_DEPENDS "${ROOT_SOURCES}/engine/*.cpp" "${ROOT_SOURCES}/devices/*.cpp")
+        juce_add_binary_data(SoulRootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES ../../assets/data/kiln-effects.json ../../assets/data/kiln-instruments.json)
+        juce_add_console_app(SoulInRoot PRODUCT_NAME "SoulInRoot")
+        target_sources(SoulInRoot PRIVATE ${ROOT_ENGINE} Shared.cpp tests/InRoot.cpp)
+        target_include_directories(SoulInRoot PRIVATE "${ROOT_SOURCES}")
+        target_compile_definitions(SoulInRoot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_APPLICATION_NAME_STRING="Root" JUCE_APPLICATION_VERSION_STRING="0" SOUL_PLUGIN="${SOUL_PLUGIN_PATH}")
+        target_link_libraries(SoulInRoot PRIVATE SoulRootData juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+        add_dependencies(SoulInRoot SoulPlugin_VST3)
+    endif()
 endif()

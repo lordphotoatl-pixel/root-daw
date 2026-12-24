@@ -1,4 +1,7 @@
 // The line to the Soul app on this computer, which holds the DAW plugins, the settings and the window.
+/** On a Mac some things have other names. */
+export const onMac = /^Mac/i.test(globalThis.navigator?.platform ?? '');
+
 export class Bridge {
   constructor() { this.open = false; this.sources = []; this.waiting = new Map(); this.next = 1; this.on = {}; }
   /** The app puts its address in the page's own. Without one, this is a plain browser. */

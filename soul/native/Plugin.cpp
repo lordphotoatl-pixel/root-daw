@@ -4,6 +4,12 @@
 #include "Shared.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#if JUCE_MAC
+static const char* const kMissing = "The Soul app isn't on this Mac. Drag it into Applications and open it once.";
+#else
+static const char* const kMissing = "The Soul app isn't on this computer. Run Soul's installer.";
+#endif
+
 class SoulPlugin : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -353,7 +359,7 @@ private:
     void launch()
     {
         const auto app = soul::findApp();
-        problem = app.exists() && app.startAsProcess() ? juce::String() : juce::String ("The Soul app isn't on this computer. Run Soul's installer.");
+        problem = app.exists() && app.startAsProcess() ? juce::String() : juce::String (kMissing);
         opening = problem.isEmpty() ? juce::Time::getMillisecondCounter() : 0;
     }
 
