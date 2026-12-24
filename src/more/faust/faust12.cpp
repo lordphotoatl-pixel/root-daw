@@ -143,17 +143,21 @@ class Fda_riser : public dsp {
 	float fConst6;
 	float fRec0[2];
 	float fRec1[2];
-	int iRec12[2];
+	float fConst7;
+	float fConst8;
 	float fRec9[2];
+	int iRec13[2];
 	float fRec10[2];
+	float fRec11[2];
 	FAUSTFLOAT fHslider1;
-	float fRec19[2];
+	float fRec20[2];
 	float fVec2[131072];
-	float fRec18[131072];
-	float fRec14[2];
+	float fRec19[131072];
 	float fRec15[2];
-	float fRec21[2];
+	float fRec16[2];
 	float fRec22[2];
+	float fRec23[2];
+	float fRec24[2];
  public:
 	Fda_riser() {}
 	virtual int getNumInputs() {
@@ -173,6 +177,8 @@ class Fda_riser : public dsp {
 		fConst4 = 2.0f * fConst2 * fConst3;
 		fConst5 = float(int(0.06f * fConst0));
 		fConst6 = 1.0f / float(int(0.03f * fConst0));
+		fConst7 = std::exp(-(1.6666666f / fConst0));
+		fConst8 = std::exp(-(1e+02f / fConst0));
 	}
 	virtual void instanceResetUserInterface() {
 		fHslider0 = FAUSTFLOAT(0.4f);
@@ -205,34 +211,40 @@ class Fda_riser : public dsp {
 			fRec1[l7] = 0.0f;
 		}
 		for (int l8 = 0; l8 < 2; l8 = l8 + 1) {
-			iRec12[l8] = 0;
+			fRec9[l8] = 0.0f;
 		}
 		for (int l9 = 0; l9 < 2; l9 = l9 + 1) {
-			fRec9[l9] = 0.0f;
+			iRec13[l9] = 0;
 		}
 		for (int l10 = 0; l10 < 2; l10 = l10 + 1) {
 			fRec10[l10] = 0.0f;
 		}
 		for (int l11 = 0; l11 < 2; l11 = l11 + 1) {
-			fRec19[l11] = 0.0f;
+			fRec11[l11] = 0.0f;
 		}
-		for (int l12 = 0; l12 < 131072; l12 = l12 + 1) {
-			fVec2[l12] = 0.0f;
+		for (int l12 = 0; l12 < 2; l12 = l12 + 1) {
+			fRec20[l12] = 0.0f;
 		}
 		for (int l13 = 0; l13 < 131072; l13 = l13 + 1) {
-			fRec18[l13] = 0.0f;
+			fVec2[l13] = 0.0f;
 		}
-		for (int l14 = 0; l14 < 2; l14 = l14 + 1) {
-			fRec14[l14] = 0.0f;
+		for (int l14 = 0; l14 < 131072; l14 = l14 + 1) {
+			fRec19[l14] = 0.0f;
 		}
 		for (int l15 = 0; l15 < 2; l15 = l15 + 1) {
 			fRec15[l15] = 0.0f;
 		}
 		for (int l16 = 0; l16 < 2; l16 = l16 + 1) {
-			fRec21[l16] = 0.0f;
+			fRec16[l16] = 0.0f;
 		}
 		for (int l17 = 0; l17 < 2; l17 = l17 + 1) {
 			fRec22[l17] = 0.0f;
+		}
+		for (int l18 = 0; l18 < 2; l18 = l18 + 1) {
+			fRec23[l18] = 0.0f;
+		}
+		for (int l19 = 0; l19 < 2; l19 = l19 + 1) {
+			fRec24[l19] = 0.0f;
 		}
 	}
 	virtual void init(int sample_rate) {
@@ -318,40 +330,48 @@ class Fda_riser : public dsp {
 			fRec1[0] = fRec1[1] + 2.0f * fTemp40;
 			float fRec2 = fTemp39;
 			float fRec3 = fRec1[1] + fTemp40;
-			float fTemp41 = std::tan(std::max<float>(0.0f, std::min<float>(fConst1 * (9e+03f * fTemp1 + 3e+02f), 1.5676547f)));
-			float fTemp42 = std::min<float>(3.4028235e+38f, 1.0f / (fTemp41 * (fTemp41 + 0.33333334f) + 1.0f));
-			float fTemp43 = -0.33333334f - fTemp41;
-			int iTemp44 = 1103515245 * (iRec12[1] + 12345);
-			iRec12[0] = 1103515245 * (iTemp44 + 12345);
-			int iRec13 = iTemp44;
-			float fTemp45 = fRec9[1] + fTemp41 * (4.656613e-10f * float(iRec12[0]) + fRec9[1] * fTemp43 - fRec10[1]) * fTemp42;
-			fRec9[0] = 2.0f * fTemp45 - fRec9[1];
-			fRec10[0] = 2.0f * (fRec10[1] + fTemp41 * fTemp45) - fRec10[1];
-			float fRec11 = fTemp45;
-			output0[i0] = FAUSTFLOAT(fTemp36 + fTemp0 * (fSlow1 * fTemp0 * fRec11 + fTemp16 + fTemp34 + fTemp17) - (fRec3 + 1.4142135f * fRec2));
-			float fTemp46 = fTemp11 * fRec18[(IOTA0 - iTemp13) & 131071] + fTemp10 * fRec18[(IOTA0 - iTemp8) & 131071] - fRec19[1];
-			fRec19[0] = fRec19[1] + fConst4 * fTemp46;
-			float fRec20 = fConst3 * fTemp46;
-			float fTemp47 = float(input1[i0]);
-			fVec2[IOTA0 & 131071] = fTemp47;
-			fRec18[IOTA0 & 131071] = fTemp47 + 0.9f * fTemp0 * fRec20;
-			float fTemp48 = fTemp10 * fRec18[(IOTA0 - iTemp7) & 131071];
-			float fTemp49 = fTemp11 * fRec18[(IOTA0 - iTemp12) & 131071];
-			float fTemp50 = fTemp18 * (fVec2[(IOTA0 - iTemp33) & 131071] * fTemp32 + fTemp31 * fVec2[(IOTA0 - iTemp29) & 131071]) + fTemp19 * (fTemp25 * fVec2[(IOTA0 - iTemp26) & 131071] + fTemp24 * fVec2[(IOTA0 - iTemp22) & 131071]);
-			float fTemp51 = fTemp47 * fTemp35;
-			float fTemp52 = fTemp51 + fTemp0 * (fTemp50 + fTemp49 + fTemp48);
-			float fTemp53 = fTemp2 * fTemp4 * (fTemp52 - (fTemp3 * fRec14[1] + fRec15[1]));
-			fRec14[0] = fRec14[1] + 2.0f * fTemp53;
-			float fTemp54 = fRec14[1] + fTemp53;
-			float fTemp55 = fTemp2 * fTemp54;
-			fRec15[0] = fRec15[1] + 2.0f * fTemp55;
-			float fRec16 = fTemp54;
-			float fRec17 = fRec15[1] + fTemp55;
-			float fTemp56 = fRec21[1] + fTemp41 * fTemp42 * (4.656613e-10f * float(iRec13) + fTemp43 * fRec21[1] - fRec22[1]);
-			fRec21[0] = 2.0f * fTemp56 - fRec21[1];
-			fRec22[0] = 2.0f * (fRec22[1] + fTemp41 * fTemp56) - fRec22[1];
-			float fRec23 = fTemp56;
-			output1[i0] = FAUSTFLOAT(fTemp51 + fTemp0 * (fSlow1 * fTemp0 * fRec23 + fTemp48 + fTemp50 + fTemp49) - (fRec17 + 1.4142135f * fRec16));
+			float fTemp41 = fRec3 + 1.4142135f * fRec2;
+			float fTemp42 = std::fabs(fTemp37 - fTemp41);
+			float fTemp43 = ((fTemp42 > fRec9[1]) ? fConst8 : fConst7);
+			fRec9[0] = fTemp42 * (1.0f - fTemp43) + fRec9[1] * fTemp43;
+			float fTemp44 = std::tan(std::max<float>(0.0f, std::min<float>(fConst1 * (9e+03f * fTemp1 + 3e+02f), 1.5676547f)));
+			float fTemp45 = std::min<float>(3.4028235e+38f, 1.0f / (fTemp44 * (fTemp44 + 0.33333334f) + 1.0f));
+			float fTemp46 = -0.33333334f - fTemp44;
+			int iTemp47 = 1103515245 * (iRec13[1] + 12345);
+			iRec13[0] = 1103515245 * (iTemp47 + 12345);
+			int iRec14 = iTemp47;
+			float fTemp48 = fRec10[1] + fTemp44 * (4.656613e-10f * float(iRec13[0]) + fRec10[1] * fTemp46 - fRec11[1]) * fTemp45;
+			fRec10[0] = 2.0f * fTemp48 - fRec10[1];
+			fRec11[0] = 2.0f * (fRec11[1] + fTemp44 * fTemp48) - fRec11[1];
+			float fRec12 = fTemp48;
+			output0[i0] = FAUSTFLOAT(fTemp36 + fTemp0 * (fSlow1 * fTemp0 * fRec12 * std::min<float>(1.0f, 2e+01f * fRec9[0]) + fTemp16 + fTemp34 + fTemp17) - fTemp41);
+			float fTemp49 = fTemp11 * fRec19[(IOTA0 - iTemp13) & 131071] + fTemp10 * fRec19[(IOTA0 - iTemp8) & 131071] - fRec20[1];
+			fRec20[0] = fRec20[1] + fConst4 * fTemp49;
+			float fRec21 = fConst3 * fTemp49;
+			float fTemp50 = float(input1[i0]);
+			fVec2[IOTA0 & 131071] = fTemp50;
+			fRec19[IOTA0 & 131071] = fTemp50 + 0.9f * fTemp0 * fRec21;
+			float fTemp51 = fTemp10 * fRec19[(IOTA0 - iTemp7) & 131071];
+			float fTemp52 = fTemp11 * fRec19[(IOTA0 - iTemp12) & 131071];
+			float fTemp53 = fTemp18 * (fVec2[(IOTA0 - iTemp33) & 131071] * fTemp32 + fTemp31 * fVec2[(IOTA0 - iTemp29) & 131071]) + fTemp19 * (fTemp25 * fVec2[(IOTA0 - iTemp26) & 131071] + fTemp24 * fVec2[(IOTA0 - iTemp22) & 131071]);
+			float fTemp54 = fTemp50 * fTemp35;
+			float fTemp55 = fTemp54 + fTemp0 * (fTemp53 + fTemp52 + fTemp51);
+			float fTemp56 = fTemp2 * fTemp4 * (fTemp55 - (fTemp3 * fRec15[1] + fRec16[1]));
+			fRec15[0] = fRec15[1] + 2.0f * fTemp56;
+			float fTemp57 = fRec15[1] + fTemp56;
+			float fTemp58 = fTemp2 * fTemp57;
+			fRec16[0] = fRec16[1] + 2.0f * fTemp58;
+			float fRec17 = fTemp57;
+			float fRec18 = fRec16[1] + fTemp58;
+			float fTemp59 = fRec18 + 1.4142135f * fRec17;
+			float fTemp60 = std::fabs(fTemp55 - fTemp59);
+			float fTemp61 = ((fTemp60 > fRec22[1]) ? fConst8 : fConst7);
+			fRec22[0] = fTemp60 * (1.0f - fTemp61) + fRec22[1] * fTemp61;
+			float fTemp62 = fRec23[1] + fTemp44 * fTemp45 * (4.656613e-10f * float(iRec14) + fTemp46 * fRec23[1] - fRec24[1]);
+			fRec23[0] = 2.0f * fTemp62 - fRec23[1];
+			fRec24[0] = 2.0f * (fRec24[1] + fTemp44 * fTemp62) - fRec24[1];
+			float fRec25 = fTemp62;
+			output1[i0] = FAUSTFLOAT(fTemp54 + fTemp0 * (fSlow1 * fTemp0 * fRec25 * std::min<float>(1.0f, 2e+01f * fRec22[0]) + fTemp51 + fTemp53 + fTemp52) - fTemp59);
 			fVec0[1] = fVec0[0];
 			fRec4[1] = fRec4[0];
 			IOTA0 = IOTA0 + 1;
@@ -359,14 +379,16 @@ class Fda_riser : public dsp {
 			fRec8[1] = fRec8[0];
 			fRec0[1] = fRec0[0];
 			fRec1[1] = fRec1[0];
-			iRec12[1] = iRec12[0];
 			fRec9[1] = fRec9[0];
+			iRec13[1] = iRec13[0];
 			fRec10[1] = fRec10[0];
-			fRec19[1] = fRec19[0];
-			fRec14[1] = fRec14[0];
+			fRec11[1] = fRec11[0];
+			fRec20[1] = fRec20[0];
 			fRec15[1] = fRec15[0];
-			fRec21[1] = fRec21[0];
+			fRec16[1] = fRec16[0];
 			fRec22[1] = fRec22[0];
+			fRec23[1] = fRec23[0];
+			fRec24[1] = fRec24[0];
 		}
 	}
 };
@@ -1330,17 +1352,20 @@ class Fda_dubsiren : public dsp {
 	int IOTA0;
 	float fVec2[1024];
 	float fConst2;
-	FAUSTFLOAT fHslider2;
 	float fConst3;
-	int iConst6;
-	int iConst7;
-	float fConst9;
-	int iConst10;
-	int iConst11;
-	float fConst12;
-	float fConst14;
-	float fConst15;
+	float fConst4;
 	float fRec5[2];
+	FAUSTFLOAT fHslider2;
+	float fConst5;
+	int iConst8;
+	int iConst9;
+	float fConst11;
+	int iConst12;
+	int iConst13;
+	float fConst14;
+	float fConst16;
+	float fConst17;
+	float fRec6[2];
 	float fRec0[65536];
  public:
 	Fda_dubsiren() {}
@@ -1357,19 +1382,21 @@ class Fda_dubsiren : public dsp {
 		float fConst0 = std::min<float>(1.92e+05f, std::max<float>(5e+01f, float(fSampleRate)));
 		fConst1 = 1.0f / fConst0;
 		fConst2 = 0.5f * fConst0;
-		fConst3 = 0.0625f * fConst0;
-		float fConst4 = std::max<float>(0.0f, std::min<float>(0.31f * fConst0, 1.31e+05f));
-		int iConst5 = int(std::min<float>(131073.0f, fConst4));
-		iConst6 = std::min<int>(131073, std::max<int>(0, iConst5 + 1));
-		iConst7 = iConst6 + 1;
-		float fConst8 = std::floor(fConst4);
-		fConst9 = fConst4 - fConst8;
-		iConst10 = std::min<int>(131073, std::max<int>(0, iConst5));
-		iConst11 = iConst10 + 1;
-		fConst12 = fConst8 + (1.0f - fConst4);
-		float fConst13 = std::tan(std::max<float>(0.0f, std::min<float>(5654.8667f / fConst0, 1.5676547f)));
-		fConst14 = fConst13 * std::min<float>(3.4028235e+38f, 1.0f / (fConst13 + 1.0f));
-		fConst15 = 2.0f * fConst14;
+		fConst3 = std::exp(-(1.6666666f / fConst0));
+		fConst4 = std::exp(-(1e+02f / fConst0));
+		fConst5 = 0.0625f * fConst0;
+		float fConst6 = std::max<float>(0.0f, std::min<float>(0.31f * fConst0, 1.31e+05f));
+		int iConst7 = int(std::min<float>(131073.0f, fConst6));
+		iConst8 = std::min<int>(131073, std::max<int>(0, iConst7 + 1));
+		iConst9 = iConst8 + 1;
+		float fConst10 = std::floor(fConst6);
+		fConst11 = fConst6 - fConst10;
+		iConst12 = std::min<int>(131073, std::max<int>(0, iConst7));
+		iConst13 = iConst12 + 1;
+		fConst14 = fConst10 + (1.0f - fConst6);
+		float fConst15 = std::tan(std::max<float>(0.0f, std::min<float>(5654.8667f / fConst0, 1.5676547f)));
+		fConst16 = fConst15 * std::min<float>(3.4028235e+38f, 1.0f / (fConst15 + 1.0f));
+		fConst17 = 2.0f * fConst16;
 	}
 	virtual void instanceResetUserInterface() {
 		fHslider0 = FAUSTFLOAT(3.0f);
@@ -1402,8 +1429,11 @@ class Fda_dubsiren : public dsp {
 		for (int l7 = 0; l7 < 2; l7 = l7 + 1) {
 			fRec5[l7] = 0.0f;
 		}
-		for (int l8 = 0; l8 < 65536; l8 = l8 + 1) {
-			fRec0[l8] = 0.0f;
+		for (int l8 = 0; l8 < 2; l8 = l8 + 1) {
+			fRec6[l8] = 0.0f;
+		}
+		for (int l9 = 0; l9 < 65536; l9 = l9 + 1) {
+			fRec0[l9] = 0.0f;
 		}
 	}
 	virtual void init(int sample_rate) {
@@ -1446,7 +1476,7 @@ class Fda_dubsiren : public dsp {
 		int iSlow3 = int(16777216.0f * (fSlow1 - fSlow2));
 		int iSlow4 = int(fSlow2);
 		float fSlow5 = float(fHslider1);
-		float fSlow6 = fConst3 * float(fHslider2);
+		float fSlow6 = fConst5 * float(fHslider2);
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
 			iVec0[0] = 1;
 			int iTemp0 = 1 - iVec0[1];
@@ -1468,14 +1498,19 @@ class Fda_dubsiren : public dsp {
 			float fTemp10 = std::max<float>(0.0f, std::min<float>(8191.0f, fConst2 / fTemp2));
 			int iTemp11 = int(fTemp10);
 			float fTemp12 = std::floor(fTemp10);
-			float fTemp13 = fConst12 * fRec0[(IOTA0 - iConst11) & 65535] + fConst9 * fRec0[(IOTA0 - iConst7) & 65535] - fRec5[1];
-			fRec5[0] = fRec5[1] + fConst15 * fTemp13;
-			float fRec6 = fRec5[1] + fConst14 * fTemp13;
-			fRec0[IOTA0 & 65535] = 0.6f * fRec6 + fSlow6 * (fTemp9 - fVec2[(IOTA0 - iTemp11) & 1023] * (fTemp12 + (1.0f - fTemp10)) - (fTemp10 - fTemp12) * fVec2[(IOTA0 - (iTemp11 + 1)) & 1023]);
-			float fTemp14 = fConst12 * fRec0[(IOTA0 - iConst10) & 65535];
-			float fTemp15 = fConst9 * fRec0[(IOTA0 - iConst6) & 65535];
-			output0[i0] = FAUSTFLOAT(fTemp15 + float(input0[i0]) + fTemp14);
-			output1[i0] = FAUSTFLOAT(fTemp15 + float(input1[i0]) + fTemp14);
+			float fTemp13 = float(input0[i0]);
+			float fTemp14 = float(input1[i0]);
+			float fTemp15 = std::fabs(std::fabs(fTemp14) + std::fabs(fTemp13));
+			float fTemp16 = ((fTemp15 > fRec5[1]) ? fConst4 : fConst3);
+			fRec5[0] = fTemp15 * (1.0f - fTemp16) + fRec5[1] * fTemp16;
+			float fTemp17 = fConst14 * fRec0[(IOTA0 - iConst13) & 65535] + fConst11 * fRec0[(IOTA0 - iConst9) & 65535] - fRec6[1];
+			fRec6[0] = fRec6[1] + fConst17 * fTemp17;
+			float fRec7 = fRec6[1] + fConst16 * fTemp17;
+			fRec0[IOTA0 & 65535] = 0.6f * fRec7 + fSlow6 * std::min<float>(1.0f, 2e+01f * fRec5[0]) * (fTemp9 - fVec2[(IOTA0 - iTemp11) & 1023] * (fTemp12 + (1.0f - fTemp10)) - (fTemp10 - fTemp12) * fVec2[(IOTA0 - (iTemp11 + 1)) & 1023]);
+			float fTemp18 = fConst14 * fRec0[(IOTA0 - iConst12) & 65535];
+			float fTemp19 = fConst11 * fRec0[(IOTA0 - iConst8) & 65535];
+			output0[i0] = FAUSTFLOAT(fTemp19 + fTemp13 + fTemp18);
+			output1[i0] = FAUSTFLOAT(fTemp19 + fTemp14 + fTemp18);
 			iVec0[1] = iVec0[0];
 			iRec1[1] = iRec1[0];
 			iRec2[1] = iRec2[0];
@@ -1484,6 +1519,7 @@ class Fda_dubsiren : public dsp {
 			fVec1[1] = fVec1[0];
 			IOTA0 = IOTA0 + 1;
 			fRec5[1] = fRec5[0];
+			fRec6[1] = fRec6[0];
 		}
 	}
 };

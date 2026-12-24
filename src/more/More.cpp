@@ -86,12 +86,12 @@ public:
             return;
         }
         size_t best = 0;   // the same note again, or one that's silent, or the oldest let go, or the oldest
-        long bestScore = -1;
+        juce::int64 bestScore = -1;
         for (size_t i = 0; i < voices.size(); ++i)
         {
             const auto& p = playing[i];
-            const long age = now - p.since;
-            const long score = p.pitch == pitch && p.sounding ? 4000000000L : ! p.sounding ? 3000000000L : ! p.held ? 2000000000L + age : age;
+            const juce::int64 age = now - p.since;
+            const juce::int64 score = p.pitch == pitch && p.sounding ? 4000000000LL : ! p.sounding ? 3000000000LL : ! p.held ? 2000000000LL + age : age;
             if (score > bestScore)
                 bestScore = score, best = i;
         }
@@ -127,13 +127,13 @@ private:
     struct Playing
     {
         int pitch = -1, quiet = 0;
-        long since = 0;
+        juce::int64 since = 0;
         bool held = false, sounding = false;
     };
     const int quietBlocks;
     std::vector<std::unique_ptr<Voice>> voices;
     std::vector<Playing> playing;
-    long now = 0;
+    juce::int64 now = 0;
 };
 
 const Source* findSource (const juce::String& id)
@@ -193,6 +193,12 @@ public:
             l[i] = juce::jlimit (-kLoudest, kLoudest, l[i] * recipe->level);
             r[i] = juce::jlimit (-kLoudest, kLoudest, r[i] * recipe->level);
         }
+        if (! std::isfinite (l[n - 1] + r[n - 1]))   // it has blown up, and would stay that way: silence, and a fresh start
+        {
+            std::fill_n (l, n, 0.0f);
+            std::fill_n (r, n, 0.0f);
+            machine->reset();
+        }
     }
 
 private:
@@ -219,6 +225,7 @@ struct Probe
 juce::String show (float v, const juce::String& unit, float range)
 {
     if (unit == "%")   return juce::String (juce::roundToInt (v * 100.0f)) + "%";
+    if (unit == "percent")   return juce::String (juce::roundToInt (v)) + "%";
     if (unit == "s")   return v < 1.0f ? juce::String (v * 1000.0f, v < 0.01f && v > 0.0f ? 1 : 0) + " ms" : juce::String (v, 2) + " s";
     if (unit == "Hz")  return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (v, v < 20.0f ? 1 : 0) + " Hz";
     const auto number = range >= 200.0f ? juce::String (juce::roundToInt (v)) : juce::String (v, range >= 20.0f ? 1 : 2);

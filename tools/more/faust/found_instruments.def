@@ -12,7 +12,7 @@ process = sy.popFilterDrum(freq,{Ring 40 5 200},hit)*gain*2;
 # fi_dub | Dub Dub Synth | Bass synth | One sawtooth, one filter, one envelope. Enough for a bassline.
 process = sy.dubDub(freq,{Cutoff 900 80 8000 Hz},{Resonance 4 0.7 15},gate)*gain;
 # fi_sawbrass | Sliding Brass | Brass synth | The filter opens with how hard you play, like lips on a horn.
-process = sy.sawTrombone(freq,gain,gate)*0.8;
+process = sy.sawTrombone(freq,gain,gate)*0.8 : fi.lowpass(1,{Tone 6000 500 16000 Hz});
 # fi_comb | Wire Comb | Plucked synth | A click ringing in a comb: bright wire, bent by Resonance.
 process = sy.combString(freq,{Ring 4 0.3 12 s},hit)*gain;
 # fi_adddrum | Bowl Drum | Percussion | Partials that fade at their own speeds.

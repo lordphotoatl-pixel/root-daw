@@ -2,7 +2,7 @@
 @by Root
 @surface pedal
 @section delay
-# t_bbd | Bucket Line | Analogue delay | A thousand little buckets passing the sound along, each spilling some.
+# t_bbd | Thousand Buckets | Analogue delay | A thousand little buckets passing the sound along, each spilling some.
 process = ped(_ <: _,(lp1(3800):echo({Time 0.32 0.03 0.7 s},{Repeats 0.45 0 1.05},(lp1({Tone 2600 700 7000 Hz}):hp1(90):di(0.8):*(0.8)))*{Level 0.6 0 1}) :> _);
 # t_tape | Three Heads | Tape delay | Three playback heads on one loop, and a motor with moods.
 process = ped(_ <: _,(+~(hd({Time 0.36 0.05 1 s}):fi.bandpass(1,120,{Tone 3400 900 8000 Hz}):tb(0.1):*({Repeats 0.45 0 1.05})) <: (hd({Time}*0.333)*{Head one 0.3 0 1}),(hd({Time}*0.667)*{Head two 0.3 0 1}),(hd({Time})*{Head three 0.6 0 1}) :> _) :> _) with { hd(t)=dll(t+0.0012*{Wear 0.4 0 1}*(sn(0.9)+0.5*no.lfnoiseN(2,6))); };
@@ -32,7 +32,7 @@ process = ped(_ <: _,((*(1-h):(+~(dll({Loop 0.7 0.1 2.5 s}):*(0.4+0.6*h))))*{Lev
 process = _,_ <: _,_,(+:*(0.5) <: par(k,2,par(i,4,dll({Length 0.8 0.1 2.5 s}*pow((2*i+k+1)/8,{Bunching 1 0.3 3}))*pow({Fade 0.8 0.3 1},2*i+k)) :> *({Level 0.6 0 1}))) :> _,_;
 # t_trem | Pulsing Echo | Tremolo delay | Only the repeats shake.
 process = two(_ <: _,(echo({Time 0.4 0.05 1.3 s},{Repeats 0.5 0 0.95},lp1(5000))*(1-{Depth 0.9 0 1}*u(sn({Speed 6 0.5 16 Hz})))*{Level 0.7 0 1}) :> _);
-# t_duck | Polite Echo | Ducking delay | Waits until you've finished your sentence.
+# t_duck | After You | Ducking delay | Waits until you've finished your sentence.
 process = ped(_ <: _,(fol(0.005,{Patience 0.25 0.03 1.5 s}):*({Manners 8 0 30}):\(e).(1/(1+e))),(echo({Time 0.4 0.05 1.3 s},{Repeats 0.5 0 0.95},lp1(5500))) : \(d,g,w).(d+w*g*{Level 0.9 0 1.5}));
 # t_lofi8 | Eight Bit Echo | Lo-fi delay | Early digital: gritty, narrow and oddly beautiful.
 process = ped(_ <: _,(hold({Rate 9000 2000 24000 Hz}):echo({Time 0.34 0.04 1 s},{Repeats 0.5 0 0.97},(crush({Bits 8 4 12}):lp1(5000)))*{Level 0.6 0 1}) :> _);

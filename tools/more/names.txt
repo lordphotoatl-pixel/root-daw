@@ -1,0 +1,451 @@
+# Our own names for the found machines, for catalogue.py: source key | name | section | category | what it does.
+# Guitarix, GxPlugins and Rakarrack circuits get new names, because the originals are other companies' trademarks.
+[Guitarix]
+AxisFace | Two Hill Fuzz | fuzz | Fuzz | A smooth two-transistor fuzz with a knob for its edge.
+CreamMachine | Cream Separator | amp | Power amp | A power amp that thickens everything you put through it.
+DOP250 | Yellow Taxi | drive | Overdrive | Plain, honest overdrive with two knobs and a bit of hair.
+Heathkit | Kit Bench | fuzz | Booster and fuzz | A little build-it-yourself booster that turns into a fuzz.
+KnightFuzz | Rusty Helmet | fuzz | Fuzz | A garage fuzz from a mail-order kit.
+MicroAmp | Small Shove | drive | Boost | One knob. Louder.
+SunFace | Warm Disc | fuzz | Fuzz | A germanium-flavoured fuzz that cleans up at the guitar.
+aclipper | Rat Run | drive | Distortion | Hard clipping after a slow op-amp. Filter it down.
+ampegsvtp3 | Tall Fridge Tone | amp | Bass preamp | Bass and treble from a very large bass amp.
+astrofuzz | Lunar Dust | fuzz | Fuzz | A spitting space fuzz with an attack knob.
+autowah | Sly Fox | filter | Auto-wah | A wah that opens with your playing.
+axface | Two Hill Rough | fuzz | Fuzz | The same smooth fuzz with rougher parts in it.
+bajatubedriver | Desert Valve | drive | Valve overdrive | A real valve pushed by an op-amp.
+bass_enhancer | Undergrowth | filter | Bass enhancer | Adds harmonics so low notes show up on small speakers.
+bassboom | Boom Room | drive | Bass drive | Fuzz and boom for bass.
+bassbooster | Footing | drive | Bass boost | Lifts only the lowest part.
+baxandall | Hi-Fi Knobs | filter | Tone control | The two tone knobs from every good hi-fi amp.
+bfuzz | Bass Bramble | fuzz | Bass fuzz | A bass fuzz with thickness on its own knob.
+bitdowner | Stair Maker | drive | Bit crusher | Fewer bits, fewer samples, more crunch.
+blueamp | Late Fifties Small | amp | Amp | One small valve amp from the late fifties: tight lows, clear mids.
+bmfp | Furry Pi | fuzz | Fuzz | Big sustaining fuzz, voiced a bit brighter.
+bmp | Big Wool | fuzz | Fuzz | The wall-of-wool fuzz, with sustain and tone.
+boobtube | Television Glow | drive | Valve overdrive | Two starved valves in a tin.
+bossds1 | Tangerine Bite | drive | Distortion | Bright, square distortion that sits on top of a mix.
+bottlerocket | Milk Bottle | drive | Valve overdrive | A valve overdrive with full bass and treble.
+buffb | Quiet Helper | drive | Boost | A buffer that has opinions.
+buzz | Fly Paper | fuzz | Fuzz | Thin, nasal, wonderful.
+champ | Student Five | amp | Amp | Five watts, one speaker, thousands of records.
+chorus | Pond Stones | modulation | Chorus | Stereo chorus with delay, depth and speed.
+chorus_mono | Pond Stone | modulation | Chorus | The simple mono one.
+clubdrive | Members Only | drive | Valve overdrive | A pentode valve pushed until it talks back.
+colbwah | Bass Snake | filter | Bass wah | A foot wah tuned for bass.
+colwah | Red Snake | filter | Wah | A growling wah with a wide sweep.
+compressor | Even Fingers | dynamics | Compressor | Knee, ratio, threshold: the grown-up one.
+coverd | Coat Check | drive | Overdrive | A soft overdrive with bass and treble.
+crybaby | Weeping Pedal | filter | Wah | The wah everybody hears in their head.
+cstb | Bronze Bender | fuzz | Fuzz | A sixties fuzz with attack and a filter.
+dallaswah | Sixties Heel | filter | Wah | An old, vocal wah.
+dattorros_progenitor | Figure of Eight | reverb | Reverb | A lush studio reverb going round in a figure of eight.
+delay | Plain Repeat | delay | Delay | One repeat, set in beats.
+digital_delay | Glass Repeats | delay | Digital delay | Clean repeats, with filters, freeze and note lengths.
+digital_delay_st | Glass Repeats Wide | delay | Digital delay | The clean delay in stereo.
+distortion2 | Wide Open Dirt | drive | Distortion | Distortion between two filters you can move.
+duck_delay | Mind Your Head | delay | Ducking delay | Repeats that step back while you play.
+duck_delay_st | Mind Both Heads | delay | Ducking delay | Ducking repeats, left and right.
+echo | Canyon Call | delay | Echo | The simplest echo there is.
+eldist | Pocket Brick | drive | Distortion | A tiny one-knob distortion.
+epic | Little Head Five | amp | Amp | A small single-valve head with gain and tone.
+epicbooster | Little Shove | drive | Boost | The front end of that small head, as a booster.
+epiphone | Junior Office | amp | Amp | A tiny practice head everybody modified.
+eternity | Long Glass | drive | Overdrive | Low-compression overdrive with a glass knob.
+expander | Quieter Still | dynamics | Expander | Makes the quiet parts quieter.
+ffreak | Freak Flag | fuzz | Fuzz | Fuzz with its own gate. Splatters nicely.
+flanger | Silver Wing | modulation | Flanger | Flanger with offset, feedback and invert.
+flanger_gx | Copper Wing | modulation | Flanger | A wetter flanger with width and mix.
+flanger_mono | Tin Wing | modulation | Flanger | Two knobs and a whoosh.
+foxeylady | Sly Vixen | fuzz | Fuzz | A sixties fuzz for sixties songs.
+foxwah | Fox Snake | filter | Wah | A deep, slow wah.
+foxxtonemachine | Velvet Octave | fuzz | Octave fuzz | Fuzz with a shining octave on top.
+freeverb | Friendly Hall | reverb | Reverb | A simple, friendly hall.
+fumaster | Blown Boiler | fuzz | Fuzz | An old three-knob fuzz, thick and rude.
+fuzzdrive | Halfway House | fuzz | Fuzz drive | Between overdrive and fuzz.
+fuzzface | Round Smile | fuzz | Fuzz | The round one. Two transistors and a grin.
+fuzzfacefm | Round Smile Deluxe | fuzz | Fuzz | The round fuzz with drive and input added.
+fuzzfacerm | Round Smile Clean | fuzz | Fuzz | The round fuzz, modified to clean up better.
+gcb_95 | Black Rocker | filter | Wah | The most common wah pedal on earth, more or less.
+graphiceq | Eleven Sliders | filter | Graphic EQ | Eleven bands for shaping a guitar.
+guvnor | Boss of the Block | drive | Amp in a pedal | A British stack in a box, with a full tone section.
+gx_alembic | Clean Studio Bass | amp | Bass preamp | A hi-fi bass preamp with bass, middle and treble.
+gx_bigchump | Big Student | amp | Amp | The student amp's bigger brother.
+gx_chump | Small Student | amp | Amp | The student amp, with a feedback knob.
+gx_distortion | Four Band Dirt | drive | Multiband distortion | Four bands, each with its own dirt.
+gx_feedback | Knife Edge | filter | Feedback | Adds feedback that hardens or hollows the tone.
+gx_studiopre | Studio Channel | amp | Preamp | A studio preamp with bright, bass, middle and treble.
+gx_vibrochump | Trembling Student | amp | Amp with tremolo | The student amp with vibrato built in.
+gx_w20 | Twenty Watts | amp | Amp | Twenty British watts, two knobs.
+gxamp | Bottle Room A | amp | Valve preamp | Three valves in a row, of the kind most guitar amps use. One of eighteen rooms that differ by their valves.
+gxamp2 | Bottle Room B | amp | Valve preamp | Three power valves doing a preamp's job.
+gxamp3 | Bottle Room C | amp | Valve preamp | Three low-gain valves. Cleaner, with more room.
+gxamp4 | Bottle Room D | amp | Valve amp | Low-gain preamp valves into power valves.
+gxamp5 | Bottle Room E | amp | Valve amp | The usual guitar valves into power valves.
+gxamp6 | Bottle Room F | amp | Valve amp | Quick radio valves into a pair of power valves.
+gxamp7 | Bottle Room G | amp | Valve amp | The usual guitar valves into a pair of power valves.
+gxamp8 | Bottle Room H | amp | Valve amp | Low-gain valves into a pair of power valves.
+gxamp9 | Bottle Room I | amp | Valve preamp | Five of the usual guitar valves, two of them side by side.
+gxamp10 | Bottle Room J | amp | Valve preamp | Four quick radio valves.
+gxamp11 | Bottle Room K | amp | Valve amp | Five low-gain valves, two side by side.
+gxamp12 | Bottle Room L | amp | Valve preamp | Radio valves into power valves.
+gxamp13 | Bottle Room M | amp | Valve preamp | Five radio valves, two side by side.
+gxamp14 | Bottle Room N | amp | Valve amp | Three middle-gain valves.
+gxamp15 | Bottle Room O | amp | Valve preamp | Middle-gain valves into power valves.
+gxamp16 | Bottle Room P | amp | Valve preamp | Middle-gain valves into a pair of power valves.
+gxamp17 | Bottle Room Q | amp | Valve amp | Five middle-gain valves, two side by side.
+gxamp18 | Bottle Room R | amp | Valve preamp | Three small, rare valves.
+gxechocat | Three Lives | delay | Tape delay | Three tape heads with a swell knob.
+gxmetal_amp | Foundry | amp | High-gain amp | High gain with a tone knob and no mercy.
+gxmetal_head | Foundry Head | amp | High-gain amp | The heavier head from the same foundry.
+gxtape | Old Reel | modulation | Tape machine | Wow, flutter, hiss and a choice of tape.
+gxtilttone | Seesaw Body | filter | Tilt tone | Tips the tone one way or the other, with body and drive.
+gxtubedelay | Warm Repeats | delay | Valve delay | A delay with a valve in its loop.
+gxtubetremelo | Warm Pulse | modulation | Valve tremolo | Tremolo done by wobbling a valve.
+gxtubevibrato | Warm Bend | modulation | Valve vibrato | Vibrato with a valve behind it.
+hfb | Night Moth | fuzz | Fuzz | A one-transistor bender: fuzz, or nearly silence.
+highbooster | Top Shelf | drive | Treble boost | Boosts only the high end.
+hogsfoot | Pig Iron | drive | Bass boost | Heavy boost with the lows left in.
+hornet | Angry Nest | fuzz | Fuzz | Buzzes and stings.
+hotbox | Two Warm Bottles | drive | Valve preamp | A two-valve preamp in a pedal, full tone section.
+hyperion | Sun Titan | fuzz | Fuzz | A huge, ragged modern fuzz.
+jenbasswah | Bass Rocker | filter | Bass wah | A second wah for bass, with a lower voice.
+jenwah | Italian Rocker | filter | Wah | A nasal wah with a quick sweep.
+liquiddrive | Poured Fuzz | drive | Distortion | Distortion with the fluid sound of a fuzz.
+low_high_pass | Two Gates | filter | High and low cut | Cuts away both ends.
+lpbboost | Straight Line | drive | Boost | One transistor, one knob, a lot of level.
+luna | Dark Side Drive | drive | Overdrive | A gnarly overdrive with a wide tone knob.
+maestro_fz1b | First Fuzz Later | fuzz | Fuzz | A later version of the first fuzz of them all.
+maestro_fz1s | First Fuzz Super | fuzz | Fuzz | With a filter that hollows it right out.
+maestrowah | Broad Rocker | filter | Wah | A wide, chewy wah.
+mbclipper | Five Clippers | drive | Multiband clipper | Clips each of five bands by itself.
+mbcs | Five Squeezers | dynamics | Multiband compressor | Compresses five bands separately.
+mbd | Five Burners | drive | Multiband distortion | Distorts five bands separately.
+mbdel | Five Echoes | delay | Multiband delay | A different delay for each of five bands.
+mbe | Five Short Echoes | delay | Multiband echo | Five bands, each with its own echo.
+mbr | Quick Silver | drive | Preamp | A clean preamp that crunches when it's pushed.
+mbreverb | Five Rooms | reverb | Multiband reverb | Five bands, five rooms.
+mole | Underground | drive | Bass boost | Boosts bass and rolls away the rest.
+moog | Rung by Rung | filter | Ladder filter | The four-step ladder filter as a pedal.
+muff | Single Muffler | fuzz | Fuzz | A small muffled fuzz with a tone knob.
+mxrdist | Mustard Tin | drive | Distortion | Plus or minus nothing: two knobs of hard clipping.
+noise_shaper | Pencil Sharpener | dynamics | Sharpener | Sharpens the front of each note.
+orangedarkterror | Small Terror Dark | amp | High-gain amp | A shoebox head with a dark, heavy voice.
+overdrive | House Drive | drive | Overdrive | Simple overdrive with a dry and wet knob.
+panoram_enhancer | Panorama | modulation | Stereo enhancer | Spreads the high end from left to right.
+peak_eq | Four Peaks | filter | Parametric EQ | Four moveable bands.
+phaser | Moon Phase | modulation | Phaser | A deep stereo phaser with every knob you could want.
+phaser_mono | Half Moon | modulation | Phaser | The simple one.
+plexi | Hundred Clear Watts | amp | Power amp | A British power amp with its tone section and presence.
+plexiel34 | Clear Panel Head | amp | Amp | British crunch through big bottles.
+princeton | Reverb-less | amp | Amp | A sweet little American amp.
+quack | Duck Season | filter | Auto-wah | Envelope filter with drive, range and peak.
+rangem | Top Hat | drive | Treble boost | An old treble booster for dark British amps.
+ring_modulator | Clang | modulation | Ring modulator | Multiplies your sound with a tone.
+ring_modulator_st | Clang Wide | modulation | Ring modulator | The same, in stereo.
+rolandwah | Fuzz Snake | filter | Fuzz wah | A wah with fuzz in the same box.
+rolwah | Green Snake | filter | Wah | A bright, synth-like wah.
+ruin | Collapse | fuzz | Fuzz | Falls over in a very musical way.
+saturate | Surf Teacher | drive | Distortion | Smooth lead distortion with a saturation knob.
+scream | Little Yell | drive | Overdrive | One knob, one yell.
+sd1sim | Yellow Bite | drive | Overdrive | Lopsided clipping: smooth in the middle, bright on top.
+sd2lead | Two Tone Lead | drive | Overdrive | The lead side of a dual overdrive.
+selwah | Pearl Snake | filter | Wah | A soft, round wah.
+sfp | Octave Thunder | fuzz | Octave fuzz | Super-thick octave fuzz with an expander knob.
+shakatube | Wave Rider | drive | Valve overdrive | A surf-coloured valve overdrive.
+sloopyblue | Slow Blue | drive | Overdrive | Loose, bluesy overdrive.
+slowgear | Creeping In | dynamics | Auto swell | Takes the pick off every note.
+softclip | Cushion | drive | Soft clipper | Rounds off the peaks.
+stereodelay | Two Clocks | delay | Stereo delay | Separate times left and right.
+stereoecho | Two Canyons | delay | Stereo echo | Separate echoes left and right.
+stereoverb | Free Hall Wide | reverb | Reverb | The friendly hall with slow movement in it.
+supersonic | Fast Lane | amp | Amp | A modern American amp with plenty of gain.
+supersonic_b | Fast Lane Power | amp | Power amp | Its power section, with bass and treble.
+susta | Long Hold | dynamics | Sustainer | Holds notes up. Two knobs.
+switched_tremolo | Four Speeds | modulation | Step tremolo | A tremolo that switches between four speeds.
+thick_distortion | Thick Cut | drive | Distortion | As thick as the knob says.
+timray | Clear Ray | drive | Overdrive | Open, transparent overdrive with a trim inside.
+tonecontroll | Sharp Suit | filter | Tone control | Bass, middle, treble and a sharp switch.
+tremolo | Pulse Lamp | modulation | Tremolo | A lamp-driven tremolo, with sine or triangle.
+tremolo_b | Pulse Lamp Two | modulation | Tremolo | The two-knob version.
+ts9sim | Pickle Jar | drive | Overdrive | The green mid-pusher every blues player owns.
+ultracab | Big Cupboard | filter | Speaker cabinet | A cabinet with size, resonance and punch.
+uvox | Pawnshop Stage | amp | Keyboard amp | A strange seventies keyboard amp with reverb.
+valvecaster | Lunchbox Valve | drive | Valve overdrive | The valve pedal everyone builds first.
+vfm | Vintage Boiler | fuzz | Fuzz | A modern fuzz in old clothes, with modes.
+voodoo | Swamp Box | fuzz | Fuzz | Bright buzz into a scooping tone knob.
+voxbass | Eighties Bass Stage | amp | Bass preamp | A bass preamp from 1984, cabinet included.
+voxwah | First Snake | filter | Wah | The original one, near enough.
+vstb | Purple Bender | fuzz | Fuzz | A sharp, singing tone-bender.
+zita_rev1 | Grey Cathedral | reverb | Reverb | A clear, long studio reverb with low and mid times.
+tonestack_ac15 | Tone Block: Fifteen | filter | Amp tone section | Only the tone knobs of a small British chime amp.
+tonestack_ac30 | Tone Block: Thirty | filter | Amp tone section | Only the tone knobs of a big British chime amp.
+tonestack_ampeg | Tone Block: Fridge | filter | Amp tone section | Only the tone knobs of a tall bass amp.
+tonestack_ampeg_rev | Tone Block: Rocket | filter | Amp tone section | Only the tone knobs of a reverb combo.
+tonestack_bassman | Tone Block: Wheat | filter | Amp tone section | Only the tone knobs of an old tweed bass amp.
+tonestack_bogner | Tone Block: Shiver | filter | Amp tone section | Only the tone knobs of a boutique lead head.
+tonestack_crunch | Tone Block: Crunch | filter | Amp tone section | Only the tone knobs of a crunchy hybrid amp.
+tonestack_default | Tone Block: Plain | filter | Amp tone section | Three tone knobs that push each other, with nothing else in the box.
+tonestack_engl | Tone Block: Alps | filter | Amp tone section | Only the tone knobs of a tight German head.
+tonestack_fender_blues | Tone Block: Porch | filter | Amp tone section | Only the tone knobs of a blues combo.
+tonestack_fender_default | Tone Block: Coast | filter | Amp tone section | Only the tone knobs of a Californian clean amp.
+tonestack_fender_deville | Tone Block: Town | filter | Amp tone section | Only the tone knobs of a four-speaker combo.
+tonestack_gibsen | Tone Block: Mahogany | filter | Amp tone section | Only the tone knobs of a dark jazz amp.
+tonestack_groove | Tone Block: Groove | filter | Amp tone section | Only the tone knobs of a valve maker's amp.
+tonestack_ibanez | Tone Block: Valley | filter | Amp tone section | Only the tone knobs of a modern Japanese combo.
+tonestack_jcm2000 | Tone Block: Millennium | filter | Amp tone section | Only the tone knobs of a nineties British stack.
+tonestack_jcm800 | Tone Block: Eighties | filter | Amp tone section | Only the tone knobs of an eighties British stack.
+tonestack_jtm45 | Tone Block: Sixties | filter | Amp tone section | Only the tone knobs of a sixties British stack.
+tonestack_m2199 | Tone Block: Corner | filter | Amp tone section | Only the tone knobs of a small British practice amp.
+tonestack_mesa | Tone Block: Table | filter | Amp tone section | Only the tone knobs of a Californian high-gain amp.
+tonestack_mlead | Tone Block: Lead | filter | Amp tone section | Only the tone knobs of a British lead head.
+tonestack_peavey | Tone Block: South | filter | Amp tone section | Only the tone knobs of a loud combo from Mississippi.
+tonestack_princeton | Tone Block: Campus | filter | Amp tone section | The single tone knob of a little American amp, plus two.
+tonestack_roland | Tone Block: Ice | filter | Amp tone section | Only the tone knobs of a clean transistor combo.
+tonestack_soldano | Tone Block: Solo | filter | Amp tone section | Only the tone knobs of a singing lead head.
+tonestack_sovtek | Tone Block: Tank | filter | Amp tone section | Only the tone knobs of a rough Russian head.
+tonestack_twin | Tone Block: Pair | filter | Amp tone section | Only the tone knobs of a big clean two-speaker amp.
+[Rakarrack]
+APhaser | Clockwork Phase | modulation | Phaser | An analogue phaser modelled part by part.
+Alienwah | Visitor Wah | modulation | Alien wah | Not a wah, not a flanger. Something from elsewhere.
+Arpie | Climbing Echo | delay | Arpeggio delay | Each repeat plays the next note of a chord.
+Chorus | Slow River | modulation | Chorus | A full stereo chorus with random movement.
+CoilCrafter | Coil Swap | filter | Pickup changer | Makes one kind of pickup sound like another.
+CompBand | Four Hands Steady | dynamics | Multiband compressor | Four bands compressed on their own.
+Compressor | Steady On | dynamics | Compressor | Full compressor with automatic output.
+DFlange | Two Reels Drifting | modulation | Flanger | A tape-style flanger that can pass through zero.
+Distorsion | Rough Trade | drive | Distortion | Lots of clipping shapes, with a sub-octave.
+EQ1 | Ten Stops | filter | Graphic EQ | A ten-band graphic equalizer.
+Echo | Forwards Backwards | delay | Echo | An echo that can run in reverse.
+Echotron | Many Taps | delay | Multi-tap delay | A pattern of taps with filters that move.
+Exciter | Ten Harmonics | filter | Exciter | Mix in ten harmonics one by one.
+Expander | Soft Door | dynamics | Expander | Lowers the noise gently instead of cutting it.
+Flanger | Hollow River | modulation | Flanger | A stereo flanger with cross-feed.
+Gate | Hard Door | dynamics | Noise gate | Closes on the noise between notes.
+MBDist | Three Fires | drive | Multiband distortion | Lows, middles and highs burn separately.
+MBVvol | Four Tides | modulation | Multiband tremolo | Four bands rising and falling at two speeds.
+MusDelay | Two Bars Late | delay | Musical delay | Two delays set in note lengths.
+NewDist | Second Fire | drive | Distortion | A warmer distortion with colour and sub-octave.
+Opticaltrem | Bulb Tremolo | modulation | Tremolo | A bulb and a light sensor, wobbling.
+Overdrive | Rough Trade Soft | drive | Overdrive | The same box set for gentler dirt.
+Pan | Swinging Door | modulation | Auto pan | Moves from side to side, with extra width.
+Phaser | Tall Phase | modulation | Phaser | Up to twelve stages of phase.
+RBEcho | Behind You | delay | Reverse echo | Echoes that come back reversed, off to one side.
+Rev | Old Town Hall | reverb | Reverb | A good all-round reverb with room size.
+Ring | Broken Bell | modulation | Ring modulator | Can follow the note you play.
+RyanWah | Mutant Foot | filter | Wah and filter | A wah that can be a low, band or high filter.
+ShelfBoost | Shelf Lift | drive | Boost | Boost with tone and presence.
+Shuffle | Between the Speakers | modulation | Stereo shuffler | Changes the width at each frequency.
+StompBox.0 | Eight Boxes: One | drive | Distortion | The first of eight distortion circuits: an amp-like crunch.
+StompBox.1 | Eight Boxes: Two | drive | Distortion | The second of eight: mid-heavy grit.
+StompBox.2 | Eight Boxes: Three | drive | Distortion | The third of eight: brittle and quick.
+StompBox.3 | Eight Boxes: Four | drive | Distortion | The fourth of eight: tight and heavy.
+StompBox.4 | Eight Boxes: Five | drive | Distortion | The fifth of eight: thick with sustain.
+StompBox.5 | Eight Boxes: Six | drive | Distortion | The sixth of eight: scooped and mean.
+StompBox.6 | Eight Boxes: Seven | drive | Distortion | The seventh of eight: rough low end.
+StompBox.7 | Eight Boxes: Eight | drive | Distortion | The last of eight: broken fuzz.
+Sustainer | Hold Fast | dynamics | Sustainer | Keeps notes ringing.
+Synthfilter | Swamp Phase | modulation | Synth filter | A phaser rebuilt as a synth filter. Bubbles.
+Valve | Glow Tube | drive | Valve | An exact-ish valve stage with presence.
+Vibe | Pulsing Lamp | modulation | Vibe | The throbbing sixties lamp-and-phase sound.
+WhaWha | Robot Foot | filter | Auto-wah | A wah moved by a slow wave, by your playing, or both.
+[Ladspa]
+cmt_canyon_delay | Canyon Wall | delay | Echo | Echoes thrown from wall to wall, darker each time.
+cmt_delay_0.1s | Tiny Gap | delay | Short delay | Anything up to a tenth of a second.
+cmt_delay_1s | One Second Late | delay | Delay | One clean repeat, up to a second.
+cmt_disintegrator | Moth Holes | glitch | Disintegrator | Eats random pieces out of the sound.
+cmt_expand_peak | Peak Stretcher | dynamics | Expander | Widens the distance between loud and quiet, by peaks.
+cmt_expand_rms | Level Stretcher | dynamics | Expander | The same, by average level.
+cmt_fbdelay_0.1s | Metal Tube Short | delay | Feedback delay | Very short repeats that ring like a pipe.
+cmt_fbdelay_1s | Round and Round | delay | Feedback delay | A clean loop of up to a second.
+cmt_freeverb3 | Open Hall | reverb | Reverb | A public-domain hall, wide and easy.
+cmt_hard_gate | Guillotine | dynamics | Hard gate | On or off. No fade at all.
+cmt_hpf | One Pole Up | filter | High-pass | The simplest way to lose the rumble.
+cmt_lofi | Worn Stylus | lofi | Lo-fi | Crackle, overload and a tired amplifier.
+cmt_lpf | One Pole Down | filter | Low-pass | The simplest way to lose the fizz.
+cmt_sledgehammer | Sledge | modulation | Hammer modulation | Pounds one side of the sound with the other.
+cmt_vcf303 | Squelch Filter | filter | Acid filter | A squelchy low-pass with its own envelope.
+cmt_wshape_sine | Sine Press | distortion | Waveshaper | Bends the peaks over a sine curve.
+swh_allpass_l | Diffuser | delay | All-pass delay | Smears without changing the tone.
+swh_amPitchshift | Rough Shift | spectral | Pitch shifter | A quick and grainy pitch shifter.
+swh_autoPhaser | Phase on Demand | modulation | Envelope phaser | Phases harder when you play harder.
+swh_bandpass_a_iir | Narrow Street | filter | Band-pass | One analogue-style band and nothing else.
+swh_bandpass_iir | Narrow Street Steep | filter | Band-pass | The same with steeper walls.
+swh_bodeShifter | Hertz Mover | spectral | Frequency shifter | Moves all frequencies by the same amount.
+swh_butthigh_iir | Smooth High Cut-Off | filter | High-pass | A flat high-pass with resonance.
+swh_buttlow_iir | Smooth Low Cut-Off | filter | Low-pass | A flat low-pass with resonance.
+swh_bwxover_iir | Crossing Point | filter | Crossover | Splits the sound at one frequency.
+swh_chebstortion | Polynomial Bite | distortion | Distortion | Adds harmonics as it gets louder.
+swh_comb | Tooth and Gap | filter | Comb filter | Evenly spaced peaks. Hollow and metallic.
+swh_comb_l | Ringing Comb | delay | Comb delay | A comb that rings for as long as you set.
+swh_crossoverDist | Lost Middle | distortion | Crossover distortion | Swallows the part near zero.
+swh_decimator | Numbers Dropped | lofi | Decimator | Fewer bits and a slower clock.
+swh_delayorama | Delay Weather | delay | Random delay | Scatters many taps at random.
+swh_diode | One Way Street | distortion | Rectifier | Lets through half the wave, or folds it over.
+swh_djFlanger | Booth Flanger | modulation | Flanger | A big slow sweep for a whole mix.
+swh_dj_eq | Three Kills | eq | DJ EQ | Low, middle and high, all the way to nothing.
+swh_dj_eq_mono | Three Kills Mono | eq | DJ EQ | The same on one channel.
+swh_dysonCompress | Level Keeper | dynamics | Compressor | Holds the level still, clean and quick.
+swh_fadDelay | Fractional Echo | delay | Delay | Bends in pitch when you change its time.
+swh_fastLookaheadLimiter | Sees It Coming | dynamics | Limiter | Turns down before the peak arrives.
+swh_flanger | Stairwell Flanger | modulation | Flanger | A plain, good flanger.
+swh_foldover | Paper Boat | distortion | Foldover | Folds the peaks back into the wave.
+swh_fourByFourPole | Sixteen Poles | filter | All-pass bank | Four all-pass filters in a row. Strange phase.
+swh_foverdrive | Fast Burn | distortion | Overdrive | Quick, cheap and hot.
+swh_gate | Keyed Door | dynamics | Noise gate | A gate that listens to part of the spectrum.
+swh_giantFlange | Giant Steps | modulation | Flanger | Two sweeps, up to ten seconds long.
+swh_gong | Struck by Sound | spectral | Gong model | Your sound hits a gong.
+swh_gsm | Old Mobile | lofi | Phone codec | The sound of a mobile phone in 1998.
+swh_gverb | Mirror Hall | reverb | Reverb | A big mono-in, stereo-out hall.
+swh_hardLimiter | Flat Top | distortion | Hard limiter | Cuts the peaks off, and can play you what it cut.
+swh_harmonicGen | Ten Partials | distortion | Harmonic generator | Dial in ten harmonics by hand.
+swh_hermesFilter | Three Ladders | filter | Multi filter | Three synth filters, two oscillators and a lot of wires.
+swh_highpass_iir | Steep Hill | filter | High-pass | A high-pass with as many stages as you like.
+swh_karaoke | Sing It Yourself | stereo | Vocal remover | Takes out what's in the middle.
+swh_lcrDelay | Left Centre Right | delay | Three-tap delay | One delay for each place in the picture.
+swh_lfoPhaser | Six Stage Sweep | modulation | Phaser | A steady phaser with a wide spread.
+swh_lookaheadLimiter | Early Warning | dynamics | Limiter | A clean limiter with adjustable look-ahead.
+swh_lowpass_iir | Steep Valley | filter | Low-pass | A low-pass with as many stages as you like.
+swh_lsFilter | Slippery Filter | filter | Synth filter | A screaming state-variable filter.
+swh_multivoiceChorus | Eight Voices | modulation | Chorus | Up to eight detuned voices.
+swh_notch_iir | Cut Here | filter | Notch | Removes one narrow band.
+swh_plate | Hanging Sheet | reverb | Plate reverb | A physical model of a hanging plate.
+swh_retroFlange | Thumb on the Reel | modulation | Tape flanger | Two tape machines and your thumb.
+swh_revdelay | Backwards Echo | delay | Reverse delay | Plays the last bit back to front.
+swh_ringmod_1i1o1l | Four Shape Ring | modulation | Ring modulator | Multiplies by a sine, triangle, saw or square.
+swh_satanMaximiser | Devil's Loudness | dynamics | Maximiser | Obscenely loud. You were warned.
+swh_sc1 | Mono Squeeze | dynamics | Compressor | A straightforward compressor with a knee.
+swh_sc2 | Mono Squeeze Keyed | dynamics | Compressor | The same, listening through its side input.
+swh_sc4 | Stereo Squeeze | dynamics | Compressor | A good all-round stereo compressor.
+swh_se4 | Stereo Stretch | dynamics | Expander | Its opposite: makes quiet things quieter.
+swh_shaper | Power Curve | distortion | Waveshaper | One curve, from squashed to spiky.
+swh_singlePara | Single Bell | eq | Parametric EQ | One clean band.
+swh_sinusWavewrapper | Round the Bend | distortion | Wave wrapper | Wraps loud waves round a sine.
+swh_smoothDecimate | Soft Numbers | lofi | Decimator | Drops samples but smooths the steps.
+swh_stereo_gate | Keyed Door Stereo | dynamics | Noise gate | The keyed gate for two channels.
+swh_svf | Any Filter | filter | State-variable filter | Low, high, band, notch or peak from one circuit.
+swh_tapeDelay | Four Heads | delay | Tape delay | Four heads you place along the tape.
+swh_transient | Snap Judgement | dynamics | Transient shaper | More or less attack, more or less tail.
+swh_triplePara | Three Bells Two Shelves | eq | Parametric EQ | Three bands with a shelf at each end.
+swh_valve | Glass Diode | distortion | Valve | A valve's soft, lopsided squash.
+swh_valveRect | Sagging Supply | distortion | Valve sag | The power supply gives way when you hit it hard.
+swh_vynil | Year of Pressing | lofi | Vinyl | Pick the year. Older is worse, and better.
+tap_tap_autopan | Tap Pan | modulation | Auto pan | Smooth panning, side to side.
+tap_tap_chorusflanger | Contour Chorus | modulation | Chorus and flanger | Moves only what's above a point you pick.
+tap_tap_deesser | Quiet S | vocal | De-esser | Ducks the esses, and lets you hear what it hears.
+tap_tap_doubler | Same Singer Twice | vocal | Doubler | A believable second take.
+tap_tap_dynamics_m | Fifteen Curves | dynamics | Dynamics | Fifteen ready-made curves for squeezing and stretching.
+tap_tap_equalizer | Eight Bells | eq | Parametric EQ | Eight bands of clean EQ.
+tap_tap_equalizer_bw | Eight Bells Wide | eq | Parametric EQ | Eight bands, each with its own width.
+tap_tap_limiter | Tap Ceiling | dynamics | Limiter | A simple, transparent limiter.
+tap_tap_pitch | Tap Transpose | spectral | Pitch shifter | Up or down an octave, quickly.
+tap_tap_reflector | Little Mirrors | glitch | Reflector | Turns short pieces round as they come.
+tap_tap_reverb | Forty Rooms | reverb | Reverb | More than forty spaces, from tiles to temples.
+tap_tap_rotspeak | Horn and Drum | modulation | Rotary speaker | A spinning speaker with microphones to move.
+tap_tap_sigmoid | S Curve | distortion | Soft saturator | Rounds everything along an S-shaped curve.
+tap_tap_stereo_echo | Haas and Echo | delay | Stereo echo | Two echoes, or one very wide sound.
+tap_tap_tubewarmth | Tape to Tube | distortion | Warmth | Slide from tape warmth to valve warmth.
+tap_tap_vibrato | Tap Wobble | modulation | Vibrato | Clean pitch vibrato.
+wah_autowah | Hungry Filter | filter | Auto-wah | A wah that follows your level.
+[Mda]
+Ambience | Short Walls | reverb | Ambience | Small, quick rooms.
+Bandisto | Three Band Burn | distortion | Multiband distortion | Three bands, valve or transistor dirt.
+BeatBox | Drum Replacer | dynamics | Drum replacer | Adds its own kick, snare and hat to yours.
+Combo | Little Combo | distortion | Amp and speaker | Seven small amps and speakers.
+DX10 | Two Operators | keys | FM synth | A quick two-operator FM synth.
+DeEss | Hiss Off | vocal | De-esser | Smooths harsh esses.
+Degrade | Wrong Numbers | lofi | Bit crusher | An old sampler with a filter behind it.
+Delay | Beat Echo | delay | Delay | Left and right times locked in ratios.
+Detune | Cent Shift | modulation | Detuner | A clean doubler that widens as it detunes.
+DubDelay | Dub Tape | delay | Dub delay | Feedback that saturates and swims.
+Dynamics | Three in One | dynamics | Dynamics | Compressor, limiter and gate together.
+EPiano | Suitcase Tines | keys | Electric piano | A sampled tine piano with tremolo.
+Image | Middle and Sides | stereo | Stereo image | Moves and widens the middle and sides.
+JX10 | Eight Voice Analogue | pads | Analogue synth | A warm two-oscillator polysynth.
+Leslie | Church Rotor | modulation | Rotary speaker | Horn and drum with three speeds.
+Limiter | Knee and Ceiling | dynamics | Limiter | A limiter with a soft or hard knee.
+MultiBand | Three Band Hold | dynamics | Multiband compressor | Three bands with mid-side options.
+Overdrive | Soft Clip | distortion | Overdrive | Gentle overdrive with a muffle knob.
+Piano | Concert Upright | keys | Piano | A sampled acoustic piano.
+RePsycho | Drum Faller | glitch | Retuner | Every hit falls in pitch as it rings.
+RezFilter | Moving Filter | filter | Resonant filter | A filter with an envelope and a slow wave.
+RingMod | Simple Clang | modulation | Ring modulator | Ring modulation with feedback.
+RoundPan | Full Circle | stereo | 3-D pan | Goes all the way round your head.
+Stereo | One Into Two | stereo | Stereo maker | Makes a mono sound wide.
+SubSynth | Under the Kick | bass | Sub generator | Adds an octave or a boom under each hit.
+TalkBox | Speaking Synth | vocal | Talk box | Puts the words of one channel on the other.
+ThruZero | Past Zero | modulation | Flanger | A flanger that goes right through the middle.
+Transient | Front and Back | dynamics | Transient shaper | Separate attack and release, with a filter.
+Vocoder | Sixteen Band Speech | vocal | Vocoder | A classic vocoder, eight or sixteen bands.
+[Modules]
+m.blown | Blown Tube | textures | Reed synth | A reed and a pipe, played too hard.
+m.bowed | Bowed Wire | textures | Bowed string | A bow on a steel string.
+m.buzz | Buzz to Hum | lead | Harmonic synth | A buzz that softens into a hum.
+m.chaotic_feedback_fm | Unstable Pair | textures | Chaotic FM | Two oscillators that can't agree.
+m.clocked_noise | Dice Oscillator | textures | Clocked noise | Random steps that repeat in a loop.
+m.csaw | Chipped Saw | lead | Saw synth | A sawtooth with a piece missing.
+m.cymbal | Number Cymbal | drums | Cymbal | Cymbals from squares and noise.
+m.digital_filter_bp | Digital Reso Band | lead | Resonant synth | The sound of a resonant band-pass, without a filter.
+m.digital_filter_hp | Digital Reso High | lead | Resonant synth | The same trick for a high-pass.
+m.digital_filter_lp | Digital Reso Low | lead | Resonant synth | The same trick for a low-pass.
+m.digital_filter_pk | Digital Reso Peak | lead | Resonant synth | The same trick for a peak.
+m.digital_modulation | Modem Song | textures | Data synth | A modem carrying a message, tuned to your key.
+m.feedback_fm | Hot Operator | lead | Feedback FM | FM where the first oscillator bites its own tail.
+m.filtered_noise | Coloured Noise | textures | Noise synth | Noise through a filter that follows the keys.
+m.fluted | Breath Pipe | lead | Flute synth | Air across a pipe.
+m.fm | Plain Two Operator | keys | FM synth | The simplest FM voice.
+m.granular_cloud | Sine Cloud | textures | Granular synth | A cloud of tiny sines.
+m.harmonics | Harmonic Comb | keys | Additive synth | Twelve harmonics with a peak you can move.
+m.kick | Number Kick | drums | Bass drum | A classic drum-machine kick.
+m.morph | Tri Saw Square | lead | Morphing synth | One wave that turns into the next.
+m.particle_noise | Geiger Count | textures | Particle noise | Clicks in a resonator, sparse or dense.
+m.plucked | Number String | plucks | Plucked string | A digital plucked string.
+m.saw_comb | Saw in a Pipe | lead | Comb synth | A sawtooth running through a tuned comb.
+m.saw_square | Saw or Square | bass | Analogue synth | Two classic waves and the space between them.
+m.saw_sub | Saw with a Cellar | bass | Bass synth | A sawtooth and what's beneath it.
+m.saw_swarm | Seven Saw Swarm | pads | Supersaw | Seven saws, close or far apart.
+m.saw_sync | Saw Locked | lead | Sync synth | Hard-synced saws.
+m.sine_triangle | Folded Pair | bass | Wavefolder synth | Sine and triangle, folded.
+m.snare | Number Snare | drums | Snare | A classic drum-machine snare.
+m.square_sub | Square with a Cellar | bass | Bass synth | A square and what's beneath it.
+m.square_sync | Square Locked | lead | Sync synth | Hard-synced squares.
+m.struck_bell | Number Bell | bells | Bell | An additive bell that rings unevenly.
+m.struck_drum | Number Drum | drums | Metal drum | The bell's partials as a drum.
+m.toy | Bent Toy | lead | Toy synth | A toy keyboard with crossed wires.
+m.triple_ring_mod | Three Way Clang | textures | Ring-mod synth | Three sines multiplied together.
+m.triple_saw | Three Saws | pads | Chord synth | Three saws, tuned as you like.
+m.triple_sine | Three Sines | pads | Chord synth | Three sines, tuned as you like.
+m.triple_square | Three Squares | pads | Chord synth | Three squares, tuned as you like.
+m.triple_triangle | Three Triangles | pads | Chord synth | Three triangles, tuned as you like.
+m.twin_peaks_noise | Two Whistles | textures | Noise synth | Noise through two whistling filters.
+m.vosim | Three Bursts | lead | Formant synth | Bursts of pulses that sound like vowels.
+m.vowel | Low Bit Vowel | lead | Vowel synth | Speech from an eight-bit toy.
+m.vowel_fof | Sung Vowel | pads | Vowel synth | Smoother, sung vowels.
+m.wave_line | Wave Walk | lead | Wavetable synth | Walk along a line of waves.
+m.wave_map | Wave Field | lead | Wavetable synth | Walk across a field of waves.
+m.wave_paraphonic | Wave Chord | pads | Wavetable chords | A chord built from wavetables.
+m.wavetables | Wave Shelf | lead | Wavetable synth | Twenty small wavetables to scan.
+p.additive | Harmonic Garden | keys | Additive synth | Organ-like or bell-like, from sines.
+p.bass_drum | Twin Kicks | drums | Bass drum | Two kinds of kick, snappy or booming.
+p.chiptune | Handheld Hero | lead | Chip synth | Square waves with arpeggios.
+p.chord | Pocket Chords | pads | Chord synth | Whole chords, from strings to organ.
+p.fm | Smooth Operators | keys | FM synth | Two operators with feedback, smooth to noisy.
+p.grain | Formant Grain | lead | Granular synth | Two trains of grains that sound like a filter.
+p.hi_hat | Twin Hats | drums | Hi-hat | Two kinds of hat, dark or bright.
+p.modal | Struck Things | bells | Modal resonator | Anything you can hit: bars, plates, glass.
+p.noise | Clocked Hiss | textures | Noise synth | Noise with a clock and a filter of its own.
+p.particle | Dust Resonator | textures | Particle synth | Dust falling through filters.
+p.phase_distortion | Bent Phase | lead | Phase distortion | The other eighties digital synth sound.
+p.six_op_a | Six Operators One | keys | Six-operator FM | Thirty-two voices of six-operator FM: the first bank.
+p.six_op_b | Six Operators Two | keys | Six-operator FM | The second bank of thirty-two.
+p.six_op_c | Six Operators Three | keys | Six-operator FM | The third bank of thirty-two.
+p.snare_drum | Twin Snares | drums | Snare | Two kinds of snare, tight or wild.
+p.speech | Word Machine | vocal | Speech synth | Vowels and whole words, on any key.
+p.string | Sympathetic Wire | plucks | Plucked string | A string that can be nylon, steel or strange.
+p.string_machine | Seventies Strings | pads | String machine | An ensemble with filter and chorus.
+p.swarm | Eight Voice Swarm | pads | Swarm synth | Eight grains spread like a flock.
+p.va_vcf | Filtered Classic | bass | Analogue synth | Two waves into a real filter.
+p.virtual_analog | Detuned Classic | bass | Analogue synth | Two classic waves, detuned or synced.
+p.wave_terrain | Hill Reader | lead | Wave terrain | Walks a circle over a landscape and plays its height.
+p.waveshaping | Shape Folder | lead | Waveshaper synth | A triangle shaped, folded and bent.
+p.wavetable | Wave Cube | lead | Wavetable synth | Three directions to move through the waves.
