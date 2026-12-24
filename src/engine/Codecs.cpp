@@ -2,9 +2,11 @@
 #include <cmath>
 #include <lame.h>
 #include <opus.h>
+#define ELEMENT_TYPE AlacElementType   // Windows has one too
 #include "ALACBitUtilities.h"
 #include "ALACDecoder.h"
 #include "ALACEncoder.h"
+#undef ELEMENT_TYPE
 #if JUCE_WINDOWS
  #include <windows.h>
  #include <mfapi.h>
