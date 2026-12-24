@@ -45,10 +45,21 @@ test('dominoes in 3D: nobody sees another hand', () => { for (const players of [
 test('Mixdown in 3D: nobody sees another hand', () => company('mixdown', Mixdown, ['a', 'b'], {}, nothing, s => s.cards));
 test('Tonk in 3D: nobody sees another hand', () => { for (let i = 0; i < 6; ++i) company_(i); });
 const company_ = () => { const t = new Tonk({ chips: chips(), refuse, pace: 0 }); t.sit('a'); t.sit('b'); const eyes = ['a', 'b', 'watching'].map(id => new Eyes('tonk', id)); let now = T; for (const p of ['a', 'b']) t.act(p, { move: 'ready' }, T); for (let i = 0; i < 400 && t.running; ++i) { for (const e of eyes) e.look(t, x => x.seats.map(s => s.cards)); now += 60000; const s = t.turn === null || t.then ? null : t.seats[t.turn]; if (s && !s.bot) t.auto(s, now); else t.tick(now); } };
+const turned = x => x.seats.map(q => q?.cards && !(x.open && !q.folded) ? q.cards : []);
 test('poker in 3D: cards show only when they’re turned over', () => {
   const t = new Poker({ chips: chips(), refuse }), eyes = ['a', 'b', 'watching'].map(id => new Eyes('poker', id)); t.sit('a', 'a'); t.sit('b', 'b'); for (let i = 0; i < 3; ++i) t.act('a', { move: 'bot' }, T); for (const p of ['a', 'b']) if (!t.seat(p).stack) t.act(p, { move: 'buy', amount: 1000 }, T);
-  let now = T, shows = 0, hidden = 0; for (let i = 0; i < 600; ++i) { now += 1500; const s = t.turn === null || t.turn === undefined ? null : t.seats[t.turn]; if (s && !s.bot) { const may = t.may(s); t.move(s, may.check ? 'check' : 'call', 0, now); } else t.tick(now); for (const e of eyes) e.look(t, x => x.seats.map(q => q?.cards && !(x.phase === 'show' && x.open && !q.folded) ? q.cards : [])); if (t.phase === 'show' && t.open) ++shows; else if (t.running) ++hidden; }
+  let now = T, shows = 0, hidden = 0; for (let i = 0; i < 600; ++i) { now += 1500; const s = t.turn === null || t.turn === undefined ? null : t.seats[t.turn]; if (s && !s.bot) { const may = t.may(s); t.move(s, may.check ? 'check' : 'call', 0, now); } else t.tick(now); for (const e of eyes) e.look(t, turned); if (t.phase === 'show' && t.open) ++shows; else if (t.running) ++hidden; }
   assert.ok(shows > 3 && hidden > 50, `${shows} shown, ${hidden} hidden`);
+});
+// Somebody all in ends the betting, and the hands still in it are turned over before the last cards come. Until then nobody sees any, and a folded hand is never seen.
+test('poker in 3D: all in turns the hands over early, on the table, and not a moment sooner', () => {
+  let early = 0, folded = 0; for (let n = 0; n < 60; ++n) {
+    const t = new Poker({ chips: chips(), refuse }), eyes = ['a', 'b', 'c', 'watching'].map(id => new Eyes('poker', id)); for (const p of ['a', 'b', 'c']) t.sit(p, p); for (const p of ['a', 'b', 'c']) if (!t.seat(p).stack) t.act(p, { move: 'buy', amount: 1000 }, T); let now = T, acted = 0;
+    for (let i = 0; i < 60; ++i) { now += 1500; const s = t.turn === null || t.turn === undefined ? null : t.seats[t.turn]; if (s) { const may = t.may(s); ++acted; if (acted === 1 && n % 2) t.move(s, 'fold', 0, now); else if (may.raise) t.move(s, 'raise', may.raise.most, now); else t.move(s, may.check ? 'check' : 'call', 0, now); assert.ok(!t.open || t.seats.filter(q => q?.cards && !q.folded).every(q => !t.may(q)), 'nobody can still bet once hands are open'); } else t.tick(now);
+      for (const e of eyes) { const { lay } = e.look(t, turned); for (const [k, q] of t.seats.entries()) if (t.open && q?.cards && !q.folded) { const up = lay.pieces.filter(p => p.grp === `show${k}`); assert.equal(up.length, 2, `hand ${k} lies open`); assert.deepEqual(up.map(p => p.face).sort(), [...q.cards].sort()); } }
+      if (t.open && t.phase !== 'show') { ++early; if (t.seats.some(q => q?.folded)) ++folded; } if (t.phase === 'show') break; }
+  }
+  assert.ok(early > 20 && folded > 5, `${early} early, ${folded} with somebody folded`);
 });
 test('blackjack in 3D: the dealer’s second card is face down until the end', () => {
   const t = new Blackjack({ chips: chips(), refuse }), eyes = ['a', 'b', 'watching'].map(id => new Eyes('blackjack', id)); t.sit('a'); t.sit('b'); let now = T, down = 0;

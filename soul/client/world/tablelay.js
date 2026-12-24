@@ -79,11 +79,12 @@ const GAMES = {
       ...v.down.flatMap((d, i) => { const w = r.ways(r.me), mid = r.at(d.by, d.by === r.me ? 0.24 : 0.36, d.by === r.me ? -0.2 + before[i] * 0.4 : -0.13 + before[i] * 0.27); return d.cards.map((c, j) => ({ key: `d${i}:${c}`, kind: 'card', face: c, p: mid.clone().addScaledVector(w.right, (j - (d.cards.length - 1) / 2) * 0.034).setY(TOP + 0.001 + j * 0.0008), q: r.flat(r.me), grp: `down${i}`, src: `hand${v.lately?.hit === c ? v.lately.seat : d.by}`, by: v.lately?.hit === c ? v.lately.seat : d.by, loud: 0.8, tap: `down:${i}` })); })] };
   },
   poker(r, v) {
-    const show = v.phase === 'show', w = r.ways(r.me), dealer = v.button ?? 0;
+    // Hands are turned over at the end, and earlier when nobody can bet any more because somebody is all in. Then more than one person's cards have a face.
+    const show = v.phase === 'show', open = show || v.seats.filter(s => s?.cards.length && s.cards[0] !== '??').length > 1, w = r.ways(r.me), dealer = v.button ?? 0;
     return { from: { deck: { p: r.at(r.me, -0.3, -0.3, 0.02), q: r.flat(r.me, 0, true) } }, dealer, gone: { bets: v.results?.[0] ? v.seats.findIndex(s => s?.id === v.results[0].winners[0]) : null }, pieces: [
       ...v.board.map((c, j) => ({ key: `b${j}${c}`, kind: 'card', face: c, big: 1.3, p: r.near(new Vector3(0, TOP + 0.001, 0), 0.04).addScaledVector(w.right, (j - 2) * 0.112), q: r.flat(r.me), grp: 'board', src: 'deck', by: dealer, loud: 0.3 })),
       ...v.seats.flatMap((s, i) => !s ? [] : [
-        ...(show && s.cards.length && s.cards[0] !== '??' ? s.cards.map((c, j) => ({ key: `s${i}:${c}`, kind: 'card', face: c, p: r.at(i, i === r.me ? 0.3 : 0.5, (j - 0.5) * 0.1), big: 1.2, q: r.flat(r.me), grp: `show${i}`, src: `hand${i}`, by: i, loud: j ? 0.7 : 0.3 })) : hand(r, 'card', i, s.cards[0] && s.cards[0] !== '??' ? s.cards : null, s.cards.length, 'deck').map(p => ({ ...p, tap: null }))),
+        ...(open && s.cards.length && s.cards[0] !== '??' ? s.cards.map((c, j) => ({ key: `s${i}:${c}`, kind: 'card', face: c, p: r.at(i, i === r.me ? 0.3 : 0.5, (j - 0.5) * 0.1), big: 1.2, q: r.flat(r.me), grp: `show${i}`, src: `hand${i}`, by: i, loud: j ? 0.7 : 0.3 })) : hand(r, 'card', i, s.cards[0] && s.cards[0] !== '??' ? s.cards : null, s.cards.length, 'deck').map(p => ({ ...p, tap: null }))),
         s.stack > 0 && { key: `c${i}`, kind: 'chips', n: s.stack, p: r.at(i, r.wide - (i === r.me ? 0.24 : 0.13), i === r.me ? 0.33 : 0.27), grp: `chips${i}` }, !show && s.bet > 0 && { key: `m${i}`, kind: 'chips', n: s.bet, p: r.at(i, i === r.me ? 0.3 : 0.46, 0.17), grp: 'bets', src: `chips${i}`, by: i, loud: 0.4 }].filter(Boolean)),
       ...(v.pot > 0 && !show ? [{ key: 'pot', kind: 'chips', n: v.pot, p: r.at(r.me, -0.14), grp: 'bets' }] : []), ...(v.button === null || v.button === undefined ? [] : [puck(r, v.button)])] };
   },
