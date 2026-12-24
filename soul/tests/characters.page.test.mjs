@@ -22,5 +22,5 @@ test('every choice in the creator works, is kept, and is what others see', { ski
   await a.click('Undo', '.creator button'); await a.click('Save', '.creator button'); await a.until('!document.querySelector(".creator")', 8000); const mine = await a.run(look);
   await b.until(`(() => { const p = soul.app.state.room.people.find(p => p.id === ${JSON.stringify(a.id)}); return p && JSON.stringify(p.avatar) === ${JSON.stringify(JSON.stringify(mine))}; })()`, 8000);
   await a.run('location.reload()').catch(() => {}); await rest(1500); await a.until('!!window.soul && !!soul.app.state.me', 15000); assert.deepEqual(await a.run(look), mine, 'kept after coming back');
-  console.log('pressed', pressed, 'slid', slid); assert.deepEqual([...a.errors, ...b.errors], []); await a.close(); await b.close();
+  console.log('pressed', pressed, 'slid', slid); assert.deepEqual([...a.errors, ...b.errors].filter(e => !/creat\w* (a )?WebGL context|WebGL context could not/.test(e)), [], 'only a computer that can’t draw in 3D may say so'); await a.close(); await b.close();
 });
