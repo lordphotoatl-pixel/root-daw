@@ -101,7 +101,7 @@ static inline void blo_hs_set_freq(blo_h_osc *this, const float f)
 	if (tab_num >= BLO_N_HARMONICS) {
 		tab_num = BLO_N_HARMONICS - 1;
 	}
-	this->table_b = this->tables->h_tables[this->wave][tab_num];
+	this->table_b = this->tables->h_tables[this->wave < BLO_N_WAVES ? this->wave : 0][tab_num];
 }
 
 /* Set frequency for dynamic oscilator, can only used with _hd run calls.
@@ -119,7 +119,7 @@ static inline void blo_hd_set_freq(blo_h_osc *this, const float f)
 	} else if (tab_num < 0) {
 		tab_num = 0;
 	}
-	this->table = this->tables->h_tables[this->wave][tab_num];
+	this->table = this->tables->h_tables[this->wave < BLO_N_WAVES ? this->wave : 0][tab_num];
 	this->xfade = this->nyquist / ff - tab_num;
 	if (this->xfade > 1.0f) {
 		this->xfade = 1.0f;
@@ -127,7 +127,7 @@ static inline void blo_hd_set_freq(blo_h_osc *this, const float f)
 	if (--tab_num < 0) {
 		tab_num = 0;
 	}
-	this->table_b = this->tables->h_tables[this->wave][tab_num];
+	this->table_b = this->tables->h_tables[this->wave < BLO_N_WAVES ? this->wave : 0][tab_num];
 }
 
 /* Run static oscilator, returns amplitude for current phase and advances the

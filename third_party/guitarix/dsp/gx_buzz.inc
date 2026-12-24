@@ -157,7 +157,7 @@ inline void Dsp::compute(int count, FAUSTFLOAT *input0, FAUSTFLOAT *output0)
 		fRec1[1] = fRec1[0];
 	}
 
-	FAUSTFLOAT bufCl[smpCl.max_out_count(count)];
+	FAUSTFLOAT bufCl[kGxBuffer];
 	int ReCount = smpCl.up(count, output0, bufCl);
 	for (int i0 = 0; i0 < ReCount; i0 = i0 + 1) {
 		double fTemp0 = double(bufCl[i0]);

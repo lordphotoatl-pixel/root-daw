@@ -249,7 +249,7 @@ Dsp::Dsp()
 	connect_ports = connect_static;
 	clear_state = clear_state_f_static;
 	delete_instance = del_instance;
-	MA = (average) {0.0,0.0,0.0};
+	MA = average {0.0,0.0,0.0};
 }
 
 Dsp::~Dsp() {

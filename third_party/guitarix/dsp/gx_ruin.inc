@@ -141,7 +141,7 @@ inline void Dsp::compute(int count, FAUSTFLOAT *input0, FAUSTFLOAT *output0)
 {
 	double 	fSlowdw0 = (0.01 * fsliderdw0);
 	double 	fSlowdw1 = (1 - fSlowdw0);
-	FAUSTFLOAT 	dryinput[count];
+	FAUSTFLOAT 	dryinput[kGxBuffer];
 	memcpy(&dryinput, input0, count * sizeof(float));
 
 	FAUSTFLOAT buf[kGxBuffer];

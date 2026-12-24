@@ -41,7 +41,7 @@ namespace plaits {
 
 namespace fm {
 
-extern const float lut_cube_root[17];
+extern const float lut_cube_root[18];  // Root: full velocity reads one more
 extern const float lut_amp_mod_sensitivity[4];
 extern const float lut_pitch_mod_sensitivity[8];
 extern const float lut_coarse[32];

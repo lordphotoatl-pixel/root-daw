@@ -18,9 +18,6 @@
 
 #include <stdlib.h>
 #include <math.h>
-#include <fcntl.h>
-#include <sys/types.h>
-#include <sys/mman.h>
 
 #include "blo.h"
 
@@ -45,92 +42,15 @@ blo_h_tables *blo_h_tables_new(int table_size)
 	unsigned int i, h;
 	size_t all_tables_size = sizeof(float) * (table_size + BLO_TABLE_WR)
 		                        * (BLO_N_HARMONICS - 1) * 2;
-	int shm_fd;
-	char shm_path[128];
 
 	this = malloc(sizeof(blo_h_tables));
 	this->alloc_size = all_tables_size;
 	this->table_size = table_size;
 	this->table_mask = table_size - 1;
-	this->store_type = BLO_MMAP;
 
-	snprintf(shm_path, 128, "/blo-1-%dx%dx%d.tbl", BLO_N_WAVES,
-			BLO_N_HARMONICS, table_size + BLO_TABLE_WR);
-	if ((shm_fd = shm_open(shm_path, O_RDONLY, 0)) > 0) {
-		/* There is an existing SHM segment that matches what we want */
-
-		all_tables = mmap(0, all_tables_size, PROT_READ, MAP_SHARED,
-				shm_fd, 0);
-		close(shm_fd);
-		this->alloc_space = all_tables;
-
-		/* Map the pointers to the correct places in SHM */
-
-		/* The zero harmonics tables (trivial) */
-		table = BLO_NEXT_TABLE;
-		for (i=0; i<BLO_N_WAVES; i++) {
-			this->h_tables[i][0] = table;
-		}
-
-		/* The 1st harmonic table (trivial) */
-		table = BLO_NEXT_TABLE;
-		for (i=0; i<BLO_N_WAVES; i++) {
-			this->h_tables[i][1] = table;
-		}
-
-		/* The sin 2nd+ harmonics sine tables (trivial) */
-		for (h=2; h<BLO_N_HARMONICS; h++) {
-			this->h_tables[BLO_SINE][h] = table;
-		}
-
-		/* The tri 2nd+ harmonics tables */
-		table = this->h_tables[BLO_TRI][1];
-		for (h=2; h<BLO_N_HARMONICS; h++) {
-			if (h % 2 == 0) {
-				/* Even harmonic - add no partials */
-				this->h_tables[BLO_TRI][h] = table;
-			} else {
-				/* Odd harmonic add sin(hp)/h^2 */
-				table = BLO_NEXT_TABLE;
-				this->h_tables[BLO_TRI][h] = table;
-			}
-		}
-
-		/* The square 2nd+ harmonics tables */
-		table = this->h_tables[BLO_SQUARE][1];
-		for (h=2; h<BLO_N_HARMONICS; h++) {
-			if (h % 2 == 0) {
-				/* Even harmonic - add no partials */
-				this->h_tables[BLO_SQUARE][h] = table;
-			} else {
-				/* Odd harmonic add sin(hp)/h */
-				table = BLO_NEXT_TABLE;
-				this->h_tables[BLO_SQUARE][h] = table;
-			}
-		}
-
-		/* The saw 2nd+ harmonics tables */
-		for (h=2; h<BLO_N_HARMONICS; h++) {
-			/* All harmonics add sin(hp)/h */
-			table = BLO_NEXT_TABLE;
-			this->h_tables[BLO_SAW][h] = table;
-		}
-
-		return this;
-	} else if ((shm_fd = shm_open(shm_path, O_CREAT | O_RDWR, 0644)) > 0) {
-		/* There is no existing SHM segment, but we can make one */
-		ftruncate(shm_fd, all_tables_size);
-
-		all_tables = mmap(0, all_tables_size, PROT_READ | PROT_WRITE,
-				MAP_SHARED, shm_fd, 0);
-		close(shm_fd);
-	}
-
-	/* Fallback case, can't map a SHM segment, just malloc it and suffer */
-	if (!all_tables) {
-		all_tables = malloc(all_tables_size);
-		this->store_type = BLO_MALLOC;
-	}
+	/* Root: in memory of its own. The original shared it with other programs, which Windows does differently. */
+	all_tables = malloc(all_tables_size);
+	this->store_type = BLO_MALLOC;
 	this->alloc_space = all_tables;
 
 	/* Calculate the harmonic amplitudes and place the index pointers */
@@ -224,18 +144,13 @@ blo_h_tables *blo_h_tables_new(int table_size)
 		}
 	}
 
-	msync(all_tables, all_tables_size, MS_ASYNC);
 
 	return this;
 }
 
 void blo_h_tables_free(blo_h_tables *tables)
 {
-	if (tables->store_type == BLO_MMAP) {
-		munmap(tables->alloc_space, tables->alloc_size);
-	} else {
-		free(tables->alloc_space);
-	}
+	free(tables->alloc_space);
 	free(tables);
 }
 

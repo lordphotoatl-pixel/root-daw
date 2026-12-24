@@ -294,7 +294,7 @@ inline void Dsp::compute(int count, FAUSTFLOAT *input0, FAUSTFLOAT *output0)
 	double 	fSlow4 = (1.0 / fSlow3);
 	double 	fSlow5 = (0 - ((1 - fSlow2) / fSlow3));
 	
-	double zerostuffed[count*2];
+	double zerostuffed[kGxBuffer];
 	int j = 0;
 	for (int i=0; i<count*2; i++) {
 		zerostuffed[i] = input0[j] * 2.0;

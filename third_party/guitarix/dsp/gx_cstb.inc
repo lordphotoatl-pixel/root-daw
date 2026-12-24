@@ -416,7 +416,7 @@ inline void Dsp::compute(int count, FAUSTFLOAT *input0, FAUSTFLOAT *output0)
 {
 	double 	fSlowdw0 = (0.01 * fsliderdw0);
 	double 	fSlowdw1 = (1 - fSlowdw0);
-	FAUSTFLOAT 	dryinput[count];
+	FAUSTFLOAT 	dryinput[kGxBuffer];
 	memcpy(&dryinput, input0, count * sizeof(float));
 
 	double fSlow0 = 0.007000000000000006 * double(fVslider0);
@@ -439,7 +439,7 @@ inline void Dsp::compute(int count, FAUSTFLOAT *input0, FAUSTFLOAT *output0)
 		}
 	}
 
-	FAUSTFLOAT bufCl[smpCl.max_out_count(count)];
+	FAUSTFLOAT bufCl[kGxBuffer];
 	int ReCount = smpCl.up(count, output0, bufCl);
 	for (int i0 = 0; i0 < ReCount; i0 = i0 + 1) {
 		double fTemp0 = double(bufCl[i0]);
