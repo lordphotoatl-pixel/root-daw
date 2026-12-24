@@ -17,7 +17,9 @@ export class Recorder {
   async start({ device, guide }) {
     if (this.now) return;
     const now = this.now = { pieces: [], starts: [], places: [], started: Date.now(), guide };
-    try { now.input = await this.open(device); } catch (error) { this.now = null; throw error; }
+    let input; try { input = await this.open(device); } catch (error) { if (this.now !== now) return; this.now = null; throw error; }
+    if (this.now !== now) { input.close(); return; }       // stopped, or left the room, before the microphone had opened
+    now.input = input;
     now.late = this.delay(now.input.track); this.mixer.setSteady(true);
     now.input.tap.port.onmessage = ({ data }) => {
       let loud = 0;
@@ -37,6 +39,7 @@ export class Recorder {
   async stop({ name, by }) {
     const now = this.now;
     if (!now) return null;
+    if (!now.input) { this.now = null; return null; }
     await new Promise(done => setTimeout(done, 40));      // the last piece is still on its way
     now.done = true; now.input.close(); this.now = null; this.level = 0; this.mixer.setSteady(false);
     for (const start of now.starts) this.place(now, start);

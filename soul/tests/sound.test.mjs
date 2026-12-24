@@ -67,3 +67,9 @@ test('a sweep is found again in noise, and isn’t found where there’s none', 
   const s = sweep(), heard = Float32Array.from({ length: 30000 }, () => (Math.random() - 0.5) * 0.02); for (let i = 0; i < s.length; ++i) heard[7321 + i] += s[i] * 0.1;
   assert.ok(Math.abs(findDelay(s, heard, 24000) - 7321) <= 1); assert.equal(findDelay(s, heard.subarray(12000), 15000), null);
 });
+
+test('a recording stopped before the microphone has opened lets go of it again', async () => {
+  const { Recorder } = await import('../client/sound/recorder.js'), recorder = new Recorder({ setSteady() {} }); let opened, closed = 0;
+  recorder.open = () => new Promise(done => { opened = () => done({ close: () => ++closed, tap: { port: {} }, track: { getSettings: () => ({}) } }); }); recorder.ownDelay = 0;
+  const starting = recorder.start({}); assert.equal(await recorder.stop({ name: 'a', by: 'b' }), null); opened(); await starting; assert.equal(closed, 1); assert.equal(recorder.now, null);
+});

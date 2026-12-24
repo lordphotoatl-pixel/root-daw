@@ -85,13 +85,13 @@ for (const n of [1, 2, 3, 4, 5]) each('blackjack', `blackjack for ${n}, first pe
 
 const start = async (game, options = {}) => { await sit(game, 1, options); await a.run(() => soul.app.play('act', { move: 'ready' }).then(() => 1)); await a.until('cards', () => { const v = soul.core.state.games.table.view; if (v.phase === 'waiting' && v.last && !v.seats[v.you]?.ready) soul.app.play('act', { move: 'ready' }); return v.phase === 'on'; }); await settle(game); await frames(50); };      // Tonk can be won on the deal: then once more
 const mouse = (type, x, y, more = {}) => a.say('Input.dispatchMouseEvent', { type, x, y, ...more });
-const camera = () => a.run(() => { const c = soul.app.world.camera; return { p: c.position.toArray(), q: c.quaternion.toArray(), fov: c.fov }; });
+const camera = () => a.run(() => { const c = soul.app.world.camera; return { p: c.position.toArray(), q: c.quaternion.toArray(), fov: c.fov, way: Math.atan2(-c.matrixWorld.elements[8], -c.matrixWorld.elements[10]) }; });
 const apart = (x, y) => Math.hypot(...x.map((n, i) => n - y[i]));
 
 each('views', 'looking around, closer, and from above', async () => {
   await start('spades', { players: 4 }); const ahead = await camera(), box = await a.run(() => { const r = soul.app.world.canvas.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.45]; });
   await mouse('mousePressed', ...box, { button: 'left', clickCount: 1 }); for (let i = 1; i <= 10; ++i) await mouse('mouseMoved', box[0] + i * 18, box[1] + i * 3, { button: 'left', buttons: 1 }); await mouse('mouseReleased', box[0] + 180, box[1] + 30, { button: 'left', clickCount: 1 }); await frames(30); const aside = await camera(); assert.ok(apart(ahead.q, aside.q) > 0.15, 'dragging looks around'); assert.ok(apart(ahead.p, aside.p) < 0.12, 'and nobody leaves their chair, though they lean a little as they reach'); assert.equal((await view()).trick.length, 0, 'and it doesn’t play a card'); await keep('view-aside');
-  await a.click('Look ahead'); await frames(30); assert.ok(apart((await camera()).q, ahead.q) < 0.03, 'looking ahead again');
+  await a.click('Look ahead'); await frames(30); assert.ok(Math.abs((await camera()).way - ahead.way) < 0.03, 'looking ahead again');      // how far down depends on how tall the row of buttons is just then
   await a.say('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box[0], y: box[1], deltaX: 0, deltaY: -100 }); await a.say('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box[0], y: box[1], deltaX: 0, deltaY: -100 }); await frames(40); assert.ok((await camera()).fov < ahead.fov - 3, 'the wheel looks closer'); await a.click('Look ahead'); await frames(40);
   await a.click('See the table'); await frames(40); const over = await camera(); assert.ok(over.p[1] > ahead.p[1] + 0.3, 'from above'); await keep('view-over'); await a.click('Your own eyes'); await frames(40); assert.ok(apart((await camera()).p, ahead.p) < 0.05);
   await a.run(() => document.activeElement?.blur()); await a.key('keyDown', 'KeyC', 'c', 67); await a.key('keyUp', 'KeyC', 'c', 67); await a.until('C does the same', () => soul.app.tabletop.over); await a.click('Your own eyes');

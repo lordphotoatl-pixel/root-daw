@@ -1,7 +1,7 @@
 // Opens everything Soul can show: every page, tab, room, side panel and small window, at the sizes people have, and looks for what a person would call broken.
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { assert, person, rest, skip } from './sports.page.mjs';
+import { assert, PATIENCE, person, rest, skip } from './sports.page.mjs';
 
 const PICTURES = process.env.SOUL_PICTURES, SIZES = [[1360, 860, 'full'], [940, 520, 'small'], [420, 800, 'phone']], ONLY = process.env.SOUL_SIZE;
 const source = file => readFileSync(new URL(`../client/${file}`, import.meta.url), 'utf8');
@@ -32,7 +32,7 @@ const look = () => {
   return [...new Set(wrong)];
 };
 
-for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) test(`everything Soul can show, in a window of ${width} by ${height}`, { skip, timeout: 420000 }, async () => {
+for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) test(`everything Soul can show, in a window of ${width} by ${height}`, { skip, timeout: 420000 * Math.min(PATIENCE, 2) }, async () => {
   const a = await person(size === 'full' ? 'boss' : `boss ${size}`, null, { width, height }), b = await person(`Mate ${size}`, null, { width: 900, height: 600 }), found = [], shown = new Set(); let n = 0, told = 0;
   const see = async (what, wait = 90) => {
     await a.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))'); await rest(wait); shown.add(what); for (const w of await a.run(look)) found.push(`${what}: ${w}`);
@@ -90,12 +90,14 @@ for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) t
 });
 
 // The same for the tables in first person, before a game and in the middle of one, from the chair and from above.
-for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) test(`every 3D table, in a window of ${width} by ${height}`, { skip, timeout: 420000 }, async t => {
+for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) test(`every 3D table, in a window of ${width} by ${height}`, { skip, timeout: 420000 * Math.min(PATIENCE, 2) }, async t => {
   const a = await person(`Sitter ${size}`, null, { view: 'world', three: true, width, height }), found = []; let n = 0;
-  const see = async what => { await a.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))'); await rest(1200); for (const w of await a.run(look)) found.push(`${what}: ${w}`); ++n; if (PICTURES) await a.picture(`${PICTURES}/${size}-3D-${String(n).padStart(2, '0')}-${what.replace(/[^\w]+/g, '-')}.png`); };
+  // Only what's looked at is drawn. All the rest goes on as ever, but a processor that draws every frame of it has no time left for the page.
+  const draw = on => a.run(on => { const w = soul.app.world; if (!w || w.flat) return; if (!w.sparing) { w.sparing = true; w.adapt = false; w.calls.onSlow = () => false; for (const [one, always] of [[w.renderer, true], [w.composer, false]]) if (one) { const render = one.render.bind(one); one.render = (...x) => window.sparing ? always && x[0]?.updateMatrixWorld?.() : render(...x); } } window.sparing = !on; }, on);
+  const see = async what => { await draw(true); await a.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))'); await rest(1200); for (const w of await a.run(look)) found.push(`${what}: ${w}`); ++n; if (PICTURES) await a.picture(`${PICTURES}/${size}-3D-${String(n).padStart(2, '0')}-${what.replace(/[^\w]+/g, '-')}.png`); await draw(false); };
   try {
     if (!await a.run('!!soul.app.world && !soul.app.world.flat')) return t.skip('this browser can’t draw 3D');
-    await a.run(() => { soul.app.enter(soul.app.state.places.find(p => p.kind === 'arcade').id); }); await a.until('soul.app.world?.room?.kind === "arcade"', 30000); await a.run(async () => { await soul.core.do('settings', { quality: 'low' }); soul.app.world.setQuality('low'); soul.app.openGames(); }); await a.until('soul.app.world.warm === soul.app.world.room', 60000);
+    await a.run(() => { soul.app.enter(soul.app.state.places.find(p => p.kind === 'arcade').id); }); await a.until('soul.app.world?.room?.kind === "arcade"', 30000); await a.run(async () => { await soul.core.do('settings', { quality: 'low' }); soul.app.world.setQuality('low'); soul.app.openGames(); }); await a.until('soul.app.world.warm === soul.app.world.room', 60000); await draw(false);
     for (const game of ['spades', 'dominoes', 'mixdown', 'tonk', 'poker', 'blackjack']) {
       await a.run(g => soul.app.play('sit', { game: g, fresh: true }).then(() => 1), game); await a.until('!!soul.app.tabletop && !!document.querySelector(".games.seated")', 30000); await see(`${game}, sitting down`); if (!await a.run(() => { const t = soul.app.tabletop; return soul.app.world.room.lights.some(l => l.visible && l.intensity > 0 && l.isSpotLight && Math.hypot(l.target.position.x - t.origin.x, l.target.position.z - t.origin.z) < 0.1); })) found.push(`${game}: the lamp over the table is off`);
       if (game === 'poker') await a.run(() => soul.app.play('act', { move: 'bot' }).then(() => 1)); else if (game === 'blackjack') await a.run(() => soul.app.play('act', { move: 'bet', amount: 10 }).then(() => 1)); else await a.run(() => soul.app.play('act', { move: 'ready' }).then(() => 1));
@@ -105,7 +107,7 @@ for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) t
   assert.deepEqual(found, []); assert.deepEqual(a.errors, []); await a.close();
 });
 
-test('pressing hundreds of things in any order breaks nothing', { skip, timeout: 420000 }, async () => {
+test('pressing hundreds of things in any order breaks nothing', { skip, timeout: 420000 * Math.min(PATIENCE, 2) }, async () => {
   const seed = Number(process.env.SOUL_SEED ?? 7), a = await person(`Presser ${seed}`, null), b = await person(`Around ${seed}`, 'court');
   try {
   await a.run(() => { soul.app.pick = async () => []; HTMLAnchorElement.prototype.click = () => {}; navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('no', 'NotAllowedError'); }; });

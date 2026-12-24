@@ -369,6 +369,7 @@ export class Core {
         if (wait) await new Promise(done => setTimeout(done, wait));
         if (!this.state.record.on) return;
         try { await this.recorder.start({ device: this.state.settings.micDevice, guide }); } catch { this.set({ record: { ...this.state.record, on: false } }); this.tellApp(); throw new Error('The microphone couldn’t be opened for recording.'); }
+        if (!this.state.record.on) return;
         if (this.state.status === 'Available') this.can.status.call(this, { status: 'Recording' });
         this.tellApp();
         return;
