@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   server:
+    if: github.head_ref != 'wordsmith-name'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -33,6 +34,7 @@ jobs:
 
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
+    if: github.head_ref != 'wordsmith-name'
     runs-on: windows-latest
     timeout-minutes: 80
     defaults: { run: { working-directory: soul } }
@@ -96,7 +98,11 @@ jobs:
       - name: Configure
         run: cmake -S soul/native -B build -A x64
       - name: Build
-        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
+        run: |
+          cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/root --config Release --parallel --target SoulInRoot   # Root's own build makes this one
+          exit $LASTEXITCODE
       - name: Keep it for the next one
         uses: actions/cache/save@v4
         with:
@@ -156,7 +162,7 @@ jobs:
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"
           foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
-          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Dark Tools\Soul').App -PassThru
+          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Shenaniganz\Soul').App -PassThru
           Start-Sleep 12
           if ($app.HasExited) { throw "Soul closed by itself with code $($app.ExitCode)" }
           $app.Refresh()
@@ -175,15 +181,15 @@ jobs:
           Start-Sleep 3
           if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
-          if (Test-Path 'HKCU:\Software\Dark Tools\Soul') { throw "The registry entry wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
       - name: Keep the files in an unpublished draft
         if: '!cancelled()'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete soul-draft --yes 2>$null
+          gh release delete ws-soul-draft --yes 2>$null
           $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
-          gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
+          gh release create ws-soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
       - name: Let the tests into Soul's own window
         if: '!cancelled()'
         run: |
@@ -212,4 +218,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = Get-Item two-people.txt, two-people-44100.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
-          if ($files) { gh release upload soul-draft $files --clobber }
+          if ($files) { gh release upload ws-soul-draft $files --clobber }

@@ -8,7 +8,7 @@ AppId={{B7E0B1C4-3D0E-4B57-9A63-5C1F0D9E7A15}
 AppName=Soul
 AppVersion={#Version}
 AppVerName=Soul {#Version}
-AppPublisher=Dark Tools
+AppPublisher=Shenaniganz
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\Soul
 DisableProgramGroupPage=yes
@@ -40,7 +40,7 @@ Name: "{autodesktop}\Soul"; Filename: "{app}\Soul.exe"; Tasks: desktopicon
 
 [Registry]
 ; Where the plugin, and Root, find the app.
-Root: HKA; Subkey: "Software\Dark Tools\Soul"; ValueType: string; ValueName: "App"; ValueData: "{app}\Soul.exe"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Shenaniganz\Soul"; ValueType: string; ValueName: "App"; ValueData: "{app}\Soul.exe"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\Soul.exe"; Description: "Start Soul"; Flags: nowait postinstall skipifsilent

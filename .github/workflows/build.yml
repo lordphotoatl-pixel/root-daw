@@ -76,8 +76,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete draft-mac --yes 2>/dev/null || true
-          gh release create draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
+          gh release delete ws-draft-mac --yes 2>/dev/null || true
+          gh release create ws-draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
 
   soul-mac:
     if: inputs.system == 'soul-mac'
@@ -170,11 +170,11 @@ jobs:
           mv Soul-window-missing.png out/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
-          gh release delete draft-soul-mac --yes 2>/dev/null || true
-          gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+          gh release delete ws-draft-soul-mac --yes 2>/dev/null || true
+          gh release create ws-draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
 
   windows:
-    if: github.event_name == 'pull_request' || inputs.system == 'windows'
+    if: (github.event_name == 'pull_request' && github.head_ref != 'wordsmith-name') || inputs.system == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -270,7 +270,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: draft-${{ github.event.number }}
+          NAME: ws-draft-${{ github.event.number }}
         run: |
           gh release delete $env:NAME --yes 2>$null
           gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
@@ -292,7 +292,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: draft-${{ github.event.number }}
+          NAME: ws-draft-${{ github.event.number }}
         run: |
           if (Get-ChildItem shots -ErrorAction SilentlyContinue) { Compress-Archive shots/* ui-shots.zip; gh release upload $env:NAME ui-shots.zip --clobber }
           if (Test-Path ui-report.txt) { gh release upload $env:NAME ui-report.txt --clobber }

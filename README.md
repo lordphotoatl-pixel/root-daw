@@ -1,4 +1,4 @@
-# Root, by Dark Tools
+# Root, one of the Wordsmith programs by Shenaniganz
 
 A desktop digital audio workstation for Windows, with a beta for Mac, in C++20 and [JUCE](https://juce.com).
 

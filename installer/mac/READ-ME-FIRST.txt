@@ -1,4 +1,4 @@
-DARK TOOLS - ROOT FOR MAC (BETA)
+WORDSMITH BY SHENANIGANZ - ROOT FOR MAC (BETA)
 Root, Kiln, Echo and Stomp
 
 THIS IS A BETA
@@ -14,7 +14,7 @@ INSTALLING
    "Open Anyway". Confirm. This is needed only once.
 4. When macOS asks whether Root may use the microphone, allow it. That covers every audio input,
    so without it recordings are silent. You can change it later in Privacy & Security, Microphone.
-Only do this with a copy that came from Dark Tools.
+Only do this with a copy that came from Shenaniganz.
 
 USING ROOT WITH ANOTHER MUSIC PROGRAM (OPTIONAL)
 Drag "Root Bridge.vst3" onto the VST3 folder in this window. For Logic, drag "Root Bridge.component"
