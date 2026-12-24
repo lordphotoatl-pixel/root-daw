@@ -1,3 +1,4 @@
+import { headOf } from '../characters/picture.js';
 // The same room from above, drawn as a floor plan: for computers without a graphics card, and for saving power.
 const frameOf = world => {
   const { w, d } = world.room.size, W = world.canvas.clientWidth, H = world.canvas.clientHeight, s = Math.min((W - 60) / (w * 2), (H - 130) / (d * 2));
@@ -32,9 +33,10 @@ export function drawPlan(world) {
   const mark = world.mark; if (mark.material.opacity > 0.03) { g.globalAlpha = mark.material.opacity; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(mark.position.x), Y(mark.position.z), 10, 0, 7); g.stroke(); g.globalAlpha = 1; }
   for (const [id, p] of people) {
     const self = id === me, x = X(self ? at.x : p.x), y = Y(self ? at.z : p.z), a = self ? at.a : p.a, voice = levels.get(id) ?? 0;
-    if (voice > 0.01) { g.strokeStyle = '#63d6a2'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 14 + Math.min(12, voice * 60), 0, 7); g.stroke(); }
-    g.fillStyle = self ? accent : '#dfe7ec'; g.beginPath(); g.moveTo(x + Math.sin(a) * 19, y + Math.cos(a) * 19); g.lineTo(x + Math.sin(a + 0.55) * 11, y + Math.cos(a + 0.55) * 11); g.lineTo(x + Math.sin(a - 0.55) * 11, y + Math.cos(a - 0.55) * 11); g.fill();
-    g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); g.fillStyle = self ? '#fff' : '#26313a'; g.font = '600 12px Inter, system-ui, sans-serif'; g.fillText(p.name?.[0]?.toUpperCase() ?? '', x, y + 0.5);
+    if (voice > 0.01) { g.strokeStyle = '#63d6a2'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 16 + Math.min(12, voice * 60), 0, 7); g.stroke(); }
+    g.fillStyle = self ? accent : '#dfe7ec'; g.beginPath(); g.moveTo(x + Math.sin(a) * 21, y + Math.cos(a) * 21); g.lineTo(x + Math.sin(a + 0.55) * 11, y + Math.cos(a + 0.55) * 11); g.lineTo(x + Math.sin(a - 0.55) * 11, y + Math.cos(a - 0.55) * 11); g.fill();
+    g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); const head = p.look && headOf(p.look);
+    if (head) { g.save(); g.beginPath(); g.arc(x, y, 12.5, 0, 7); g.clip(); g.fillStyle = '#6d7c88'; g.fill(); g.drawImage(head, x - 12.5, y - 12.5, 25, 25); g.restore(); } else { g.fillStyle = self ? '#fff' : '#26313a'; g.font = '600 12px Inter, system-ui, sans-serif'; g.fillText(p.name?.[0]?.toUpperCase() ?? '', x, y + 0.5); }
     g.fillStyle = '#fff'; g.font = '500 12px Inter, system-ui, sans-serif'; g.fillText(self ? 'You' : p.name ?? '', x, y - 26);
   }
 }

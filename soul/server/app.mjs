@@ -9,6 +9,7 @@ import { Transform } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
+import { clean as cleanAvatar } from '../client/characters/look.js';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -79,12 +80,6 @@ export async function createSoul(options = {}) {
   const nameOf = userId => person(userId)?.name ?? 'Someone who left';
   const card = user => ({ id: user.id, name: user.name, guest: !!user.guest, role: user.role, bio: user.bio, avatar: JSON.parse(user.avatar) });
   const isAdmin = user => !user.guest && settings.admins.includes(user.name.toLowerCase());
-  const cleanAvatar = a => {
-    const from = a && typeof a === 'object' ? a : {}, result = {};
-    for (const part of ['skin', 'hair', 'top', 'legs', 'shoes']) if (/^#[0-9a-f]{6}$/i.test(from[part])) result[part] = from[part].toLowerCase();
-    for (const part of ['style', 'wear', 'build']) if (Number.isInteger(from[part]) && from[part] >= 0 && from[part] < 12) result[part] = from[part];
-    return result;
-  };
   const newToken = (userId, days) => {
     const token = id(32);
     store.run('INSERT INTO tokens (hash, user, expires) VALUES (?, ?, ?)', sha256(token), userId, Date.now() + days * DAY);

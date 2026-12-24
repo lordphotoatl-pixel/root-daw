@@ -8,6 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { buildStudio, buildClub, buildBeats, buildLounge } from './rooms.js';
 import { Avatar, lookFor } from './avatar.js';
+import { Character, DETAIL } from '../characters/character.js';
 import { idleScreen } from './models.js';
 
 import { skipPictures } from './textures.js';
@@ -47,7 +48,7 @@ export class World {
   // How much work it does ----------------------------------------------------------------------------------------
   setQuality(name) {
     if (this.flat) return;
-    this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
+    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
     this.composer = null;
@@ -136,7 +137,7 @@ export class World {
       if (!this.flat) this.scene.add(one.avatar.group);
     } else if (one.dressed !== dressed) { one.avatar.dress(look); one.dressed = dressed; }
     if (one.badge !== badge) { one.badge = badge; one.avatar.rename(p.name, { talking: p.media?.mic, music: p.media?.daw }); }
-    one.zone = p.zone;
+    one.zone = p.zone; one.look = look;
   }
   removePerson(id) { const one = this.people.get(id); if (one) { one.avatar.dispose(); this.people.delete(id); } }
   movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; Object.assign(one, { tx: x, ty: y, tz: z, ta: a, pose, zone }); if (Math.hypot(x - one.x, z - one.z) > 4) Object.assign(one, { x, y, z, a }); }
@@ -347,7 +348,9 @@ export class World {
     if (this.flat) return drawPlan(this);
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
-      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); this.renderer.compileAsync(this.scene, this.camera).then(ready, ready); this.renderer.setRenderTarget(null); }
+      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); const waiting = this.renderer.compile(this.scene, this.camera); this.renderer.setRenderTarget(null);
+        // three's own compileAsync stops for good if somebody leaves, and their materials with them, while it waits.
+        const check = () => { if (this.warming !== room) return; for (const m of waiting) { const p = this.renderer.properties.get(m).currentProgram; if (!p || p.isReady()) waiting.delete(m); } if (waiting.size) setTimeout(check, 10); else ready(); }; setTimeout(check, 10); }
       return;
     }
     for (const move of this.room.moving) move(t, this.music);
