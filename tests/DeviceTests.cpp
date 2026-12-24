@@ -131,7 +131,7 @@ void testEveryEffect()
     eachDevice ([] (const DeviceInfo& info) { return info.kind == DeviceKind::effect && ! info.goesOutside; },   // with nothing connected, a hardware insert does nothing
                 [&] (const DeviceInfo& info)
     {
-        juce::Random random (7);
+        juce::Random random (7 + extraSeed());
         const auto complain = [&info] (const juce::String& problem) { std::cout << "    " << info.id << ": " << problem << "\n"; };
 
         // As it comes out of the box
@@ -156,7 +156,7 @@ void testEveryEffect()
         CHECK (sensible);
         if (! sensible)
             complain ("level " + juce::String (first.level - dryLevel, 1) + " dB, peak " + juce::String (first.peak, 2));
-        const bool leavesAlone = info.id == "stomp.tuner" || info.id == "stomp.gate" || info.id == "kiln.ygatehold" || info.id == "kiln.fltapestop";   // unless muted, or it's quiet, or stopped
+        const bool leavesAlone = info.id == "stomp.tuner" || info.id == "stomp.gate" || info.id == "kiln.ygatehold" || info.id == "kiln.laswhgate" || info.id == "kiln.fltapestop";   // unless muted, or it's quiet, or stopped
         CHECK (difference > -60.0 || leavesAlone);   // it does something
         if (difference <= -60.0 && ! leavesAlone)
             complain ("makes no difference");

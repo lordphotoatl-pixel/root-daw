@@ -35,7 +35,7 @@ file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
     third_party/ladspa/swh/*.c third_party/ladspa/swh/*/*.c third_party/ladspa/tap/*.c
     third_party/ladspa/cmt/*.cpp third_party/ladspa/cmt/freeverb/*.cpp third_party/ladspa/cmt/freeverb/Components/*.cpp third_party/ladspa/wah/*.cc
     src/more/faust/*.cpp
-    third_party/mda/*.cpp third_party/rakarrack/*.cpp third_party/rakarrack/src/*.cpp
+    third_party/mda/*.cpp
     third_party/plaits_braids/*.cpp third_party/plaits_braids/*/*.cc third_party/plaits_braids/*/*/*.cc third_party/plaits_braids/*/*/*/*.cc)
 file(GLOB ROOT_MORE_SOURCES CONFIGURE_DEPENDS src/more/*.cpp)
 add_library(RootThirdParty STATIC ${ROOT_THIRD_PARTY})

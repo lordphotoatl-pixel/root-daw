@@ -42,7 +42,7 @@ def choose(measured, tuned):
         if why: out[k] = why
         else: good[k] = r
     # The same sound twice? The first in this order stays.
-    order = sorted(good, key=lambda k: (["Faust", "Modules", "Rakarrack", "Mda", "Guitarix", "Ladspa", "Airwindows"].index(k[0]), k[1]))
+    order = sorted(good, key=lambda k: (["Faust", "Modules", "Mda", "Guitarix", "Ladspa", "Airwindows"].index(k[0]), k[1]))
     for kind in (False, True):
         ks = [k for k in order if k in good and bool(plays(good[k])) == kind]
         looks = np.array([good[k]["playsLook" if kind else "look"] for k in ks])

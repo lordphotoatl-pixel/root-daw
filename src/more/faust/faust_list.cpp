@@ -511,6 +511,30 @@ dsp* makeFu_oscfuzz();
 dsp* makeFu_bitfuzz();
 dsp* makeFu_waveshape();
 dsp* makeFu_shimfuzz();
+dsp* makeFx_vowels();
+dsp* makeFx_seqwah();
+dsp* makeFx_tilted();
+dsp* makeFx_crybass();
+dsp* makeFx_ladderphase();
+dsp* makeFx_drunk();
+dsp* makeFx_trembroken();
+dsp* makeFx_barber();
+dsp* makeFx_ringtrem();
+dsp* makeFx_split();
+dsp* makeFx_wahecho();
+dsp* makeFx_spray();
+dsp* makeFx_fifthecho();
+dsp* makeFx_well();
+dsp* makeFx_tiles();
+dsp* makeFx_wetdirt();
+dsp* makeFx_threeway();
+dsp* makeFx_blendlow();
+dsp* makeFx_slewbox();
+dsp* makeFx_bitfuzz();
+dsp* makeFx_pluckmore();
+dsp* makeFx_longnote();
+dsp* makeFx_powerbox();
+dsp* makeFx_subsquare();
 dsp* makeFm_ce();
 dsp* makeFm_dim();
 dsp* makeFm_tri();
@@ -1171,6 +1195,30 @@ const FaustEntry kFaustEntries[] {
     { "u_bitfuzz", makeFu_bitfuzz },
     { "u_waveshape", makeFu_waveshape },
     { "u_shimfuzz", makeFu_shimfuzz },
+    { "x_vowels", makeFx_vowels },
+    { "x_seqwah", makeFx_seqwah },
+    { "x_tilted", makeFx_tilted },
+    { "x_crybass", makeFx_crybass },
+    { "x_ladderphase", makeFx_ladderphase },
+    { "x_drunk", makeFx_drunk },
+    { "x_trembroken", makeFx_trembroken },
+    { "x_barber", makeFx_barber },
+    { "x_ringtrem", makeFx_ringtrem },
+    { "x_split", makeFx_split },
+    { "x_wahecho", makeFx_wahecho },
+    { "x_spray", makeFx_spray },
+    { "x_fifthecho", makeFx_fifthecho },
+    { "x_well", makeFx_well },
+    { "x_tiles", makeFx_tiles },
+    { "x_wetdirt", makeFx_wetdirt },
+    { "x_threeway", makeFx_threeway },
+    { "x_blendlow", makeFx_blendlow },
+    { "x_slewbox", makeFx_slewbox },
+    { "x_bitfuzz", makeFx_bitfuzz },
+    { "x_pluckmore", makeFx_pluckmore },
+    { "x_longnote", makeFx_longnote },
+    { "x_powerbox", makeFx_powerbox },
+    { "x_subsquare", makeFx_subsquare },
     { "m_ce", makeFm_ce },
     { "m_dim", makeFm_dim },
     { "m_tri", makeFm_tri },
@@ -1320,4 +1368,4 @@ const FaustEntry kFaustEntries[] {
     { "o_organ", makeFo_organ },
     { "o_synthg", makeFo_synthg },
 };
-const int kNumFaustEntries = 659;
+const int kNumFaustEntries = 683;

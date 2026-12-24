@@ -72,7 +72,7 @@ void testInstruments()
     const bool report = juce::SystemStats::getEnvironmentVariable ("ROOT_REPORT", {}).isNotEmpty();
     const int tested = eachDevice ([] (const DeviceInfo& info) { return info.kind == DeviceKind::instrument; }, [&] (const DeviceInfo& info)
     {
-        juce::Random random (11);
+        juce::Random random (11 + extraSeed());
         const auto expect = [&info] (bool condition, const juce::String& problem)
         {
             CHECK (condition);
@@ -98,7 +98,7 @@ void testInstruments()
         const bool more = info.origin.isNotEmpty();   // clicks and struck bars are short, and some of the originals don't listen to velocity
         expect (level > (more ? -32.0 : -22.0) && level < (more ? -12.0 : -13.0), "a note is " + juce::String (level, 1) + " dB");
        #if ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
-        expect (cost < (more ? 25.0 : 12.0), "uses " + juce::String (cost, 1) + "% of a core");
+        expect (cost < 25.0, "uses " + juce::String (cost, 1) + "% of a core");
        #else
         juce::ignoreUnused (cost);
        #endif

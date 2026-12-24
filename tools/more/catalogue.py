@@ -50,7 +50,7 @@ AIRWINDOWS_KIND = {"PointyDeluxe2": ("amp", "Amp"), "Dynamics4": ("dynamics", "D
                    "StereoChorus": ("modulation", "Chorus"), "StereoEnsemble": ("modulation", "Ensemble"), "Vibrato": ("modulation", "Vibrato"), "Flutter": ("modulation", "Tape flutter"),
                    "Flutter2": ("modulation", "Tape flutter"), "DeEss": ("vocal", "De-esser"), "DeBess": ("vocal", "De-esser"), "Podcast": ("vocal", "Voice compressor"), "PodcastDeluxe": ("vocal", "Voice compressor"),
                    "Pop": ("dynamics", "Compressor"), "ADT": ("vocal", "Doubler"), "GuitarConditioner": ("colour", "Tone colour")}
-LEAVE = {"p.chiptune", "swh_lookaheadLimiter", "LRConvolve", "LRConvolve2", "LRConvolve3", "Infrasonic", "Recurve", "cmt_am", "swh_waveTerrain", "swh_sc3", "ampegsvtp1", "ampegsvtp2", "ampegsvtp4_1", "ampegsvtp4_2", "ampegsvtp4_3", "ampegsvtp5", "cabsim", "driver"}
+LEAVE = {"ShortBuss", "p.chiptune", "swh_lookaheadLimiter", "LRConvolve", "LRConvolve2", "LRConvolve3", "Infrasonic", "Recurve", "cmt_am", "swh_waveTerrain", "swh_sc3", "ampegsvtp1", "ampegsvtp2", "ampegsvtp4_1", "ampegsvtp4_2", "ampegsvtp4_3", "ampegsvtp5", "cabsim", "driver"}
 FAUST_SECTIONS = [("reverb", "reverb|granular"), ("delay", "delay"), ("dynamics", "compress|limiter|expander"), ("modulation", "phaser|flanger|widener|pitch and level"), ("glitch", "tape stop"),
                   ("lofi", "lo-fi"), ("spectral", "vocoder|pitch shift|resonator"), ("eq", "exciter"), ("distortion", "distortion|fold|clip|saturation"), ("filter", "filter"),
                   ("drums", "drum|percussion"), ("bass", "bass"), ("keys", "organ|fm synth"), ("bells", "bell"), ("plucks", "pluck"), ("lead", "brass|voice"), ("textures", "sound effect")]
@@ -76,7 +76,7 @@ def number(v):
     return int(v) if v == int(v) else v
 
 # Machines whose first settings do nothing: the knobs to change, from 0 to 1.
-STARTS = {"ShortBuss": {"ShortBs": 0.5}, "Highpass2": {"Hipass": 0.3}, "Overdrive": {"Drive": 0.5}, "swh_gate": {"Threshold": 0.6, "Output select": 0.5}, "Point": {"Input Trim": 0.5, "Point": 0.8},
+STARTS = {"ShortBuss": {"ShortBs": 0.5}, "Highpass2": {"Hipass": 0.3}, "Overdrive": {"Drive": 0.5}, "swh_gate": {"Threshold": 0.6, "Output select": 0.5}, "expander": {"Ratio": 0.2, "Threshold": 0.72}, "Point": {"Input Trim": 0.5, "Point": 0.8},
           "swh_sc1": {"Threshold level": 0.3, "Ratio": 0.33, "Makeup gain": 0.25}, "swh_sc4": {"Threshold level": 0.3, "Ratio": 0.16, "Makeup gain": 0.25}, "Swell": {"Thresh": 0.5},
           "fl_tapestop": {"Stop": 0}, "bitdowner": {"Bits": 0.45, "Sample rate": 0.05}}
 RELABEL = {("wah_autowah", "Mix"): "Blend"}   # it isn't the clean sound that's mixed in
@@ -85,7 +85,6 @@ LEVELS = json.load(open(here / "levels.json")) if (here / "levels.json").exists(
 def params(r):
     shown, seen, ids, tuned = [], collections.Counter(), collections.Counter(), {int(i): v for i, v in r.get("set", {}).items()}
     knobs = [k for k in r["knobs"] if k["high"] > k["low"]]
-    if r["source"] == "Rakarrack": knobs = [k for k in knobs if k["name"] not in ("File", "User", "#")]
     if r["source"] == "Faust": knobs = [k for k in knobs if k["name"].lower() not in ("on/off", "gate", "freq", "gain")] 
     first = [k for k in knobs if k["i"] in tuned] + [k for k in knobs if k["i"] not in tuned]
     keep = {k["i"] for k in first[:16]}
@@ -159,13 +158,13 @@ for (source, key), r in good.items():
     else:
         if (source, key) not in names: print("no name:", source, key); continue
         name, section, category, blurb = names[source, key]
-        module = "stomp" if source in ("Guitarix", "Rakarrack") else "kiln"
+        module = "stomp" if source == "Guitarix" else "kiln"
     assert section in SECTIONS[module], (key, module, section)
     shown, fixed = params(r)
     base = name
     if name.lower() in taken: name = base + " II"
     taken.add(name.lower())
-    id = module + "." + re.sub(r"[^a-z0-9]", "", {"Airwindows": "aw", "Faust": "", "Guitarix": "gx", "Ladspa": "la", "Mda": "mda", "Modules": "mod", "Rakarrack": "rk"}[source] + key.lower())
+    id = module + "." + re.sub(r"[^a-z0-9]", "", {"Airwindows": "aw", "Faust": "", "Guitarix": "gx", "Ladspa": "la", "Mda": "mda", "Modules": "mod"}[source] + key.lower())
     used[id] += 1
     if used[id] > 1 or id in taken: id += "x"
     taken.add(id)

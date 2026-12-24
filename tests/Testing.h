@@ -35,6 +35,9 @@ inline int eachDevice (const std::function<bool (const root::DeviceInfo&)>& fits
     return only.isEmpty() ? (int) all.size() : -1;
 }
 
+/** Other random knobs than usual, for looking further than the usual run does. */
+inline int extraSeed()    { return juce::SystemStats::getEnvironmentVariable ("ROOT_SEED", "0").getIntValue(); }
+
 inline juce::AudioBuffer<float> sine (double frequency, double rate, double seconds, float level = 0.5f, int channels = 1)
 {
     juce::AudioBuffer<float> buffer (channels, (int) (rate * seconds));

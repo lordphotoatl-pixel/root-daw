@@ -237,6 +237,8 @@ run_Reflector(LADSPA_Handle Instance,
 	ptr->buflen2 = ptr->buflen0;
 	ptr->delay_buflen1 = ptr->buflen0 / 3;
 	ptr->delay_buflen2 = 2 * ptr->buflen0 / 3;
+	if (ptr->fragment_pos >= ptr->buflen0)
+		ptr->fragment_pos = 0;
 
 	for (sample_index = 0; sample_index < sample_count; sample_index++) {
 
@@ -322,6 +324,8 @@ run_adding_Reflector(LADSPA_Handle Instance,
 	ptr->buflen2 = ptr->buflen0;
 	ptr->delay_buflen1 = ptr->buflen0 / 3;
 	ptr->delay_buflen2 = 2 * ptr->buflen0 / 3;
+	if (ptr->fragment_pos >= ptr->buflen0)
+		ptr->fragment_pos = 0;
 
 	for (sample_index = 0; sample_index < sample_count; sample_index++) {
 

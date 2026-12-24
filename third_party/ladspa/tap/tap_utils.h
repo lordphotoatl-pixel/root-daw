@@ -35,6 +35,8 @@ push_buffer(LADSPA_Data insample, LADSPA_Data * buffer,
 
         LADSPA_Data outsample;
 
+        if (*pos >= buflen)   /* Root: a knob may have made the buffer shorter */
+                *pos = 0;
         outsample = buffer[*pos];
         buffer[(*pos)++] = insample;
 
@@ -56,8 +58,8 @@ LADSPA_Data
 read_buffer(LADSPA_Data * buffer, unsigned long buflen,
             unsigned long pos, unsigned long n) {
 
-        while (n + pos >= buflen)
-                n -= buflen;
+        if (n + pos >= buflen)   /* Root: this could loop for ever */
+                n = (n + pos) % buflen, pos = 0;
         return buffer[n + pos];
 }
 
@@ -73,8 +75,8 @@ void
 write_buffer(LADSPA_Data insample, LADSPA_Data * buffer, unsigned long buflen,
              unsigned long pos, unsigned long n) {
 
-        while (n + pos >= buflen)
-                n -= buflen;
+        if (n + pos >= buflen)   /* Root: this could loop for ever */
+                n = (n + pos) % buflen, pos = 0;
         buffer[n + pos] = insample;
 }
 

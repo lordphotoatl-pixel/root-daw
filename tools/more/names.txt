@@ -1,5 +1,5 @@
 # Our own names for the found machines, for catalogue.py: source key | name | section | category | what it does.
-# Guitarix, GxPlugins and Rakarrack circuits get new names, because the originals are other companies' trademarks.
+# Guitarix and GxPlugins circuits get new names, because the originals are other companies' trademarks.
 [Guitarix]
 AxisFace | Two Hill Fuzz | fuzz | Fuzz | A smooth two-transistor fuzz with a knob for its edge.
 CreamMachine | Cream Separator | amp | Power amp | A power amp that thickens everything you put through it.
@@ -205,50 +205,6 @@ tonestack_roland | Tone Block: Ice | filter | Amp tone section | Only the tone k
 tonestack_soldano | Tone Block: Solo | filter | Amp tone section | Only the tone knobs of a singing lead head.
 tonestack_sovtek | Tone Block: Tank | filter | Amp tone section | Only the tone knobs of a rough Russian head.
 tonestack_twin | Tone Block: Pair | filter | Amp tone section | Only the tone knobs of a big clean two-speaker amp.
-[Rakarrack]
-APhaser | Clockwork Phase | modulation | Phaser | An analogue phaser modelled part by part.
-Alienwah | Visitor Wah | modulation | Alien wah | Not a wah, not a flanger. Something from elsewhere.
-Arpie | Climbing Echo | delay | Arpeggio delay | Each repeat plays the next note of a chord.
-Chorus | Slow River | modulation | Chorus | A full stereo chorus with random movement.
-CoilCrafter | Coil Swap | filter | Pickup changer | Makes one kind of pickup sound like another.
-CompBand | Four Hands Steady | dynamics | Multiband compressor | Four bands compressed on their own.
-Compressor | Steady On | dynamics | Compressor | Full compressor with automatic output.
-DFlange | Two Reels Drifting | modulation | Flanger | A tape-style flanger that can pass through zero.
-Distorsion | Rough Trade | drive | Distortion | Lots of clipping shapes, with a sub-octave.
-EQ1 | Ten Stops | filter | Graphic EQ | A ten-band graphic equalizer.
-Echo | Forwards Backwards | delay | Echo | An echo that can run in reverse.
-Echotron | Many Taps | delay | Multi-tap delay | A pattern of taps with filters that move.
-Exciter | Ten Harmonics | filter | Exciter | Mix in ten harmonics one by one.
-Expander | Soft Door | dynamics | Expander | Lowers the noise gently instead of cutting it.
-Flanger | Hollow River | modulation | Flanger | A stereo flanger with cross-feed.
-Gate | Hard Door | dynamics | Noise gate | Closes on the noise between notes.
-MBDist | Three Fires | drive | Multiband distortion | Lows, middles and highs burn separately.
-MBVvol | Four Tides | modulation | Multiband tremolo | Four bands rising and falling at two speeds.
-MusDelay | Two Bars Late | delay | Musical delay | Two delays set in note lengths.
-NewDist | Second Fire | drive | Distortion | A warmer distortion with colour and sub-octave.
-Opticaltrem | Bulb Tremolo | modulation | Tremolo | A bulb and a light sensor, wobbling.
-Overdrive | Rough Trade Soft | drive | Overdrive | The same box set for gentler dirt.
-Pan | Swinging Door | modulation | Auto pan | Moves from side to side, with extra width.
-Phaser | Tall Phase | modulation | Phaser | Up to twelve stages of phase.
-RBEcho | Behind You | delay | Reverse echo | Echoes that come back reversed, off to one side.
-Rev | Old Town Hall | reverb | Reverb | A good all-round reverb with room size.
-Ring | Broken Bell | modulation | Ring modulator | Can follow the note you play.
-RyanWah | Mutant Foot | filter | Wah and filter | A wah that can be a low, band or high filter.
-ShelfBoost | Shelf Lift | drive | Boost | Boost with tone and presence.
-Shuffle | Between the Speakers | modulation | Stereo shuffler | Changes the width at each frequency.
-StompBox.0 | Eight Boxes: One | drive | Distortion | The first of eight distortion circuits: an amp-like crunch.
-StompBox.1 | Eight Boxes: Two | drive | Distortion | The second of eight: mid-heavy grit.
-StompBox.2 | Eight Boxes: Three | drive | Distortion | The third of eight: brittle and quick.
-StompBox.3 | Eight Boxes: Four | drive | Distortion | The fourth of eight: tight and heavy.
-StompBox.4 | Eight Boxes: Five | drive | Distortion | The fifth of eight: thick with sustain.
-StompBox.5 | Eight Boxes: Six | drive | Distortion | The sixth of eight: scooped and mean.
-StompBox.6 | Eight Boxes: Seven | drive | Distortion | The seventh of eight: rough low end.
-StompBox.7 | Eight Boxes: Eight | drive | Distortion | The last of eight: broken fuzz.
-Sustainer | Hold Fast | dynamics | Sustainer | Keeps notes ringing.
-Synthfilter | Swamp Phase | modulation | Synth filter | A phaser rebuilt as a synth filter. Bubbles.
-Valve | Glow Tube | drive | Valve | An exact-ish valve stage with presence.
-Vibe | Pulsing Lamp | modulation | Vibe | The throbbing sixties lamp-and-phase sound.
-WhaWha | Robot Foot | filter | Auto-wah | A wah moved by a slow wave, by your playing, or both.
 [Ladspa]
 cmt_canyon_delay | Canyon Wall | delay | Echo | Echoes thrown from wall to wall, darker each time.
 cmt_delay_0.1s | Tiny Gap | delay | Short delay | Anything up to a tenth of a second.

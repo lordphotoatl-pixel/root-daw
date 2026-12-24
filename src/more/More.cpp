@@ -329,7 +329,6 @@ static juce::String originOf (const juce::String& source, const juce::String& ke
     if (source == "Faust")        return key.startsWith ("fi_") || key.startsWith ("fl_") ? "From the Faust libraries" : "Made for Root";
     if (source == "Airwindows")   return "From Airwindows, by Chris Johnson";
     if (source == "Guitarix")     return "From Guitarix";
-    if (source == "Rakarrack")    return "From Rakarrack";
     if (source == "Mda")          return "From mda, by Paul Kellett";
     if (source == "Modules")      return "From the open-source modules of Emilie Gillet";
     return key.startsWith ("swh") ? "From Steve Harris's LADSPA plugins" : key.startsWith ("tap") ? "From Tom Szilagyi's TAP plugins"
