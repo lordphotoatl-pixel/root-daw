@@ -442,7 +442,8 @@ public:
         const auto* vca = p.findVca (vcaId);
         if (vca == nullptr)
             return;
-        name.setText (vca->name, juce::dontSendNotification);
+        if (! name.isBeingEdited())
+            name.setText (vca->name, juce::dontSendNotification);
         if (! fader.isMouseButtonDown())
             fader.setValue (juce::jmax (-60.0f, vca->gainDb), juce::dontSendNotification);
         level.setText (formatDb (vca->gainDb), juce::dontSendNotification);

@@ -28,6 +28,8 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/devices` | Every machine: `Device` runs one safely, `KilnMachines` builds Kiln's effects, `Instruments` and `WestFold` its synths, `NoteMachines` its arpeggiators and chord tools, `EchoMachines` the vocal devices, `StompPedals` and `StompInstruments` the rest. `Tubes.h` holds the amp parts: oversampling, tone stack, cabinet. |
 | `src/engine/Automation.h` | Lines of points that move a fader, pan or knob along the song. |
 | `src/engine/Export`, `Loudness` | Files out: the mix or each track, at a chosen loudness (ITU-R BS.1770). |
+| `src/engine/Codecs` | Writes WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis and Opus, reads the ones JUCE can't, and works out how large a file will be. |
+| `src/devices/Mastering`, `src/engine/MixCheck` | The mastering machine on the Mix Bus, and measuring the song or the one it's compared with. |
 | `src/engine/Presets` | Saved settings and chains, and the chains that come with Root. |
 | `src/devices/Plugins` | Other companies' VST3 plugins: finding them, trying each in a separate process, running them. |
 | `src/devices/RemotePlugin`, `SharedMemory` | Runs a plugin in a process of its own, so it can crash without taking Root along. |
@@ -36,6 +38,7 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/engine/VoicePitch` | Finds the notes in a recording and re-renders the ones that were moved. |
 | `assets/data` | Kiln's machines as data: which building blocks, which knobs, which defaults. |
 | `src/ui` | The window. |
+| `tests` | `RootTests` checks the engine. `RootTests ui` uses every screen with a real mouse and keyboard; add names such as `keys` or `jobs` for parts of it. Leave the mouse alone while it runs. |
 
 A track has one chain of machines. Notes come in at the top, from clips or a keyboard. Note machines rewrite them, instruments turn them into sound, and effects process the sound. The chain runs before the fader, and recordings are always dry. After the chain come its own In, Blend, Width and Out, which every machine has. Tracks play into the Mix Bus or into a group, and can send to other groups.
 
@@ -66,4 +69,4 @@ The Root Bridge reads and writes rings in shared memory. The two programs may us
 
 ## Licence
 
-Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT). The Inter font is under the [SIL Open Font License](assets/fonts/OFL.txt).
+Root is under the [GNU Affero General Public License, version 3](LICENSE). Whoever gets the app must also be offered its source. It's built with JUCE (AGPLv3) and the Steinberg ASIO headers (used under their GPLv3 option), VST3 SDK (MIT), and [LAME, ALAC and Opus](third_party/README.txt). The Inter font is under the [SIL Open Font License](assets/fonts/OFL.txt).

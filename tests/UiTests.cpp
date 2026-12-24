@@ -326,7 +326,12 @@ struct Rig
             told.add (what);
             ++failures;
             if (const auto shots = juce::SystemStats::getEnvironmentVariable ("ROOT_UI_SHOTS", {}); shots.isNotEmpty())
+               #if JUCE_WINDOWS
+                juce::ignoreUnused (std::system (("powershell -NoProfile -Command \"Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+                                                  "$i = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('" + shots + "/" + juce::String (failures) + ".png')\"").toRawUTF8()));
+               #else
                 juce::ignoreUnused (std::system (("import -window root " + shots + "/" + juce::String (failures) + ".png").toRawUTF8()));
+               #endif
             std::cout << "  FAILED: " << what << std::endl;
             say ("FAILED: " + what);
         }
@@ -950,7 +955,10 @@ private:
         auto* c = find (part);
         const auto at = c != nullptr ? placeOn (*c) : std::nullopt;
         if (! at)
+        {
+            rig.say (juce::String ("    no place to click: ") + (c == nullptr ? "it's gone" : c->getScreenBounds().toString()));
             return false;
+        }
         rig.hand.click (*at, rightClick ? Hand::right : Hand::left);
         for (int i = 0; i < 100 && menus().empty(); ++i)
             Hand::wait (20);
@@ -993,7 +1001,9 @@ private:
         {
             const auto path = toDo.back();
             toDo.pop_back();
-            if (! isOpen && ! openMenu (part, rightClick))
+            if (auto* c = find (part); ! isOpen && c != nullptr && (isClipped (*c) || isScrolled (*c)) && ! placeOn (*c))
+                return rig.say ("    the rest of the menu waits: this is scrolled out of sight now");
+            if (! isOpen && ! openMenu (part, rightClick) && ! (rig.say ("    A SECOND CLICK was needed to open the menu"), openMenu (part, rightClick)))
                 return rig.fail (screen + ": the menu didn't open again: " + part.what + (find (part) == nullptr ? " (it's gone)" : ""));
             isOpen = true;
             juce::String title;
@@ -1064,7 +1074,7 @@ private:
                 for (int i = 0; i < 40 && ! menus().empty(); ++i)
                     Hand::wait (15);
                 Hand::wait (70);
-                if (! menus().empty() && ! title.contains ("..."))    // some go on to another menu
+                if (! menus().empty() && ! title.contains ("...") && title != "Choose its tracks")    // some go on to another menu
                     rig.fail (screen + ": choosing doesn't close the menu: " + title + (byHand ? " (by hand)" : "") + " " + juce::String ((int) menus().size()));
                 rig.say ("    menu: " + title + ":" + outcome (before, json));
                 checkUndo (part.what + ", " + title, json);

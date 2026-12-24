@@ -1,4 +1,4 @@
-DARK TOOLS - ROOT 0.7
+DARK TOOLS - ROOT 0.8
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -107,8 +107,20 @@ To record your moves, turn on Write automation (the zigzag at the top), press pl
 
 FINISHING A SONG
 The Mixer shows loudness (LUFS) and true peak while you play. Streaming services play at about -14.
-Export (Ctrl+E) makes a WAV, FLAC or OGG of the mix, and a file for each track or group if you like. Choose a loudness
-and Root sets the level for you, and holds the peaks below the limit. For film and video it can also play 0.1% slower or faster.
+MASTERING (6) puts the last touches on the whole mix. It works on the Mix Bus.
+   Press a style, such as Hip hop, for a start, then change what you like. Clean only makes it louder.
+   Drag the dots in the picture to shape the tone. The wheel makes a dot wider or narrower.
+   Compressor evens out loud and quiet, Warmth and width add body and space, and the Limiter stops peaks.
+   Loudness: choose where the song is going, press Measure to hear how loud it is now, and Reach it to set it.
+   "Choose a song" loads one you like. Switch between "Your song" and "The other" while it plays: Root
+   makes them equally loud, so you compare the sound and not the level. The other song is never exported.
+Export (Ctrl+E) makes a file of the mix, and one for each track or group if you like. It shows about how
+large the file will be.
+   Everything kept:  WAV, AIFF, FLAC (about half the size), ALAC (the same for Apple)
+   Small files:      MP3 (plays everywhere), AAC in .m4a, Ogg Vorbis, Opus (the smallest for its sound)
+   A three-minute song is about 50 MB as 24 bit WAV and about 7 MB as MP3 at 320 kbps.
+   AAC uses the encoder in Windows. The "N" editions of Windows don't have it until you add Microsoft's Media Feature Pack.
+Choose a loudness and Root sets the level for you, and holds the peaks below the limit. For film and video it can also play 0.1% slower or faster.
 Real gear can't play faster than it does, so a song with a Hardware Insert is finished by recording
 "The finished mix" on a track.
 
@@ -121,9 +133,21 @@ NOTES
 Give a track an instrument, then double-click an empty spot on it to write notes.
 In the Notes tab (2): click to add a note, drag its end to lengthen it, right-click to delete it.
 Hold Shift and drag to select several. Drag in the strip below to set how hard each is hit.
-Any MIDI keyboard plays the selected track as soon as it's plugged in. Without one, turn on
-"Type to play" and use the keys A to P. Z and X change octave.
+Any MIDI keyboard plays the selected track as soon as it's plugged in. Without one, press F2
+and play from your computer's keyboard: see below.
 To record what you play, arm the track with R and press record.
+
+PLAYING FROM THE COMPUTER'S KEYBOARD
+Press F2, or the piano button at the top, and choose a track with an instrument. F2 again goes back to shortcuts.
+Piano, synths, guitar and bass: A S D F G H J K L are the white keys and the row above has the black ones.
+   1 to 7 play the seven chords of the song's key. Z and X change the octave, C and V play softer or harder.
+Drums and pads: 1 2 3 4, Q W E R, A S D F and Z X C V are the sixteen pads.
+Hold Shift to hit harder. Arm the track and record to keep what you play. F1 shows it all as a picture.
+
+EVERY CONTROL FROM THE KEYBOARD
+Tab goes to the next control and Ctrl+Tab to the next panel. A ring shows where you are.
+Arrows turn it (hold Shift for fine steps), Page Up and Page Down turn it a long way, 0 puts it back.
+Enter presses it or lets you type a number. Shift+Enter opens its right-click menu. Esc lets go of it.
 
 SHORTCUTS
 Space           Play or stop             Ctrl+S       Save
@@ -137,7 +161,9 @@ Ctrl+wheel      Zoom                     Shift+wheel  Scroll sideways
 M               Drop a marker            , / .        To the marker before / after
 A               Write automation         Ctrl+C/X/V   Copy, cut, paste at the playhead
 F1              Every shortcut           Ctrl+A       Select every clip
-1 to 5          Mixer, Notes, Kiln, Echo, Stomp
+1 to 5          Mixer, Notes, Kiln, Echo, Stomp           6   Mastering
+F5 to F8        Root, Kiln, Echo, Stomp                   F9  All side by side
+Up / down       The track above or below. With Shift: its volume
 
 In the piano roll, after clicking in it
 Arrows          Move the notes           Shift+up/down  Move by an octave

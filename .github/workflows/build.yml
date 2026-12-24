@@ -35,6 +35,10 @@ jobs:
           Copy-Item GUIDE.txt Root/
           Copy-Item assets/fonts/OFL.txt "Root/Inter font licence.txt"
           Copy-Item LICENSE Root/LICENSE.txt
+          New-Item -ItemType Directory Root/Licences
+          Copy-Item third_party/lame/COPYING "Root/Licences/LAME.txt"
+          Copy-Item third_party/alac/LICENSE "Root/Licences/ALAC.txt"
+          Copy-Item third_party/opus/COPYING "Root/Licences/Opus.txt"
           Compress-Archive Root/* Root-Windows.zip
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
           if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
@@ -94,6 +98,18 @@ jobs:
           if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3") { throw "The bridge plugin wasn't removed" }
           if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
+      - name: Use the windows with a mouse and keyboard
+        # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "The screen stays as it is" }
+          New-Item -ItemType Directory shots | Out-Null
+          $env:ROOT_UI_REPORT = "$pwd/ui-report.txt"
+          $env:ROOT_UI_SHOTS = "$pwd/shots"
+          $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
+          & $test.FullName ui jobs keys dialogs sizes apart machines-echo
+          exit $LASTEXITCODE
       - name: Keep the build as a draft
         # Only people who can change this repository see a draft. Nothing is published.
         if: github.event_name == 'pull_request'
@@ -102,8 +118,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NAME: draft-${{ github.event.number }}
         run: |
+          $more = @()
+          if (Test-Path ui-report.txt) { $more += "ui-report.txt" }
+          if (Get-ChildItem shots -ErrorAction SilentlyContinue) { Compress-Archive shots/* ui-shots.zip; $more += "ui-shots.zip" }
           gh release delete $env:NAME --yes 2>$null
-          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png @more --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
           exit $LASTEXITCODE
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''

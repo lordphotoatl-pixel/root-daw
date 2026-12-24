@@ -243,7 +243,8 @@ void Inspector::refresh()
     const auto* chain = p.findChain (id);
     const auto* clip = getClip();
     shownTrack = id;
-    name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Mix Bus") : juce::String ("No track"), juce::dontSendNotification);
+    if (! name.isBeingEdited() || track == nullptr)
+        name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Mix Bus") : juce::String ("No track"), juce::dontSendNotification);
     name.setEditable (false, track != nullptr, false);
 
     const auto colour = track != nullptr ? juce::Colour (track->colour) : accent();

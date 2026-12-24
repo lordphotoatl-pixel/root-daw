@@ -362,7 +362,7 @@ public:
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (40), juce::Justification::topLeft, 2, 1.0f);
+        g.drawFittedText ("Made with JUCE. MP3 files are made with LAME, Opus files with Opus, and Apple Lossless files with Apple's own code; their licences are in Root's folder. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (60), juce::Justification::topLeft, 3, 1.0f);
     }
 
 private:
@@ -558,7 +558,7 @@ private:
             { { "The chosen track", { { "Up, Down", "The track above or below" }, { "Shift+Up, Down", "Volume" }, { "Shift+M, S", "Mute, solo" }, { "Shift+R", "Arm for recording" }, { "Shift+I", "Listen to its input" }, { "Shift+A", "Show its automation" }, { "Ctrl+Left, Right", "Machine before or after" },
                                       { "Ctrl+R", "Rename it" }, { "Ctrl+Shift+D", "Duplicate it" }, { "Ctrl+Delete", "Delete it" }, { "Ctrl+T, G", "New track, new group" } } },
               { "Clips and notes", { { "S", "Split at the playhead" }, { "Ctrl+C, X, V", "Copy, cut, paste" }, { "Ctrl+D", "Duplicate" }, { "Ctrl+A", "Select all" }, { "Delete", "Delete" }, { "Arrows", "Move the chosen notes" }, { "Q", "Notes onto the grid" }, { "Alt+drag", "Ignore the grid" } } } },
-            { { "Windows", { { "F5 to F8", "Root, Kiln, Echo, Stomp" }, { "Shift+F6 to F8", "Take it out, or put it back" }, { "F9", "All side by side, or all in one" }, { "F11", "Fill the screen" }, { "Ctrl+W", "Close this window or the song" }, { "Ctrl+B", "Side bar" }, { "Ctrl+M", "Mixer and notes" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" } } },
+            { { "Windows", { { "F5 to F8", "Root, Kiln, Echo, Stomp" }, { "Shift+F6 to F8", "Take it out, or put it back" }, { "F9", "All side by side, or all in one" }, { "F11", "Fill the screen" }, { "Ctrl+W", "Close this window or the song" }, { "Ctrl+B", "Side bar" }, { "Ctrl+M", "Mixer and notes" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" }, { "6", "Mastering" } } },
               { "The project", { { "Ctrl+Z, Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" }, { "Ctrl+F", "Find a machine" }, { "F10", "Menu" }, { "Ctrl+P", "Settings" }, { "F1", "These pages" }, { "F2", "Play from the keyboard" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "F", "See the whole song" } } } }
         }};
         int x = 28;
