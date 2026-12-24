@@ -98,7 +98,11 @@ jobs:
       - name: Configure
         run: cmake -S soul/native -B build -A x64
       - name: Build
-        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
+        run: |
+          cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/root --config Release --parallel --target SoulInRoot   # Root's own build makes this one
+          exit $LASTEXITCODE
       - name: Keep it for the next one
         uses: actions/cache/save@v4
         with:

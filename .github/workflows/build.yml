@@ -19,7 +19,7 @@ permissions:
 jobs:
   # Only when asked for: a minute on a Mac costs as much as six on Windows.
   mac:
-    if: inputs.system == 'mac' || github.head_ref == 'wordsmith-name'
+    if: inputs.system == 'mac'
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -80,7 +80,7 @@ jobs:
           gh release create ws-draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
 
   soul-mac:
-    if: inputs.system == 'soul-mac' || github.head_ref == 'wordsmith-name'
+    if: inputs.system == 'soul-mac'
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -174,7 +174,7 @@ jobs:
           gh release create ws-draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
 
   windows:
-    if: github.event_name == 'pull_request' || inputs.system == 'windows'
+    if: (github.event_name == 'pull_request' && github.head_ref != 'wordsmith-name') || inputs.system == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
