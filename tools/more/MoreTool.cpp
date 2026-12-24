@@ -106,7 +106,68 @@ juce::var numbers (const std::vector<float>& v)
     return a;
 }
 
-juce::var measure (const juce::String& source, const juce::String& key, const Stereo& test)
+using Settings = std::map<int, float>;
+
+/** Neutral until somebody turns something? Then finds the fewest, smallest turns that make a difference you can hear without breaking the sound. */
+Settings tune (const juce::String& source, const juce::String& key, const Stereo& test, double target)
+{
+    const size_t length = (size_t) (kRate * 1.5) / 32 * 32;
+    Stereo part { std::vector<float> (test[0].begin(), test[0].begin() + (long) length), std::vector<float> (test[1].begin(), test[1].begin() + (long) length) };
+    const auto dry = look (part);
+    const double dryLevel = rms (part[0]);
+    const auto knobs = makeMachine (source, key, kRate)->describe();
+    // 0 is the best mark; 100 and up is no good.
+    const auto mark = [&] (const Settings& settings)
+    {
+        auto machine = makeMachine (source, key, kRate);
+        for (int i = 0; i < (int) knobs.size(); ++i) machine->set (i, knobs[(size_t) i].initial);
+        for (const auto& [knob, value] : settings) machine->set (knob, value);
+        machine->reset();
+        auto out = part;
+        for (size_t at = 0; at < length; at += 32)
+            machine->process (out[0].data() + at, out[1].data() + at, 32);
+        const double level = std::max (rms (out[0]), rms (out[1]));
+        if (! std::isfinite (level) || level < dryLevel * 0.05 || level > dryLevel * 12.0) return 1000.0;
+        const auto wet = look (out);
+        std::vector<float> d (dry.size());
+        for (size_t i = 0; i < d.size(); ++i) d[i] = wet[i] - dry[i];
+        auto sorted = d;
+        std::nth_element (sorted.begin(), sorted.begin() + (long) sorted.size() / 2, sorted.end());
+        double sum = 0.0;
+        for (const float x : d) sum += juce::square ((double) x - sorted[sorted.size() / 2]);
+        const double distance = std::sqrt (sum / (double) d.size());
+        return distance < 0.8 ? 500.0 - distance * 100.0 : std::abs (distance - target);
+    };
+    Settings best;
+    double bestMark = mark (best);
+    const auto attempt = [&] (const Settings& settings) { const double m = mark (settings); if (m < bestMark - 0.01) { bestMark = m; best = settings; } };
+    const auto at = [&] (int i, float part01)
+    {
+        const auto& k = knobs[(size_t) i];
+        if (! k.choices.empty()) return std::round (part01 * (float) (k.choices.size() - 1));
+        const float v = k.log ? k.low * std::pow (k.high / k.low, part01) : k.low + part01 * (k.high - k.low);
+        return k.step > 0.0f ? k.low + std::round ((v - k.low) / k.step) * k.step : v;
+    };
+    const int count = std::min (12, (int) knobs.size());
+    for (int i = 0; i < count; ++i)
+        for (const float p : { 0.3f, 0.7f, 0.0f, 1.0f }) attempt ({ { i, at (i, p) } });
+    if (bestMark >= 0.5 * target)
+        for (const float p : { 0.35f, 0.5f, 0.65f, 0.8f, 0.2f })
+        {
+            Settings all;
+            for (int i = 0; i < count; ++i) all[i] = at (i, p);
+            attempt (all);
+        }
+    if (bestMark >= 0.5 * target)
+    {
+        const auto base = best;
+        for (int i = 0; i < count; ++i)
+            for (const float p : { 0.3f, 0.7f, 1.0f }) { auto two = base; two[i] = at (i, p); attempt (two); }
+    }
+    return best;
+}
+
+juce::var measure (const juce::String& source, const juce::String& key, const Stereo& test, const Settings& settings = {})
 {
     auto* o = new juce::DynamicObject();
     juce::var result (o);
@@ -117,6 +178,19 @@ juce::var measure (const juce::String& source, const juce::String& key, const St
     {
         o->setProperty ("missing", true);
         return result;
+    }
+    if (! settings.empty())
+    {
+        int i = 0;
+        for (const auto& k : machine->describe()) machine->set (i++, k.initial);
+        auto* set = new juce::DynamicObject();
+        for (const auto& [knob, value] : settings)
+        {
+            machine->set (knob, value);
+            set->setProperty (juce::String (knob), value);
+        }
+        machine->reset();
+        o->setProperty ("set", set);
     }
     juce::Array<juce::var> knobs;
     int index = 0;
@@ -235,6 +309,20 @@ int main (int argc, char** argv)
         std::cout << juce::JSON::toString (measure (argv[1], argv[2], test), true) << "\n";
         return 0;
     }
-    std::cerr << "MoreTool keys | dry | <source> <key>\n";
+    if (argc > 3)
+    {
+        Settings settings;
+        if (juce::String (argv[3]) == "tune")
+            settings = tune (argv[1], argv[2], test, argc > 4 ? juce::String (argv[4]).getDoubleValue() : 3.0);
+        else
+            for (int i = 3; i < argc; ++i)
+            {
+                const auto pair = juce::StringArray::fromTokens (argv[i], "=", "");
+                settings[pair[0].getIntValue()] = pair[1].getFloatValue();
+            }
+        std::cout << juce::JSON::toString (measure (argv[1], argv[2], test, settings), true) << "\n";
+        return 0;
+    }
+    std::cerr << "MoreTool keys | dry | <source> <key> [tune [how much] | knob=value ...]\n";
     return 1;
 }

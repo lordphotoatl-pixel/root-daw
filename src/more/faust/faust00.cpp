@@ -307,138 +307,6 @@ class Ffl_moogladder : public dsp {
 };
 dsp* makeFfl_moogladder()    { return new Ffl_moogladder(); }
 
-static float Ffl_ladder4_faustpower4_f(float value) {
-	return value * value * value * value;
-}
-class Ffl_ladder4 : public dsp {
- private:
-	FAUSTFLOAT fHslider0;
-	int fSampleRate;
-	float fConst0;
-	FAUSTFLOAT fHslider1;
-	float fRec0[2];
-	float fRec1[2];
-	float fRec2[2];
-	float fRec3[2];
-	float fRec5[2];
-	float fRec6[2];
-	float fRec7[2];
-	float fRec8[2];
- public:
-	Ffl_ladder4() {}
-	virtual int getNumInputs() {
-		return 2;
-	}
-	virtual int getNumOutputs() {
-		return 2;
-	}
-	static void classInit(int sample_rate) {
-	}
-	virtual void instanceConstants(int sample_rate) {
-		fSampleRate = sample_rate;
-		fConst0 = 3.1415927f / std::min<float>(1.92e+05f, std::max<float>(5e+01f, float(fSampleRate)));
-	}
-	virtual void instanceResetUserInterface() {
-		fHslider0 = FAUSTFLOAT(0.5f);
-		fHslider1 = FAUSTFLOAT(1.5e+03f);
-	}
-	virtual void instanceClear() {
-		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
-			fRec0[l0] = 0.0f;
-		}
-		for (int l1 = 0; l1 < 2; l1 = l1 + 1) {
-			fRec1[l1] = 0.0f;
-		}
-		for (int l2 = 0; l2 < 2; l2 = l2 + 1) {
-			fRec2[l2] = 0.0f;
-		}
-		for (int l3 = 0; l3 < 2; l3 = l3 + 1) {
-			fRec3[l3] = 0.0f;
-		}
-		for (int l4 = 0; l4 < 2; l4 = l4 + 1) {
-			fRec5[l4] = 0.0f;
-		}
-		for (int l5 = 0; l5 < 2; l5 = l5 + 1) {
-			fRec6[l5] = 0.0f;
-		}
-		for (int l6 = 0; l6 < 2; l6 = l6 + 1) {
-			fRec7[l6] = 0.0f;
-		}
-		for (int l7 = 0; l7 < 2; l7 = l7 + 1) {
-			fRec8[l7] = 0.0f;
-		}
-	}
-	virtual void init(int sample_rate) {
-		classInit(sample_rate);
-		instanceInit(sample_rate);
-	}
-	virtual void instanceInit(int sample_rate) {
-		instanceConstants(sample_rate);
-		instanceResetUserInterface();
-		instanceClear();
-	}
-	virtual Ffl_ladder4* clone() {
-		return new Ffl_ladder4();
-	}
-	virtual int getSampleRate() {
-		return fSampleRate;
-	}
-	virtual void buildUserInterface(UI* ui_interface) {
-		ui_interface->openVerticalBox("stdin");
-		ui_interface->declare(&fHslider1, "1", "");
-		ui_interface->declare(&fHslider1, "scale", "log");
-		ui_interface->declare(&fHslider1, "unit", "Hz");
-		ui_interface->addHorizontalSlider("Cutoff", &fHslider1, FAUSTFLOAT(1.5e+03f), FAUSTFLOAT(4e+01f), FAUSTFLOAT(1.2e+04f), FAUSTFLOAT(11.96f));
-		ui_interface->declare(&fHslider0, "2", "");
-		ui_interface->addHorizontalSlider("Resonance", &fHslider0, FAUSTFLOAT(0.5f), FAUSTFLOAT(0.0f), FAUSTFLOAT(1.0f), FAUSTFLOAT(0.001f));
-		ui_interface->closeBox();
-	}
-	virtual void compute(int count, FAUSTFLOAT** RESTRICT inputs, FAUSTFLOAT** RESTRICT outputs) {
-		FAUSTFLOAT* input0 = inputs[0];
-		FAUSTFLOAT* input1 = inputs[1];
-		FAUSTFLOAT* output0 = outputs[0];
-		FAUSTFLOAT* output1 = outputs[1];
-		float fSlow0 = std::tan(fConst0 * float(fHslider0));
-		float fSlow1 = fSlow0 + 1.0f;
-		float fSlow2 = fSlow0 / fSlow1;
-		float fSlow3 = float(fHslider1);
-		float fSlow4 = fSlow3 * (1.0f - fSlow2);
-		float fSlow5 = 1.0f / (fSlow3 * Ffl_ladder4_faustpower4_f(fSlow0) / Ffl_ladder4_faustpower4_f(fSlow1) + 1.0f);
-		float fSlow6 = 2.0f * fSlow2;
-		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
-			float fTemp0 = fSlow5 * (float(input0[i0]) - fSlow4 * (fRec3[1] + fSlow2 * (fRec2[1] + fSlow2 * (fRec1[1] + fSlow2 * fRec0[1])))) - fRec0[1];
-			fRec0[0] = fRec0[1] + fSlow6 * fTemp0;
-			float fTemp1 = fRec0[1] + fSlow2 * fTemp0 - fRec1[1];
-			fRec1[0] = fRec1[1] + fSlow6 * fTemp1;
-			float fTemp2 = fRec1[1] + fSlow2 * fTemp1 - fRec2[1];
-			fRec2[0] = fRec2[1] + fSlow6 * fTemp2;
-			float fTemp3 = fRec2[1] + fSlow2 * fTemp2 - fRec3[1];
-			fRec3[0] = fRec3[1] + fSlow6 * fTemp3;
-			float fRec4 = fRec3[1] + fSlow2 * fTemp3;
-			output0[i0] = FAUSTFLOAT(fRec4);
-			float fTemp4 = fSlow5 * (float(input1[i0]) - fSlow4 * (fRec8[1] + fSlow2 * (fRec7[1] + fSlow2 * (fRec6[1] + fSlow2 * fRec5[1])))) - fRec5[1];
-			fRec5[0] = fRec5[1] + fSlow6 * fTemp4;
-			float fTemp5 = fRec5[1] + fSlow2 * fTemp4 - fRec6[1];
-			fRec6[0] = fRec6[1] + fSlow6 * fTemp5;
-			float fTemp6 = fRec6[1] + fSlow2 * fTemp5 - fRec7[1];
-			fRec7[0] = fRec7[1] + fSlow6 * fTemp6;
-			float fTemp7 = fRec7[1] + fSlow2 * fTemp6 - fRec8[1];
-			fRec8[0] = fRec8[1] + fSlow6 * fTemp7;
-			float fRec9 = fRec8[1] + fSlow2 * fTemp7;
-			output1[i0] = FAUSTFLOAT(fRec9);
-			fRec0[1] = fRec0[0];
-			fRec1[1] = fRec1[0];
-			fRec2[1] = fRec2[0];
-			fRec3[1] = fRec3[0];
-			fRec5[1] = fRec5[0];
-			fRec6[1] = fRec6[0];
-			fRec7[1] = fRec7[0];
-			fRec8[1] = fRec8[0];
-		}
-	}
-};
-dsp* makeFfl_ladder4()    { return new Ffl_ladder4(); }
-
 static float Ffl_halfladder_faustpower2_f(float value) {
 	return value * value;
 }
@@ -448,12 +316,12 @@ class Ffl_halfladder : public dsp {
 	int fSampleRate;
 	float fConst0;
 	FAUSTFLOAT fHslider1;
+	float fRec0[2];
 	float fRec1[2];
 	float fRec2[2];
-	float fRec3[2];
+	float fRec4[2];
 	float fRec5[2];
 	float fRec6[2];
-	float fRec7[2];
  public:
 	Ffl_halfladder() {}
 	virtual int getNumInputs() {
@@ -474,22 +342,22 @@ class Ffl_halfladder : public dsp {
 	}
 	virtual void instanceClear() {
 		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
-			fRec1[l0] = 0.0f;
+			fRec0[l0] = 0.0f;
 		}
 		for (int l1 = 0; l1 < 2; l1 = l1 + 1) {
-			fRec2[l1] = 0.0f;
+			fRec1[l1] = 0.0f;
 		}
 		for (int l2 = 0; l2 < 2; l2 = l2 + 1) {
-			fRec3[l2] = 0.0f;
+			fRec2[l2] = 0.0f;
 		}
 		for (int l3 = 0; l3 < 2; l3 = l3 + 1) {
-			fRec5[l3] = 0.0f;
+			fRec4[l3] = 0.0f;
 		}
 		for (int l4 = 0; l4 < 2; l4 = l4 + 1) {
-			fRec6[l4] = 0.0f;
+			fRec5[l4] = 0.0f;
 		}
 		for (int l5 = 0; l5 < 2; l5 = l5 + 1) {
-			fRec7[l5] = 0.0f;
+			fRec6[l5] = 0.0f;
 		}
 	}
 	virtual void init(int sample_rate) {
@@ -531,30 +399,30 @@ class Ffl_halfladder : public dsp {
 		float fSlow8 = fSlow7 / fSlow1;
 		float fSlow9 = 1.0f / (0.0823286f * (Ffl_halfladder_faustpower2_f(fSlow0) * fSlow7 * fSlow4 / Ffl_halfladder_faustpower2_f(fSlow1)) + 1.0f);
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
-			float fTemp0 = fSlow9 * (float(input0[i0]) - fSlow8 * (0.1646572f * fRec1[1] + fSlow6 * fRec2[1] + fSlow5 * fRec3[1])) - fRec3[1];
-			float fTemp1 = fRec3[1] + fSlow2 * fTemp0 - fRec2[1];
-			float fTemp2 = fRec2[1] + fSlow2 * fTemp1;
-			float fTemp3 = fTemp2 - fRec1[1];
-			float fRec0 = 2.0f * (fRec1[1] + fSlow2 * fTemp3) - fTemp2;
-			fRec1[0] = fRec1[1] + fSlow3 * fTemp3;
-			fRec2[0] = fRec2[1] + fSlow3 * fTemp1;
-			fRec3[0] = fRec3[1] + fSlow3 * fTemp0;
-			output0[i0] = FAUSTFLOAT(fRec0);
-			float fTemp4 = fSlow9 * (float(input1[i0]) - fSlow8 * (0.1646572f * fRec5[1] + fSlow6 * fRec6[1] + fSlow5 * fRec7[1])) - fRec7[1];
-			float fTemp5 = fRec7[1] + fSlow2 * fTemp4 - fRec6[1];
-			float fTemp6 = fRec6[1] + fSlow2 * fTemp5;
-			float fTemp7 = fTemp6 - fRec5[1];
-			float fRec4 = 2.0f * (fRec5[1] + fSlow2 * fTemp7) - fTemp6;
-			fRec5[0] = fRec5[1] + fSlow3 * fTemp7;
-			fRec6[0] = fRec6[1] + fSlow3 * fTemp5;
-			fRec7[0] = fRec7[1] + fSlow3 * fTemp4;
-			output1[i0] = FAUSTFLOAT(fRec4);
+			float fTemp0 = fSlow9 * (float(input0[i0]) - fSlow8 * (0.1646572f * fRec0[1] + fSlow6 * fRec1[1] + fSlow5 * fRec2[1])) - fRec2[1];
+			float fTemp1 = fRec2[1] + fSlow2 * fTemp0 - fRec1[1];
+			float fTemp2 = fRec1[1] + fSlow2 * fTemp1;
+			float fTemp3 = fTemp2 - fRec0[1];
+			fRec0[0] = fRec0[1] + fSlow3 * fTemp3;
+			fRec1[0] = fRec1[1] + fSlow3 * fTemp1;
+			fRec2[0] = fRec2[1] + fSlow3 * fTemp0;
+			float fRec3 = 2.0f * (fRec0[1] + fSlow2 * fTemp3) - fTemp2;
+			output0[i0] = FAUSTFLOAT(fRec3);
+			float fTemp4 = fSlow9 * (float(input1[i0]) - fSlow8 * (0.1646572f * fRec4[1] + fSlow6 * fRec5[1] + fSlow5 * fRec6[1])) - fRec6[1];
+			float fTemp5 = fRec6[1] + fSlow2 * fTemp4 - fRec5[1];
+			float fTemp6 = fRec5[1] + fSlow2 * fTemp5;
+			float fTemp7 = fTemp6 - fRec4[1];
+			fRec4[0] = fRec4[1] + fSlow3 * fTemp7;
+			fRec5[0] = fRec5[1] + fSlow3 * fTemp5;
+			fRec6[0] = fRec6[1] + fSlow3 * fTemp4;
+			float fRec7 = 2.0f * (fRec4[1] + fSlow2 * fTemp7) - fTemp6;
+			output1[i0] = FAUSTFLOAT(fRec7);
+			fRec0[1] = fRec0[0];
 			fRec1[1] = fRec1[0];
 			fRec2[1] = fRec2[0];
-			fRec3[1] = fRec3[0];
+			fRec4[1] = fRec4[0];
 			fRec5[1] = fRec5[0];
 			fRec6[1] = fRec6[0];
-			fRec7[1] = fRec7[0];
 		}
 	}
 };
@@ -740,12 +608,12 @@ class Ffl_k35lp : public dsp {
 	int fSampleRate;
 	float fConst0;
 	FAUSTFLOAT fHslider1;
+	float fRec0[2];
 	float fRec1[2];
 	float fRec2[2];
-	float fRec3[2];
+	float fRec4[2];
 	float fRec5[2];
 	float fRec6[2];
-	float fRec7[2];
  public:
 	Ffl_k35lp() {}
 	virtual int getNumInputs() {
@@ -766,22 +634,22 @@ class Ffl_k35lp : public dsp {
 	}
 	virtual void instanceClear() {
 		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
-			fRec1[l0] = 0.0f;
+			fRec0[l0] = 0.0f;
 		}
 		for (int l1 = 0; l1 < 2; l1 = l1 + 1) {
-			fRec2[l1] = 0.0f;
+			fRec1[l1] = 0.0f;
 		}
 		for (int l2 = 0; l2 < 2; l2 = l2 + 1) {
-			fRec3[l2] = 0.0f;
+			fRec2[l2] = 0.0f;
 		}
 		for (int l3 = 0; l3 < 2; l3 = l3 + 1) {
-			fRec5[l3] = 0.0f;
+			fRec4[l3] = 0.0f;
 		}
 		for (int l4 = 0; l4 < 2; l4 = l4 + 1) {
-			fRec6[l4] = 0.0f;
+			fRec5[l4] = 0.0f;
 		}
 		for (int l5 = 0; l5 < 2; l5 = l5 + 1) {
-			fRec7[l5] = 0.0f;
+			fRec6[l5] = 0.0f;
 		}
 	}
 	virtual void init(int sample_rate) {
@@ -823,28 +691,28 @@ class Ffl_k35lp : public dsp {
 		float fSlow8 = 2.0f * fSlow2;
 		float fSlow9 = 0.21521823f * fSlow4;
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
-			float fTemp0 = float(input0[i0]) - fRec3[1];
-			float fTemp1 = fSlow7 * (fRec3[1] + fSlow6 * (fSlow0 * fTemp0 + fSlow5 * fRec1[1] - fRec2[1])) - fRec1[1];
-			float fTemp2 = fRec1[1] + fSlow2 * fTemp1;
-			float fRec0 = fTemp2;
-			fRec1[0] = fRec1[1] + fSlow8 * fTemp1;
-			fRec2[0] = fRec2[1] + fSlow8 * (fSlow9 * fTemp2 - fRec2[1]);
-			fRec3[0] = fRec3[1] + fSlow8 * fTemp0;
-			output0[i0] = FAUSTFLOAT(fRec0);
-			float fTemp3 = float(input1[i0]) - fRec7[1];
-			float fTemp4 = fSlow7 * (fRec7[1] + fSlow6 * (fSlow0 * fTemp3 + fSlow5 * fRec5[1] - fRec6[1])) - fRec5[1];
-			float fTemp5 = fRec5[1] + fSlow2 * fTemp4;
-			float fRec4 = fTemp5;
-			fRec5[0] = fRec5[1] + fSlow8 * fTemp4;
-			fRec6[0] = fRec6[1] + fSlow8 * (fSlow9 * fTemp5 - fRec6[1]);
-			fRec7[0] = fRec7[1] + fSlow8 * fTemp3;
-			output1[i0] = FAUSTFLOAT(fRec4);
+			float fTemp0 = float(input0[i0]) - fRec2[1];
+			float fTemp1 = fSlow7 * (fRec2[1] + fSlow6 * (fSlow0 * fTemp0 + fSlow5 * fRec0[1] - fRec1[1])) - fRec0[1];
+			fRec0[0] = fRec0[1] + fSlow8 * fTemp1;
+			float fTemp2 = fRec0[1] + fSlow2 * fTemp1;
+			fRec1[0] = fRec1[1] + fSlow8 * (fSlow9 * fTemp2 - fRec1[1]);
+			fRec2[0] = fRec2[1] + fSlow8 * fTemp0;
+			float fRec3 = fTemp2;
+			output0[i0] = FAUSTFLOAT(fRec3);
+			float fTemp3 = float(input1[i0]) - fRec6[1];
+			float fTemp4 = fSlow7 * (fRec6[1] + fSlow6 * (fSlow0 * fTemp3 + fSlow5 * fRec4[1] - fRec5[1])) - fRec4[1];
+			fRec4[0] = fRec4[1] + fSlow8 * fTemp4;
+			float fTemp5 = fRec4[1] + fSlow2 * fTemp4;
+			fRec5[0] = fRec5[1] + fSlow8 * (fSlow9 * fTemp5 - fRec5[1]);
+			fRec6[0] = fRec6[1] + fSlow8 * fTemp3;
+			float fRec7 = fTemp5;
+			output1[i0] = FAUSTFLOAT(fRec7);
+			fRec0[1] = fRec0[0];
 			fRec1[1] = fRec1[0];
 			fRec2[1] = fRec2[0];
-			fRec3[1] = fRec3[0];
+			fRec4[1] = fRec4[0];
 			fRec5[1] = fRec5[0];
 			fRec6[1] = fRec6[0];
-			fRec7[1] = fRec7[0];
 		}
 	}
 };
@@ -856,12 +724,12 @@ class Ffl_k35hp : public dsp {
 	int fSampleRate;
 	float fConst0;
 	FAUSTFLOAT fHslider1;
+	float fRec0[2];
 	float fRec1[2];
 	float fRec2[2];
-	float fRec3[2];
+	float fRec4[2];
 	float fRec5[2];
 	float fRec6[2];
-	float fRec7[2];
  public:
 	Ffl_k35hp() {}
 	virtual int getNumInputs() {
@@ -882,22 +750,22 @@ class Ffl_k35hp : public dsp {
 	}
 	virtual void instanceClear() {
 		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
-			fRec1[l0] = 0.0f;
+			fRec0[l0] = 0.0f;
 		}
 		for (int l1 = 0; l1 < 2; l1 = l1 + 1) {
-			fRec2[l1] = 0.0f;
+			fRec1[l1] = 0.0f;
 		}
 		for (int l2 = 0; l2 < 2; l2 = l2 + 1) {
-			fRec3[l2] = 0.0f;
+			fRec2[l2] = 0.0f;
 		}
 		for (int l3 = 0; l3 < 2; l3 = l3 + 1) {
-			fRec5[l3] = 0.0f;
+			fRec4[l3] = 0.0f;
 		}
 		for (int l4 = 0; l4 < 2; l4 = l4 + 1) {
-			fRec6[l4] = 0.0f;
+			fRec5[l4] = 0.0f;
 		}
 		for (int l5 = 0; l5 < 2; l5 = l5 + 1) {
-			fRec7[l5] = 0.0f;
+			fRec6[l5] = 0.0f;
 		}
 	}
 	virtual void init(int sample_rate) {
@@ -934,36 +802,36 @@ class Ffl_k35hp : public dsp {
 		float fSlow3 = 1.0f / fSlow1;
 		float fSlow4 = float(fHslider1) + -0.70710677f;
 		float fSlow5 = 1.0f - 0.21521823f * (fSlow0 * fSlow4 * (1.0f - fSlow2) / fSlow1);
-		float fSlow6 = 1.0f / fSlow5;
-		float fSlow7 = 0.21521823f * (fSlow4 / fSlow5);
-		float fSlow8 = 2.0f * fSlow2;
+		float fSlow6 = 0.21521823f * (fSlow4 / fSlow5);
+		float fSlow7 = 2.0f * fSlow2;
+		float fSlow8 = 1.0f / fSlow5;
 		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
 			float fTemp0 = float(input0[i0]);
-			float fTemp1 = fTemp0 - fRec3[1];
-			float fTemp2 = fTemp0 - (fRec3[1] + fSlow3 * (fSlow0 * fTemp1 - fRec1[1] + fSlow2 * fRec2[1]));
-			float fRec0 = fSlow6 * fTemp2;
-			float fTemp3 = fSlow7 * fTemp2;
-			float fTemp4 = fTemp3 - fRec2[1];
-			fRec1[0] = fRec1[1] + fSlow8 * (fTemp3 - (fSlow2 * fTemp4 + fRec1[1] + fRec2[1]));
-			fRec2[0] = fRec2[1] + fSlow8 * fTemp4;
-			fRec3[0] = fRec3[1] + fSlow8 * fTemp1;
-			output0[i0] = FAUSTFLOAT(fRec0);
+			float fTemp1 = fTemp0 - fRec2[1];
+			float fTemp2 = fTemp0 - (fRec2[1] + fSlow3 * (fSlow0 * fTemp1 - fRec0[1] + fSlow2 * fRec1[1]));
+			float fTemp3 = fSlow6 * fTemp2;
+			float fTemp4 = fTemp3 - fRec1[1];
+			fRec0[0] = fRec0[1] + fSlow7 * (fTemp3 - (fSlow2 * fTemp4 + fRec0[1] + fRec1[1]));
+			fRec1[0] = fRec1[1] + fSlow7 * fTemp4;
+			fRec2[0] = fRec2[1] + fSlow7 * fTemp1;
+			float fRec3 = fSlow8 * fTemp2;
+			output0[i0] = FAUSTFLOAT(fRec3);
 			float fTemp5 = float(input1[i0]);
-			float fTemp6 = fTemp5 - fRec7[1];
-			float fTemp7 = fTemp5 - (fRec7[1] + fSlow3 * (fSlow0 * fTemp6 - fRec5[1] + fSlow2 * fRec6[1]));
-			float fRec4 = fSlow6 * fTemp7;
-			float fTemp8 = fSlow7 * fTemp7;
-			float fTemp9 = fTemp8 - fRec6[1];
-			fRec5[0] = fRec5[1] + fSlow8 * (fTemp8 - (fSlow2 * fTemp9 + fRec5[1] + fRec6[1]));
-			fRec6[0] = fRec6[1] + fSlow8 * fTemp9;
-			fRec7[0] = fRec7[1] + fSlow8 * fTemp6;
-			output1[i0] = FAUSTFLOAT(fRec4);
+			float fTemp6 = fTemp5 - fRec6[1];
+			float fTemp7 = fTemp5 - (fRec6[1] + fSlow3 * (fSlow0 * fTemp6 - fRec4[1] + fSlow2 * fRec5[1]));
+			float fTemp8 = fSlow6 * fTemp7;
+			float fTemp9 = fTemp8 - fRec5[1];
+			fRec4[0] = fRec4[1] + fSlow7 * (fTemp8 - (fSlow2 * fTemp9 + fRec4[1] + fRec5[1]));
+			fRec5[0] = fRec5[1] + fSlow7 * fTemp9;
+			fRec6[0] = fRec6[1] + fSlow7 * fTemp6;
+			float fRec7 = fSlow8 * fTemp7;
+			output1[i0] = FAUSTFLOAT(fRec7);
+			fRec0[1] = fRec0[0];
 			fRec1[1] = fRec1[0];
 			fRec2[1] = fRec2[0];
-			fRec3[1] = fRec3[0];
+			fRec4[1] = fRec4[0];
 			fRec5[1] = fRec5[0];
 			fRec6[1] = fRec6[0];
-			fRec7[1] = fRec7[0];
 		}
 	}
 };
@@ -4205,3 +4073,193 @@ class Ffl_reverse : public dsp {
 	}
 };
 dsp* makeFfl_reverse()    { return new Ffl_reverse(); }
+
+class Ffl_dopplerSIG0 {
+  private:
+	int iVec0[2];
+	int iRec0[2];
+  public:
+	int getNumInputsFfl_dopplerSIG0() {
+		return 0;
+	}
+	int getNumOutputsFfl_dopplerSIG0() {
+		return 1;
+	}
+	void instanceInitFfl_dopplerSIG0(int sample_rate) {
+		for (int l0 = 0; l0 < 2; l0 = l0 + 1) {
+			iVec0[l0] = 0;
+		}
+		for (int l1 = 0; l1 < 2; l1 = l1 + 1) {
+			iRec0[l1] = 0;
+		}
+	}
+	void fillFfl_dopplerSIG0(int count, float* table) {
+		for (int i1 = 0; i1 < count; i1 = i1 + 1) {
+			iVec0[0] = 1;
+			iRec0[0] = (iVec0[1] + iRec0[1]) % 65536;
+			table[i1] = std::sin(9.58738e-05f * float(iRec0[0]));
+			iVec0[1] = iVec0[0];
+			iRec0[1] = iRec0[0];
+		}
+	}
+};
+static Ffl_dopplerSIG0* newFfl_dopplerSIG0() { return (Ffl_dopplerSIG0*)new Ffl_dopplerSIG0(); }
+static void deleteFfl_dopplerSIG0(Ffl_dopplerSIG0* dsp) { delete dsp; }
+class Ffl_dopplerSIG1 {
+  private:
+	int iVec3[2];
+	int iRec3[2];
+  public:
+	int getNumInputsFfl_dopplerSIG1() {
+		return 0;
+	}
+	int getNumOutputsFfl_dopplerSIG1() {
+		return 1;
+	}
+	void instanceInitFfl_dopplerSIG1(int sample_rate) {
+		for (int l6 = 0; l6 < 2; l6 = l6 + 1) {
+			iVec3[l6] = 0;
+		}
+		for (int l7 = 0; l7 < 2; l7 = l7 + 1) {
+			iRec3[l7] = 0;
+		}
+	}
+	void fillFfl_dopplerSIG1(int count, float* table) {
+		for (int i2 = 0; i2 < count; i2 = i2 + 1) {
+			iVec3[0] = 1;
+			iRec3[0] = (iVec3[1] + iRec3[1]) % 65536;
+			table[i2] = std::cos(9.58738e-05f * float(iRec3[0]));
+			iVec3[1] = iVec3[0];
+			iRec3[1] = iRec3[0];
+		}
+	}
+};
+static Ffl_dopplerSIG1* newFfl_dopplerSIG1() { return (Ffl_dopplerSIG1*)new Ffl_dopplerSIG1(); }
+static void deleteFfl_dopplerSIG1(Ffl_dopplerSIG1* dsp) { delete dsp; }
+static float ftbl0Ffl_dopplerSIG0[65536];
+static float ftbl1Ffl_dopplerSIG1[65536];
+class Ffl_doppler : public dsp {
+ private:
+	int iVec1[2];
+	FAUSTFLOAT fHslider0;
+	int fSampleRate;
+	float fConst1;
+	int iRec1[2];
+	int iRec2[2];
+	FAUSTFLOAT fHslider1;
+	int IOTA0;
+	float fVec2[8192];
+	int iConst3;
+	float fConst4;
+	float fConst5;
+	float fConst6;
+ public:
+	Ffl_doppler() {}
+	virtual int getNumInputs() {
+		return 2;
+	}
+	virtual int getNumOutputs() {
+		return 2;
+	}
+	static void classInit(int sample_rate) {
+		Ffl_dopplerSIG0* sig0 = newFfl_dopplerSIG0();
+		sig0->instanceInitFfl_dopplerSIG0(sample_rate);
+		sig0->fillFfl_dopplerSIG0(65536, ftbl0Ffl_dopplerSIG0);
+		Ffl_dopplerSIG1* sig1 = newFfl_dopplerSIG1();
+		sig1->instanceInitFfl_dopplerSIG1(sample_rate);
+		sig1->fillFfl_dopplerSIG1(65536, ftbl1Ffl_dopplerSIG1);
+		deleteFfl_dopplerSIG0(sig0);
+		deleteFfl_dopplerSIG1(sig1);
+	}
+	virtual void instanceConstants(int sample_rate) {
+		fSampleRate = sample_rate;
+		float fConst0 = std::min<float>(1.92e+05f, std::max<float>(5e+01f, float(fSampleRate)));
+		fConst1 = 1.0f / fConst0;
+		float fConst2 = 0.5f * fConst0;
+		iConst3 = int(fConst2) + 1;
+		fConst4 = float(iConst3);
+		fConst5 = 0.02f * fConst0;
+		fConst6 = fConst2 + -2.0f;
+	}
+	virtual void instanceResetUserInterface() {
+		fHslider0 = FAUSTFLOAT(0.3f);
+		fHslider1 = FAUSTFLOAT(0.5f);
+	}
+	virtual void instanceClear() {
+		for (int l2 = 0; l2 < 2; l2 = l2 + 1) {
+			iVec1[l2] = 0;
+		}
+		for (int l3 = 0; l3 < 2; l3 = l3 + 1) {
+			iRec1[l3] = 0;
+		}
+		for (int l4 = 0; l4 < 2; l4 = l4 + 1) {
+			iRec2[l4] = 0;
+		}
+		IOTA0 = 0;
+		for (int l5 = 0; l5 < 8192; l5 = l5 + 1) {
+			fVec2[l5] = 0.0f;
+		}
+	}
+	virtual void init(int sample_rate) {
+		classInit(sample_rate);
+		instanceInit(sample_rate);
+	}
+	virtual void instanceInit(int sample_rate) {
+		instanceConstants(sample_rate);
+		instanceResetUserInterface();
+		instanceClear();
+	}
+	virtual Ffl_doppler* clone() {
+		return new Ffl_doppler();
+	}
+	virtual int getSampleRate() {
+		return fSampleRate;
+	}
+	virtual void buildUserInterface(UI* ui_interface) {
+		ui_interface->openVerticalBox("stdin");
+		ui_interface->declare(&fHslider0, "1", "");
+		ui_interface->declare(&fHslider0, "scale", "log");
+		ui_interface->declare(&fHslider0, "unit", "Hz");
+		ui_interface->addHorizontalSlider("Rate", &fHslider0, FAUSTFLOAT(0.3f), FAUSTFLOAT(0.05f), FAUSTFLOAT(4.0f), FAUSTFLOAT(0.00395f));
+		ui_interface->declare(&fHslider1, "2", "");
+		ui_interface->addHorizontalSlider("Distance", &fHslider1, FAUSTFLOAT(0.5f), FAUSTFLOAT(0.0f), FAUSTFLOAT(1.0f), FAUSTFLOAT(0.001f));
+		ui_interface->closeBox();
+	}
+	virtual void compute(int count, FAUSTFLOAT** RESTRICT inputs, FAUSTFLOAT** RESTRICT outputs) {
+		FAUSTFLOAT* input0 = inputs[0];
+		FAUSTFLOAT* input1 = inputs[1];
+		FAUSTFLOAT* output0 = outputs[0];
+		FAUSTFLOAT* output1 = outputs[1];
+		float fSlow0 = fConst1 * float(fHslider0);
+		float fSlow1 = 1.0737418e+09f * (fSlow0 - std::rint(fSlow0));
+		float fSlow2 = std::floor(fSlow1);
+		int iSlow3 = int(16777216.0f * (fSlow1 - fSlow2));
+		int iSlow4 = int(fSlow2);
+		float fSlow5 = float(fHslider1);
+		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
+			iVec1[0] = 1;
+			int iTemp0 = 1 - iVec1[1];
+			int iTemp1 = iSlow3 + iRec2[1];
+			iRec1[0] = ((iTemp0) ? 0 : (iSlow4 + iRec1[1] + (iTemp1 >> 24)) & 1073741823);
+			iRec2[0] = ((iTemp0) ? 0 : iTemp1 & 16777215);
+			int iTemp2 = std::max<int>(0, std::min<int>(int(0.00390625f * float(iRec1[0] >> 6)), 65535));
+			float fTemp3 = fSlow5 * ftbl0Ffl_dopplerSIG0[iTemp2];
+			float fTemp4 = float(input0[i0]) + float(input1[i0]);
+			fVec2[IOTA0 & 8191] = fTemp4;
+			float fTemp5 = std::max<float>(0.0f, std::min<float>(fConst5 * (fTemp3 + 1.0f), fConst6));
+			int iTemp6 = int(std::min<float>(fConst4, fTemp5));
+			float fTemp7 = std::floor(fTemp5);
+			output0[i0] = FAUSTFLOAT(0.5f * (fVec2[(IOTA0 - std::min<int>(iConst3, std::max<int>(0, iTemp6))) & 8191] * (fTemp7 + (1.0f - fTemp5)) + (fTemp5 - fTemp7) * fVec2[(IOTA0 - std::min<int>(iConst3, std::max<int>(0, iTemp6 + 1))) & 8191]) * (1.0f - 0.6f * std::fabs(fTemp3)));
+			float fTemp8 = fSlow5 * ftbl1Ffl_dopplerSIG1[iTemp2];
+			float fTemp9 = std::max<float>(0.0f, std::min<float>(fConst5 * (fTemp8 + 1.0f), fConst6));
+			int iTemp10 = int(std::min<float>(fConst4, fTemp9));
+			float fTemp11 = std::floor(fTemp9);
+			output1[i0] = FAUSTFLOAT(0.5f * (fVec2[(IOTA0 - std::min<int>(iConst3, std::max<int>(0, iTemp10))) & 8191] * (fTemp11 + (1.0f - fTemp9)) + (fTemp9 - fTemp11) * fVec2[(IOTA0 - std::min<int>(iConst3, std::max<int>(0, iTemp10 + 1))) & 8191]) * (1.0f - 0.6f * std::fabs(fTemp8)));
+			iVec1[1] = iVec1[0];
+			iRec1[1] = iRec1[0];
+			iRec2[1] = iRec2[0];
+			IOTA0 = IOTA0 + 1;
+		}
+	}
+};
+dsp* makeFfl_doppler()    { return new Ffl_doppler(); }

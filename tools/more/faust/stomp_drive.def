@@ -84,10 +84,10 @@ process = ped(_ <: (fi.lowpass(2,150):*({Clean low 1 0 2})),(hp1(60):*(lin({Fuzz
 # u_tonebend | Crooked Smile | Fuzz | Three transistors and an attitude: snarling mids.
 process = ped(hp1(180) : *(lin({Attack 38 0 58 dB})) : max(-0.8) : min(0.5) : dc : *(3) : max(-0.5) : min(0.9) : dc : bump(5,1300,900) : lp1({Tone 5500 900 12000 Hz}) : out(-7));
 # u_oscfuzz | Self Starter | Oscillating fuzz | Starts squealing by itself when you stop playing.
-process = ped(*(lin({Fuzz 34 0 56 dB})) : (+~(dl(1/{Squeal 620 80 3000 Hz}):*({Feedback 0.9 0 1.4}):fi.resonbp({Squeal},2,1))) : di(4) : *(0.9) : ngate(0.0001) : lp1({Tone 5000 700 11000 Hz}) : out(-8));
+process = ped(*(lin({Fuzz 34 0 56 dB})) : ((+:ma.tanh)~(dl(1/{Squeal 620 80 3000 Hz}):*({Feedback 0.9 0 1.4}):fi.resonbp({Squeal},2,1))) : di(4) : *(0.9) : ngate(0.0001) : lp1({Tone 5000 700 11000 Hz}) : out(-8));
 # u_bitfuzz | Broken Calculator | Digital fuzz | Rounds everything to the nearest wrong number.
 process = ped(*(lin({Fuzz 24 0 48 dB})) : cl : *({Steps 3 1 16}) : rint : /({Steps}) : ba.sAndH(os.lf_imptrain({Rate 9000 700 30000 Hz})>0.5) : lp1(7500) : out(-7));
 # u_waveshape | Folding Chair | Folding fuzz | Notes fold over and over as they get louder.
-process = ped(*(lin({Folds 20 0 40 dB})) : +({Skew 0.2 -1 1}) : fold : dc : lp1({Tone 4500 600 12000 Hz}) : out(-2));
+process = ped(*(lin({Folds 20 0 40 dB})) : (\(x).(fold(x+{Skew 0.2 -1 1})-fold({Skew}))) : dc : lp1({Tone 4500 600 12000 Hz}) : out(-2));
 # u_shimfuzz | Fuzz Cathedral | Fuzz reverb | A fuzz with a building round it.
 process = ped(*(lin({Fuzz 30 0 54 dB})) : di(4) : lp1({Tone 3200 500 9000 Hz}) : *(0.25)) : (_,_ <: _,_,(fdn(8,{Hall 3 0.4 12 s},1.6,3500):*(w),*(w))) :> *(lin({Volume -3 -30 12 dB})),*(lin({Volume})) with { w={Distance 0.5 0 1.5}; };

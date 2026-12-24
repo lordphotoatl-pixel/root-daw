@@ -1,0 +1,73 @@
+@module kiln
+@by Root
+@plays 1
+@section dance
+# ds_hoover | Vacuum | Hoover synth | Three detuned pulses falling into the note. Rave, 1991.
+process = (sum(i,3,os.pulsetrain(f*(1+(i-1)*{Detune 0.012 0 0.05}),0.5+0.35*snp(0.7+i*0.4,i)))+os.sawtooth(f*0.5)*{Sub 0.7 0 1}) : dc : *(0.4) : fi.lowpass(2,{Tone 6000 600 14000 Hz}) : *(vol(0.005,0.2,0.9,0.12)) with { f=freq*(1-{Fall 0.25 0 0.7}*perc({Fall time 0.05 0.01 0.5 s})); };
+# ds_wobble | Half Time | Wobble bass | A fat bass with the wheel moving by itself.
+process = (os.sawtooth(freq*0.5)+os.square(freq*0.5015)+os.osc(freq*0.5)*0.8)*0.45 : fi.resonlp(90*pow({Range 40 2 90},u(sn({Wobble 3 0.2 16 Hz}))),{Edge 3 0.7 10},1) : *(1+{Dirt 2 0 12}) : ma.tanh : *(vol(0.005,0.1,1,0.06)*0.9);
+# ds_pianohouse | Hands Up Piano | House piano | Bright, short and doubled in octaves.
+process = sum(k,2,(ks(freq*(1+k),{Ring 1.3 0.2 5 s},{Bright 0.85 0 1},no.noise*perc(0.0009)*1.4)+ks(freq*(1+k)*1.0014,{Ring},0.9,no.noise*perc(0.0009)))*(1-0.45*k)) : bump({Bite 6 0 14 dB},2400,2000) : fi.highpass(1,160) : *(vol(0.0005,0.1,1,0.06)*0.9);
+# ds_organ909 | Door Policy | House organ | Percussive organ bass that opens every club record.
+process = op(freq*0.5,op(freq,0)*{Knock 0.6 0 2}*perc(0.05)) + op(freq*1.5,0)*0.35*perc({Decay 0.25 0.04 2 s})+op(freq,0)*0.5 : *(vol(0.001,{Decay},0.55,0.05)*0.8);
+# ds_pluckdeep | Late Terrace | Deep pluck | A minor chord's worth of warmth from one soft pluck.
+process = (os.triangle(freq)+os.sawtooth(freq*1.003)*0.4+os.sawtooth(freq*0.997)*0.4) : fi.resonlp(min(12000,150+freq+{Open 1800 100 9000 Hz}*en.ar(0.002,{Close 0.16 0.02 1.5 s},hit)),1.6,1) <: _,(echo(0.24,0.45,lp1(2200))*{Echo 0.3 0 1}) :> *(gain*0.7) : *(en.asr(0.002,1,0.9,gate));
+# ds_screech | Hard Screech | Screech lead | A feedback howl you can play a melody on.
+process = os.sawtooth(freq) : *(lin({Drive 24 0 48 dB})) : ma.tanh : fi.resonbp(min(12000,freq*{Howl 5 1 14}*(1+0.3*sn({Shake 7 0.5 20 Hz}))),{Focus 9 1 25},1)*2 : ma.tanh : *(vol(0.004,0.1,1,0.06)*0.6);
+# ds_stabchord | One Finger Rave | Chord stab | Press one key, get the whole minor chord.
+process = sum(i,4,os.sawtooth(freq*pow(2,ba.selectn(4,i,0,{Third 3 0 6 #},{Fifth 7 0 12 #},{Top 10 0 14 #})/12))) : *(0.35) : fi.resonlp(min(14000,400+{Open 6000 300 13000 Hz}*en.ar(0.001,{Decay 0.2 0.03 2 s},hit)),1.4,1) : *(vol(0.002,{Decay},0.35,0.1));
+# ds_tomline | Rolling Toms | Tom bass | Techno's rumbling floor: one key, a line of toms.
+process = op(freq*0.5*(1+0.8*ex),0)*pow(1-ph2,{Tight 3 0.5 10}) : *(1+{Dirt 2 0 10}) : ma.tanh : *(vol(0.002,0.1,1,0.05)) with { ph2=os.lf_sawpos({Speed 8 1 20 Hz}); ex=pow(1-ph2,14)*{Hit 1 0 4}; };
+@section hiphop
+# hs_whine | West Coast Whine | Whine lead | High, thin, gliding. Sunshine and low cars.
+process = os.sawtooth(f)*0.4+op(f,0)*0.5 : fi.lowpass(2,{Tone 3500 800 10000 Hz}) : *(vol(0.01,0.1,1,0.08)*0.8) with { f=(freq*2:si.smooth(ba.tau2pole({Glide 0.06 0.002 0.5 s})))*(1+{Vibrato 0.007 0 0.03}*sn(5.7)); };
+# hs_rhodesy | Dusty Keys | Lo-fi keys | A mellow tine piano off a worn-out record.
+process = (op(freq*w,op(freq*w,0)*0.35*gain)+op(freq*7*w,0)*0.05*perc(0.1)) : lp1({Dust 2200 500 8000 Hz}) : tb(0.2) : dc : +(no.sparse_noise(6)*{Crackle 0.15 0 1}*0.4*en.asr(0.01,1,0.1,gate)) : *(vol(0.003,{Decay 1.6 0.2 6 s},0.1,0.2)) with { w=1+{Wobble 0.004 0 0.02}*sn(0.8); };
+# hs_glide808 | Slide Eight | Gliding bass | Holds, slides and distorts. Play the notes overlapping.
+process = op((freq*0.5:si.smooth(ba.tau2pole({Slide 0.05 0.001 0.5 s})))*(1+1.2*perc(0.012)),0) : *(1+{Dirt 4 0 18}) : ma.tanh : lp1({Tone 1800 200 8000 Hz}) : *(perc({Length 1.4 0.1 6 s})*en.asr(0.001,1,0.05,gate)*gain);
+# hs_choirstab | Orphan Stab | Choir stab | A sampled choir, cut short and pitched all over the place.
+process = sum(i,5,os.sawtooth(freq*(1+0.004*snp(4.1+i*0.37,i*1.3)))) : *(0.3) <: fi.resonbp(650*z,6,1),fi.resonbp(1080*z,8,0.6),fi.resonbp(2600*z,9,0.3) :> crush(9) : *(vol(0.02,{Length 0.7 0.05 4 s},{Hold 0.3 0 1},0.08)*3) with { z=pow(freq/330,{Chipmunk 0.4 0 1}); };
+# hs_fluteloop | Bamboo Loop | Flute sample | A breathy flute, like the ones under every other beat.
+process = ((op(freq*v,0)+0.2*op(freq*2*v,0))*0.6+(no.noise:fi.resonbp(freq,9,1))*{Breath 1 0 3}) : lp1({Tape 4000 900 10000 Hz}) : *(vol({Attack 0.05 0.005 0.5 s},0.15,0.85,0.12)) with { v=1+0.006*sn(5.3)*en.asr(0.3,1,0.1,gate)-{Scoop 0.04 0 0.15}*perc(0.05); };
+# hs_bellloop | Haunted Bell | Dark bells | Detuned bells for hard beats. Minor keys only.
+process = op(freq*(1+0.003*sn(0.7)),op(freq*{Ratio 3.5 1 9},0)*{Metal 0.7 0 3}*perc(0.35))*perc({Ring 1.4 0.1 6 s})+op(freq*0.5,0)*perc({Ring})*0.3 <: _,(echo(0.33,0.4,lp1(1800))*{Haunt 0.35 0 1}) :> *(gain*0.7);
+# hs_orchhit | Sampled Orchestra | Orchestra hit | Everybody plays one note, once.
+process = sum(i,6,os.sawtooth(freq*ba.take(i+1,(0.25,0.5,1,1.5,2,3))*(1+0.002*i))) + no.noise*perc(0.05)*{Cymbal 1.2 0 4} : *(0.22) : fi.lowpass(2,800+7000*perc(0.12)) : crush({Bits 9 5 16}) : *(perc({Length 0.28 0.05 2 s})*gain);
+@section lab
+# ls_additive | Prism Organ | Additive synth | Sixteen sines. You decide how they thin out and which go missing.
+process = sum(i,16,op(freq*pow(i+1,{Stretch 1 0.85 1.2}),0)*pow(i+1,0-{Slope 1.1 0.2 3})*(1-{Comb 0.4 0 1}*(i%2))*(freq*(i+1)<18000)) : *(vol({Attack 0.02 0.001 3 s},0.2,0.8,{Release 0.3 0.02 5 s})*0.45);
+# ls_scanned | Loose Trampoline | Scanned synth | Listens to a slowly wobbling surface at audio speed.
+process = sum(i,5,op(freq*(i+1),0)*(0.5+0.5*snp({Wobble 1.6 0.05 12 Hz}*sqrt(i+1),i*1.7)*en.ar(0.001,{Settle 2 0.1 9 s},hit))/(1+i*0.5)) : fold : *(vol({Attack 0.01 0.001 2 s},0.1,1,{Release 0.4 0.02 5 s})*0.5);
+# ls_phasedist | Bent Sine | Phase distortion | A sine read at the wrong speed, back to normal as it fades.
+process = sin(2*ma.PI*ba.if(p<d,p*0.5/d,0.5+(p-d)*0.5/(1-d))) : *(vol(0.002,{Decay 0.9 0.05 5 s},{Sustain 0.4 0 1},0.15)) with { p=os.lf_sawpos(freq); d=0.5-0.47*{Bend 0.9 0 1}*en.adsr(0.002,{Decay},{Sustain},0.15,gate); };
+# ls_vosim | Two Humps | Pulse-burst synth | Little bursts of squared sines, somewhere between voice and insect.
+process = pow(sin(ma.PI*ma.frac(b)),2)*(b<{Humps 3 1 8 #})*pow({Fade 0.75 0.3 1},floor(b)) : dc : *(vol(0.01,0.1,1,0.1)*1.4) with { b=os.lf_sawpos(freq)*{Formant 6 2 24}; };
+# ls_stoch | Restless Wire | Stochastic synth | Redraws its own waveform a little on every cycle.
+process = ks(freq,30,1,(no.noise*{Restless 0.05 0 0.4}*en.asr(0.05,1,0.1,gate))) : dc : ma.tanh : fi.lowpass(1,{Tone 5000 500 14000 Hz}) : *(vol(0.03,0.1,1,{Release 0.3 0.02 4 s})*1.1);
+# ls_xorsynth | Logic Bee | Logic synth | Two counters argued into one wave with exclusive-or.
+process = (int(os.lf_sawpos(freq)*256) xor int(os.lf_sawpos(freq*{Ratio 1.5 0.25 8})*256*{Amount 0.7 0 1})) : /(128) : -(1) : dc : fi.lowpass(1,{Tone 6000 500 14000 Hz}) : *(vol(0.004,0.2,0.8,0.1)*0.6);
+# ls_granpulse | Tiny Spoons | Pulsar synth | Grains fired at the note's pitch, each with a pitch of its own.
+process = sin(2*ma.PI*p*{Grain pitch 5 1 24})*(p<w)*sin(ma.PI*min(1,p/w)) : *(vol(0.01,0.1,1,0.12)*1.1) with { p=os.lf_sawpos(freq); w={Grain length 0.6 0.05 1}*(1+0.5*sn({Breathe 0.7 0.05 9 Hz})*{Breath 0.4 0 1}):min(1):max(0.02); };
+# ls_walshy | Square Family | Walsh synth | Built from squares instead of sines. Blocky and proud.
+process = os.lf_squarewave(freq)*0.5+(os.lf_squarewave(freq)*os.lf_squarewave(freq*2))*{Second 0.4 0 1}+(os.lf_squarewave(freq*2)*os.lf_squarewave(freq*4))*{Third 0.3 0 1}+(os.lf_squarewave(freq)*os.lf_squarewave(freq*8))*{Fourth 0.2 0 1} : dc : fi.lowpass(2,{Tone 5000 500 14000 Hz}) : *(vol(0.003,0.3,0.7,0.1)*0.6);
+# ls_twotone | Beat Frequency | Interference synth | Two tones you barely hear, and the third one they make.
+process = op(freq*{Upper 7 2 16}+freq,0)*op(freq*{Upper},0)*(1-m)+op(freq,0)*m : *(vol({Attack 0.05 0.002 3 s},0.1,1,{Release 0.4 0.02 5 s})) with { m={Mix 0.3 0 1}; };
+# ls_resnoise | Tuned Static | Noise synth | A radio between stations that plays in key.
+process = par(k,2,no.sparse_noise({Density 3000 50 12000}) <: fi.resonbp(freq,{Focus 40 4 200},1),(fi.resonbp(min(16000,freq*{Second 3 1 8}),40,0.6)) :> *(vol({Attack 0.05 0.002 3 s},0.1,1,{Release 0.4 0.02 5 s})*8)) : two(ma.tanh);
+@section pop
+# pp_brightpoly | Friday Radio | Pop poly | Saws, chorus and nothing to be ashamed of.
+process = uni(3,0.1) : fi.resonlp(min(15000,freq+{Cutoff 3500 300 12000 Hz}*(0.6+0.6*en.ar(0.004,0.4,hit))),1.3,1) <: _,_ : (_ <: _,dl(0.008+0.002*{Chorus 0.6 0 1}*sn(0.7)) :> _),(_ <: _,dl(0.008-0.002*{Chorus}*sn(0.7)) :> _) : two(*(vol({Attack 0.008 0.001 2 s},0.3,0.8,{Release 0.3 0.02 4 s})*0.4));
+# pp_whistle | Pavement Whistle | Whistle | Someone walking home happy.
+process = op(freq*2*(1+{Vibrato 0.008 0 0.03}*sn(6)*en.asr(0.25,1,0.1,gate)-{Scoop 0.05 0 0.2}*perc(0.04)),0)*0.7+(no.noise:fi.resonbp(freq*2,16,1))*{Air 0.5 0 2} : *(vol(0.03,0.1,1,0.07)*0.8);
+# pp_glassmarimba | Bottle Choir | Bottle mallet | Tapped bottles with a bit of water in each.
+process = strike({Hardness 0.5 0 1}) : modes(4,\(i).(ba.take(i+1,(1,2.63,5.1,8.4))*(1+{Water 0.01 0 0.05}*snp(3.1+i,i))),\(i).(1/(1+i*1.3)),\(i).({Ring 0.6 0.05 3 s}/(1+i))) : +(no.noise*perc(0.01):fi.resonbp(freq*2,8,1)*{Breath 0.5 0 2}) : *(gain*1.3);
+# pp_sidepad | Pre-Pumped Pad | Pumping pad | A pad that already ducks to the beat.
+process = par(k,2,uni(4,0.18):dl(0.001+0.009*k)) : two(fi.lowpass(2,{Tone 4000 400 12000 Hz}) : *(1-{Pump 0.8 0 1}*pow(1-os.lf_sawpos({Beats 2 0.5 6 Hz}),2.2)) : *(vol({Attack 0.05 0.005 3 s},0.1,1,{Release 0.7 0.03 5 s})*0.45));
+# pp_voxlead | Chopped Vowel | Vocal lead | The sound of a word cut too short, on every key.
+process = os.sawtooth(freq*(1-0.05*perc(0.03))) <: fi.resonbp(f1,8,1),fi.resonbp(f2,10,0.7),fi.resonbp(2800,10,0.35) :> *(vol(0.006,{Length 0.35 0.05 2 s},0.35,0.06)*3) with { v={Vowel 0.4 0 1}+{Move 0.4 -1 1}*en.ar(0.01,0.2,hit):max(0):min(1); f1=300+500*v; f2=2200-1100*v; };
+# pp_tropical | Beach Bar | Tropical pluck | Marimba crossed with a pan flute and a cold drink.
+process = op(freq,op(freq*4,0)*0.25*perc(0.04)*{Knock 1 0 3})*perc({Length 0.4 0.05 2 s})+(no.noise:fi.resonbp(freq*2,20,1))*perc(0.09)*{Breath 1 0 4} : *(gain*0.85);
+# pp_stringstab | Disco Strings | String stab | Bowed hard and let go. Doop.
+process = sum(i,6,os.sawtooth(freq*(1+0.003*snp(5+0.4*i,i))*(1-{Slide 0.02 0 0.2}*perc(0.05)))) : *(0.22) : fi.highpass(1,freq*0.8) : bump(4,1100,800) : lp1({Tone 7000 1000 14000 Hz}) : *(vol(0.025,{Length 0.35 0.05 3 s},{Hold 0.25 0 1},0.12)*1.2);
+# pp_celestpad | Ceiling Stars | Bell pad | A bell at the front and a pad behind it.
+process = op(freq*2,op(freq*7,0)*0.2*perc(0.2))*perc({Bell ring 0.9 0.1 4 s})*{Bell 0.5 0 1}+(os.triangle(freq)+os.triangle(freq*1.004))*0.35*en.asr({Pad attack 0.5 0.01 4 s},1,{Release 1 0.05 6 s},gate) : *(gain);

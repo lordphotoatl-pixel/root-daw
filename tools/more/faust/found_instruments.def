@@ -1,8 +1,6 @@
 @module kiln
 @by Faust libraries
 @plays 1
-# fi_logicfm | Ratio Two | FM synth | Two operators with ratios and wave shapes: glass, wood or brass.
-process = sy.logicEFM1({Modulator 2 1 12 #},{Carrier 1 1 8 #},{Mod fine 0 -0.5 0.5},{Carrier fine 0 -0.5 0.5},0,{FM 0.4 0 1}*en.adsr(0.002,{Decay 0.6 0.05 4 s},{Sustain 0.3 0 1},0.3,gate),{Wave 0 0 1},freq,gate,gain) : *(e),*(e) with { e = adsr(0.004,0.5,0.8,{Release 0.4 0.02 4 s}); };
 # fi_kick | Thump Synth | Drum synth | A kick with separate click, drop and drive.
 process = sy.kick(freq*0.5,{Click 0.15 0.005 1},{Attack 0.005 0.001 0.1 s},{Decay 0.35 0.05 2 s},{Drive 2 0 10},gate)*gain;
 # fi_clap | Palm Synth | Drum synth | Four quick claps and a room, all from noise.
@@ -72,8 +70,6 @@ file: examples/physicalModeling/faust-stk/brass.dsp
 file: examples/physicalModeling/faust-stk/blowBottle.dsp
 # fi_glass | Wet Finger | Glass harmonica | A wet finger round the rim of a glass.
 file: examples/physicalModeling/faust-stk/glassHarmonica.dsp
-# fi_tibet | Prayer Bowl | Singing bowl | A hammered bowl, struck or rubbed.
-file: examples/physicalModeling/faust-stk/tibetanBowl.dsp
 # fi_modalbar | Six Mallets | Mallets | Marimba, vibraphone, agogo, wood and more on one knob.
 file: examples/physicalModeling/faust-stk/modalBar.dsp
 # fi_tuned | Tuned Bar | Mallets | One metal bar over a tube.

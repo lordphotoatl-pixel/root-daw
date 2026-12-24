@@ -46,7 +46,7 @@ process = _,_ <: _,_,(fdn(16,{Decay 3 0.5 12 s},1.7,{Tone 4200 900 12000 Hz}):*(
 # r_plate | Hanging Steel | Plate reverb | Dense at once, bright, a bit rude on snares.
 process = _,_ <: _,_,(two(hp1({Low cut 180 30 900 Hz}):seq(i,4,fi.allpass_comb(1024,int(113+i*97),0.7))):fdn(16,{Decay 1.8 0.3 7 s},0.45,{Tone 8000 1500 15000 Hz}):*({Level 0.35 0 1}),*({Level})) :> _,_;
 # r_shim | Stained Glass | Shimmer reverb | An octave of light above everything you play.
-process = _,_ <: _,_,((si.bus(4):>_,_:fdn(8,{Decay 3 0.6 10 s},1.5,5500))~(two(shift({Interval 12 -12 12 #}):lp1(5000):*({Shimmer 0.45 0 0.8}))):*({Level 0.4 0 1}),*({Level})) :> _,_;
+process = _,_ <: _,_,((si.bus(4):>_,_:fdn(8,{Decay 3 0.6 10 s},1.5,5500))~(two(shift({Interval 12 -12 12 #}):lp1(5000):*({Shimmer 0.45 0 0.8}*0.35):ma.tanh)):*({Level 0.4 0 1}),*({Level})) :> _,_;
 # r_swell | Rolling Fog | Swell reverb | No attack at all, only weather.
 process = _,_ <: *({Dry 0.3 0 1}),*({Dry}),(two(_ <: _,(fol(0.003,0.1):\(e).(e>0.02):si.onePoleSwitching({Swell 0.6 0.05 3 s},0.05)) : *):fdnm(16,{Decay 5 0.8 14 s},2,3800,0.0012,0.4):*({Level 0.8 0 1.5}),*({Level})) :> _,_;
 # r_gated | Slammed Gate | Gated reverb | Drum sound of the decade, on your guitar.

@@ -4,8 +4,6 @@
 process = two(ve.moog_vcf_2bn({Resonance 0.6 0 0.95},{Cutoff 1200 40 12000 Hz}));
 # fl_moogladder | Rungs Zero | Ladder filter | A zero-delay ladder that keeps its shape right up to the top.
 process = two(ve.moogLadder({Cutoff 0.55 0.02 0.9},{Resonance 5 0.7 20}));
-# fl_ladder4 | Rungs Soft | Ladder filter | A ladder with soft clipping in every rung.
-process = two(ve.lowpassLadder4({Cutoff 1500 40 12000 Hz},{Resonance 0.5 0 1}));
 # fl_halfladder | Half Rungs | Ladder filter | Two rungs instead of four: brighter, with a rounder peak.
 process = two(ve.moogHalfLadder({Cutoff 0.5 0.02 0.9},{Resonance 5 0.7 20}));
 # fl_diode | Diode Rungs | Ladder filter | Diodes in place of transistors. Rubbery, and rude when pushed.
@@ -72,8 +70,6 @@ process = mix2({Mix 0.4 0 1},re.dattorro_rev(200,{Bandwidth 0.9 0.2 1},0.75,0.62
 process = mix2({Mix 0.4 0 1},re.jpverb({Decay 2.5 0.3 20 s},{Damping 0.2 0 0.99},{Size 1.5 0.5 3},{Diffusion 0.7 0 0.9},{Swirl 0.2 0 1},{Swirl speed 1.5 0.1 5 Hz},{Low 1 0 1},{Mid 1 0 1},{High 0.8 0 1},500,4000));
 # fl_greyhole | Grey Well | Reverb | A diffuse echo that falls down a hole.
 process = mix2({Mix 0.45 0 1},re.greyhole({Delay 0.25 0.02 1.2 s},{Damping 0.2 0 0.95},{Size 1.2 0.5 3},{Diffusion 0.6 0 0.9},{Feedback 0.6 0 0.95},{Swirl 0.2 0 1},{Swirl speed 1 0.1 5 Hz}));
-# fl_kbrom | Keyboard Hall | Reverb | A small ring of delays, like the reverb inside a nineties keyboard.
-process = mix2({Mix 0.4 0 1},re.kb_rom_rev1({Decay 0.6 0.1 0.95},{Damping 5000 800 14000 Hz}));
 # fl_spring | Tin Springs | Spring reverb | Boing. Springs in a tin box, with drip.
 process = two(mix({Mix 0.4 0 1},re.springreverb({Dwell 0.5 0 1},{Blend 0.5 0 1},{Tone 0.5 0 1},{Tension 0.5 0 1},3)));
 # fl_super | Nebula Lift | Reverb | Delay and reverb grown together into slow clouds.
@@ -94,8 +90,6 @@ file: examples/psychoacoustic/harmonicExciter.dsp
 file: examples/quantizing/quantizedChords.dsp
 # fl_tapiir | Six Taps | Multi-tap delay | Six delay lines that can all feed each other.
 file: examples/delayEcho/tapiir.dsp
-# fl_ja | Iron Core | Transformer | Magnetism worked out sample by sample, for thick low mids.
-process = two(hy.ja_processor({Saturation 280000 100000 500000},{Shape 10000 2000 60000},0.00001,{Memory 0.4 0.1 0.9},0.1,{Drive 0 -12 24 dB},{Output 0 -24 12 dB})) with { hy = library("hysteresis.lib"); };
 # fl_aa_tan | Smooth Limit | Saturation | Tanh drive with the digital edge worked out of it.
 process = two(*(lin({Drive 14 0 36 dB})) : aa.tanh1 : *(lin({Output -4 -24 6 dB}))) with { aa = library("aanl.lib"); };
 # fl_aa_fold | Sine Pleat | Wavefolder | Bends the sound around a sine as it gets louder.

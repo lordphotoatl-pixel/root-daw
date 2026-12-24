@@ -1,0 +1,103 @@
+@module kiln
+@by Root
+@section vocal
+# vo_double | Second Take | Vocal doubler | Two loose copies left and right, as if you'd sung it again.
+process = _,_ <: _,_,(dl(0.019+0.003*{Loose 0.5 0 1}*no.lfnoiseN(2,1.7)):shift(0.07):*(g)),(dl(0.027+0.003*{Loose}*no.lfnoiseN(2,1.3)):shift(-0.08):*(g)) :> _,_ with { g={Doubles 0.6 0 1}; };
+# vo_whisper | Close Whisper | Whisper maker | Swaps the voice for breath in the same shape.
+process = _,_ :> *(0.5) <: *(1-m),*(1-m),(par(i,8,w(i)) :> *(m) <: _,_) :> _,_ with { m={Whisper 0.7 0 1}; w(i)=_ <: fi.resonbp(f(i),5,1) : fol(0.004,0.03) : *(no.multinoise(8):ba.selectn(8,i):fi.resonbp(f(i),4,1)) : *(7); f(i)=300*pow(1.6,i); };
+# vo_deess2 | Soft S | De-esser | Only the esses go down. Everything else stays.
+process = two(fi.crossover2LR4({From 5200 2500 9000 Hz}) : _,(_ <: _,(fol(0.0008,0.05):ba.linear2db:\(e).(max(0,e+{Catch 36 10 60 dB})*(0-{Amount 0.7 0 1})):lin) : *) :> _);
+# vo_megaphone | Crowd Control | Megaphone | A horn, a battery and someone in charge.
+process = two(fi.bandpass(3,{Low 480 200 900 Hz},{High 3200 1800 5000 Hz}) : *(lin({Shout 22 0 44 dB})) : di(3) : bump(9,1900,500) : *(0.5) <: _,(dl(0.0026)*0.4) :> _);
+# vo_robot | Factory Voice | Robot voice | One pitch, whatever you sing.
+process = two(mix({Robot 0.85 0 1},(_ <: par(i,9,bnd(i)) :> *(6)))) with { bnd(i)=fi.resonbp(230*pow(1.48,i),6,1):fol(0.003,0.02):*((os.pulsetrain({Pitch 110 50 400 Hz},0.1)):fi.resonbp(min(15000,230*pow(1.48,i)),6,1)); };
+# vo_choirize | Eight Cousins | Choir maker | One singer in, a family out.
+process = _,_ :> *(0.5) <: *(1-m),*(1-m),par(k,2,(par(i,4,dl(0.012+0.007*i+0.003*k+0.0035*{Unruly 0.6 0 1}*no.lfnoiseN(2,0.9+0.31*i+0.17*k)) ) :> *(0.6*m))) :> _,_ with { m={Choir 0.6 0 1}; };
+# vo_throwecho | Last Word | Vocal throw | Echoes only what's louder than the line you set.
+process = two(_ <: _,(_ <: _,(fol(0.004,0.09):\(e).(e>{Louder than 0.25 0.02 0.9}):si.smooth(0.997)) : * : echo({Time 0.375 0.06 1.2 s},{Repeats 0.55 0 0.95},fi.bandpass(1,300,3500)):*({Throw 0.8 0 1.5})) :> _);
+# vo_radio2 | News at Ten | Broadcast voice | Deep, dense and trustworthy, whatever you say.
+process = two(fi.highpass(2,70) : bump({Chest 5 0 12 dB},120,90) : bump(-3,420,300) : fi.highshelf(1,{Crisp 5 0 12 dB},5500) <: _,(fol(0.004,0.15):ba.linear2db:\(e).(max(0,e+{Hold 28 6 50 dB})*-0.7):lin) : * : *(2.4));
+# vo_gender | Taller Shorter | Voice size | Bigger or smaller body, with the tune left where it was.
+process = two(_ <: _,(shiftq({Size 4 -10 10 st}):shiftq(0-{Size})) : *(1-{Amount 0.9 0 1}),*({Amount}) :> _);
+# vo_lofiverse | Voice Memo | Phone recording | Recorded on a phone in a car, on purpose.
+process = two(fi.bandpass(2,220,{Top 5500 2000 9000 Hz}) <: _,(fol(0.01,0.3):\(e).(min(6,{Auto level 0.25 0.05 0.6}/(0.02+e)))) : * : crush(9) : fi.lowpass(2,7000) <: _,(dl(0.0041)*{Car 0.35 0 1}),(dl(0.0067)*-0.6*{Car}) :> *(0.8));
+# vo_air | Expensive Air | Vocal exciter | Makes new top end instead of turning up the old one.
+process = two(_ <: _,(fi.highpass(2,{From 3500 1500 9000 Hz}):*(lin({Heat 18 0 40 dB})):(\(x).(ma.tanh(x+0.3*x*x))):fi.highpass(2,6000):*({Air 0.16 0 0.8})) :> _);
+# vo_stutterv | Uh Uh Uh | Vocal stutter | Repeats the start of a word like a sampler key held down.
+process = two((\(x,y).(ba.if(t,y,x)))~dl({Slice 0.09 0.02 0.4 s})) with { t=os.lf_sawpos(1/{Every 1 0.25 4 s})>1-{Part 0.35 0 1}; };
+@section dance
+# da_filterhouse | French Window | House filter | A looped disco record behind a slowly opening filter.
+process = two(ve.moog_vcf_2bn({Squelch 0.6 0 0.92},{Cutoff 700 90 12000 Hz}*pow(4,{Sweep 0.5 0 1}*sn({Speed 0.12 0.02 4 Hz})))) : comp(-22,4,0.004,0.12) : *(1.7),*(1.7);
+# da_pump2 | Big Room Breath | Sidechain shaper | Draw the dip yourself: how deep, how long, how late.
+process = two(*(1-{Depth 0.85 0 1}*(p<{Hold 0.12 0 0.6})-{Depth}*(p>={Hold})*max(0,1-(p-{Hold})/{Recover 0.4 0.05 0.9}):max(0):si.smooth(0.98))) with { p=os.lf_sawpos({Beats 2.1 0.5 6 Hz}); };
+# da_riser | Going Up | Riser | Noise and pitch that climb while you hold Build.
+process = _,_ : two(_ <: _*(1-0.5*b),(shift(12*b):*(b)),(echo(0.06+0.2*(1-b),0.9*b,hp1(400)):*(b)) :> fi.highpass(2,30+1500*b*b)) : par(k,2,nz((no.multinoise(2):ba.selectn(2,k)):fi.resonbp(300+9000*b*b,3,1)*b*b*{Noise 0.4 0 1})) with { b={Build 0.4 0 1}:si.smooth(0.9995); };
+# da_trance | Sixteen Gates | Trance gate | Sixteenth notes with a hole where you want one.
+process = two(*(1-{Depth 1 0 1}*(1-(((s%{Skip 3 2 8 #})<({Skip}-1))*(ma.frac(q)<{Length 0.6 0.1 1}):si.smooth(0.992))))) with { q=os.lf_sawpos({Bars 0.5 0.1 2 Hz})*16; s=int(q); };
+# da_talkfilter | Yes Sir | Vowel filter | Aah to ooh in time with the track.
+process = two(_ <: fi.resonbp(300+550*v,7,1),fi.resonbp(870+900*(1-v),9,0.8),fi.resonbp(2300+350*v,10,0.5) :> *(1.6)) with { v=u(sn({Speed 1 0.05 8 Hz}))*{Range 1 0 1}; };
+# da_growlizer | Wub Factory | Bass mangler | Drive, vowels and a wobble in one swing.
+process = two(*(lin({Drive 20 0 40 dB})) : ma.tanh <: fi.resonlp(150*pow(24,w),4,1),(fi.resonbp(500+1400*w,8,1)*{Throat 0.8 0 2}) :> ma.tanh : *(0.6)) with { w=u(ba.selectn(3,{Wave: Sine*|Saw|Square},sn(r),1-2*os.lf_sawpos(r),os.lf_squarewave(r)))*{Wobble 0.9 0 1}:si.smooth(0.998); r={Speed 3 0.2 16 Hz}; };
+# da_acidbox | Resin | Acid filter | The squeaky filter without the synth, following your level.
+process = two(_ <: _,(fol(0.002,{Decay 0.18 0.02 1.5 s}):*({Bite 3 0 12}):min(1)) : \(x,e).(x*2:ve.diodeLadder(0.15+{Cutoff 0.25 0 0.6}+0.35*e:min(0.92),{Squeak 11 0.7 18})) : ma.tanh);
+# da_stab | Warehouse Stab | Chord maker | Turns single hits into rave chords.
+process = two(_ <: *(0.6),(shift(3)*{Minor 0.6 0 1}),(shift(7)*{Fifth 0.7 0 1}),(shift(10)*{Seventh 0.4 0 1}) :> *(0.7) : *(lin({Rave 8 0 30 dB})) : ma.tanh : crush(10));
+# da_dubsiren | Yard Siren | Dub siren | Whoops over your track. Turn Siren up when it's time.
+process = _,_ <: _,_,((abs,abs:>_):fol(0.01,0.6):*(20):min(1):*(s):echo(0.31,0.6,lp1(1800)) <: _,_) :> _,_ with { s=os.square({Pitch 620 150 2000 Hz}*(1+0.5*os.lf_sawpos({Speed 3 0.3 12 Hz})))*0.25*{Siren 0.3 0 1}; };
+# da_tapestopper | Power Cut | Tape stop | Somebody pulls the plug. Turn Stop up, then back.
+process = two(dll(st*1.2+0.004*st*sn(1.3))) with { st={Stop 0.3 0 1}:si.smooth(ba.tau2pole({Slow down 0.5 0.05 2 s})); };
+@section hiphop
+# hh_vinylsamp | Dug from Crates | Sample ager | Sounds like you found it in a basement: EQ, crackle, pitch wobble.
+process = two(dl(0.01+0.004*{Warp 0.4 0 1}*sn(0.55)) : hp1(60) : lp1({Dull 7000 1800 14000 Hz}) : di(0.6) : *(1.2) : nz(no.sparse_noise(9)*{Crackle 0.35 0 1}*0.5+no.pink_noise*{Crackle}*0.02));
+# hh_808ize | Trunk Rattle | Bass extender | Finds the low note, makes it longer and hangs a rattle on it.
+process = _,_ <: _,_,(+:*(0.5):fi.lowpass(3,{Below 110 50 220 Hz}):(+~(dl(1/{Tuned 48 30 90 Hz}):lp1(400):*({Longer 0.6 0 0.93}))):*({Boom 0.6 0 1.5}) <: _,(\(x).((abs(x)>0.25)*no.noise):fi.resonbp(900,3,1):*({Rattle 0.3 0 1})) :> ma.tanh <: _,_) :> _,_;
+# hh_chop | Pad Fingers | Chopper | Cuts the sound in pads and plays them back in a pattern.
+process = two(dll(L*ba.selectn(8,s,0,{Pad 2 1 0 7 #},{Pad 3 0 0 7 #},{Pad 4 3 0 7 #},0,{Pad 6 2 0 7 #},{Pad 7 5 0 7 #},{Pad 8 1 0 7 #})):*(min(1,40*min(p,1-p)))) with { L={Pad length 0.18 0.05 0.6 s}; c=os.lf_sawpos(1/(8*L))*8; s=int(c); p=ma.frac(c); };
+# hh_knock | Door Knock | Drum enhancer | More punch at the front, more weight at the bottom, clipped at the top.
+process = two(_ <: _,(_ <: _,(_ <: fol(0.0005,0.03),fol(0.015,0.05) : - : max(0) : *({Punch 3 0 8})) : *) :> bump({Weight 5 0 12 dB},75,60) : *(lin({Clip 4 0 18 dB})) : cl : *(0.85));
+# hh_screwed | Slow Honey | Slowed down | Down in pitch and thick as syrup, with a second copy lagging.
+process = two(shift({Down -4 -12 0 st}) <: _,(dl({Lag 0.05 0 0.3 s})*{Double 0.35 0 1}) :> lp1({Syrup 5000 1200 14000 Hz}) : di(0.5));
+# hh_radioedit | Clean Version | Reverse censor | Flips the loud words backwards.
+process = two(_ <: dl(0.0),(_ <: par(i,2,dll(0.3*p(i))*sin(ma.PI*p(i))) :> _),(fol(0.002,0.12):\(e).(e>{Louder than 0.35 0.02 1}):si.smooth(0.995)) : \(d,r,g).(d*(1-g)+r*g)) with { p(i)=ma.frac(os.lf_sawpos(1/0.15)+i/2); };
+# hh_mpcswing | Twelve Bits of Swing | Sampler colour | A sampler's converters, its filter and its hiss, all in one.
+process = two(*(lin({Input 6 0 24 dB})) : di(0.4) : ba.sAndH(os.lf_imptrain({Rate 31000 8000 40000 Hz})>0.5) : crush(12) : fi.lowpass(3,{Filter 9500 2000 16000 Hz}) : bump({Thump 3 0 9 dB},100,80));
+@section mixing
+# mx_glue | Wet Cement | Bus compressor | Slow in, automatic out. Makes parts stand closer together.
+process = _,_ <: _,_,(abs,abs:max:(_<:si.onePoleSwitching({Attack 0.02 0.001 0.1 s},0.09),si.onePoleSwitching(0.08,0.7):max):ba.linear2db:\(e).(max(0,e+{Threshold 22 0 45 dB})*(1/{Ratio 3 1.2 10}-1)):lin:*(lin({Makeup 3 0 15 dB}))) : \(x,y,g).(x*g,y*g);
+# mx_bassfocus | Centre of Gravity | Low-end focus | Mono below the line, tightened, with a touch of harmonics for small speakers.
+process = _,_ : fi.crossover2LR4(f),fi.crossover2LR4(f) : (\(a,b,c,d).(l(a+c)+b,l(a+c)+d)) with { f={Line 130 60 300 Hz}; l(x)=x*0.5*{Weight 1 0 2}+(ma.tanh(x*4)-x*2:fi.highpass(1,f))*0.18*{Small speakers 0.8 0 3}; };
+# mx_dimension | Third Wall | Depth | Moves things away from you without making them quieter.
+process = _,_ : two(lp1(16000*(1-{Away 0.6 0 1}*0.75)) <: _*(1-0.5*{Away}),(par(i,5,de.fdelay(8192,ma.SR*(0.0067+0.0053*i+0.0019*i*i))*pow(0.75,i)) :> *(0.45*{Away}*{Walls 1 0 2})) :> _);
+# mx_harmonicbal | Even Hand | Spectral leveller | Six bands that slowly pull towards an even mix.
+process = two(_ <: par(i,6,(fi.resonbp(80*pow(2.6,i),1,1) <: _,(fol(0.05,0.8):\(e).(pow(({Aim 0.09 0.02 0.3}+0.01)/(e*(1+i*0.5)+0.01),{Pull 0.6 0 1}):min(4))) : *)) :> *(0.9));
+# mx_sideshape | Edge Lighting | Side EQ | Tone controls for the sides only.
+process = _,_ <: (+:*(0.5)),(-:*(0.5):fi.highpass(2,{Side low cut 160 30 600 Hz}):bump({Side middle 3 -12 12 dB},1800,1500):fi.highshelf(1,{Side top 5 -12 12 dB},7000)) <: +,-;
+# mx_unmask | Make Room | Unmasker | Lets go of the mud, only when there's too much of it.
+process = two(_ <: _,(fi.resonbp({Mud 320 120 900 Hz},1.1,1) <: _,(fol(0.01,0.12):\(e).(min(1,e*{Sensitivity 8 0 30}))) : * : *(-1*{Clear 0.75 0 1})) :> _);
+# mx_monoverb | Room Behind Glass | Mid-side reverb | Reverb only on the sides, so the middle stays dry.
+process = _,_ <: _,_,((_,_:>_<:_,_):fdn(8,{Decay 1.6 0.2 6 s},1,{Tone 5000 900 12000 Hz}):-:*({Level 0.35 0 1}) <: _,*(-1)) :> _,_;
+# mx_vintageeq | Rounded Shoulder | Colour EQ | Broad curves with a little valve after each.
+process = two(fi.lowshelf(1,{Bottom 4 -12 12 dB},110):tb(0.05):bump({Body -2 -12 12 dB},500,600):tb(0.05):bump({Bite 2 -12 12 dB},3000,3000):tb(0.05):fi.highshelf(1,{Top 3 -12 12 dB},9000));
+# mx_transbands | Four Hammers | Multiband transients | Attack for each part of the spectrum.
+process = two(fi.crossover3LR4(200,2800) : t({Low hit 1.5 -1 4}),t({Middle hit 0.5 -1 4}),t({High hit 1 -1 4}) :> _) with { t(a)=_ <: _,(_ <: fol(0.0005,0.04),fol(0.012,0.06) : \(f,s).(max(0,min(4,1+a*(f-s)/(s+0.005))))) : *; };
+@section lab
+# lb_chaos | Butterfly Mill | Chaotic filter | A filter steered by weather equations. It never repeats.
+process = two(fi.resonbp(200*pow(20,max(0,min(1,0.5+x*{Reach 0.5 0 1}))),{Focus 4 0.8 14},1)*2) with { x=no.lfnoiseN(3,{Pace 1.5 0.1 12 Hz}); };
+# lb_resfb | Room Tuning Itself | Feedback lab | Feeds back through a limiter and finds its own notes.
+process = two((+:fol2)~(dl({Size 0.012 0.0005 0.2 s}):fi.resonbp({Note 420 60 4000 Hz},{Focus 3 0.5 12},1):*({Feedback 1.6 0 2.5}))) with { fol2(x)=ma.tanh(x*0.9); };
+# lb_pmod | Bent Ruler | Phase bender | Moves the sound's timing with a tone. Bells, clangs, sidebands.
+process = two(dl(0.002+0.0018*{Bend 0.4 0 1}*sn({Tone 180 5 2500 Hz})));
+# lb_ampq | Coin Sorter | Level sorter | Sorts loudness into a few steps, so everything lands on one.
+process = two(_ <: _,fol(0.002,{Settle 0.05 0.005 0.6 s}) : \(x,e).(x*(floor(e*{Steps 5 1 16}*2+0.5)/({Steps}*2)+0.02)/(e+0.02)));
+# lb_polymetre | Three Against Four | Polyrhythm gate | Left counts three, right counts four.
+process = _,_ : *(g({Left 3 1 9 #})),*(g({Right 4 1 9 #})) with { g(n)=1-{Depth 0.9 0 1}*(1-pow(1-ma.frac(os.lf_sawpos({Bar 0.5 0.1 3 Hz})*n),{Shape 1.5 0.2 6})):si.smooth(0.98); };
+# lb_wavelets | Sieve | Band shuffler | Sends odd bands left and even bands right, and moves them about.
+process = _,_ :> *(0.5) <: par(i,10,fi.resonbp(100*pow(1.65,i),2,1)*(1+0.4*snp({Shuffle 0.3 0.02 6 Hz},i))) : par(i,5,(_,_)) : ro.interleave(2,5) : (par(i,5,_):>*(1.4)),(par(i,5,_):>*(1.4)) : (\(a,b).(a+b*(1-w),b+a*(1-w))) with { w={Apart 0.9 0 1}; };
+# lb_ringsum | Octaves of Nothing | Sideband stack | Four shifters in a row, each adding its own ghost.
+process = two(_ <: _*0.6,(seq(i,3,(_ <: _*0.5,ssb({Step 55 1 400 Hz}*(i+1)) :> _))*{Ghosts 0.7 0 1}) :> _);
+# lb_decimflow | Melting Clock | Rate melter | The sample rate runs down and up like a wound toy.
+process = two(ba.sAndH(os.lf_imptrain({Rate 9000 500 24000 Hz}*pow({Range 6 1 20},sn({Speed 0.4 0.02 8 Hz})):min(40000))>0.5) : fi.lowpass(1,12000));
+# lb_gravity | Heavy Air | Bouncing delay | Echoes that bounce faster and faster, like a dropped ball.
+process = _,_ <: _,_,(+:*(0.5) <: par(k,2,par(i,5,dll({Height 0.9 0.1 2.5 s}*(1-pow({Bounce 0.68 0.3 0.92},2*i+k+1))/(1-{Bounce})*(1-{Bounce}))*pow(0.86,2*i+k)) :> *({Level 0.6 0 1}))) :> _,_;
+# lb_reso3 | Triangle Inequality | Triple resonator | Three peaks that push each other around.
+process = two(_ <: fi.resonbp(f(0),q,1),fi.resonbp(f(1),q,1),fi.resonbp(f(2),q,1) :> *(1.5)) with { q={Focus 9 1 40}; f(i)={Centre 700 100 4000 Hz}*pow(2,{Push 1 0 2}*snp({Speed 0.35 0.02 8 Hz}*(1+i*0.33),i*2.1)); };
