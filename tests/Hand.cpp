@@ -80,6 +80,10 @@ struct Hand::Native
         find (test, "XTestFakeMotionEvent", motion);    find (test, "XTestFakeButtonEvent", button);    find (test, "XTestFakeKeyEvent", key);
         if (openDisplay != nullptr && motion != nullptr && button != nullptr && key != nullptr)
             display = openDisplay (nullptr);
+        // As every JUCE app does: asking about a window that has just closed is no reason to stop.
+        int (*(*setErrorHandler) (int (*) (void*, void*))) (void*, void*) = nullptr;
+        if (find (x11, "XSetErrorHandler", setErrorHandler); setErrorHandler != nullptr)
+            setErrorHandler ([] (void*, void*) { return 0; });
         ok = display != nullptr;
     }
     ~Native()

@@ -519,6 +519,17 @@ public:
     void reset()
     {
         auto& view = rig.view();
+        // Menus and dialogs close by themselves in a program that isn't in front, and the news of being in front can get lost.
+        for (int i = 0; i < 20 && ! juce::Process::isForegroundProcess(); ++i)
+        {
+            if (i % 5 == 0)
+                rig.say ("    (Root isn't in front, so it's called there)");
+            juce::Process::makeForegroundProcess();
+            if (i > 0)
+                rig.hand.click (view.localPointToGlobal (juce::Point<int> (view.getWidth() / 3, 14)));
+            view.getTopLevelComponent()->toFront (true);
+            Hand::wait (100);
+        }
         for (int i = 0; i < 4 && ! menus().empty(); ++i)
         {
             juce::PopupMenu::dismissAllActiveMenus();
@@ -877,6 +888,8 @@ private:
                 rig.hand.doubleClick (*at);
             else
                 rig.hand.click (*at);
+            for (int i = 0; i < 25 && safe != nullptr && ! label->isBeingEdited(); ++i)
+                Hand::wait (20);
             if (rig.expect (safe != nullptr && label->isBeingEdited(), screen + ": doesn't open for typing: " + what))
             {
                 rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);

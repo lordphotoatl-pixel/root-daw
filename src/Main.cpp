@@ -67,17 +67,18 @@ public:
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
         // "--program=kiln" opens in Kiln, and so for root, echo and stomp. A song can come after it.
-        auto path = commandLine.trim();
         static const juce::String program ("--program=");
-        if (path.startsWithIgnoreCase (program))
+        juce::StringArray rest;
+        for (const auto& word : juce::StringArray::fromTokens (commandLine, true))
         {
-            const auto name = path.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf (" ", false, false).unquoted();
-            path = path.fromFirstOccurrenceOf (" ", false, false).trim();
+            const auto plain = word.unquoted();
+            if (! plain.startsWithIgnoreCase (program))
+                rest.add (plain);
             for (const auto app : { App::root, App::kiln, App::echo, App::stomp })
-                if (name.equalsIgnoreCase (lookOf (app).name))
+                if (plain.equalsIgnoreCase (program + lookOf (app).name))
                     window->view->startIn (app);
         }
-        path = path.unquoted();
+        const auto path = rest.joinIntoString (" ").trim();
         if (path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root"))
             window->view->openProject (juce::File (path));
     }
