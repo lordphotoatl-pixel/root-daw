@@ -34,6 +34,8 @@ foreach ($mode in @(4)) {
     if ($said -match '(?m)^done') { Start-Sleep 2; break }
     if ($daw.HasExited) { break }
   }
+  # The ear may have heard enough before REAPER's script gets to taking the plugin off.
+  for ($i = 0; $i -lt 25 -and -not $daw.HasExited -and $said -notmatch '(?m)^done'; ++$i) { Start-Sleep 1; $said = Get-Content $env:SOUL_RESULT -Raw -ErrorAction SilentlyContinue }
   $crashed = $daw.HasExited
   if (-not $pictured) {
     $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
