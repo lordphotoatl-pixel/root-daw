@@ -2,6 +2,8 @@
 import { h, draw, icon } from './dom.js';
 import { Api } from '../api.js';
 import { World } from '../world/world.js';
+import { Tabletop } from '../world/tabletop.js';
+import { seatedAt, touchOf, hearTable } from './seated.js';
 import { clouds } from '../world/textures.js';
 import { pages, worldPage } from './pages.js';
 import { inspector } from './inspector.js';
@@ -48,7 +50,7 @@ export class App {
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
     addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });
     addEventListener('resize', () => { document.body.classList.toggle('floating', this.kind === 'browser' && innerWidth > 1150 && innerHeight > 640); this.change(); });
-    document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden || !!this.ui.games; });
+    document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden || (!!this.ui.games && !this.tabletop); });
     addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) this.upload([...e.dataTransfer.files]); });
     if (this.kind === 'browser') addEventListener('beforeunload', e => { if (this.state?.record.on) e.preventDefault(); });
     this.change();
@@ -113,7 +115,7 @@ export class App {
         // Drawing that slowly would make the sound stutter too. Whoever picks 3D again gets it.
         onSlow: () => { if (this.ui.insists) return; this.ui.insists = true; this.toast('3D is too much for this computer, so here’s the plan view.'); this.setView('plan'); } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world);
+      this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   setView(view) { if (view === this.ui.view && this.world) return; this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; this.change(); }
@@ -122,6 +124,12 @@ export class App {
   /** Asks the server for something in a game. */
   play(what, more = {}) { return this.run('play', { ...more, do: what }); }
   openGames(game) { this.ui.games = true; this.play('list'); if (game && this.state.games?.table?.game !== game) this.play('sit', { game }); this.change(); }
+  /** Sits down at the 3D table when there's one to sit at, and gets up again. */
+  seatTable(here) {
+    const on = here && seatedAt(this) ? this.state.games.table : null, was = this.tabletop; if (was && (was.gone || was.world !== this.world || was.of !== on?.id)) { was.dispose(); this.tabletop = null; }
+    if (!on || this.tabletop) return;
+    try { this.tabletop = new Tabletop(this.world, on.game, on.view, this.state.me.id, touchOf(this)); this.tabletop.of = on.id; } catch (error) { console.warn(error); this.ui.flatTables = true; this.toast('This computer can’t draw the 3D table, so here it is from above.'); this.change(); }
+  }
   through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
   startEditing() { if (!this.world) return; this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
@@ -152,11 +160,12 @@ export class App {
     if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, welcome(this)), ui.sheet && sheets(this)); }
     const page = (NAV.find(n => n[0] === ui.page)?.[2] ?? 0) > (this.room ? this.rank >= 1 ? 2 : 1 : 0) ? 'home' : ui.page;
     const inWorld = page === 'world', right = ui.right && (inWorld || page === 'files' || !!this.room);
-    if (this.world) { this.world.paused = document.hidden || !inWorld || !!ui.games; if (this.world.paused) this.world.report?.(); }
-    return draw(this.root, h('div', { class: `window ${ui.left ? '' : 'no-left'} ${right ? '' : 'no-right'} ${ui.panel ? 'panel-open' : ''}`, key: 'in' },
+    if (this.world) { this.seatTable(inWorld); this.world.paused = document.hidden || !inWorld || (!!ui.games && !this.tabletop); if (this.world.paused) this.world.report?.(); }
+    const drawn = draw(this.root, h('div', { class: `window ${ui.left ? '' : 'no-left'} ${right ? '' : 'no-right'} ${ui.panel ? 'panel-open' : ''}`, key: 'in' },
       this.titleBar(), this.head(), h('nav', { class: 'left', 'aria-label': 'Soul' }, this.nav(page), this.tree()),
       h('main', { class: 'middle' }, h('div', { key: 'world', style: inWorld ? 'display:contents' : 'display:none' }, this.room && worldPage(this)), !inWorld && h('div', { key: page, style: 'display:contents' }, pages[page](this))),
       h('aside', { class: 'right', 'aria-label': 'Details' }, right && inspector(this, page))), ui.sheet && sheets(this));
+    hearTable(this); return drawn;
   }
   titleBar() {
     const { ui } = this, win = what => () => this.core.bridge?.say({ t: 'window', what });

@@ -153,6 +153,7 @@ export class World {
     on(window, 'keydown', e => {
       if (this.paused || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
       if (this.sport?.active) return;      // the game has the keys
+      if (this.table) return this.table.key(e);
       const key = e.code;
       if (/^(Key[WASD]|Arrow|Shift)/.test(key)) { this.keys.add(key); this.path = null; if (key.startsWith('Arrow')) e.preventDefault(); }
       if (key === 'KeyC') this.first = !this.first;
@@ -162,8 +163,9 @@ export class World {
     });
     on(window, 'keyup', e => this.keys.delete(e.code));
     on(window, 'blur', () => this.keys.clear());
-    on(c, 'pointerdown', e => { if (this.sport?.active) { e.preventDefault(); c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); this.sport.pointer(e, true); return; } c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); down.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (this.editing && e.button === 0) this.grab(e); });
+    on(c, 'pointerdown', e => { if (this.table) { c.setPointerCapture(e.pointerId); return this.table.pointer(e, 'down'); } if (this.sport?.active) { e.preventDefault(); c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); this.sport.pointer(e, true); return; } c.setPointerCapture(e.pointerId); c.focus({ preventScroll: true }); down.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (this.editing && e.button === 0) this.grab(e); });
     on(c, 'pointermove', e => {
+      if (this.table) return this.table.pointer(e, 'move');
       const from = down.get(e.pointerId);
       if (!from) return;
       const dx = e.clientX - from[0], dy = e.clientY - from[1];
@@ -174,9 +176,9 @@ export class World {
       this.yaw -= dx * 0.0052; this.pitch = Math.max(this.editing ? 0.35 : -0.5, Math.min(this.editing ? 1.5 : 0.95, this.pitch + dy * 0.004));
       return undefined;
     });
-    on(c, 'pointerup', e => { if (this.sport?.active && !down.has(e.pointerId)) { this.sport.pointer(e, false); return; } if (!down.has(e.pointerId)) return; down.delete(e.pointerId); if (this.held) { this.held = null; this.calls.onItem?.(this.editing.chosen, this.layout.items[this.editing.chosen]); return; } if (moved < 6 && e.button === 0) this.click(e); });
-    on(c, 'pointercancel', e => { if (this.sport?.active) this.sport.pointer(e, false); down.delete(e.pointerId); this.held = null; });
-    on(c, 'wheel', e => { e.preventDefault(); this.zoom = Math.max(0.9, Math.min(this.editing ? 16 : 5.5, this.zoom * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
+    on(c, 'pointerup', e => { if (this.table) return this.table.pointer(e, 'up'); if (this.sport?.active && !down.has(e.pointerId)) { this.sport.pointer(e, false); return; } if (!down.has(e.pointerId)) return; down.delete(e.pointerId); if (this.held) { this.held = null; this.calls.onItem?.(this.editing.chosen, this.layout.items[this.editing.chosen]); return; } if (moved < 6 && e.button === 0) this.click(e); });
+    on(c, 'pointercancel', e => { if (this.table) return this.table.pointer(e, 'cancel'); if (this.sport?.active) this.sport.pointer(e, false); down.delete(e.pointerId); this.held = null; });
+    on(c, 'wheel', e => { e.preventDefault(); if (this.table) return this.table.nearer(Math.sign(e.deltaY)); this.zoom = Math.max(0.9, Math.min(this.editing ? 16 : 5.5, this.zoom * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
     on(c, 'contextmenu', e => e.preventDefault());
     on(c, 'webglcontextlost', e => { e.preventDefault(); if (!this.off.signal.aborted) this.calls.onLost?.(); });
   }
@@ -331,6 +333,7 @@ export class World {
     this.drawn = now;
     if (!this.fit()) return;
     if (this.sport?.busy) { this.sport.step(dt); if (!this.flat && this.sport?.busy) this.sport.look(this.camera, dt); this.far = 3; }
+    else if (this.table) this.table.step(dt);
     else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); if (!this.flat) this.look(dt); }
     this.mark.material.opacity *= 0.94;
     const t = now / 1000;
@@ -340,7 +343,7 @@ export class World {
       else { const e = 1 - Math.exp(-dt * 9); p.x += (p.tx - p.x) * e; p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; p.a += turnTo(p.a, p.ta) * e; }
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
-      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy) || this.far < 0.55))) && !this.sport?.hides(id, p);
+      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy) || this.far < 0.55))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
       p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0;
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.update(dt, distance);
@@ -364,6 +367,10 @@ export class World {
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
     this.judged ??= now;
   }
-  dispose() { cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  /** Sitting down at a table: it has the keys, the mouse and the camera until it's given null. */
+  seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera) { this.camera.fov = 58; this.camera.updateProjectionMatrix(); } this.far = 3; this.wasFirst = false; }
+  /** Something new is in the room: the graphics card gets it ready before it's drawn. */
+  prepare() { this.warm = this.warming = null; }
+  dispose() { this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const turnTo = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };

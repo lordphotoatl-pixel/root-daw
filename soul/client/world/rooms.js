@@ -43,11 +43,12 @@ export class Room {
     this.items.push(one);
     return one;
   }
-  /** Joins everything that stands still into as few pieces as there are surfaces. */
-  settle() {
+  /** Joins everything that stands still into as few pieces as there are surfaces. Tables somebody can sit at stay apart, so they can be cleared. */
+  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
+  join(root) {
     this.group.updateMatrixWorld(true);
-    const inverse = this.group.matrixWorld.clone().invert(), sets = new Map(), gone = [];
-    this.group.traverse(o => {
+    const inverse = root.matrixWorld.clone().invert(), sets = new Map(), gone = [], whole = new THREE.Group();
+    root.traverse(o => {
       if (!o.isMesh || o.userData.screen || o.userData.apart || o.isInstancedMesh) return;
       const key = o.material.uuid + (o.castShadow ? 1 : 0) + o.renderOrder;
       if (!sets.has(key)) sets.set(key, { material: o.material, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, parts: [] });
@@ -56,9 +57,9 @@ export class Room {
       sets.get(key).parts.push(g); gone.push(o);
     });
     for (const o of gone) { o.removeFromParent(); o.geometry.dispose(); }
-    this.whole = new THREE.Group();
-    for (const { material, cast, receive, order, parts } of sets.values()) { const mesh = new THREE.Mesh(mergeAll(parts), material); mesh.castShadow = cast; mesh.receiveShadow = receive; mesh.renderOrder = order; this.whole.add(mesh); parts.forEach(p => p.dispose()); }
-    this.group.add(this.whole);
+    for (const { material, cast, receive, order, parts } of sets.values()) { const mesh = new THREE.Mesh(mergeAll(parts), material); mesh.castShadow = cast; mesh.receiveShadow = receive; mesh.renderOrder = order; whole.add(mesh); parts.forEach(p => p.dispose()); }
+    root.add(whole);
+    return whole;
   }
   dispose() { this.group.removeFromParent(); this.group.traverse(o => { o.geometry?.dispose(); if (o.isLight) o.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
   zoneAt(x, z) { return this.zones.find(({ box }) => x > box[0] && x < box[2] && z > box[1] && z < box[3])?.name ?? 'main'; }

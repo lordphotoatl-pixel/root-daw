@@ -1,4 +1,4 @@
-// A DAW's sound goes from one page to another while both play football. The DAW is the stand-in from companion.mjs, not a real one.
+// A DAW's sound goes from one page to another while both play football, and while they sit at a card table. The DAW is the stand-in from companion.mjs, not a real one.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -35,4 +35,15 @@ for (const solid of [false, true]) test(`DAW sound has no gaps while both people
   // Without a graphics card, opening anything in 3D holds the page up, the room as much as the pitch. So that is only written down here, not judged.
   if (!solid) assert.equal(gapsBefore, 0, 'gaps while the game opened'); assert.equal(during.quiet, 0); assert.ok(await b.run(() => soul.app.live.frames.length > 2)); assert.deepEqual([...a.problems, ...b.problems], []);
   await a.click('Get up'); await b.click('Get up'); await a.run(() => soul.core.do('stopMusic'));
+});
+
+test('DAW sound has no gaps while both people play spades, one of them at the 3D table with its sounds on', async () => {
+  await a.run(async () => { soul.app.ui.insists = true; await soul.core.do('settings', { quality: 'low' }); soul.app.setView('world'); }); await a.until('the room in 3D', () => !!soul.app.world?.warm && soul.app.world.warm === soul.app.world.room);
+  await a.run(() => { soul.app.openGames(); return soul.app.play('sit', { game: 'spades', fresh: true }).then(() => 1); }); await a.until('the 3D table', () => !!soul.app.tabletop && soul.app.tabletop.sitters.size > 0); const id = await a.run(() => soul.core.state.games.table.id); await b.run(t => { soul.app.openGames(); return soul.app.play('sit', { game: 'spades', table: t }).then(() => 1); }, id);
+  for (const p of [a, b]) await p.run(() => soul.app.play('act', { move: 'ready' }).then(() => 1)); await a.until('cards', () => soul.core.state.games.table.view.phase === 'on'); await a.until('everybody', () => soul.app.tabletop.sitters.size === 4 && !soul.app.tabletop.queue.length); await wait(4000);
+  app.play(30); await a.run(async () => { await soul.core.do('settings', { musicQuality: 'full' }); await soul.core.do('sendDaw', { source: 1 }); }); await b.until('the song', () => Object.values(soul.app.levels).some(l => l.music > 0.02)); await wait(1500);
+  // Both play whatever they may, as fast as the table lets them, so there's a hand moving and a card landing nearly all the time.
+  for (const p of [a, b]) await p.run(() => { window.noises = 0; const t = soul.app.tabletop; if (t) { const was = t.noise; t.noise = function (...x) { ++window.noises; return was.apply(this, x); }; } window.playing = setInterval(() => { const v = soul.core.state.games.table?.view; if (v?.phase !== 'on' || v.turn !== v.you) return; soul.app.play('act', v.stage === 'bid' ? { move: 'bid', bid: 3 } : { move: 'card', card: v.may[0] }); }, 400); });
+  const during = await listen(15), sounds = await a.run(() => { clearInterval(window.playing); return window.noises; }); await b.run(() => clearInterval(window.playing)); console.log('  the 3D table:', JSON.stringify(during), 'table sounds:', sounds);
+  assert.ok(sounds > 5, `${sounds} table sounds`); assert.equal(during.gaps, 0); assert.equal(during.quiet, 0); assert.deepEqual([...a.problems, ...b.problems], []);
 });

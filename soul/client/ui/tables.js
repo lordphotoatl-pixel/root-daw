@@ -1,5 +1,7 @@
 // How spades, dominoes, Mixdown and Tonk look. They share one screen for getting ready; the server has the rules, and says here what may be played.
 import { h } from './dom.js';
+import { PIPS, INK, SIGN, MARK } from './faces.js';
+import { lay } from '../world/domino.js';
 import { card, chips, clock, button, act, count } from './games.js';
 
 export const TABLES = {
@@ -38,7 +40,7 @@ const seat = (app, v, i, more, extra = '') => { const s = v.seats[i]; return h('
 const backs = n => h('span', { class: 'backs', key: 'b', 'aria-label': `${n} cards` }, h('i'), n);
 const timer = (app, table) => { const { view: v } = table; return v.turn !== null && v.turn === v.you ? clock(app, table, 45000) : null; };
 /** Your own cards, to press. What can't be played now is dimmed. */
-const own = (app, cards, may, press, picked = [], face = card) => { const seen = {}; return h('div', { class: `hand mine ${cards.length > 9 ? 'many' : ''}`, key: 'mine' }, cards.map(c => { const n = seen[c] = (seen[c] ?? 0) + 1; return h('button', { class: `pick ${may && !may.includes(c) ? 'dim' : ''} ${picked.includes(c) ? 'up' : ''}`, key: `${c}${n}`, 'data-card': c, disabled: !press || may && !may.includes(c), onClick: () => press(c) }, face(c, n)); })); };
+const own = (app, cards, may, press, picked = [], face = card) => { const seen = {}, ok = c => !!press && (!may || may.includes(c)); Object.assign(app.ui.touch, { card: { ok, go: press }, lifted: picked }); return h('div', { class: `hand mine ${cards.length > 9 ? 'many' : ''}`, key: 'mine' }, cards.map(c => { const n = seen[c] = (seen[c] ?? 0) + 1; return h('button', { class: `pick ${may && !may.includes(c) ? 'dim' : ''} ${picked.includes(c) ? 'up' : ''}`, key: `${c}${n}`, 'data-card': c, disabled: !ok(c), onFocus: () => app.tabletop?.pointAt(`card:${c}`), onBlur: () => app.tabletop?.pointAt(null), onClick: () => press(c) }, face(c, n)); })); };
 
 function spades(app, table) {
   const { view: v } = table;
@@ -54,26 +56,8 @@ function spades(app, table) {
       : h('span', { class: 'soft' }, v.summary ? 'Next hand in a moment' : v.winner !== null ? plays(app, v.seats[v.winner], 'takes it', 'take it') : mine ? v.trick.length ? 'Your turn' : v.broken ? 'You lead' : 'You lead. Spades haven’t been played yet.' : `${turn?.name ?? ''} is playing`))];
 }
 
-const PIPS = { 0: [], 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 /** One tile around its middle, `a` on the left (or on top when it stands). Pips lie along the tile, as on a real one. */
 const bone = (a, b, x, y, stands, key, cls = '') => { const dot = (n, cx, cy) => PIPS[n].map(([px, py], i) => h('circle', { key: `${cx}${cy}${i}`, cx: cx + (stands ? px : py) * 0.25, cy: cy + (stands ? py : px) * 0.25, r: 0.095 })); return h('g', { key, class: `bone ${cls}`, transform: `translate(${x} ${y})` }, h('rect', { x: stands ? -0.48 : -0.98, y: stands ? -0.98 : -0.48, width: stands ? 0.96 : 1.96, height: stands ? 1.96 : 0.96, rx: 0.14 }), h('path', { d: stands ? 'M-.34 0H.34' : 'M0 -.34V.34' }), dot(a, stands ? 0 : -0.5, stands ? -0.5 : 0), dot(b, stands ? 0 : 0.5, stands ? 0.5 : 0)); };
-/** Where every tile of the line goes. It starts in the middle and turns back on itself at the sides, one arm downwards and the other upwards. */
-export function lay(line, start, wide = 8) {
-  const out = [], box = [0, 0, 0, 0], put = (t, x, y, stands, flip) => { const w = stands ? 0.5 : 1, hh = stands ? 1 : 0.5; out.push({ a: flip ? t.b : t.a, b: flip ? t.a : t.b, x, y, stands }); box[0] = Math.min(box[0], x - w); box[1] = Math.min(box[1], y - hh); box[2] = Math.max(box[2], x + w); box[3] = Math.max(box[3], y + hh); };
-  if (!line.length) return { tiles: out, box };
-  const s = line[start], double = t => t.a === t.b, half = double(s) ? 0.5 : 1;
-  put(s, 0, 0, double(s), false);
-  for (const way of [1, -1]) {
-    let x = half * way, y = 0, dir = way, down = 0;      // the middle of the edge the next tile touches
-    for (let i = start + way; i >= 0 && i < line.length; i += way) {
-      const t = line[i], near = way > 0 ? t.a : t.b, far = way > 0 ? t.b : t.a, len = double(t) ? 1 : 2;
-      if (!down && Math.abs(x + dir * len) > wide && x * dir > 0) { down = 2; x += dir * 0.5; y -= way * 0.5; }
-      if (down) { y += way; out.push({ a: way > 0 ? near : far, b: way > 0 ? far : near, x, y, stands: true }); box[0] = Math.min(box[0], x - 0.5); box[2] = Math.max(box[2], x + 0.5); box[1] = Math.min(box[1], y - 1); box[3] = Math.max(box[3], y + 1); y += way; if (!--down) { dir = -dir; x += dir * 0.5; y -= way * 0.5; } continue; }
-      put({ a: dir > 0 ? near : far, b: dir > 0 ? far : near }, x + dir * len / 2, y, double(t), false); x += dir * len;
-    }
-  }
-  return { tiles: out, box };
-}
 function dominoes(app, table) {
   const { view: v } = table, { ui } = app;
   if (v.phase !== 'on') return ready(app, table);
@@ -82,17 +66,16 @@ function dominoes(app, table) {
   const { tiles, box } = lay(v.line, Math.min(ui.line.at, Math.max(0, v.line.length - 1))), [x0, y0, x1, y1] = [Math.min(-6, box[0]) - 0.6, Math.min(-2.5, box[1]) - 0.6, Math.max(6, box[2]) + 0.6, Math.max(2.5, box[3]) + 0.6], mine = v.turn !== null && v.turn === v.you, turn = v.seats[v.turn], picked = mine && ui.tile && v.may[ui.tile] ? ui.tile : null;
   const press = t => { const ends = v.may[t]; if (!ends) return; if (ends.length > 1) { ui.tile = picked === t ? null : t; app.change(); } else { ui.tile = null; act(app, 'tile', { tile: t, end: ends[0] }); } }, side = i => v.teams ? i % 2 ? 'Blue pair' : 'Red pair' : who(app, v.seats[i]);
   const l = v.lately, note = l && v.seats[l.seat] && (l.points ? `${plays(app, v.seats[l.seat], 'scores', 'score')} ${l.points}` : l.drew ? `${plays(app, v.seats[l.seat], 'takes a tile', 'take a tile')}` : ''), passed = v.seats.find(s => s.passed), sum = v.summary;
+  Object.assign(ui.touch, { card: { ok: t => mine && !!v.may[t], go: press }, deck: { ok: () => v.draw, go: () => act(app, 'draw') }, lifted: picked ? [picked] : [] });
   return [h('div', { class: 'around', key: 'seats' }, round(v).map(i => seat(app, v, i, [h('p', { key: 's' }, h('b', { class: 'points' }, v.scores[v.teams ? i % 2 : i]), h('span', { class: 'faint' }, ` of ${v.options.target}`)), h('p', { class: 'soft', key: 'l' }, v.seats[i].passed ? 'Passed' : `${v.seats[i].left} ${v.seats[i].left === 1 ? 'tile' : 'tiles'}`)], v.teams ? i % 2 ? 'twos' : 'ones' : ''))),
     h('div', { class: 'felt bones', key: 'felt' }, h('svg', { key: 'line', viewBox: `${x0} ${y0} ${x1 - x0} ${y1 - y0}`, role: 'img', 'aria-label': v.line.length ? `The line, from ${v.line[0].a} to ${v.line.at(-1).b}` : 'No tiles yet' }, tiles.map((t, i) => bone(t.a, t.b, t.x, t.y, t.stands, `${Math.max(t.a, t.b)}${Math.min(t.a, t.b)}`, v.lately?.tile === `${Math.max(t.a, t.b)}${Math.min(t.a, t.b)}` ? 'new' : ''))),
       h('div', { class: 'corner', key: 'pile' }, v.options.rules !== 'block' && h('span', { class: 'soft', key: 'p' }, `${v.pile} to take`), v.sum !== null && h('span', { class: 'soft', key: 'e' }, `Ends add up to ${v.sum}`)),
       sum && h('div', { class: 'summary over', key: 'sum' }, h('p', null, h('b', null, sum.blocked ? 'Nobody can play' : `${plays(app, v.seats[sum.out], 'is out', 'are out')}`)), h('p', { key: 'p' }, sum.side === null ? 'A tie, so nobody scores' : `${side(sum.side)} ${side(sum.side) === 'You' ? 'score' : 'scores'} ${sum.points}`), h('div', { class: 'leftover', key: 'l' }, sum.tiles.map((all, i) => all.length > 0 && h('div', { key: i }, h('span', { class: 'soft cut' }, who(app, v.seats[i])), all.map(t => h('svg', { class: 'tile tiny', key: t, viewBox: '-.55 -1.05 1.1 2.1' }, bone(+t[0], +t[1], 0, 0, true, 't')))))))),
-    timer(app, table), v.tiles && h('div', { class: 'hand mine', key: 'mine' }, v.tiles.map(t => h('button', { class: `pick ${mine && !v.may[t] ? 'dim' : ''} ${picked === t ? 'up' : ''}`, key: t, 'data-card': t, 'aria-label': `${t[0]} and ${t[1]}`, disabled: !mine || !v.may[t], onClick: () => press(t) }, h('svg', { class: 'tile', viewBox: '-.55 -1.05 1.1 2.1' }, bone(+t[0], +t[1], 0, 0, true, 't'))))),
+    timer(app, table), v.tiles && h('div', { class: 'hand mine', key: 'mine' }, v.tiles.map(t => h('button', { class: `pick ${mine && !v.may[t] ? 'dim' : ''} ${picked === t ? 'up' : ''}`, key: t, 'data-card': t, 'aria-label': `${t[0]} and ${t[1]}`, disabled: !mine || !v.may[t], onFocus: () => app.tabletop?.pointAt(`card:${t}`), onBlur: () => app.tabletop?.pointAt(null), onClick: () => press(t) }, h('svg', { class: 'tile', viewBox: '-.55 -1.05 1.1 2.1' }, bone(+t[0], +t[1], 0, 0, true, 't'))))),
     h('div', { class: 'moves', key: 'moves', 'aria-live': 'polite' }, sum ? h('span', { class: 'soft' }, 'Next hand in a moment') : picked ? [h('span', { class: 'soft', key: 'q' }, 'Which end?'), ['left', 'right'].map(end => button(`${end === 'left' ? 'Left' : 'Right'}, on the ${end === 'left' ? v.line[0].a : v.line.at(-1).b}`, () => { ui.tile = null; act(app, 'tile', { tile: picked, end }); }, { main: true, key: end }))]
       : v.draw ? button('Take a tile', () => act(app, 'draw'), { main: true, key: 'draw' }) : h('span', { class: 'soft' }, note && `${note}. `, passed ? `${plays(app, passed, 'passes', 'pass')}.` : mine ? v.must ? 'The highest double starts, and you have it.' : 'Your turn' : turn ? `${turn.name} is playing` : ''))];
 }
 
-const INK = { r: ['#e5485a', 'Red'], a: ['#f0b34a', 'Amber'], g: ['#58d39a', 'Green'], b: ['#5fb0ee', 'Blue'] }, SIGN = { m: 'Mute', b: 'Rewind', l: 'Layer', x: 'Remix', d: 'Drop' };
-const MARK = { m: 'M4 8h3l4-3.500v11L7 12H4zM13.500 8l3.500 4M17 8l-3.500 4', b: 'M10 5v10l-7-5zM17 5v10l-7-5z', l: 'M10 3l7 3.500-7 3.500-7-3.500zM3 10l7 3.500 7-3.500M3 13.500L10 17l7-3.500', d: 'M3 10h1.500M6 6v8M8.500 3v14M11 6.500v7M13.500 4.500v11M16 8v4' };
 /** A Mixdown card: a dark strip off a mixing desk, with its colour as the light on it. */
 const strip = (c, i, small, colour) => {
   const wild = c[0] === 'w', what = c[1], [ink, name] = INK[wild ? colour : c[0]] ?? ['#f2f5f7', ''], number = /\d/.test(what), level = number ? Number(what) : 9;
@@ -105,6 +88,7 @@ function mixdown(app, table) {
   const mine = v.turn !== null && v.turn === v.you, turn = v.seats[v.turn], sum = v.summary, l = v.lately, wild = mine && ui.wild && v.may.includes(ui.wild) ? ui.wild : null, name = i => plays(app, v.seats[i], 'has to', 'have to');
   const press = c => { if (c[0] === 'w') { ui.wild = wild === c ? null : c; app.change(); } else { ui.wild = null; act(app, 'card', { card: c }); } };
   const note = !l || !v.seats[l.seat] ? '' : l.caught !== undefined ? `${plays(app, v.seats[l.seat], 'caught', 'caught')} ${who(app, v.seats[l.caught]).replace('You', 'you')}, who ${v.seats[l.caught]?.id === app.state.me.id ? 'take' : 'takes'} two` : l.took ? plays(app, v.seats[l.seat], `took ${l.took === 1 ? 'a card' : `${l.took} cards`}`, `took ${l.took === 1 ? 'a card' : `${l.took} cards`}`) : l.muted !== undefined ? `${plays(app, v.seats[l.muted], 'is muted', 'are muted')}` : '';
+  ui.touch.deck = { ok: () => mine && !v.drawn, go: () => act(app, 'draw') };
   return [h('div', { class: 'around', key: 'seats' }, round(v).map(i => seat(app, v, i, [h('p', { key: 'c' }, backs(v.seats[i].left), v.seats[i].solo && h('b', { class: 'solo', key: 's' }, 'Solo!')), v.options.target > 0 && h('p', { class: 'soft', key: 'p' }, `${v.scores[i]} of ${v.options.target}`)]))),
     h('div', { class: 'felt desk', key: 'felt', style: `--ink:${INK[v.colour][0]}` }, h('div', { class: 'decks', key: 'm' }, h('button', { class: 'stack', key: 'deck', disabled: !mine || !!v.drawn, 'aria-label': v.owed ? `Take ${v.owed} cards` : 'Take a card', onClick: () => act(app, 'draw') }, h('span', { class: 'strip shut' }, h('b', null, 'S')), h('small', { class: 'soft' }, `${v.deck} left`)), h('div', { class: 'stack', key: 'top' }, strip(v.top, v.top + v.deck, false, v.colour), h('small', { class: 'soft' }, h('i', { class: 'lamp' }), INK[v.colour][1]))),
       h('p', { class: 'soft', key: 'way' }, v.way > 0 ? 'Playing left to right' : 'Playing right to left'), v.owed > 0 && h('p', { class: 'owed', key: 'owed' }, `${v.turn === null ? '' : name(v.turn)} take ${v.owed}${v.options.stack ? ', or pass it on' : ''}`),
@@ -122,6 +106,7 @@ function tonk(app, table) {
   const mine = v.turn !== null && v.turn === v.you, turn = v.seats[v.turn], picked = mine && v.drew ? (ui.picked ?? []).filter(c => v.cards.includes(c)) : [], one = picked.length === 1 ? picked[0] : null, places = one ? v.hits[one] ?? [] : [], l = v.lately, done = () => { ui.picked = []; };
   const press = c => { ui.picked = picked.includes(c) ? picked.filter(o => o !== c) : [...picked, c]; app.change(); }, take = from => { done(); act(app, 'draw', { from }); };
   const note = !l || !v.seats[l.seat] || l.seat === v.you ? '' : l.threw ? `${v.seats[l.seat].name} threw a card. ` : l.drew ? `${v.seats[l.seat].name} took a card from the ${l.drew}. ` : l.spread ? `${v.seats[l.seat].name} put down a spread. ` : `${v.seats[l.seat].name} added a card. `;
+  const free = mine && !v.drew; Object.assign(ui.touch, { deck: { ok: () => free, go: () => take('deck') }, pile: { ok: () => free && !!v.pile, go: () => take('pile') }, down: { ok: i => places.includes(Number(i)), go: i => { done(); act(app, 'hit', { card: one, on: Number(i) }); } } });
   return [h('div', { class: 'around', key: 'seats' }, round(v).map(i => seat(app, v, i, h('p', { key: 'c' }, backs(v.seats[i].left))))),
     h('div', { class: 'felt desk', key: 'felt' }, h('div', { class: 'decks', key: 'm' }, h('button', { class: 'stack', key: 'deck', disabled: !mine || v.drew, 'aria-label': 'Take from the deck', onClick: () => take('deck') }, card('??', 0), h('small', { class: 'soft' }, `Deck, ${v.deck}`)), h('button', { class: 'stack', key: 'pile', disabled: !mine || v.drew || !v.pile, 'aria-label': 'Take from the pile', onClick: () => take('pile') }, v.pile ? card(v.pile, 'p') : h('span', { class: 'playing gap', key: 'none' }), h('small', { class: 'soft' }, 'Pile'))),
       h('div', { class: 'downs', key: 'downs' }, v.down.map((d, i) => h('button', { class: `down ${places.includes(i) ? 'fits' : ''}`, key: i, disabled: !places.includes(i), 'aria-label': places.includes(i) ? 'Add your card here' : 'A spread', onClick: () => { done(); act(app, 'hit', { card: one, on: i }); } }, h('span', { class: 'hand' }, d.cards.map((c, n) => card(c, n, true))), h('small', { class: 'soft cut' }, who(app, v.seats[d.by])))))),
