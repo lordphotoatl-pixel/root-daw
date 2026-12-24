@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Character } from '../characters/character.js';
 import { PARTS } from '../characters/look.js';
 export { lookFor } from '../characters/look.js';
-/** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk. */
+import { work, letGo } from '../sports/moves.js';
+/** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk, 6 to 10 on a machine in the gym. */
 const POSES = ['idle', 'walk', 'sit', 'wave', 'dance', 'desk'], HIPS = 0.5;
 
 export class Avatar {
@@ -11,9 +12,12 @@ export class Avatar {
     this.character = new Character(look); this.group = this.character.group; this.body = this.character.body; this.pose = 0; this.voice = 0; this.sit = 0;
     this.tag = tag(name); this.tag.position.y = 2.02; this.group.add(this.tag);
   }
-  dress(look) { this.character.dress(look); }
+  get look() { return this.character.look; }
+  dress(look) { letGo(this); this.character.dress(look); }
   update(dt, distance) {
     const c = this.character, sitting = this.pose === 2 || this.pose === 5; if (distance > 26) return;
+    if (this.pose >= 6) { work(this, dt, distance); if (this.double) this.double.expression.talk = Math.min(1, this.voice * 5); return; }
+    if (this.double) letGo(this);
     c.change(this.pose ? POSES[this.pose] ?? 'idle' : PARTS.stance[c.look.stance] ?? 'idle'); if (this.pose === 1) c.state.phase += dt * 9.2;
     c.expression.talk += (Math.min(1, this.voice * 5) - c.expression.talk) * (1 - Math.exp(-dt * 18)); c.update(dt, distance);
     // Tall or short, everyone sits on the chair and not in it.
@@ -21,7 +25,7 @@ export class Avatar {
     this.tag.position.y = c.height + 0.2 - this.sit * 0.4;
   }
   rename(name, more) { const y = this.tag.position.y; this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); this.tag = tag(name, more); this.tag.position.y = y; this.group.add(this.tag); }
-  dispose() { this.character.dispose(); this.tag.material.map.dispose(); this.tag.material.dispose(); }
+  dispose() { letGo(this); this.character.dispose(); this.tag.material.map.dispose(); this.tag.material.dispose(); }
 }
 
 function tag(name, { talking = false, music = false } = {}) {

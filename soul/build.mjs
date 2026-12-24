@@ -11,6 +11,7 @@ const shared = { bundle: true, minify, format: 'esm', target: 'es2022', legalCom
 // What the characters are made of is big, so it's a file of its own that's read when the first one appears.
 await Promise.all([build({ ...shared, entryPoints: { soul: 'client/main.js' }, splitting: true, chunkNames: '[name]-[hash]', outdir: dist }), build({ ...shared, entryPoints: { 'audio-worklet': 'client/sound/worklet.js' }, outdir: dist })]);
 for (const file of ['index.html', 'soul.css', 'logo.svg']) cpSync(path.join(here, 'client', file), path.join(dist, file));
+cpSync(path.join(here, 'client', 'sports', 'sports.css'), path.join(dist, 'sports.css'));
 cpSync(path.join(here, 'client', 'pictures'), dist, { recursive: true });
 // Ready-made people, if this copy has them.
 const people = path.join(here, 'client', 'characters', 'people'); if (existsSync(people)) cpSync(people, dist, { recursive: true });

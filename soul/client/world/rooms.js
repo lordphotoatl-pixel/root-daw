@@ -11,7 +11,7 @@ const MOODS = {
   focus: { ambient: 0.14, sky: '#9fb0d8', key: '#ffe6c8', power: 15, window: 0.6, exposure: 1.05, strip: 1.1 } };
 
 /** What the world needs to know about a room. */
-class Room {
+export class Room {
   constructor(kind) {
     this.kind = kind; this.group = new THREE.Group(); this.fixed = new Kit(); this.items = []; this.walls = []; this.seats = []; this.lights = []; this.doors = []; this.screens = []; this.zones = []; this.moving = []; this.spawn = { x: 0, z: 2, a: Math.PI };
     this.group.add(this.fixed.group);
@@ -86,7 +86,7 @@ function edges(room, w, d, h) {
 }
 
 /** Floor, walls and ceiling. `gaps` are windows: [side, from, to, low, high]. */
-function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false } = {}) {
+export function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false } = {}) {
   const k = room.fixed, t = 0.2;
   k.box(w * 2, 0.1, d * 2, surface(floor), 0, -0.1, 0, 0);
   if (!open) k.box(w * 2, 0.1, d * 2, surface('ceiling'), 0, h, 0, 0).castShadow = false;
@@ -105,7 +105,7 @@ function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false } 
 }
 const skies = new Map();
 /** A window onto the city. */
-function cityWindow(room, from, to, low, high, z, light, strength) {
+export function cityWindow(room, from, to, low, high, z, light, strength) {
   const k = room.fixed, w = to - from, h = high - low, x = (from + to) / 2, frame = plain('#15161a', 0.4, 0.5);
   for (const [bw, bh, bx, by] of [[w + 0.1, 0.06, x, low - 0.05], [w + 0.1, 0.06, x, high - 0.01], [0.06, h, from - 0.02, low], [0.06, h, to + 0.02, low]]) k.box(bw, bh, 0.26, frame, bx, by, z - 0.08, 0.006);
   for (let i = 1; i < Math.round(w / 1.5); ++i) k.box(0.04, h, 0.06, frame, from + i * w / Math.round(w / 1.5), low, z - 0.1, 0.005);
@@ -151,7 +151,7 @@ export function buildStudio(layout, { editing = false } = {}) {
 }
 
 /** A door: a frame, a lit sign, and where it leads. */
-function door(room, x, z, a, to, words, colour) {
+export function door(room, x, z, a, to, words, colour) {
   const k = new Kit();
   k.box(1.25, 2.3, 0.05, surface('walnut'), 0, 0, 0.01, 0.01); k.box(1.02, 2.14, 0.04, plain('#101117', 0.35, 0.3), 0, 0, 0.035, 0.008); k.box(0.02, 0.5, 0.03, plain('#d9dbe0', 0.2, 1), 0.42, 0.85, 0.075, 0.006);
   for (const s of [-1, 1]) k.box(0.018, 2.3, 0.02, glow(colour, 3), s * 0.64, 0, 0.045, 0); k.box(1.3, 0.018, 0.02, glow(colour, 3), 0, 2.3, 0.045, 0);
@@ -163,7 +163,7 @@ function door(room, x, z, a, to, words, colour) {
   return { x: x + Math.sin(a) * 0.55, z: z + Math.cos(a) * 0.55, to, words, colour };
 }
 
-const rows = (room, list, accent) => { for (const [k, x, z, r = 0, more = {}] of list) room.put({ k, x, z, r, ...more }, more.accent ?? accent); };
+export const rows = (room, list, accent) => { for (const [k, x, z, r = 0, more = {}] of list) room.put({ k, x, z, r, ...more }, more.accent ?? accent); };
 
 /** Soul Club: a bar, a stage with a wall of light, places to sit, and doors to everywhere else. */
 export function buildClub() {
@@ -197,7 +197,8 @@ export function buildClub() {
     ['neon', -12.95, 0.2, Math.PI / 2, { t: 'make noise', c: pink }], ['plant', 12.2, 4.0], ['poster', 8.8, 8.96, Math.PI, { t: 'OPEN DECKS' }], ['poster', 9.9, 8.96, Math.PI, { accent: pink, t: 'ALL NIGHT' }]], violet);
   const deck = room.put({ k: 'turntable', x: 0, z: 0, r: 0 }, violet); deck.group.position.set(0, 0.36, -d + 2.0); room.walls.pop();
   for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { const s = room.put({ k: 'monitor', x: 0, z: 0, r: 0 }, violet); s.group.position.set(x, 0.36 + i * 0, -d + 1.2 + i * 0.9); room.walls.pop(); }
-  room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'));
+  room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'),
+    door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet));
   room.mood = { ambient: 0.2, sky: '#a9b6c8', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };
   room.settle();
   return room;

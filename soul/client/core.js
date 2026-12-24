@@ -138,6 +138,7 @@ export class Core {
       if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
       return this.set({ games });
     },
+    gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
     error(m) { if (m.of === 'enter') { this.wants = null; if (!this.state.room) this.emit('entered', null); } this.tell(m.error, 'bad'); },
   };
   withPeople(change) { if (this.state.room) { this.set({ room: { ...this.state.room, people: change(this.state.room.people) } }); this.tellApp(); } }
@@ -275,6 +276,8 @@ export class Core {
     kick({ id, ban }) { this.say({ t: 'kick', id, ban }); },
     hear({ id, ...more }) { this.mixer.setPerson(id, more); },
     ask({ what }) { this.say({ t: 'ask', what }); },
+    gym(m) { this.say({ ...m, t: 'gym' }); }, game(m) { this.say({ ...m, t: 'game' }); },
+    sports({ method = 'GET', where = '', body }) { return this.api.call(method, `/sports${where}`, body); },
     leadSong({ on }) { this.told = null; this.say(on ? { t: 'transport', lead: true, playing: !!this.song?.playing, seconds: Math.max(0, this.song?.seconds ?? 0), beats: this.song?.beats ?? 0, bpm: this.song?.bpm || 120, at: Date.now() + this.offset } : { t: 'transport', lead: false }); },
 
     async mic({ on }) {
@@ -463,6 +466,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'knock', 'asked', 'entered', 'lines', 'frame']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

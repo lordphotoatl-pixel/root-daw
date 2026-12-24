@@ -7,9 +7,10 @@ import { pages, worldPage } from './pages.js';
 import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
 import { sheets } from './sheets.js';
+import { Sport } from '../sports/sport.js';
 
-const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
-const NAVICON = { world: 'world', friends: 'people', files: 'folder' };
+const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
+const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', files: 'folder' };
 export const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const NARROW = 1080;
 
@@ -24,6 +25,7 @@ export class App {
   constructor(core, root, { kind }) {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     this.ui = { page: 'home', past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
+    this.sport = new Sport(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -89,7 +91,7 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-    if (down && e.code === 'Escape') { if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
+    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
     if (e.code !== (this.state?.settings.talkKey ?? 'Space') || !this.room || (typing && down) || this.ui.sheet) return;
     if (!typing) e.preventDefault();
@@ -109,7 +111,7 @@ export class App {
         // Drawing that slowly would make the sound stutter too. Whoever picks 3D again gets it.
         onSlow: () => { if (this.ui.insists) return; this.ui.insists = true; this.toast('3D is too much for this computer, so here’s the plan view.'); this.setView('plan'); } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.enterWorld();
+      this.world.sport = this.sport; this.enterWorld(); this.sport.attach(this.world);
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   setView(view) { this.ui.view = view; this.ui.flatPitch = false; this.world?.dispose(); this.world = null; this.change(); }
@@ -118,7 +120,7 @@ export class App {
   /** Asks the server for something in a game. */
   play(what, more = {}) { return this.run('play', { ...more, do: what }); }
   openGames(game) { this.ui.games = true; this.play('list'); if (game && this.state.games?.table?.game !== game) this.play('sit', { game }); this.change(); }
-  through(door) { if (door.game) this.openGames(door.game); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
+  through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
   startEditing() { this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
   async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return; } this.ui.editing = null; const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); this.change(); }

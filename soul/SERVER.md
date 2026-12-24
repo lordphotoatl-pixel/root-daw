@@ -16,6 +16,8 @@ People meet on a Soul server. It holds accounts, studios, files and project vers
 | `SOUL_MAX_FILE_GB`, `SOUL_MAX_STUDIO_GB` | The biggest file, and the most a studio can hold | 1, 5 |
 | `SOUL_STUN` | Helps two computers find each other through routers, with commas, such as `stun:stun.example.com:3478` | none |
 | `SOUL_TURN`, `SOUL_TURN_SECRET` | A relay for the roughly one in ten connections that can't be direct: coturn with `use-auth-secret` | none |
+| `SOUL_COURT=premium` | Only people given access may play basketball. The gym stays free. An administrator's `access` command wins over this | free |
+| `SOUL_SEASON_DAYS` | How long a ranked season lasts | 90 |
 | `SOUL_TRUST_PROXY=1` | Read visitors' addresses from the reverse proxy in front | off |
 
 Settings also work as `--port=8787` and so on. They show in the list of running programs that way, so keep the relay's secret in the environment.

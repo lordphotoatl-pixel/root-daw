@@ -16,6 +16,13 @@ IN YOUR DAW (ROOT TOO)
    track out of what you send, or they'll hear themselves.
 7. "Show the studio" opens the whole studio inside the plugin.
 
+GYM AND BASKETBALL
+- Walk into Soul Gym or Soul Court, or open "Gym & court" on the left. The gym is free.
+- Gym: walk up to a machine and press E. Hold J through each block on weights; A and D for your feet on the treadmill and bike.
+- Court: W A S D to move, Left Shift to sprint. Hold J to shoot and let go when the meter reaches the green. K passes, L lobs,
+  U I O M N dribble. Without the ball: J jumps, K steals, L guards. Esc leaves.
+- Xbox and PlayStation controllers work too. Every button can be changed under Gym & court, Controls.
+
 GOOD TO KNOW
 - Wear headphones when your microphone is on.
 - Your microphone starts off. Hold Space to talk, or pick open microphone in Settings. A key that works while your DAW is in
