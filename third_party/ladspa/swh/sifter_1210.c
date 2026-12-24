@@ -23,7 +23,7 @@
 
 #define MAX_BSIZE 1000
 
-inline int partition(LADSPA_Data array[], int left, int right);
+static inline int partition(LADSPA_Data array[], int left, int right);
 
 void q_sort(LADSPA_Data array[], int left, int right) {
         float pivot = partition(array, left, right);
@@ -36,7 +36,7 @@ void q_sort(LADSPA_Data array[], int left, int right) {
         }
 }
 
-inline int partition(LADSPA_Data array[], int left, int right) {
+static inline int partition(LADSPA_Data array[], int left, int right) {
         float pivot = array[left];
 
         while (left < right) {
