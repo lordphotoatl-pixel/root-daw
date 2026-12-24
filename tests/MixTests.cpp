@@ -491,8 +491,8 @@ void testLoudness (const juce::File& folder)
         want (near (length, 12.0 * fileRate, lossy ? 3000 : 2), "is " + juce::String (length) + " samples long");
         meter.prepare (fileRate);
         meter.process (file->buffer.getReadPointer (0), file->buffer.getReadPointer (1), length);
-        // Bursts of noise are the hardest thing there is to make small. The usual encoders lose as much of them.
-        want (near (meter.getIntegrated(), -14.0, ! lossy ? 0.3 : quality >= 160 ? 0.7 : 2.5) && meter.getTruePeak() < (lossy ? 3.0f : -0.9f), "opened again it's at " + juce::String (meter.getIntegrated()) + " LUFS, peak " + juce::String (meter.getTruePeak()));
+        // Bursts of noise are the hardest thing there is to make small. The usual encoders lose as much of them, and Windows' own for AAC a little more.
+        want (near (meter.getIntegrated(), -14.0, ! lossy ? 0.3 : quality >= 160 ? (format == FileKind::aac ? 1.2 : 0.7) : 2.5) && meter.getTruePeak() < (lossy ? 3.0f : -0.9f), "opened again it's at " + juce::String (meter.getIntegrated()) + " LUFS, peak " + juce::String (meter.getTruePeak()));
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
         if (! lossy && format != FileKind::alac)

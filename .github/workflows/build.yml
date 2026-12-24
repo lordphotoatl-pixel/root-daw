@@ -21,6 +21,9 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test the engine
+        # The last step fails the build if this did. The files are kept for looking into it.
+        id: engine
+        continue-on-error: true
         run: |
           $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
           & $test.FullName
@@ -99,6 +102,17 @@ jobs:
           if (Test-Path "$home_/Root.exe") { throw "Root wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Root Bridge.vst3") { throw "The bridge plugin wasn't removed" }
           if (-not (Test-Path song.root)) { throw "Removing Root touched a song" }
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: draft-${{ github.event.number }}
+        run: |
+          gh release delete $env:NAME --yes 2>$null
+          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          exit $LASTEXITCODE
       - name: Use the windows with a mouse and keyboard
         # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.
         continue-on-error: true
@@ -111,20 +125,18 @@ jobs:
           $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
           & $test.FullName ui jobs keys dialogs sizes apart machines-echo
           exit $LASTEXITCODE
-      - name: Keep the build as a draft
-        # Only people who can change this repository see a draft. Nothing is published.
-        if: github.event_name == 'pull_request'
+      - name: Keep what it found with the draft
+        if: github.event_name == 'pull_request' && !cancelled()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: draft-${{ github.event.number }}
         run: |
-          $more = @()
-          if (Test-Path ui-report.txt) { $more += "ui-report.txt" }
-          if (Get-ChildItem shots -ErrorAction SilentlyContinue) { Compress-Archive shots/* ui-shots.zip; $more += "ui-shots.zip" }
-          gh release delete $env:NAME --yes 2>$null
-          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png @more --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
-          exit $LASTEXITCODE
+          if (Get-ChildItem shots -ErrorAction SilentlyContinue) { Compress-Archive shots/* ui-shots.zip; gh release upload $env:NAME ui-shots.zip --clobber }
+          if (Test-Path ui-report.txt) { gh release upload $env:NAME ui-report.txt --clobber }
+      - name: Fail if the engine's tests did
+        if: steps.engine.outcome == 'failure'
+        run: throw "The engine's tests failed. See that step."
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:
