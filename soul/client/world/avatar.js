@@ -1,0 +1,47 @@
+// People in a room: a character, the name over their head, and what they're doing.
+import * as THREE from 'three';
+import { Character } from '../characters/character.js';
+import { PARTS } from '../characters/look.js';
+export { lookFor } from '../characters/look.js';
+import { work, letGo } from '../sports/moves.js';
+/** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk, 6 to 10 on a machine in the gym. */
+const POSES = ['idle', 'walk', 'sit', 'wave', 'dance', 'desk'], HIPS = 0.5;
+
+export class Avatar {
+  constructor(look, name) {
+    this.character = new Character(look); this.group = this.character.group; this.body = this.character.body; this.pose = 0; this.voice = 0; this.sit = 0;
+    this.tag = tag(name); this.tag.position.y = 2.02; this.group.add(this.tag);
+  }
+  get look() { return this.character.look; }
+  dress(look) { letGo(this); this.character.dress(look); }
+  update(dt, distance) {
+    const c = this.character, sitting = this.pose === 2 || this.pose === 5; if (distance > 26) return;
+    if (this.pose >= 6) { work(this, dt, distance); if (this.double) this.double.expression.talk = Math.min(1, this.voice * 5); return; }
+    if (this.double) letGo(this);
+    c.change(this.pose ? POSES[this.pose] ?? 'idle' : PARTS.stance[c.look.stance] ?? 'idle'); if (this.pose === 1) c.state.phase += dt * 9.2;
+    c.expression.talk += (Math.min(1, this.voice * 5) - c.expression.talk) * (1 - Math.exp(-dt * 18)); c.update(dt, distance);
+    // Tall or short, everyone sits on the chair and not in it.
+    this.sit += ((sitting ? 1 : 0) - this.sit) * (1 - Math.exp(-dt * 12)); const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; this.body.position.y = this.sit * (HIPS - hips);
+    this.tag.position.y = c.height + 0.2 - this.sit * 0.4;
+  }
+  rename(name, more) { const y = this.tag.position.y; this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); this.tag = tag(name, more); this.tag.position.y = y; this.group.add(this.tag); }
+  dispose() { letGo(this); this.character.dispose(); this.tag.material.map.dispose(); this.tag.material.dispose(); }
+}
+
+function tag(name, { talking = false, music = false } = {}) {
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d'), font = '600 40px Inter, "Segoe UI", system-ui, sans-serif';
+  g.font = font;
+  const extra = (talking ? 44 : 0) + (music ? 44 : 0), w = Math.ceil(g.measureText(name).width) + 56 + extra;
+  canvas.width = w; canvas.height = 72;
+  g.font = font; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(12,13,20,.62)'; g.beginPath(); g.roundRect(2, 2, w - 4, 68, 34); g.fill(); g.strokeStyle = 'rgba(255,255,255,.24)'; g.lineWidth = 2; g.stroke();
+  let x = 28;
+  if (talking) { g.fillStyle = '#5ce0ac'; g.beginPath(); g.roundRect(x + 6, 17, 13, 24, 7); g.fill(); g.strokeStyle = '#5ce0ac'; g.lineWidth = 3.5; g.beginPath(); g.arc(x + 12.5, 33, 12, 0.1, Math.PI - 0.1); g.moveTo(x + 12.5, 46); g.lineTo(x + 12.5, 54); g.stroke(); x += 44; }
+  if (music) { g.fillStyle = '#b9adff'; [16, 30, 22, 12].forEach((h, i) => { g.beginPath(); g.roundRect(x + i * 8, 36 - h / 2, 5, h, 2); g.fill(); }); x += 44; }
+  g.fillStyle = '#fff'; g.fillText(name, x, 38);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
+  sprite.scale.set(w / 72 * 0.15, 0.15, 1);
+  return sprite;
+}

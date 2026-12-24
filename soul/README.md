@@ -1,0 +1,37 @@
+# Soul
+
+A studio other people can walk into, with your DAW's sound in it. The fifth Dark Tools program, next to Root, Kiln, Echo and Stomp. It's a program and a plugin of its own: nothing in Root's engine or the other programs changes, and Root loads Soul as it does any VST3.
+
+[GUIDE.txt](GUIDE.txt) is for people using it, [SERVER.md](SERVER.md) for whoever runs a server, [CHECKLIST.md](CHECKLIST.md) says what has and hasn't been tested, and [SPORTS.md](SPORTS.md) is about the gym and the basketball court.
+
+## How it fits together
+
+```
+ any DAW                    the Soul app (one per person)                 a Soul server
+┌──────────────┐  shared   ┌──────────────┐ WebSocket ┌──────────────┐  HTTPS, WebSocket  ┌───────────────┐
+│ Soul.vst3    │◄─memory──►│ Companion    │◄─127.0.0.1►│ the page:    │◄──────────────────►│ accounts,     │
+│ (up to 32)   │           │ (native/)    │   + key    │ core, sound, │                    │ studios, files│
+└──────────────┘           └──────────────┘            │ world, ui    │◄─── WebRTC ───► other people's pages
+                                                       └──────────────┘   voice, DAW sound, screens
+```
+
+- **`native/Plugin.cpp`** passes sound through untouched. If the app has asked for it, it also copies it to a ring in shared memory, with marks that say where the song is. The audio thread takes no locks, asks for no memory, opens no files and never touches the network. While the DAW bounces or the plugin is bypassed, nothing is sent. A plugin takes one of 32 places when it's prepared to play, so a scan leaves no trace.
+- **`native/Companion.cpp`** is the app without its window. It reads the ring, brings it to 48 kHz, and hands it to the page in pieces of 20 ms. It also keeps settings (encrypted with the Windows account), packs and unpacks Root projects, and starts the server someone hosts. `LocalServer` listens on 127.0.0.1 only, and wants a random key in the address, its own Host, and its own Origin.
+- **`client/`** is the studio itself, in WebView2 inside the app, inside the plugin (as a second view of the same session), or in a browser. DAW sound goes over WebRTC data channels in Soul's own packets, as Opus or 24-bit PCM, because WebRTC's own audio path is made for speech and changes timing. Takes are recorded from the microphone before anything is done to it, and stamped with their place in the song.
+- **`server/`** decides everything that needs permission. The page hiding a button is only politeness. SQLite, plain files, no other services.
+
+## Games
+
+`server/games/` holds the rules, and everything that matters happens there: it shuffles, deals, counts chips and moves the ball. A page sends only what its player wants to do, and gets only what its player may see, so other people's cards never leave the server before the hand is over. Each room has its own tables. `chips.mjs` keeps play chips in the database: there is no way to buy them, send them or cash them out, and there shouldn't be one. Chips on a table when the server stops go back to their owners. `client/ui/games.js` draws the tables and `client/ui/play.js` Pong and the football pitch from above, on a plain canvas, so they work without a graphics card. `client/ui/tables.js` draws spades, dominoes, Mixdown and Tonk, which share `server/games/company.mjs`: settings, partners, being ready, stakes, turns and computer players. `client/world/pitch.js` draws the same match in 3D with everyone's own character in a team kit; it only shows what the server says, and gives way to the pitch from above when 3D is missing or too slow. The 3D world rests while a game is open.
+
+In the 3D view, card games and dominoes are played sitting at the table. `client/world/tablelay.js` turns what the server sent into cards, tiles and chips with a place on the table, `client/world/tabletop.js` moves them there with the players' hands, and `client/ui/seated.js` puts the names and buttons over it, taken from the same screens the plan view uses. The table knows nothing the plan view doesn't: somebody else's card has no face there until the server sends one. `tablesounds.js` makes the sounds, which play on this computer only, never into a recording. While music or a recording runs, the picture keeps its size, because changing it can hold the page up. All of it was written for Soul. No code was taken from other games.
+
+## Building
+
+`npm ci && node build.mjs`, then `cmake -S native -B build && cmake --build build --config Release`. The Soul workflow does the same on Windows and makes `Soul-Setup.exe`.
+
+Tests: `npm test` (rules and server of everything, no browser), `tests/games.page.test.mjs` and `tests/games.tables.page.test.mjs` (two pages playing each other in an installed Chrome or Edge, after `node build.mjs`), `npm run test:page` (the gym and the court in Edge or Chrome), `tests/games.sound.test.mjs` (a stand-in DAW playing to a friend during football and at a 3D card table), `tests/games.seated.page.test.mjs` (every card game at the 3D table with every number of players, by clicking the cards; `SOUL_ONLY=spades` runs one game), `tests/screens.page.test.mjs` (every screen, and every 3D table, once each with `SOUL_SIZE` set to full, small and phone), then by itself `npm run test:load`, `tests/session.test.mjs` (two browsers), `SoulTests` (the plugin in a host), and `tests/native.test.mjs` (the plugin, the app and two people, with `SOUL_BUILD` set to the build folder).
+
+## Installing over an older version, and going back
+
+The installer replaces the app and the plugin and leaves settings alone. To go back, install the older one the same way. The shared memory's name has a number that goes up when its shape changes, so an old plugin and a new app don't find each other rather than misread each other. Root needs nothing: uninstalling Soul leaves a track with a missing plugin, as with any other. For the server, see SERVER.md.

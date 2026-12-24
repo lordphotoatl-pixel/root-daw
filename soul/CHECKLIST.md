@@ -1,0 +1,103 @@
+# Release checklist for Soul 0.1.0
+
+As of 2026-12-24. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, microphone and second computer passes. What needs those is marked NOT TESTED.
+
+PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
+
+## Building and installing
+
+| What | Result | How |
+|---|---|---|
+| Plugin and app build on Linux | PASS | `cmake --build` |
+| Plugin and app build on Windows | PASS | the Soul workflow |
+| Install and uninstall on Windows | PASS | the Soul workflow |
+| Soul's own window on Windows | PASS | the Soul workflow, with a picture of it |
+| The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
+| A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
+| Mac | NOT TESTED | the code allows for it, nobody has built it |
+
+## The plugin
+
+| What | Result | How |
+|---|---|---|
+| Sound passes through bit for bit, blocks of 32 to 2048, 44.1/48/96 kHz | PASS | `SoulTests` |
+| Bypass and offline bounce send nothing | PASS | `SoulTests` |
+| 33 plugins at once; opening and closing the window 8 times | PASS | `SoulTests` |
+| pluginval, strictness 10 | PASS | pluginval 1.0.4 |
+| Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS | `SoulInRoot` |
+| A Root export with Soul on the master is the same file as without | PASS | `SoulInRoot` |
+| Inside REAPER 7.86 on Windows: found, opened, the right sound, taken off again | PASS | `tests/reaper.ps1`, with REAPER's Dummy Audio |
+| Inside REAPER: the sound's exact place in the song | PASS | 401 of 401 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
+| Inside any other DAW | NOT TESTED | |
+| Processor use of one plugin while sending | PASS | about 0.02% of one core at 48 kHz, blocks of 512 |
+
+## Working together
+
+Two people were two browsers, or the real app and a browser, on one computer.
+
+| What | Result | How |
+|---|---|---|
+| Joining by invite, voice, DAW sound | PASS | `session.test.mjs`, `native.test.mjs` |
+| Shared screen | PASS (Linux) | `session.test.mjs` |
+| DAW sound without gaps | PASS | 0 gaps, from the first second on, 165 to 260 ms behind on two busy processors. Until 2026-12-24 there were often 1 or 2 just after starting; now Soul waits about a second, until the sound arrives steadily. `native.test.mjs` |
+| A remote take lands on its place in the song | PASS (Linux) | 0 samples off with simulated sound. The delay was measured first and the same input stream kept open |
+| The same with a real microphone and sound card | NOT TESTED | see the gaps below |
+| Server restarts, everyone finds each other again | PASS (Linux) | 41 restarts in a row |
+| A Root project opened, changed and saved as a new version; clashes caught | PASS | `native.test.mjs` |
+| The app is closed while the DAW plays | PASS | the DAW plays on |
+| Two separate computers | NOT TESTED | |
+| Over the internet, through a TURN relay | NOT TESTED | there's no hosted server or relay |
+
+## Security
+
+| What | Result | How |
+|---|---|---|
+| Sign in, guessing slowed down, sessions that end | PASS | `server.test.mjs` |
+| Invites taken back, used up or run out | PASS | `server.test.mjs` |
+| Each role does only what it may; nothing crosses between studios | PASS | `server.test.mjs` |
+| Files that aren't what they say, hostile messages | PASS | `server.test.mjs` |
+| The app answers only its own page | PASS | `native.test.mjs` |
+| A look by an outside security tester | NOT TESTED | |
+
+## Speed
+
+| What | Result | How |
+|---|---|---|
+| No graphics card: opens in plan view, and the sound keeps up | PASS | two processors on Linux and Windows. Soul's window takes about 13% of one, seen from above |
+| Graphics card use and frame rate, open and minimized | NOT TESTED | needs a real computer |
+| Sound dropouts against Root without Soul | NOT TESTED | needs a real sound card |
+
+## Characters, games, gym and basketball
+
+Everything here was run in one or more real pages on one computer, on Linux and in Edge on Windows, with 3D drawn by the processor.
+
+| What | Result | How |
+|---|---|---|
+| Every page, tab, room, game and small window opens, at three window sizes: nothing cut off, covered, nameless or out of reach | PASS | `screens.page.test.mjs`: 85 things, and the six 3D tables |
+| Pressing things in any order breaks nothing | PASS | `screens.page.test.mjs`, 400 presses, and thousands more with other seeds |
+| Every choice in the character creator works, is kept, and is what others see | PASS | `characters.page.test.mjs`: 178 choices, 22 sliders |
+| Rules and server of every game, the gym and the court | PASS | `npm test` |
+| Poker, blackjack, football, Pong, Codebreaker, Minefield between two pages | PASS | `games.page.test.mjs` |
+| Spades, dominoes, Mixdown, Tonk between two pages | PASS | `games.tables.page.test.mjs` |
+| Spades, dominoes, Mixdown, Tonk, poker, blackjack at the 3D table, with every number of players each allows | PASS | `games.seated.page.test.mjs`, by clicking the cards on the table |
+| Nobody's page is sent or shows a hidden card at the 3D table | PASS | `games.seated.test.mjs`, whole games of all six, and poker with somebody all in |
+| Watching, switching views, looking around, keyboard only, getting up, small windows, a studio with no card table | PASS | `games.seated.page.test.mjs` |
+| DAW sound while people play spades, one of them at the 3D table | PASS | no gaps while playing. Without a graphics card, 3D isn't started while sound is running: on one such Windows computer it had held Soul's window up for over 45 seconds. A computer that is only too slow goes to the plan by itself after about five seconds. `games.sound.test.mjs`, with the stand-in DAW, and `native.test.mjs` |
+| The 3D table at full speed on a real graphics card, and how the slams sound on real speakers | NOT TESTED | |
+| Basketball between two pages to the final score, HORSE, watching, tournaments, a dropped line | PASS | `npm run test:page` |
+| Workouts, and that machines and mashing don't earn anything | PASS | `npm run test:page` |
+| A whole match each of football and 3 on 3 basketball in 3D with clay characters | PASS | played through once and looked at |
+| Controllers | PASS, simulated | a real Xbox or PlayStation controller is NOT TESTED |
+| DAW sound while people play football | PASS | no gaps while playing. Without a graphics card it's the pitch from above while sound is running; a computer that is only too slow goes there by itself |
+| Every room, every game, the creator and a 3D table in Soul's own window, with DAW sound running | PASS | `native.test.mjs` |
+| How smooth the 3D is on a real graphics card | NOT TESTED | |
+
+## Known gaps
+
+- **Small things in 3D.** On a dunk, a forearm can pass through very big hair. In the plan view of the gym, some machine names overlap.
+- **Take timing on real hardware.** Browsers can open a microphone with a slightly different delay each time; in tests it moved by up to 9 ms. Soul warns when a take came in unevenly, but a take could still land a few milliseconds off.
+- **No control of the DAW's transport.** A VST3 plugin can't start or stop its DAW. "Ask to play" is only a message.
+- **The internet needs a server and a TURN relay.** Until one is hosted, people have to be on one network or host it themselves. See [SERVER.md](SERVER.md).
+- **Root doesn't tell plugins the track's name,** so Soul shows "Soul plugin 1", "Soul plugin 2" there.
+- **Windows and VST3 only.** No AAX, so no Pro Tools, and no AU.
+- **No payments of any kind.**

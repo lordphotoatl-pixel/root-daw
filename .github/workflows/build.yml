@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac]
+        options: [windows, mac, soul-mac]
         default: windows
 
 permissions:
@@ -79,8 +79,98 @@ jobs:
           gh release delete draft-mac --yes 2>/dev/null || true
           gh release create draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
 
+  soul-mac:
+    if: inputs.system == 'soul-mac'
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      SOUL_BUILD: ${{ github.workspace }}/build-soul
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: soul-mac-ccache-${{ github.run_id }}
+          restore-keys: |
+            soul-mac-ccache-
+            mac-ccache-
+      - name: Build the pages
+        working-directory: soul
+        run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+          npx playwright install chromium
+      - name: Build
+        # Root's engine too, set up just as in the job above, so that what's already been built can be used again.
+        run: |
+          brew install --quiet ccache ninja
+          mkdir -p out
+          common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
+          for language in C CXX OBJC OBJCXX; do common+=(-DCMAKE_${language}_COMPILER_LAUNCHER=ccache); done
+          make() { local where=$1; shift; ninja -C $where -k 0 "$@" > out/$where.log 2>&1 || { grep -E -A6 'error:|FAILED|Undefined symbols' out/$where.log | head -150; return 1; }; }
+          cmake -S soul/native -B build-soul "${common[@]}"
+          make build-soul SoulApp SoulPlugin_VST3 SoulPlugin_AU SoulTests
+          cmake -B build "${common[@]}"
+          make build SoulInRoot
+          ccache --show-stats | head -5
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: soul-mac-ccache-${{ github.run_id }}
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: |
+          installer/mac/soul-package.sh build-soul
+          mv Soul-Mac-Beta.dmg out/
+      - name: Test the plugin and the app's insides
+        if: ${{ !cancelled() }}
+        run: $(find build-soul -name SoulTests -type f -perm +111 -print -quit)
+      - name: Test the plugin inside Root's own engine
+        if: ${{ !cancelled() }}
+        run: SOUL_PLUGIN="$(find "$PWD/build-soul" -type d -name Soul.vst3 -print -quit)" $(find build -name SoulInRoot -type f -perm +111 -print -quit)
+      - name: Check the download
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: installer/mac/soul-check.sh out/Soul-Mac-Beta.dmg out
+      - name: Test the plugin with pluginval
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          curl -fsSL https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip -o pluginval.zip
+          unzip -q pluginval.zip
+          for plugin in ~/Library/Audio/Plug-Ins/VST3/Soul.vst3 ~/Library/Audio/Plug-Ins/Components/Soul.component; do
+            pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --validate "$plugin" > out/pluginval.log 2>&1 || { tail -60 out/pluginval.log; exit 1; }
+            tail -2 out/pluginval.log
+          done
+      - name: Two people working together, one of them in the real app's window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        working-directory: soul
+        env: { SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul, SOUL_WEBVIEW: 1, SOUL_PATIENCE: 3 }
+        run: |
+          (for i in $(seq 1 60); do sleep 8; screencapture -x -t jpg ../out/together-$(printf %02d $i).jpg; done) & pictures=$!
+          node --test tests/native.test.mjs 2>&1 | tee ../out/two-people.txt; result=${PIPESTATUS[0]}
+          kill $pictures || true
+          exit $result
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv Soul-window-missing.png out/ 2>/dev/null || true
+          (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
+          gh release delete draft-soul-mac --yes 2>/dev/null || true
+          gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+
   windows:
-    if: github.event_name == 'pull_request' || inputs.system != 'mac'
+    if: github.event_name == 'pull_request' || inputs.system == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5

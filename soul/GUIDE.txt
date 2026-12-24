@@ -1,0 +1,59 @@
+SOUL
+A studio that other people can walk into, with your DAW's sound in it.
+
+START
+1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
+   No server yet? Click "Set one up" at the bottom of the first screen, then "Start it" and "Use it", to run one on this
+   computer. People on your own network can then use the address it shows. People on the internet can't, unless you set up a server for that.
+2. Make an account. You get a studio of your own.
+3. Make your character: on Home, click "Your look". Everything fits everyone, and you can
+   change it whenever you like.
+4. Invite people from your studio: Invite, then copy the link or the code.
+
+IN YOUR DAW (ROOT TOO)
+5. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
+6. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
+   computer before that, and Stop ends it at once.
+7. To hear or record the others in your DAW, put another Soul on an empty track and pick "Bring the studio in". Keep that
+   track out of what you send, or they'll hear themselves.
+8. "Show the studio" opens the whole studio inside the plugin.
+
+GYM AND BASKETBALL
+- Walk into Soul Gym or Soul Court, or open "Gym & court" on the left. The gym is free.
+- Gym: walk up to a machine and press E. Hold J through each block on weights; A and D for your feet on the treadmill and bike.
+- Court: W A S D to move, Left Shift to sprint. Hold J to shoot and let go when the meter reaches the green. K passes, L lobs,
+  U I O M N dribble. Without the ball: J jumps, K steals, L guards. Esc leaves.
+- Xbox and PlayStation controllers work too. Every button can be changed under Gym & court, Controls.
+
+GOOD TO KNOW
+- Wear headphones when your microphone is on.
+- Your microphone starts off. Hold Space to talk, or pick open microphone in Settings. A key that works while your DAW is in
+  front can be chosen there too.
+- A take you record in Soul is saved as a WAV file that knows its place in the song. DAWs that read broadcast WAV files can
+  put it there by themselves.
+- A plugin can't press play in your DAW, so when someone asks you to play, Soul shows you a message.
+- Bouncing or exporting never sends anything, and never brings anyone's voice into your song.
+- Low on power? "Plan", above the studio, shows it from above without 3D.
+- Windows may warn you about the installer, because it isn't signed.
+
+GAMES
+- Go to the Soul Arcade from Home, or through its door in the Soul Club. Walk up to a table and press E, or click "Games".
+  "Games" works in your own studio too, at tables only the people there can see.
+- Poker (2 to 6), blackjack (up to 5), football (up to 6, four a side), Pong, Codebreaker, Minefield, spades (2 to 4),
+  dominoes (2 to 4), Mixdown (2 to 6) and Tonk (2 to 4). Computer players can fill empty places in most of them.
+- Football: WASD or the arrows run, Shift sprints, J shoots, K passes or tackles. Space is still push to talk.
+  With 3D on you see the match with everyone's characters. "Plan", above the studio, shows the pitch from above instead.
+- Spades, dominoes, Mixdown and Tonk: pick the rules on the table, then everyone presses "Deal". Spades has partners
+  with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get
+  up in the middle, a computer player finishes for you, and you lose the chips you put in. The same happens after three
+  turns without you.
+- With 3D on you sit at the table for card games and dominoes. Click a card, a tile, the deck or the pile to play it. Drag to
+  look around, scroll to look closer, and press C or "See the table" to look from above. The note button turns table sounds
+  off. "Plan" shows the same table flat, which is best on a computer without a graphics card.
+- Card games and dominoes use play chips, or are just for fun. You start with 1,000 and can top up to 1,000 for free once a day. They can't be
+  bought, sold, sent to anyone or cashed out.
+- If your connection drops, your seat is kept for 45 seconds.
+
+REMOVING SOUL
+Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Dark Tools\Soul, and projects you opened
+stay in Documents\Soul, until you delete them.

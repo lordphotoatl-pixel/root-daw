@@ -23,7 +23,9 @@ endif()
 
 # JUCE: use a local checkout when ROOT_JUCE_DIR is given, otherwise fetch the pinned release.
 set(ROOT_JUCE_DIR "" CACHE PATH "Path to a local JUCE checkout")
-if(ROOT_JUCE_DIR)
+if(TARGET juce::juce_core)
+    # Soul's build has it already.
+elseif(ROOT_JUCE_DIR)
     add_subdirectory("${ROOT_JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
 else()
     include(FetchContent)
@@ -269,6 +271,22 @@ if(ROOT_BUILD_TESTS)
 
     enable_testing()
     add_test(NAME engine COMMAND RootTests)
+endif()
+
+# Soul inside Root's own engine. In Soul's own build the plugin comes from there; in this one, the environment variable SOUL_PLUGIN says where it is.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/soul/native/tests/InRoot.cpp" AND (ROOT_BUILD_TESTS OR TARGET SoulPlugin_VST3))
+    juce_add_console_app(SoulInRoot PRODUCT_NAME "SoulInRoot")
+    set_target_properties(SoulInRoot PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    target_sources(SoulInRoot PRIVATE ${ROOT_ENGINE_SOURCES} soul/native/Shared.cpp soul/native/tests/InRoot.cpp)
+    target_include_directories(SoulInRoot PRIVATE src)
+    target_compile_definitions(SoulInRoot PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(SoulInRoot PRIVATE RootData RootCodecs RootThirdParty juce::juce_audio_utils juce::juce_dsp juce::juce_events
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(TARGET SoulPlugin_VST3)
+        get_target_property(SOUL_PLUGIN_PATH SoulPlugin_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+        target_compile_definitions(SoulInRoot PRIVATE SOUL_PLUGIN="${SOUL_PLUGIN_PATH}")
+        add_dependencies(SoulInRoot SoulPlugin_VST3)
+    endif()
 endif()
 
 # Measures the machines in third_party, for tools/more/catalogue.py. Only needed when adding to them.
