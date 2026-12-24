@@ -34,6 +34,7 @@ Name: desktopicon; Description: "Put Root on the desktop"; Flags: unchecked
 
 [Files]
 Source: "..\Root\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Root\Licences\*"; DestDir: "{app}\Licences"; Flags: ignoreversion
 ; Where other DAWs look for plugins: for everyone, or for this person only.
 Source: "..\Root\Root Bridge.vst3\*"; DestDir: "{autocf64}\VST3\Root Bridge.vst3"; Flags: ignoreversion recursesubdirs
 

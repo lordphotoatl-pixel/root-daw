@@ -21,12 +21,44 @@ TakeList::~TakeList()
 
 void TakeList::visibilityChanged()                                { if (isVisible()) changeListenerCallback (nullptr); }
 
+void TakeList::lookAt (double time, double before)
+{
+    const double shown = juce::jmax (0, getWidth() - left()) / c.view.pixelsPerSecond;
+    if (shown <= 0.0 || (time >= scrolled() && time < scrolled() + shown * 0.95))
+        return;
+    elsewhere = juce::jmax (0.0, time - shown * before);
+    repaint();
+}
+
+/** The clip that was picked, or else the first thing that was recorded. */
+void TakeList::lookAtChosen()
+{
+    const auto* track = getTrack();
+    if (track == nullptr || track->takes.empty())
+        return;
+    double start = track->takes.front().start;
+    for (const auto& take : track->takes)
+        start = juce::jmin (start, take.start);
+    for (const auto& clip : track->clips)
+        if (clip.id == c.view.selectedClip)
+            start = clip.start;
+    lookAt (start, 0.05);
+}
+
 void TakeList::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     if (! isVisible())
         return;
     if (std::exchange (shownTrack, c.view.selectedTrack) != shownTrack)
+    {
         scrollY = 0;
+        keyed = -1;
+        elsewhere.reset();
+        shownClip = 0;
+        lookAtChosen();
+    }
+    if (std::exchange (shownClip, c.view.selectedClip) != shownClip && shownClip != 0)
+        lookAtChosen();
     const auto* track = getTrack();
     scrollY = juce::jlimit (0, juce::jmax (0, (track != nullptr ? (int) track->takes.size() * kLane : 0) - getHeight()), scrollY);
     repaint();
@@ -34,14 +66,20 @@ void TakeList::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void TakeList::timerCallback()
 {
+    const bool appeared = ! std::exchange (wasShowing, isShowing()) && isShowing();
     if (! isShowing())
         return;
     if (std::abs (seenScroll - c.view.scrollSeconds) > 1.0e-9 || std::abs (seenZoom - c.view.pixelsPerSecond) > 1.0e-9)
     {
         seenScroll = c.view.scrollSeconds;
         seenZoom = c.view.pixelsPerSecond;
+        elsewhere.reset();
         repaint();
     }
+    if (appeared)
+        lookAtChosen();
+    if (const double now = c.playheadSeconds(); std::abs (std::exchange (seenPlayhead, now) - now) > 1.0e-6 && ! appeared && ! isMouseButtonDown())
+        lookAt (now, 0.05);
     const int x = (int) xFor (c.playheadSeconds());
     if (const int old = std::exchange (playheadX, x); old != x)
     {
@@ -141,10 +179,32 @@ void TakeList::mouseUp (const juce::MouseEvent& e)
         c.session.edit ([&, trackId = track->id] (Project& p) { std::erase_if (p.findTrack (trackId)->takes, [&] (const Clip& t) { return t.id == take.id; }); });
 }
 
+bool TakeList::pressKey (const juce::KeyPress& key)
+{
+    const auto* track = getTrack();
+    const int count = track != nullptr ? (int) track->takes.size() : 0, code = key.getKeyCode();
+    if (count == 0 || (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey && code != juce::KeyPress::returnKey))
+        return false;
+    if (code == juce::KeyPress::returnKey)
+    {
+        if (juce::isPositiveAndBelow (keyed, count) && ! c.session.isRecording())
+        {
+            const auto take = track->takes[(size_t) (count - 1 - keyed)];
+            use (take.id, take.start, take.end());
+        }
+        return true;
+    }
+    keyed = juce::jlimit (0, count - 1, keyed + (code == juce::KeyPress::downKey ? 1 : -1));
+    scrollY = juce::jlimit (juce::jmax (0, (keyed + 1) * kLane - getHeight()), juce::jmax (0, keyed * kLane), scrollY);
+    repaint();
+    return true;
+}
+
 void TakeList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (e.mods.isCommandDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
     {
+        c.view.scrollSeconds = scrolled();
         if (c.view.wheelTimeline)
             c.view.wheelTimeline (juce::jmax (0, e.x - left()), e.mods, wheel);
         return;
@@ -175,7 +235,14 @@ void TakeList::paint (juce::Graphics& g)
     {
         const juce::Rectangle<int> area (0, lane * kLane - scrollY, getWidth(), kLane);
         if (area.intersects (getLocalBounds()))
+        {
             paintTake (g, *track, track->takes[(size_t) (count - 1 - lane)], count - lane, area);
+            if (lane == keyed)
+            {
+                g.setColour (Colours::text.withAlpha (0.7f));
+                g.drawRoundedRectangle (area.toFloat().reduced (2.0f), 8.0f, 1.4f);
+            }
+        }
     }
 
     // Where the track itself is cut, so it's clear what a click will pick.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cursor.h"
 #include "View.h"
 
 namespace root
@@ -35,7 +36,20 @@ private:
     juce::WildcardFileFilter filter;
     juce::TimeSliceThread scanner { "Root file browser" };
     juce::DirectoryContentsList contents { &filter, scanner };
-    juce::FileTreeComponent tree { contents };
+    struct Tree : juce::FileTreeComponent, KeyTarget
+    {
+        using FileTreeComponent::FileTreeComponent;
+        std::function<void (const juce::File&)> onUse;
+        bool pressKey (const juce::KeyPress& key) override
+        {
+            if (key.getKeyCode() == juce::KeyPress::returnKey && getNumSelectedItems() > 0 && getSelectedFile().existsAsFile())
+                return onUse (getSelectedFile()), true;
+            if (getNumSelectedItems() == 0 && key.getKeyCode() == juce::KeyPress::downKey && getNumRowsInTree() > 0)
+                return getItemOnRow (0)->setSelected (true, true), true;
+            return TreeView::keyPressed (key);
+        }
+    };
+    Tree tree { contents };
     juce::File shownProject;
     juce::Time audioFolderChanged;
 };

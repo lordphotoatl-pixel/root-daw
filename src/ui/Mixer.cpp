@@ -44,8 +44,11 @@ public:
         c.session.addChangeListener (this);
         changeListenerCallback (nullptr);
         startTimerHz (30);
+        keepKeyboardFree (*this);
+        setWantsKeyboardFocus (true);
     }
     ~SendsPanel() override    { c.session.removeChangeListener (this); }
+    bool keyPressed (const juce::KeyPress& key) override    { return controls.handleKey (key); }
 
     void paint (juce::Graphics& g) override
     {
@@ -76,6 +79,7 @@ public:
     }
 
 private:
+    ControlCursor controls { *this };
     struct Row
     {
         int group = 0;
@@ -133,6 +137,7 @@ private:
                 row->level.setSkewFactorFromMidPoint (-12.0);
                 row->level.setDoubleClickReturnValue (true, -12.0);
                 row->level.setTitle ("Send level");
+                row->level.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
                 connectSlider (c, row->level, [this] { return trackId; }, Control::send (group));
                 row->value.setFont (font (13.5f));
                 row->value.setJustificationType (juce::Justification::centredRight);
@@ -188,6 +193,7 @@ public:
         fader.setDoubleClickReturnValue (true, 0.0);
         fader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
         fader.setTitle ("Volume");
+        fader.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
         addAndMakeVisible (fader);
         connectSlider (c, fader, [this] { return chainId(); }, Control::volume());
 
@@ -360,9 +366,10 @@ public:
             lines.setBounds (row.removeFromRight (18).withSizeKeepingCentre (18, 18));
             vca.setBounds (row.removeFromLeft (18).withSizeKeepingCentre (18, 18));
         }
-        level.setBounds (area.removeFromBottom (22));
+        auto row = area.removeFromBottom (22);
         if (trackId == 0)
-            lines.setBounds (level.getBounds().removeFromRight (18).withSizeKeepingCentre (18, 18));
+            lines.setBounds (row.removeFromRight (18).withSizeKeepingCentre (18, 18));
+        level.setBounds (row);
         area.removeFromTop (3);
         meter.setBounds (area.removeFromRight (trackId == 0 ? 26 : 18));
         fader.setBounds (area);
@@ -407,6 +414,7 @@ public:
         fader.setSkewFactorFromMidPoint (-12.0);
         fader.setDoubleClickReturnValue (true, 0.0);
         fader.setTitle ("VCA volume");
+        fader.textFromValueFunction = [] (double value) { return formatDb ((float) value) + " dB"; };
         fader.onDragStart = [this] { c.session.beginGesture(); };
         fader.onValueChange = [this]
         {
@@ -434,7 +442,8 @@ public:
         const auto* vca = p.findVca (vcaId);
         if (vca == nullptr)
             return;
-        name.setText (vca->name, juce::dontSendNotification);
+        if (! name.isBeingEdited())
+            name.setText (vca->name, juce::dontSendNotification);
         if (! fader.isMouseButtonDown())
             fader.setValue (juce::jmax (-60.0f, vca->gainDb), juce::dontSendNotification);
         level.setText (formatDb (vca->gainDb), juce::dontSendNotification);

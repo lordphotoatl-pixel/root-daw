@@ -6,7 +6,7 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
 
-project(Root VERSION 0.7.0 LANGUAGES C CXX)
+project(Root VERSION 0.8.0 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)
@@ -34,8 +34,59 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# What makes and reads kinds of audio file that JUCE can't. See third_party/README.txt.
+set(ROOT_OPUS_DIR "" CACHE PATH "Path to a local checkout of Opus")
+set(OPUS_BUILD_TESTING OFF)
+set(OPUS_BUILD_PROGRAMS OFF)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF)
+set(OPUS_STATIC_RUNTIME ON)
+if(ROOT_OPUS_DIR)
+    add_subdirectory("${ROOT_OPUS_DIR}" "${CMAKE_BINARY_DIR}/opus" EXCLUDE_FROM_ALL)
+else()
+    include(FetchContent)
+    FetchContent_Declare(opus
+        GIT_REPOSITORY https://github.com/xiph/opus.git
+        GIT_TAG        v1.5.2
+        GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(opus)
+endif()
+
+file(GLOB ROOT_CODEC_SOURCES CONFIGURE_DEPENDS third_party/lame/libmp3lame/*.c third_party/alac/*.c third_party/alac/*.cpp)
+add_library(RootCodecs STATIC ${ROOT_CODEC_SOURCES})
+target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac PRIVATE third_party/lame third_party/lame/libmp3lame)
+target_compile_definitions(RootCodecs PRIVATE HAVE_CONFIG_H=1 TARGET_RT_LITTLE_ENDIAN=1 $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS>)
+target_compile_options(RootCodecs PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
+target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid$<SEMICOLON>shlwapi>)
+
+# Machines from open-source projects. See third_party/README.md. Their own code, changed only where README says, so without our warnings.
+file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
+    third_party/airwindows/*.cpp
+    third_party/guitarix/*.cpp third_party/guitarix/zita/*.cc
+    third_party/ladspa/swh/*.c third_party/ladspa/swh/*/*.c third_party/ladspa/tap/*.c
+    third_party/ladspa/cmt/*.cpp third_party/ladspa/cmt/freeverb/*.cpp third_party/ladspa/cmt/freeverb/Components/*.cpp third_party/ladspa/wah/*.cc
+    src/more/faust/*.cpp
+    third_party/mda/*.cpp
+    third_party/plaits_braids/*.cpp third_party/plaits_braids/*/*.cc third_party/plaits_braids/*/*/*.cc third_party/plaits_braids/*/*/*/*.cc)
+file(GLOB ROOT_MORE_SOURCES CONFIGURE_DEPENDS src/more/*.cpp)
+add_library(RootThirdParty STATIC ${ROOT_THIRD_PARTY})
+target_include_directories(RootThirdParty PUBLIC third_party PRIVATE
+    third_party/airwindows third_party/ladspa third_party/ladspa/swh third_party/ladspa/cmt third_party/mda third_party/plaits_braids)
+target_compile_definitions(RootThirdParty PUBLIC _USE_MATH_DEFINES NOMINMAX _CRT_SECURE_NO_WARNINGS)
+file(GLOB_RECURSE ROOT_MODULES third_party/plaits_braids/*.cc)
+set_source_files_properties(${ROOT_MODULES} PROPERTIES COMPILE_DEFINITIONS TEST=1)
+if(MSVC)
+    target_compile_options(RootThirdParty PRIVATE /w /bigobj)
+    set_source_files_properties(${ROOT_MORE_SOURCES} PROPERTIES COMPILE_OPTIONS "/w;/bigobj")
+else()
+    target_compile_options(RootThirdParty PRIVATE -w)
+    set_source_files_properties(${ROOT_MORE_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
 set(ROOT_ENGINE_SOURCES
     src/engine/AudioData.cpp
+    src/engine/Codecs.cpp
+    src/engine/MixCheck.cpp
     src/engine/AudioGraph.cpp
     src/engine/MixRenderer.cpp
     src/engine/Engine.cpp
@@ -57,44 +108,17 @@ set(ROOT_ENGINE_SOURCES
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
     src/devices/NoteMachines.cpp
-    src/devices/RootMachines.cpp)
+    src/devices/RootMachines.cpp
+    src/devices/Mastering.cpp
+    ${ROOT_MORE_SOURCES})
 
-set(ROOT_DEFINITIONS
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_REPORT_APP_USAGE=0
-    JUCE_ASIO=1
-    JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_AU=1
-    JUCE_APPLICATION_NAME_STRING="Root"
-    JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
-
-juce_add_binary_data(RootAssets SOURCES
-    assets/fonts/Inter-Regular.ttf
-    assets/fonts/Inter-Medium.ttf
-    assets/fonts/Inter-SemiBold.ttf)
-
-juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
-    assets/data/kiln-effects.json
-    assets/data/kiln-instruments.json)
-
-juce_add_gui_app(Root
-    PRODUCT_NAME "Root"
-    COMPANY_NAME "Dark Tools"
-    BUNDLE_ID "audio.root.daw"
-    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
-    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
-    DOCUMENT_EXTENSIONS root
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "Root records from your audio inputs.")
-
-target_sources(Root PRIVATE
-    ${ROOT_ENGINE_SOURCES}
-    src/Main.cpp
+set(ROOT_UI_SOURCES
     src/ui/Glass.cpp
     src/ui/Magnets.cpp
     src/ui/GlassWindow.cpp
     src/ui/Theme.cpp
+    src/ui/Cursor.cpp
+    src/ui/Typing.cpp
     src/ui/Controls.cpp
     src/ui/Dialogs.cpp
     src/ui/PluginWindows.cpp
@@ -112,14 +136,55 @@ target_sources(Root PRIVATE
     src/ui/Stomp.cpp
     src/ui/Visuals.cpp
     src/ui/Inspector.cpp
+    src/ui/MasterView.cpp
     src/ui/Sidebar.cpp
     src/ui/Pages.cpp
     src/ui/Programs.cpp
     src/ui/MainView.cpp)
 
 if(APPLE)
-    target_sources(Root PRIVATE src/ui/MacWindow.mm)
-    target_link_libraries(Root PRIVATE "-framework AVFoundation")
+    list(APPEND ROOT_ENGINE_SOURCES src/engine/CodecsMac.cpp)
+    list(APPEND ROOT_UI_SOURCES src/ui/MacWindow.mm)
+    link_libraries("-framework AVFoundation" "-framework AudioToolbox")
+endif()
+
+set(ROOT_DEFINITIONS
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_REPORT_APP_USAGE=0
+    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_ASIO=1
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=1
+    JUCE_APPLICATION_NAME_STRING="Root"
+    JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
+
+juce_add_binary_data(RootAssets SOURCES
+    assets/fonts/Inter-Regular.ttf
+    assets/fonts/Inter-Medium.ttf
+    assets/fonts/Inter-SemiBold.ttf)
+
+juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
+    assets/data/kiln-effects.json
+    assets/data/kiln-instruments.json
+    assets/data/more-machines.json)
+
+juce_add_gui_app(Root
+    PRODUCT_NAME "Root"
+    COMPANY_NAME "Dark Tools"
+    BUNDLE_ID "audio.root.daw"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
+    DOCUMENT_EXTENSIONS root
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Root records from your audio inputs.")
+
+target_sources(Root PRIVATE
+    ${ROOT_ENGINE_SOURCES}
+    ${ROOT_UI_SOURCES}
+    src/Main.cpp)
+
+if(APPLE)
     # Plugins run in copies of Root. From inside an app of their own, they don't each get an icon in the Dock.
     set(ROOT_HELPER "$<TARGET_BUNDLE_DIR:Root>/Contents/Helpers/Root Plugins.app/Contents")
     configure_file(installer/mac/helper.plist.in helper.plist @ONLY)
@@ -129,11 +194,14 @@ if(APPLE)
         COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/helper.plist" "${ROOT_HELPER}/Info.plist"
         VERBATIM)
 endif()
+
 target_include_directories(Root PRIVATE src)
 target_compile_definitions(Root PRIVATE ${ROOT_DEFINITIONS})
 target_link_libraries(Root PRIVATE
     RootAssets
     RootData
+    RootCodecs
+    RootThirdParty
     juce::juce_audio_utils
     juce::juce_dsp
     juce::juce_gui_extra
@@ -165,12 +233,17 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp src/ui/Magnets.cpp)
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
+        RootAssets
         RootData
+        RootCodecs
+        RootThirdParty
         juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_extra
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
@@ -196,4 +269,14 @@ if(ROOT_BUILD_TESTS)
 
     enable_testing()
     add_test(NAME engine COMMAND RootTests)
+endif()
+
+# Measures the machines in third_party, for tools/more/catalogue.py. Only needed when adding to them.
+option(ROOT_BUILD_TOOLS "Build MoreTool" OFF)
+if(ROOT_BUILD_TOOLS)
+    juce_add_console_app(MoreTool PRODUCT_NAME "MoreTool")
+    target_sources(MoreTool PRIVATE ${ROOT_ENGINE_SOURCES} tools/more/MoreTool.cpp)
+    target_include_directories(MoreTool PRIVATE src)
+    target_compile_definitions(MoreTool PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(MoreTool PRIVATE RootData RootThirdParty juce::juce_audio_utils juce::juce_dsp juce::juce_events juce::juce_recommended_config_flags)
 endif()

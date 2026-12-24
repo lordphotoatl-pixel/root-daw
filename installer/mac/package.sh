@@ -26,11 +26,20 @@ done
 
 cp "$here/installer/mac/READ-ME-FIRST.txt" "$here/LICENSE" "$disk/"
 mv "$disk/LICENSE" "$disk/LICENSE.txt"
-cp "$here/assets/fonts/OFL.txt" "$disk/Inter font licence.txt"
+mkdir "$disk/Licences"
+cp "$here/assets/fonts/OFL.txt" "$disk/Licences/Inter font.txt"
+cp "$here/third_party/lame/COPYING" "$disk/Licences/LAME.txt"
+cp "$here/third_party/alac/LICENSE" "$disk/Licences/ALAC.txt"
+cp "$here/third_party/opus/COPYING" "$disk/Licences/Opus.txt"
+cp "$here/third_party/LICENCES.txt" "$disk/Licences/Open-source parts.txt"
 # The guide is written for Windows. Its shortcuts and its first page differ on a Mac.
 sed -e '/^Run Root-Setup.exe/,/^Choose "More info"/c\
 The Mac version is a beta. READ-ME-FIRST.txt has how to install it.' \
     -e '/^ *ASIO gives the shortest delay/d' \
+    -e '/^ *AAC uses the encoder in Windows/d' \
+    -e 's/Ctrl+Tab to the next panel/Control+Tab to the next panel/' \
+    -e 's/^F5 to F8  .*/&\
+On a Mac laptop, hold fn for the F keys (fn+F2 to play from the keyboard). fn with an arrow is Page Up, Page Down, Home and End./' \
     -e 's/Ctrl+Z \/ Y   Undo \/ redo/Cmd+Z        Undo (with Shift: redo)/' \
     -e 's/Ctrl+wheel     /Cmd+wheel      /; s/Ctrl+\([^ ]*\( \/ [A-Z]\)*\)  /Cmd+\1   /g; s/Ctrl+/Cmd+/g; s/Hold Alt/Hold Option/' \
     -e 's/VST3 plugins on your computer/VST3 and Audio Unit plugins on your Mac/' \

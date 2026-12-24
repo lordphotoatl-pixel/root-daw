@@ -63,7 +63,8 @@ public:
         const auto* track = c.session.getProject().findTrack (trackId);
         if (track == nullptr)
             return;
-        name.setText (track->name, juce::dontSendNotification);
+        if (! name.isBeingEdited())
+            name.setText (track->name, juce::dontSendNotification);
         meter.setColour (juce::Colour (track->colour));
         arm.setToggleState (track->armed, juce::dontSendNotification);
         mute.setToggleState (track->mute, juce::dontSendNotification);

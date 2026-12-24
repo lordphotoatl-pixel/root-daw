@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "Cursor.h"
 #include "Visuals.h"
 
 namespace root

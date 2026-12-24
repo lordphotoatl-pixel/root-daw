@@ -5,7 +5,7 @@ namespace root
 
 ProgramBar::ProgramBar (Context context) : c (context)
 {
-    for (auto* child : std::initializer_list<juce::Component*> { &stop, &play, &record, &back })
+    for (auto* child : std::initializer_list<juce::Component*> { &stop, &play, &record, &typing, &back })
         addAndMakeVisible (child);
     stop.makeRound();
     play.makeRound (Colours::play);
@@ -13,6 +13,8 @@ ProgramBar::ProgramBar (Context context) : c (context)
     stop.onClick   = [this] { onStop(); };
     play.onClick   = [this] { onPlay(); };
     record.onClick = [this] { onRecord(); };
+    typing.onClick = [this] { onTyping(); };
+    typing.makeRound();
     back.onClick   = [this] { onBack(); };
     back.setTooltip ("Close this window. The program goes back into Root's");
     keepKeyboardFree (*this);
@@ -37,6 +39,7 @@ void ProgramBar::refresh()
 void ProgramBar::timerCallback()
 {
     play.setToggleState (c.engine.isPlaying(), juce::dontSendNotification);
+    typing.setToggleState (c.view.typeToPlay, juce::dontSendNotification);
     record.setToggleState (c.session.isRecording(), juce::dontSendNotification);
     const auto& p = c.session.getProject();
     const double beats = c.playheadSeconds() * p.bpm / 60.0;
@@ -51,8 +54,8 @@ void ProgramBar::resized()
     auto area = getLocalBounds().reduced (12, 0);
     back.setBounds (area.removeFromRight (128).withSizeKeepingCentre (126, 28));
     area.removeFromRight (10);
-    auto middle = getLocalBounds().withSizeKeepingCentre (200, getHeight());
-    for (auto* button : { &stop, &play, &record })
+    auto middle = getLocalBounds().withSizeKeepingCentre (236, getHeight());
+    for (auto* button : { &stop, &play, &record, &typing })
         button->setBounds (middle.removeFromLeft (36).withSizeKeepingCentre (30, 30));
     middle.removeFromLeft (10);
     clockArea = middle.withSizeKeepingCentre (middle.getWidth(), 28);

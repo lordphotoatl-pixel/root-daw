@@ -1,11 +1,12 @@
 #include "Inspector.h"
 #include "Routing.h"
+#include "Rack.h"
 
 namespace root
 {
 
 /** One machine of the chain: its light turns it on and off, its name opens it. */
-class Inspector::DeviceRow : public juce::Component, public juce::SettableTooltipClient
+class Inspector::DeviceRow : public juce::Component, public juce::SettableTooltipClient, public KeyTarget
 {
 public:
     DeviceRow (Context context, const DeviceState& state, const DeviceInfo& deviceInfo) : deviceId (state.id), info (deviceInfo), c (context)
@@ -36,7 +37,28 @@ public:
         if (e.getDistanceFromDragStart() > 5)
             return;
         if (e.x < 28)
-            return c.session.edit ([this] (Project& p) { if (auto* device = p.findDeviceState (deviceId)) device->bypass = ! device->bypass; });
+            return switchOn (! on);
+        open();
+    }
+    /** Enter opens it. Left switches it off and right switches it on. */
+    bool pressKey (const juce::KeyPress& key) override
+    {
+        const int code = key.getKeyCode();
+        if (code == juce::KeyPress::returnKey)
+            open();
+        else if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+            switchOn (code == juce::KeyPress::rightKey);
+        else
+            return false;
+        return true;
+    }
+    void switchOn (bool now)
+    {
+        if (now != on)
+            c.session.edit ([this, now] (Project& p) { if (auto* device = p.findDeviceState (deviceId)) device->bypass = ! now; });
+    }
+    void open()
+    {
         c.view.featured = deviceId;
         const int page = info.module == "stomp" ? ViewState::kStomp : info.module == "echo" ? ViewState::kEcho : ViewState::kKiln;
         juce::MessageManager::callAsync ([&view = c.view, page] { view.openDock (page); view.sendChangeMessage(); });
@@ -172,32 +194,31 @@ void Inspector::addMachine()
     juce::PopupMenu menu;
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     const bool effectsOnly = track == nullptr || track->isGroup;
+    const auto put = [this] (const juce::String& id)
+    {
+        const int target = c.view.selectedTrack;
+        if (const auto* chain = c.session.getProject().findChain (target); chain != nullptr && (int) chain->size() >= Project::kMaxDevices)
+            return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
+        c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (target, id); });
+    };
     for (const auto& [module, title] : { std::pair ("kiln", "Kiln"), std::pair ("echo", "Echo"), std::pair ("stomp", "Stomp") })
     {
-        juce::PopupMenu machines;
-        std::map<juce::String, juce::PopupMenu> sections;
-        juce::StringArray order;
+        std::vector<const DeviceInfo*> play, notes, effects;
         for (const auto& info : deviceCatalogue())
             if (info.module == module && ! (effectsOnly && info.kind != DeviceKind::effect))
+                (info.kind == DeviceKind::instrument ? play : info.kind == DeviceKind::notes ? notes : effects).push_back (&info);
+        const auto chosen = [put] (const DeviceInfo& info) { put (info.id); };
+        juce::PopupMenu machines;
+        for (const auto& [name, those] : { std::pair ("Instruments", &play), std::pair ("Note machines", &notes) })
+            if (! those->empty())
             {
-                const auto section = info.kind == DeviceKind::instrument ? juce::String ("Instruments") : info.kind == DeviceKind::notes ? juce::String ("Note machines") : info.section;
-                order.addIfNotAlreadyThere (section);
-                juce::PopupMenu::Item item (info.name);
-                item.shortcutKeyDescription = info.category;
-                item.action = [this, id = info.id]
-                {
-                    const int target = c.view.selectedTrack;
-                    if (const auto* chain = c.session.getProject().findChain (target); chain != nullptr && (int) chain->size() >= Project::kMaxDevices)
-                        return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
-                    c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (target, id); });
-                };
-                sections[section].addItem (std::move (item));
+                juce::PopupMenu some;
+                addMachinesTo (some, *those, chosen);
+                machines.addSubMenu (name, some);
             }
-        for (const auto& section : order)
-            if (order.size() == 1)
-                machines = sections[section];
-            else
-                machines.addSubMenu (section, sections[section]);
+        if (machines.getNumItems() > 0)
+            machines.addSeparator();
+        addMachinesTo (machines, effects, chosen);
         menu.addSubMenu (title, machines);
     }
     juce::PopupMenu routing;
@@ -206,7 +227,7 @@ void Inspector::addMachine()
         {
             juce::PopupMenu::Item item (info.name);
             item.shortcutKeyDescription = info.category;
-            item.action = [this, id = info.id] { c.session.edit ([&] (Project& p) { c.view.featured = p.addDevice (c.view.selectedTrack, id); }); };
+            item.action = [put, id = info.id] { put (id); };
             routing.addItem (std::move (item));
         }
     menu.addSubMenu ("Routing", routing);
@@ -221,7 +242,8 @@ void Inspector::refresh()
     const auto* chain = p.findChain (id);
     const auto* clip = getClip();
     shownTrack = id;
-    name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Mix Bus") : juce::String ("No track"), juce::dontSendNotification);
+    if (! name.isBeingEdited() || track == nullptr)
+        name.setText (track != nullptr ? track->name : id == Project::kMaster ? juce::String ("Mix Bus") : juce::String ("No track"), juce::dontSendNotification);
     name.setEditable (false, track != nullptr, false);
 
     const auto colour = track != nullptr ? juce::Colour (track->colour) : accent();

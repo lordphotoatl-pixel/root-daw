@@ -2,6 +2,7 @@
 
 #include "Echo.h"
 #include "Inspector.h"
+#include "MasterView.h"
 #include "Mixer.h"
 #include "Notes.h"
 #include "PitchEditor.h"
@@ -21,6 +22,9 @@ public:
     std::function<void (bool live)> onLayout;
     /** Editing keys, for the panel that was clicked last. False if nothing here has a use for this one. */
     virtual bool handleKey (const juce::KeyPress&, juce::Component* clicked)    { juce::ignoreUnused (clicked); return false; }
+
+    /** Where to type to find a machine, if there's a list of them here. */
+    virtual juce::TextEditor* getSearch()    { return nullptr; }
 
     static constexpr int kGap = 8;
 
@@ -66,13 +70,14 @@ private:
 };
 
 /** Two or three words on a strip of glass, one of them lit. */
-class Switch : public juce::Component
+class Switch : public juce::Component, public KeyTarget
 {
 public:
     struct Item { juce::String name, tooltip; };
     explicit Switch (const std::vector<Item>& items);
     std::function<void (int)> onChosen;
     void show (int which);
+    bool pressKey (const juce::KeyPress&) override;
     int getChosen() const          { return chosen; }
     int getIdealWidth() const;
     void paint (juce::Graphics&) override;
@@ -93,19 +98,23 @@ class SongPage : public Page
 public:
     explicit SongPage (Context context);
     void showDock (int which);
+    int getDock() const    { return dockShown ? tabs.getChosen() : -1; }
     void toggleDock()           { dockShown = ! dockShown; resized(); }
     bool isDockShown() const    { return dockShown; }
     bool handleKey (const juce::KeyPress&, juce::Component*) override;
     void resized() override;
 
     Timeline timeline;
+    std::function<void()> onExport;
 
 private:
+    Context c;
     void place (bool live);
     Mixer mixer;
     NoteEditor notes;
     Inspector inspector;
-    Switch tabs { { { "Mixer", "Levels, pan and meters (1)" }, { "Notes", "Piano roll for the selected note clip (2)" } } };
+    Switch tabs { { { "Mixer", "Levels, pan and meters (1)" }, { "Notes", "Piano roll for the selected note clip (2)" }, { "Mastering", "Finish the song: tone, loudness, and a song to compare with (6)" } } };
+    MasterView master;
     Divider divider { true };
     int dockHeight = 336, heightBefore = 0;
     bool dockShown = true;
@@ -118,6 +127,7 @@ public:
     explicit KilnPage (Context context);
     void showInstruments()    { catalogue.showInstruments(); }
     void resized() override;
+    juce::TextEditor* getSearch() override    { return &catalogue.getSearch(); }
 
 private:
     Catalogue catalogue { "kiln" };
@@ -164,6 +174,7 @@ public:
     void showPitch()    {}
     bool handleKey (const juce::KeyPress&, juce::Component*) override;
     void resized() override;
+    juce::TextEditor* getSearch() override    { choose (1); return &catalogue.getSearch(); }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -186,6 +197,7 @@ class StompPage : public Page
 public:
     explicit StompPage (Context context);
     void resized() override;
+    juce::TextEditor* getSearch() override    { return &catalogue.getSearch(); }
 
 private:
     Catalogue catalogue { "stomp" };

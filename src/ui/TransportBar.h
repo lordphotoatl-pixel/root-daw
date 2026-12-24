@@ -40,7 +40,7 @@ private:
 };
 
 /** How long it takes from the microphone to the headphones, and the switch that shortens it. */
-class DelayButton : public juce::Button
+class DelayButton : public juce::Button, public KeyTarget
 {
 public:
     explicit DelayButton (Context context) : Button ("Low latency"), c (context)    {}
@@ -48,6 +48,13 @@ public:
     void update();
     void mouseDown (const juce::MouseEvent& e) override    { if (e.mods.isPopupMenu()) onMenu(); else Button::mouseDown (e); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    bool pressKey (const juce::KeyPress& key) override
+    {
+        const bool menu = key == juce::KeyPress (juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0);
+        if (menu)
+            onMenu();
+        return menu;
+    }
 
 private:
     Context c;
@@ -63,7 +70,7 @@ public:
     explicit TransportBar (Context context);
     ~TransportBar() override;
 
-    std::function<void()> onPlay, onStop, onRecord, onExport;
+    std::function<void()> onPlay, onStop, onRecord, onExport, onTyping;
     std::function<void (int samples)> onLatencyLimit;    // chosen from the delay button's menu
     int getCountInBars() const    { return countIn.getSelectedId() - 1; }
 
@@ -82,6 +89,7 @@ private:
     IconButton loop { Icon::loop, "Loop (L). Drag along the top of the ruler to set it", Colours::listen };
     IconButton metronome { Icon::metronome, "Metronome (K)", Colours::text };
     IconButton automation { Icon::automation, "Write automation (A). While it's on, whatever you turn during playback is remembered", Colours::record };
+    IconButton typing { Icon::keys, "Play the chosen track from your computer's keyboard (F2). F1 shows which key does what", Colours::listen };
     juce::ComboBox countIn, signature, snap, key, scale;
     NumberBox tempo { 20.0, 400.0, 1 };
     Project beforeTempo;

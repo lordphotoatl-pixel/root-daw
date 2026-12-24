@@ -25,4 +25,8 @@ Root finds VST3 and Audio Unit plugins. On a Mac with an Apple chip, plugins mad
 Macs don't load, unless you select Root in Applications, press Cmd+I and turn on
 "Open using Rosetta".
 
+THE KEYBOARD
+Shortcuts use Cmd where the Windows version has Ctrl. On a laptop, hold fn for the F keys: fn+F2
+lets you play instruments from the keyboard, and fn+F1 shows every shortcut.
+
 GUIDE.txt explains everything else.

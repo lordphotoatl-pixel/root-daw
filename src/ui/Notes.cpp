@@ -690,7 +690,7 @@ NoteEditor::NoteEditor (Context context) : c (context), roll (std::make_unique<R
 
     quantise.setTooltip ("Pull the selected notes, or all of them, onto the grid (Q)");
     quantise.onClick = [this] { roll->quantise(); };
-    typing.setTooltip ("Play from your computer keyboard: A to P are the keys, Z and X change octave");
+    typing.setTooltip ("Play from your computer keyboard (F2). F1 shows which key does what");
     typing.onClick = [this] { c.view.typeToPlay = typing.getToggleState(); c.view.sendChangeMessage(); };
     addButton.onClick = [this] { addClip(); };
     findInstrument.onClick = [this] { c.view.openDock (ViewState::kInstruments); };

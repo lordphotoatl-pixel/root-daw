@@ -28,6 +28,17 @@ void Switch::mouseUp (const juce::MouseEvent& e)
         onChosen (chosen);
 }
 
+bool Switch::pressKey (const juce::KeyPress& key)
+{
+    const int by = key.getKeyCode() == juce::KeyPress::rightKey ? 1 : key.getKeyCode() == juce::KeyPress::leftKey ? -1 : 0;
+    if (by == 0 || ! juce::isPositiveAndBelow (chosen + by, (int) items.size()))
+        return by != 0;
+    show (chosen + by);
+    if (onChosen)
+        onChosen (chosen);
+    return true;
+}
+
 void Switch::paint (juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat().reduced (1.0f);
@@ -49,8 +60,10 @@ void Switch::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-SongPage::SongPage (Context context) : timeline (context), mixer (context), notes (context), inspector (context)
+SongPage::SongPage (Context context) : timeline (context), c (context), mixer (context), notes (context), inspector (context), master (context)
 {
+    master.onExport = [this] { if (onExport) onExport(); };
+    addChildComponent (master);
     for (auto* child : std::initializer_list<juce::Component*> { &timeline, &inspector, &mixer, &tabs, &divider })
         addAndMakeVisible (child);
     addChildComponent (notes);
@@ -68,6 +81,8 @@ void SongPage::showDock (int which)
 {
     dockShown = true;
     tabs.show (which);
+    if (which == 2)
+        c.view.select (Project::kMaster, 0);
     resized();
 }
 
@@ -82,14 +97,22 @@ void SongPage::place (bool live)
 {
     slabs.clear();
     auto area = getLocalBounds();
-    const bool showNotes = tabs.getChosen() == 1;
+    const bool showNotes = tabs.getChosen() == 1, mastering = dockShown && tabs.getChosen() == 2;
     inspector.setBounds (addPanel (area.removeFromRight (Inspector::kWidth), 12));
     area.removeFromRight (kGap);
-    mixer.setVisible (dockShown && ! showNotes);
+    mixer.setVisible (dockShown && ! showNotes && ! mastering);
     notes.setVisible (dockShown && showNotes);
     tabs.setVisible (dockShown);
-    divider.setVisible (dockShown);
-    if (dockShown)
+    divider.setVisible (dockShown && ! mastering);
+    timeline.setVisible (! mastering);
+    if (mastering)
+    {
+        auto all = addPanel (area);
+        tabs.setBounds (all.removeFromTop (28).removeFromLeft (tabs.getIdealWidth()));
+        master.setBounds (all.withTrimmedTop (8));
+    }
+    master.setVisible (mastering);
+    if (dockShown && ! mastering)
     {
         auto dock = addPanel (area.removeFromBottom (juce::jmin (dockHeight, area.getHeight() - 200)));
         divider.setBounds (area.removeFromBottom (kGap));
@@ -99,7 +122,8 @@ void SongPage::place (bool live)
         else
             mixer.setBounds (dock.withTrimmedTop (6));
     }
-    timeline.setBounds (addPanel (area, 8));
+    if (! mastering)
+        timeline.setBounds (addPanel (area, 8));
     inspector.setShowsMix (! mixer.isShowingMix());
     if (onLayout)
         onLayout (live);
@@ -148,9 +172,11 @@ VoicePanel::VoicePanel (Context context) : c (context)
         slider.setTitle (name);
         const auto* info = findDevice (type);
         const int index = info->findParam (param);
+        slider.textFromValueFunction = [info, index] (double value) { return info->params[(size_t) index].text ((float) value); };
         slider.setTooltip (info->name + ": " + info->params[(size_t) index].label + ". Moving it puts the machine on the track if it isn't there yet");
         slider.onDragStart = [this, r = row.get(), index]
         {
+            const bool fresh = r->device == 0;
             if (r->device == 0)
             {
                 const auto* chain = c.session.getProject().findChain (c.view.selectedTrack);
@@ -168,7 +194,7 @@ VoicePanel::VoicePanel (Context context) : c (context)
                             at = juce::jmin (at, i);
                 c.session.edit ([&] (Project& p) { r->device = p.addDevice (c.view.selectedTrack, r->type, at); });
             }
-            c.session.beginControl (c.view.selectedTrack, Control::device (r->device, index));
+            c.session.beginControl (c.view.selectedTrack, Control::device (r->device, index), ! fresh);    // adding it and turning it are one step to undo
         };
         slider.onValueChange = [this, r = row.get(), index]
         {

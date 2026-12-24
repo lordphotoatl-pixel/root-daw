@@ -1,6 +1,6 @@
 #include "devices/Plugins.h"
 #include "devices/RemotePlugin.h"
-#include "ui/MainView.h"
+#include "ui/RootWindow.h"
 
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
@@ -14,41 +14,6 @@
 
 namespace root
 {
-
-/** Root's own window. The others, Kiln's, Echo's and Stomp's, belong to what's in it. */
-class RootWindow : public GlassWindow
-{
-public:
-    RootWindow (juce::AudioDeviceManager& devices, juce::PropertiesFile& s)
-        : GlassWindow ("Root", { 1160, 700 }), view (new MainView (devices, s)), settings (s)
-    {
-        const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
-        const auto room = display != nullptr ? display->userBounds.toNearestInt() : juce::Rectangle<int> (1480, 880);
-        setSize (juce::jmin (1480, room.getWidth()), juce::jmin (880, room.getHeight()));
-        setView (view, &view->getTitleBar());
-        centreWithSize (getWidth(), getHeight());
-        if (! restoreWindowStateFromString (settings.getValue ("window")))
-            setFullScreen (false);
-        setVisible (true);
-        dress();
-        view->attachTo (*this);
-    }
-
-    ~RootWindow() override
-    {
-        settings.setValue ("window", getWindowStateAsString());
-    }
-
-    void closeButtonPressed() override
-    {
-        view->leaveProject ([] { juce::JUCEApplication::getInstance()->quit(); });
-    }
-
-    MainView* const view;
-
-private:
-    juce::PropertiesFile& settings;
-};
 
 class RootApplication : public juce::JUCEApplication
 {
@@ -103,7 +68,7 @@ public:
        #endif
 
        #if JUCE_MAC
-        window = std::make_unique<RootWindow> (devices, *settings);
+        window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
         mac::askForInputs ([this] (bool allowed)
         {
             if (window == nullptr)
@@ -114,7 +79,7 @@ public:
         });
        #else
         const auto error = initialiseDevices();
-        window = std::make_unique<RootWindow> (devices, *settings);
+        window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
         sayIfNoDevice (error);
        #endif
         anotherInstanceStarted (toOpen.isNotEmpty() ? toOpen : commandLine);
@@ -124,13 +89,30 @@ public:
 
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
-        const auto path = commandLine.trim().unquoted();
-        if (path.isEmpty() || ! juce::File::isAbsolutePath (path) || ! juce::File (path).hasFileExtension ("root"))
+        if (window == nullptr)
+        {
+            toOpen = commandLine;    // a Mac hands over the song before Root has a window for it
             return;
-        if (window != nullptr)
+        }
+        // "--program=kiln" opens in Kiln, and so for root, echo and stomp. A song can come after it.
+        static const juce::String program ("--program=");
+        juce::StringArray rest;
+        std::optional<App> wanted;
+        for (const auto& word : juce::StringArray::fromTokens (commandLine, true))
+        {
+            const auto plain = word.unquoted();
+            if (! plain.startsWithIgnoreCase (program))
+                rest.add (plain);
+            for (const auto app : { App::root, App::kiln, App::echo, App::stomp })
+                if (plain.equalsIgnoreCase (program + lookOf (app).name))
+                    wanted = app;
+        }
+        const auto path = rest.joinIntoString (" ").trim();
+        const bool song = path.isNotEmpty() && juce::File::isAbsolutePath (path) && juce::File (path).hasFileExtension ("root");
+        if (wanted.has_value())
+            window->view->startIn (*wanted, song);
+        if (song)
             window->view->openProject (juce::File (path));
-        else
-            toOpen = path;    // a Mac hands over the song before Root has a window for it
     }
 
     void systemRequestedQuit() override

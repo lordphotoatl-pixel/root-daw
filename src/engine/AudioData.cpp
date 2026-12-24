@@ -1,4 +1,5 @@
 #include "AudioData.h"
+#include "Codecs.h"
 #include <cmath>
 #include <numeric>
 
@@ -119,7 +120,9 @@ juce::AudioBuffer<float> resample (const juce::AudioBuffer<float>& source, doubl
 //==============================================================================
 AudioPool::AudioPool()
 {
+    formats.registerFormat (new OpusFormat(), false);
     formats.registerBasicFormats();
+    formats.registerFormat (new AlacFormat(), false);    // where the computer can read .m4a files itself, that's tried first
 }
 
 bool AudioPool::canRead (const juce::File& file) const

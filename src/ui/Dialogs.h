@@ -15,7 +15,7 @@ struct ExportPlan
 };
 
 /** Asks what to export, and how. The choices are remembered. */
-void showExportOptions (juce::Component& parent, juce::PropertiesFile&, const Project&, std::function<void (ExportPlan)> then);
+void showExportOptions (juce::Component& parent, juce::PropertiesFile&, const Project&, double rate, std::function<void (ExportPlan)> then);
 
 /** Audio devices, plugins, and what Root is. */
 enum SettingsPage { kAudioPage, kRecordingPage, kPluginsPage, kLookPage, kAboutPage };

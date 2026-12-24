@@ -21,7 +21,7 @@ jobs:
   mac:
     if: inputs.system == 'mac'
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_SLOPPINESS: pch_defines,time_macros
@@ -57,6 +57,19 @@ jobs:
       - name: Check the download
         if: ${{ !cancelled() }}
         run: installer/mac/check.sh out/Root-Mac-Beta.dmg build out
+      - name: Use the windows with a mouse and keyboard
+        # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots
+          export ROOT_UI_REPORT="$PWD/out/ui-report.txt" ROOT_UI_SHOTS="$PWD/shots"
+          "$(find build -name RootTests -type f -perm +111 -print -quit)" ui keys jobs dialogs 2>&1 | tee out/ui.log
+          exit "${PIPESTATUS[0]}"
+      - name: Keep the pictures of what went wrong
+        if: ${{ !cancelled() }}
+        run: "[ -z \"$(ls -A shots 2>/dev/null)\" ] || zip -qr out/ui-shots.zip shots"
       - name: Keep the build as a draft
         # Only people who can change this repository see a draft. Nothing is published.
         if: always()
@@ -76,6 +89,9 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test the engine
+        # The last step fails the build if this did. The files are kept for looking into it.
+        id: engine
+        continue-on-error: true
         run: |
           $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
           & $test.FullName
@@ -90,6 +106,11 @@ jobs:
           Copy-Item GUIDE.txt Root/
           Copy-Item assets/fonts/OFL.txt "Root/Inter font licence.txt"
           Copy-Item LICENSE Root/LICENSE.txt
+          New-Item -ItemType Directory Root/Licences
+          Copy-Item third_party/lame/COPYING "Root/Licences/LAME.txt"
+          Copy-Item third_party/alac/LICENSE "Root/Licences/ALAC.txt"
+          Copy-Item third_party/opus/COPYING "Root/Licences/Opus.txt"
+          Copy-Item third_party/LICENCES.txt "Root/Open-source parts.txt"
           Compress-Archive Root/* Root-Windows.zip
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
           if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
@@ -160,6 +181,30 @@ jobs:
           gh release delete $env:NAME --yes 2>$null
           gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
           exit $LASTEXITCODE
+      - name: Use the windows with a mouse and keyboard
+        # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "The screen stays as it is" }
+          New-Item -ItemType Directory shots | Out-Null
+          $env:ROOT_UI_REPORT = "$pwd/ui-report.txt"
+          $env:ROOT_UI_SHOTS = "$pwd/shots"
+          $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
+          & $test.FullName ui jobs keys dialogs sizes apart machines-echo
+          exit $LASTEXITCODE
+      - name: Keep what it found with the draft
+        if: github.event_name == 'pull_request' && !cancelled()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: draft-${{ github.event.number }}
+        run: |
+          if (Get-ChildItem shots -ErrorAction SilentlyContinue) { Compress-Archive shots/* ui-shots.zip; gh release upload $env:NAME ui-shots.zip --clobber }
+          if (Test-Path ui-report.txt) { gh release upload $env:NAME ui-report.txt --clobber }
+      - name: Fail if the engine's tests did
+        if: steps.engine.outcome == 'failure'
+        run: throw "The engine's tests failed. See that step."
       - name: Publish the release
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         env:

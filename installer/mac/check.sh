@@ -52,7 +52,12 @@ sleep 2
 running
 picture mac-song
 number=0
-for key in 18 19 20 21 23; do number=$((number + 1)); ask "key code $key"; sleep 2; picture "mac-page-$number"; done    # 1 to 5 on the keyboard
+for key in 18 19 20 21 23 22; do number=$((number + 1)); ask "key code $key"; sleep 2; picture "mac-page-$number"; done    # 1 to 6 on the keyboard
+ask 'key code 122'    # F1
+sleep 2
+picture mac-keys
+ask 'key code 53'
+sleep 1
 
 # A plugin, and its own window.
 ask "key code 20"

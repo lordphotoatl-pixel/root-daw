@@ -1,0 +1,72 @@
+OPEN-SOURCE PARTS OF ROOT
+
+Root is free software under the GNU Affero General Public License, version 3.
+Many of its machines come from these projects. Thank you to everyone who made them.
+
+Airwindows. Copyright 2016-2026 Chris Johnson. Collected by Paul Walker, copyright 2019-2026.   MIT licence, below
+Sound code of two synthesizer modules, and stmlib. Copyright 2012-2021 Emilie Gillet.           MIT licence, below
+mda plugins. Copyright 1999-2015 Paul Kellett, David Robillard.                                  MIT licence, below, or GPL 2 or later
+Guitarix and GxPlugins.lv2. Copyright Hermann Meyer, James Warden, Andreas Degert, Pete Shorthose and others.   GPL 2 or later
+zita-resampler and Autowah. Copyright 2006-2014 Fons Adriaensen.                                 GPL
+Steve Harris's LADSPA plugins. Copyright 1999-2005 Steve Harris and others.                      GPL
+TAP plugins. Copyright 2004-2009 Tom Szilagyi.                                                   GPL 2 or later
+Computer Music Toolkit. Copyright 2000-2016 Richard W.E. Furse, David A. Bartold and others.     GPL 2 or later
+Faust libraries. Copyright GRAME, Julius O. Smith III, Romain Michon, Dario Sanfilippo, Eric Tarr, Christopher Arndt,
+Oleg Nesterov, Bart Brouns, Till Bovermann and others. Each function under its own licence: MIT, STK-4.3, BSD, LGPL
+with an exception for compiled code, GPL 3 or AGPL 3.
+
+The parts under the GPL are used here under its version 3. Whoever gets Root can ask for its whole source, these parts included.
+
+
+THE MIT LICENCE
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+THE STK LICENCE
+
+# STK 4.3.0 License
+
+The Synthesis ToolKit in C++ (STK) is a set of open source audio
+signal processing and algorithmic synthesis classes written in the
+C++ programming language. STK was designed to facilitate rapid
+development of music synthesis and audio processing software, with
+an emphasis on cross-platform functionality, realtime control,
+ease of use, and educational example code.  STK currently runs
+with realtime support (audio and MIDI) on Linux, Macintosh OS X,
+and Windows computer platforms. Generic, non-realtime support has
+been tested under NeXTStep, Sun, and other platforms and should
+work with any standard C++ compiler.
+
+STK WWW site: http://ccrma.stanford.edu/software/stk/
+
+The Synthesis ToolKit in C++ (STK)
+Copyright (c) 1995--2017 Perry R. Cook and Gary P. Scavone
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+Any person wishing to distribute modifications to the Software is
+asked to send the modifications to the original developer so that they
+can be incorporated into the canonical version.  This is, however, not
+a binding provision of this license.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

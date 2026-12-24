@@ -4,6 +4,7 @@
 #include "Controls.h"
 #include "devices/Plugins.h"
 #include "Display.h"
+#include "Knob.h"
 #include "engine/Presets.h"
 
 namespace root
@@ -19,65 +20,10 @@ const ModuleStyle& styleOf (const juce::String& module)
 }
 
 //==============================================================================
-/** A knob with its name and value written underneath. */
-class Knob : public MenuSlider
-{
-public:
-    Knob (const DeviceParam& p, juce::Colour accent) : param (p)
-    {
-        setSliderStyle (RotaryHorizontalVerticalDrag);
-        setTextBoxStyle (NoTextBox, true, 0, 0);
-        setRange (0.0, 1.0, param.choices > 1 ? 1.0 / (param.choices - 1) : 0.0);
-        setDoubleClickReturnValue (true, param.initial);
-        setMouseDragSensitivity (180);
-        setColour (rotarySliderFillColourId, accent);
-        setColour (textBoxTextColourId, juce::Colours::white);
-        setTitle (param.label);
-        setTooltip ("Drag up or down. Hold Shift for fine steps, double-click to reset.");
-    }
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        setMouseDragSensitivity (e.mods.isShiftDown() ? 1400 : 180);
-        MenuSlider::mouseDown (e);
-    }
-
-    /** Automated knobs wear a dot, because they'll move by themselves. */
-    void setAutomated (bool now)
-    {
-        if (std::exchange (automated, now) != now)
-            repaint();
-    }
-
-    juce::String getTextFromValue (double value) override    { return param.text ((float) value); }
-
-    void paint (juce::Graphics& g) override
-    {
-        const float size = juce::jmin ((float) getWidth() - 6.0f, (float) getHeight() - 31.0f, 92.0f);
-        const auto round = juce::Rectangle<float> (size, size).withPosition (((float) getWidth() - size) * 0.5f, 1.0f);
-        const bool bothWays = param.choices == 0 && std::abs (param.initial - 0.5f) < 0.001f;
-        glass::drawKnob (g, round, (float) getValue(), bothWays ? 0.5f : 0.0f, findColour (rotarySliderFillColourId),
-                         juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, isEnabled(), isMouseOverOrDragging());
-        if (automated)
-            glass::drawLight (g, round.getTopRight().translated (-4.0f, 5.0f), 7.0f, Colours::listen, 1.0f);
-
-        auto text = getLocalBounds().withTrimmedTop ((int) size + 2);
-        g.setFont (font (13.0f, Weight::medium));
-        g.setColour (Colours::text);
-        g.drawText (param.text ((float) getValue()), text.removeFromTop (14), juce::Justification::centred, false);
-        g.setFont (font (12.5f));
-        g.setColour (Colours::muted);
-        g.drawText (param.label, text.removeFromTop (14), juce::Justification::centred, true);
-    }
-
-private:
-    const DeviceParam& param;
-    bool automated = false;
-};
-
 /** Sixteen steps. Click one to turn it on, or to move it to the next effect. */
 class StepRow : public juce::Component,
-                public juce::SettableTooltipClient
+                public juce::SettableTooltipClient,
+                public KeyTarget
 {
 public:
     StepRow (juce::Colour colour, const juce::StringArray& stepNames) : accent (colour), names (stepNames)
@@ -99,8 +45,25 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         const int step = stepAt (e.x), now = values[(size_t) step];
+        at = -1;
         brush = e.mods.isPopupMenu() ? 0 : (now + 1) % (names.size() + 1);
         onStep (step, brush, true);
+    }
+    /** Left and right go along the steps. Up, down and Enter change the one it's on. */
+    bool pressKey (const juce::KeyPress& key) override
+    {
+        const int code = key.getKeyCode(), count = names.size() + 1;
+        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+            at = at < 0 ? 0 : (at + (code == juce::KeyPress::rightKey ? 1 : 15)) % 16;
+        else if (code == juce::KeyPress::upKey || code == juce::KeyPress::returnKey || code == juce::KeyPress::downKey)
+        {
+            at = juce::jmax (0, at);
+            onStep (at, (values[(size_t) at] + (code == juce::KeyPress::downKey ? count - 1 : 1)) % count, true);
+        }
+        else
+            return false;
+        repaint();
+        return true;
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
@@ -117,6 +80,11 @@ public:
             g.setColour (value > 0 ? accent.withAlpha (i == playing ? 1.0f : 0.75f) : juce::Colours::black.withAlpha (i % 8 < 4 ? 0.34f : 0.2f));
             g.fillRoundedRectangle (cell, round);
             glass::draw (g, cell, round, glass::Piece::button, juce::Colours::white, i == playing ? 0.3f : 0.03f);
+            if (i == at)
+            {
+                g.setColour (juce::Colours::white);
+                g.drawRoundedRectangle (cell.reduced (1.0f), round, 1.8f);
+            }
             if (value > 0 && names.size() > 1)
             {
                 g.setColour (Colours::ink);
@@ -135,7 +103,7 @@ private:
     }
     juce::Colour accent;
     const juce::StringArray names;
-    int playing = -1, brush = 0;
+    int playing = -1, brush = 0, at = -1;
     std::vector<int> values = std::vector<int> (16, 0);
 };
 
@@ -175,6 +143,7 @@ public:
     DevicePanel (Context context, const DeviceState& state, const DeviceInfo& deviceInfo, Size panelSize)
         : deviceId (state.id), info (deviceInfo), c (context), size (panelSize), style (makeStyle (deviceInfo)), stepRow (style.accent, deviceInfo.stepNames)
     {
+        setName (info.name);
         for (size_t i = 0; i < info.params.size() && ! info.plugin; ++i)
         {
             auto knob = std::make_unique<Knob> (info.params[i], style.accent);
@@ -1046,16 +1015,57 @@ private:
 };
 
 //==============================================================================
-std::vector<const DeviceInfo*> Catalogue::getOffers() const
+void addMachinesTo (juce::PopupMenu& menu, const std::vector<const DeviceInfo*>& machines, std::function<void (const DeviceInfo&)> chosen, bool enabled)
 {
-    std::vector<const DeviceInfo*> all;
-    for (const auto& info : deviceCatalogue())
-        if (offers (module, info))
-            all.push_back (&info);
+    static constexpr size_t kFew = 40;
+    const auto put = [&] (juce::PopupMenu& into, const DeviceInfo& info)
+    {
+        juce::PopupMenu::Item item (info.name);
+        item.shortcutKeyDescription = info.category;
+        item.isEnabled = enabled;
+        item.action = [chosen, &info] { chosen (info); };
+        into.addItem (std::move (item));
+    };
+    std::vector<std::pair<juce::String, std::vector<const DeviceInfo*>>> sections;
+    if (machines.size() > kFew)
+        for (const auto* info : machines)
+        {
+            auto found = std::find_if (sections.begin(), sections.end(), [&] (const auto& s) { return s.first == info->section; });
+            if (found == sections.end())
+                found = sections.insert (sections.end(), { info->section, {} });
+            found->second.push_back (info);
+        }
+    if (sections.size() < 2)
+    {
+        for (const auto* info : machines)
+            put (menu, *info);
+        return;
+    }
+    for (const auto& [title, those] : sections)
+    {
+        juce::PopupMenu section;
+        for (const auto* info : those)
+            put (section, *info);
+        menu.addSubMenu (title, section);
+    }
+}
+
+void Catalogue::collect()
+{
+    all.clear();
+    const auto add = [this] (const DeviceInfo& info)
+    {
+        all.push_back ({ &info, info.name.toLowerCase(), (info.name + " " + info.section + " " + info.category + " " + info.blurb + " " + info.origin).toLowerCase() });
+    };
+    // Its own machines first, then what it borrows from the others.
+    for (const bool own : { true, false })
+        for (const auto& info : deviceCatalogue())
+            if (offers (module, info) && (info.module == module) == own)
+                add (info);
     if (module == "kiln")
         for (const auto* info : PluginStore::get().getAll())
-            all.push_back (info);
-    return all;
+            add (*info);
+    search.setTextToShowWhenEmpty ("Search " + juce::String (all.size()) + " machines", Colours::faint);
 }
 
 Catalogue::~Catalogue()
@@ -1071,7 +1081,6 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     if (module == "kiln")
         addAndMakeVisible (plugins);
 
-    search.setTextToShowWhenEmpty ("Search", Colours::faint);
     search.setFont (font (15.0f));
     search.setIndents (8, 5);
     search.onTextChange = [this] { filter(); };
@@ -1079,18 +1088,8 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     search.onReturnKey = [this] { returnKeyPressed (0); };
     addAndMakeVisible (search);
 
-    section.addItem ("All", 1);
-    for (const auto& [kind, title] : { std::pair (DeviceKind::instrument, "Instruments"), std::pair (DeviceKind::notes, "Note machines"), std::pair (DeviceKind::effect, "Effects") })
-        if (std::any_of (deviceCatalogue().begin(), deviceCatalogue().end(), [&] (const auto& info) { return offers (module, info) && info.kind == kind; }))
-            section.addItem (title, 2 + (int) kind);
-    section.addSeparator();
-    juce::StringArray sections;
-    for (const auto& info : deviceCatalogue())
-        if (offers (module, info))
-            sections.addIfNotAlreadyThere (info.section);
-    if (module == "kiln")
-        sections.insert (0, kPluginSection);
-    section.addItemList (sections, 10);
+    collect();
+    fillSections();
     section.setSelectedId (1, juce::dontSendNotification);
     section.setTooltip ("Show one kind of machine, or machines made for one kind of music");
     section.onChange = [this] { filter(); };
@@ -1103,6 +1102,60 @@ Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
     filter();
 }
 
+void Catalogue::fillSections()
+{
+    auto& menu = *section.getRootMenu();
+    const auto put = [&menu] (int id, const juce::String& title, int count)
+    {
+        juce::PopupMenu::Item item (title);
+        item.itemID = id;
+        item.shortcutKeyDescription = count > 0 ? juce::String (count) : juce::String();
+        menu.addItem (std::move (item));
+    };
+    const auto count = [this] (auto&& wanted) { return (int) std::count_if (all.begin(), all.end(), [&] (const Offer& offer) { return wanted (*offer.info); }); };
+    put (1, "All", (int) all.size());
+    for (const auto& [kind, title] : { std::pair (DeviceKind::instrument, "Instruments"), std::pair (DeviceKind::notes, "Note machines"), std::pair (DeviceKind::effect, "Effects") })
+        if (const int found = count ([k = kind] (const DeviceInfo& info) { return info.kind == k; }); found > 0)
+            put (2 + (int) kind, title, found);
+
+    static const juce::StringArray styles { "Lab", "Rap", "House", "Pop", "Vocal" };
+    juce::StringArray groups[3];   // for one kind of music, things to play, and things to play through
+    for (const auto& offer : all)
+    {
+        const auto& name = offer.info->section;
+        if (name == kPluginSection || name == "Instruments")   // they have a line of their own
+            continue;
+        const int playing = count ([&] (const DeviceInfo& info) { return info.section == name && info.kind == DeviceKind::instrument; });
+        if (! groups[0].contains (name) && ! groups[1].contains (name) && ! groups[2].contains (name))
+            groups[styles.contains (name) ? 0 : playing * 2 > count ([&] (const DeviceInfo& info) { return info.section == name; }) ? 1 : 2].add (name);
+    }
+    if (module == "kiln")
+    {
+        sections.add (kPluginSection);
+        put (kFirstSection, kPluginSection, 0);
+    }
+    static constexpr const char* kTitles[] = { "Made for", "To play", "Effects" };
+    const bool many = groups[0].size() + groups[1].size() + groups[2].size() > 10;
+    for (int i = 0; i < 3; ++i)
+    {
+        if (groups[i].isEmpty())
+            continue;
+        if (i > 0)
+            groups[i].sort (true);
+        if (many && i == 2)
+            menu.addColumnBreak();
+        if (many)
+            menu.addSectionHeader (kTitles[i]);
+        else
+            menu.addSeparator();
+        for (const auto& name : groups[i])
+        {
+            put (kFirstSection + sections.size(), name, count ([&] (const DeviceInfo& info) { return info.section == name; }));
+            sections.add (name);
+        }
+    }
+}
+
 void Catalogue::showInstruments()
 {
     search.clear();
@@ -1112,27 +1165,24 @@ void Catalogue::showInstruments()
 
 void Catalogue::filter()
 {
-    const auto words = juce::StringArray::fromTokens (search.getText().trim(), true);
+    const auto words = juce::StringArray::fromTokens (search.getText().trim().toLowerCase(), true);
+    const int id = section.getSelectedId();
+    const auto heading = sections[id - kFirstSection];
     const auto find = [&] (bool everywhere)
     {
-        shown.clear();
-        for (const auto* offered : getOffers())
-        {
-            const auto& info = *offered;
-            const auto all = info.name + " " + info.section + " " + info.category + " " + info.blurb;
-            const bool matches = std::all_of (words.begin(), words.end(), [&] (const auto& word) { return all.containsIgnoreCase (word); });
-            const int id = section.getSelectedId();
-            if (matches && (everywhere || id == 1 || id == 2 + (int) info.kind || section.getText() == info.section))
-                shown.push_back (&info);
-        }
+        // Names that start with what was typed come first, then the other names it's in, then the rest.
+        std::vector<const DeviceInfo*> ranks[3];
+        for (const auto& [info, name, text] : all)
+            if ((everywhere || id == 1 || id == 2 + (int) info->kind || (id >= kFirstSection && heading == info->section))
+                && std::all_of (words.begin(), words.end(), [&t = text] (const auto& word) { return t.contains (word); }))
+                ranks[words.isEmpty() || name.startsWith (words[0]) ? 0 : name.contains (words[0]) ? 1 : 2].push_back (info);
+        shown = std::move (ranks[0]);
+        for (int i = 1; i < 3; ++i)
+            shown.insert (shown.end(), ranks[i].begin(), ranks[i].end());
     };
     find (false);
     if (shown.empty() && ! words.isEmpty())
         find (true);   // it may be under another heading
-    std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->module == module; });
-    // Names that start with what was typed come first.
-    if (! words.isEmpty())
-        std::stable_partition (shown.begin(), shown.end(), [&] (const auto* info) { return info->name.startsWithIgnoreCase (words[0]); });
     list.updateContent();
     list.setVerticalPosition (0.0);
     list.repaint();
@@ -1185,7 +1235,10 @@ juce::var Catalogue::getDragSourceDescription (const juce::SparseSet<int>& rows)
 
 juce::String Catalogue::getTooltipForRow (int row)
 {
-    return juce::isPositiveAndBelow (row, (int) shown.size()) ? shown[(size_t) row]->blurb : juce::String();
+    if (! juce::isPositiveAndBelow (row, (int) shown.size()))
+        return {};
+    const auto& info = *shown[(size_t) row];
+    return info.origin.isEmpty() ? info.blurb : info.blurb + "\n" + info.origin;
 }
 
 void Catalogue::resized()
@@ -1642,10 +1695,12 @@ void Feature::resized()
         panel->setBounds (getLocalBounds());
     if (buttons.empty())
         return;
-    const int width = juce::jmin (150, (getWidth() - 20) / (int) buttons.size());
-    auto row = getLocalBounds().withSizeKeepingCentre (width * (int) buttons.size(), 32).translated (0, 24);
-    for (auto& button : buttons)
-        button->setBounds (row.removeFromLeft (width).reduced (4, 0));
+    // In one row, or in two where the names wouldn't fit.
+    const int count = (int) buttons.size(), rows = (getWidth() - 20) / count < 104 && count > 2 ? 2 : 1, across = (count + rows - 1) / rows;
+    const int width = juce::jmin (150, (getWidth() - 20) / across);
+    const auto all = getLocalBounds().withSizeKeepingCentre (width * across, 32).translated (0, 24);
+    for (int i = 0; i < count; ++i)
+        buttons[(size_t) i]->setBounds (all.withWidth (width).translated ((i % across) * width, (i / across) * 40).reduced (4, 0));
 }
 
 } // namespace root

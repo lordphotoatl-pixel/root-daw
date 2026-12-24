@@ -44,7 +44,12 @@ void darkenTitleBar ([[maybe_unused]] juce::Component& window)
 juce::String keys (const juce::String& text)
 {
    #if JUCE_MAC
-    return text.replace ("Ctrl+Y", "Cmd+Shift+Z").replace ("Ctrl+", "Cmd+").replace ("Alt while", "Option while");
+    // These two are Ctrl on a Mac as well, because Cmd+Tab and Cmd+M belong to the system.
+    if (text == "Ctrl+Tab" || text == "Ctrl+M")
+        return text;
+    if (text == "F11")
+        return "Ctrl+Cmd+F";
+    return text.replace ("Ctrl+Y", "Cmd+Shift+Z").replace ("Ctrl+", "Cmd+").replace ("with Ctrl ", "with Cmd ").replace ("Alt while", "Option while").replace ("Alt+", "Option+");
    #else
     return text;
    #endif
@@ -176,6 +181,14 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
             line.startNewSubPath (6.5f, 6.2f); line.lineTo (10.0f, 2.8f); line.lineTo (13.5f, 6.2f);
             line.startNewSubPath (3.5f, 11.0f); line.lineTo (3.5f, 16.5f); line.lineTo (16.5f, 16.5f); line.lineTo (16.5f, 11.0f);
             break;
+        case Icon::keys:
+            line.addRoundedRectangle (2.5f, 4.0f, 15.0f, 12.0f, 1.5f);
+            for (const float x : { 7.5f, 12.5f })
+            {
+                line.startNewSubPath (x, 11.0f); line.lineTo (x, 16.0f);
+                fill.addRectangle (x - 1.4f, 4.5f, 2.8f, 6.5f);
+            }
+            break;
         case Icon::browser:
             line.addRoundedRectangle (2.5f, 4.0f, 15.0f, 12.0f, 1.5f);
             fill.addRectangle (3.2f, 4.7f, 4.6f, 10.6f);
@@ -287,6 +300,14 @@ void NumberBox::setNumber (double value)
         setText (juce::String (value, decimals), juce::dontSendNotification);
 }
 
+void NumberBox::nudge (double by)
+{
+    if (onDragStart)
+        onDragStart();
+    if (onNumber)
+        onNumber (juce::jlimit (low, high, number + by));
+}
+
 void NumberBox::mouseDown (const juce::MouseEvent&)
 {
     atMouseDown = number;
@@ -307,8 +328,9 @@ void NumberBox::mouseDrag (const juce::MouseEvent& e)
 
 void NumberBox::textWasEdited()
 {
-    const double typed = getText().getDoubleValue();
-    if (typed >= low && typed <= high)
+    // More than it goes to is as far as it goes.
+    const double typed = juce::jlimit (low, high, getText().replaceCharacter (',', '.').getDoubleValue());
+    if (getText().containsAnyOf ("0123456789"))
     {
         if (onDragStart) onDragStart();
         if (onNumber)    onNumber (typed);
@@ -426,8 +448,8 @@ void Theme::drawButtonBackground (juce::Graphics& g, juce::Button& button, const
     glass::draw (g, bounds, radius, glass::Piece::button, juce::Colours::white, (down ? 0.02f : over ? 0.17f : 0.08f) * alpha);
     if (button.hasKeyboardFocus (true))
     {
-        g.setColour (juce::Colours::white.withAlpha (0.55f));
-        g.drawRoundedRectangle (bounds.reduced (2.5f), radius - 2.5f, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.95f));
+        g.drawRoundedRectangle (bounds.reduced (1.5f), radius - 1.5f, 1.8f);
     }
 }
 
@@ -436,6 +458,11 @@ void Theme::drawComboBox (juce::Graphics& g, int width, int height, bool, int, i
     const auto bounds = juce::Rectangle<int> (width, height).toFloat().reduced (1.0f);
     const float alpha = box.isEnabled() ? 1.0f : 0.45f;
     glass::draw (g, bounds, juce::jmin (bounds.getHeight() * 0.5f, 13.0f), glass::Piece::pill, juce::Colours::white, (box.isMouseOver (true) ? 0.17f : 0.08f) * alpha);
+    if (box.hasKeyboardFocus (false))
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.95f));
+        g.drawRoundedRectangle (bounds.reduced (1.0f), juce::jmin (bounds.getHeight() * 0.5f, 13.0f) - 1.0f, 1.8f);
+    }
 
     juce::Path arrow;
     const float x = (float) width - 13.0f, y = (float) height * 0.5f - 1.5f;
@@ -614,6 +641,11 @@ void Theme::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, boo
     g.fillRoundedRectangle (box, 8.5f);
     glass::draw (g, box, 8.5f, glass::Piece::tube, juce::Colours::white, 0.0f);
     glass::draw (g, juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ on ? box.getRight() - 8.5f : box.getX() + 8.5f, box.getCentreY() }), 7.0f, glass::Piece::cap, juce::Colours::white, (over ? 0.9f : 0.75f) * alpha);
+    if (button.hasKeyboardFocus (false))
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.95f));
+        g.drawRoundedRectangle (box.expanded (2.5f), 11.0f, 1.6f);
+    }
     g.setColour (Colours::text.withMultipliedAlpha (alpha));
     g.setFont (font (14.0f));
     g.drawText (button.getButtonText(), button.getLocalBounds().withTrimmedLeft (40), juce::Justification::centredLeft, true);

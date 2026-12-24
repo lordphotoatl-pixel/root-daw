@@ -46,7 +46,7 @@ public:
     /** Lights the notes the song is playing on this track right now. */
     void update()
     {
-        std::bitset<128> next;
+        auto next = c.view.typed;
         const auto& p = c.session.getProject();
         if (const auto* track = p.findTrack (c.view.selectedTrack); track != nullptr && c.engine.isPlaying())
         {
@@ -91,6 +91,24 @@ protected:
         }
     }
     bool isLit (int pitch) const    { return juce::isPositiveAndBelow (pitch, 128) && (held[(size_t) pitch] || song[(size_t) pitch]); }
+    /** The key that plays something here, while the computer's keyboard does. */
+    void drawLetter (juce::Graphics& g, char letter, juce::Rectangle<float> area, juce::Colour ink) const
+    {
+        if (letter == 0)
+            return;
+        const float size = juce::jmin (20.0f, area.getWidth() - 3.0f);
+        const auto cap = area.withSizeKeepingCentre (size, juce::jmin (20.0f, size + 4.0f));
+        if (size > 15.0f)
+        {
+            g.setColour (ink.withAlpha (0.16f));
+            g.fillRoundedRectangle (cap, 5.0f);
+            g.setColour (ink);
+            g.drawRoundedRectangle (cap, 5.0f, 1.0f);
+        }
+        g.setColour (ink);
+        g.setFont (font (juce::jlimit (9.0f, 13.0f, size), Weight::semibold));
+        g.drawText (juce::String::charToString ((juce::juce_wchar) letter).toUpperCase(), cap.expanded (4.0f), juce::Justification::centred, false);
+    }
     bool inKey (int pitch) const    { const auto& p = c.session.getProject(); return inScale (pitch, p.key, p.scale); }
     bool isKeyNote (int pitch) const    { return ((pitch - c.session.getProject().key) % 12 + 12) % 12 == 0; }
 
@@ -437,7 +455,14 @@ public:
     using Surface::Surface;
     juce::String getHint() const override    { return "Click nearer the front of a key to play harder. Drag to slide along."; }
     bool usesOctave() const override         { return true; }
-    void setOctave (int o) override          { first = juce::jlimit (0, 108 - 12 * kOctaves + 12, 12 * (o + 1) - 12); releaseAll(); repaint(); }
+    void setOctave (int o) override
+    {
+        if (const int now = juce::jlimit (0, 108 - 12 * kOctaves + 12, 12 * (o + 1) - 12); std::exchange (first, now) != now)
+        {
+            releaseAll();
+            repaint();
+        }
+    }
 
     void chord (const Chord& chord, bool down) override
     {
@@ -477,7 +502,10 @@ public:
                     g.fillRoundedRectangle (key, round);
                     glass::draw (g, key, round, glass::Piece::key, juce::Colours::white, 0.0f);
                     mark (g, pitch, keyArea (pitch), black ? light : light.withMultipliedBrightness (0.7f));
-                    if (! black && pitch % 12 == 0)
+                    const auto letter = Typist::keyOfPitch (c, pitch);
+                    const bool low = getHeight() < 110;    // then there's only room for one line at the front of the keys
+                    drawLetter (g, letter, keyArea (pitch).withTrimmedBottom (black ? (low ? 4.0f : 26.0f) : low ? 6.0f : 48.0f).removeFromBottom (low ? 18.0f : 24.0f), black ? juce::Colours::white : juce::Colours::black.withAlpha (0.75f));
+                    if (! black && pitch % 12 == 0 && ! (low && letter != 0))
                     {
                         g.setColour (juce::Colours::black.withAlpha (0.6f));
                         g.setFont (font (12.5f, Weight::medium));
@@ -533,7 +561,14 @@ public:
     Pads (Context context, bool isKit) : Surface (context), kit (isKit)    {}
     juce::String getHint() const override    { return "Click nearer the middle of a pad to hit it harder."; }
     bool usesOctave() const override         { return ! kit; }
-    void setOctave (int o) override          { octave = o; releaseAll(); repaint(); }
+    void setOctave (int o) override
+    {
+        if (std::exchange (octave, o) != o)
+        {
+            releaseAll();
+            repaint();
+        }
+    }
 
     void chord (const Chord& chord, bool down) override
     {
@@ -584,20 +619,13 @@ public:
             glass::draw (g, pad, round, glass::Piece::button, juce::Colours::white, 0.05f);
             g.setColour (Colours::text);
             g.setFont (font (14.0f, Weight::medium));
-            g.drawText (kit ? juce::String (kKit[(size_t) i].second) : noteName (pitch), pad.reduced (14.0f, 4.0f), juce::Justification::centredLeft, true);
+            g.drawText (kit ? juce::String (kKitPads[(size_t) i].second) : noteName (pitch), pad.reduced (14.0f, 4.0f).withTrimmedRight (c.view.typeToPlay ? 18.0f : 0.0f), juce::Justification::centredLeft, true);
+            drawLetter (g, Typist::keyOfPad (c, i), pad.withTrimmedRight (8.0f).removeFromRight (24.0f), Colours::text);
         }
     }
 
 private:
-    static constexpr std::array<std::pair<int, const char*>, 16> kKit {{ { 36, "Kick" }, { 38, "Snare" }, { 37, "Rim" }, { 39, "Clap" }, { 42, "Hat" }, { 44, "Hat foot" }, { 46, "Open hat" }, { 54, "Tambourine" },
-                                                                         { 41, "Low tom" }, { 45, "Mid tom" }, { 48, "High tom" }, { 50, "Top tom" }, { 49, "Crash" }, { 51, "Ride" }, { 53, "Ride bell" }, { 56, "Cowbell" } }};
-    int pitchOf (int i) const
-    {
-        if (kit)
-            return kKit[(size_t) i].first;
-        const auto& p = c.session.getProject();
-        return stepInScale (12 * (octave + 1) + p.key, i, p.key, p.scale);
-    }
+    int pitchOf (int i) const    { return pitchOfPad (c, i, kit); }
     /** The first pad is at the bottom left, as on every pad controller. */
     juce::Rectangle<float> padArea (int i) const
     {
@@ -631,11 +659,11 @@ PlayView::PlayView (Context context) : c (context)
     kind.addItemList ({ "Best fit", "Guitar", "Bass", "Keys", "Pads" }, 1);
     kind.setSelectedId (1, juce::dontSendNotification);
     kind.setTooltip ("What to play on. Best fit goes by the instrument on the track");
-    kind.onChange = [this] { chooseSurface(); };
+    kind.onChange = [this] { c.view.playOn = kind.getSelectedItemIndex(); chooseSurface(); c.view.sendChangeMessage(); };
     style.addItemList ({ "Chords", "Sevenths", "Power chords" }, 1);
     style.setSelectedId (1, juce::dontSendNotification);
     style.setTooltip ("Which chords the buttons play");
-    style.onChange = [this] { updateChords(); };
+    style.onChange = [this] { c.view.chordStyle = juce::jmax (0, style.getSelectedItemIndex()); updateChords(); };
     key.addItemList (juce::StringArray::fromTokens (kKeyNames, "|", {}), 1);
     key.setTooltip ("The key of the song. The chords and the marked notes follow it");
     key.onChange = [this] { c.session.edit ([this] (Project& p) { p.key = key.getSelectedItemIndex(); }); };
@@ -644,11 +672,11 @@ PlayView::PlayView (Context context) : c (context)
     scale.onChange = [this] { c.session.edit ([this] (Project& p) { p.scale = scale.getSelectedItemIndex(); }); };
     lower.setTooltip ("An octave lower");
     higher.setTooltip ("An octave higher");
-    lower.onClick = [this] { octave = juce::jmax (1, octave - 1); surface->setOctave (octave); repaint(); };
-    higher.onClick = [this] { octave = juce::jmin (6, octave + 1); surface->setOctave (octave); repaint(); };
+    lower.onClick = [this] { c.view.setPlaying (c.view.playOctave - 1, c.view.touch, c.view.ring); };
+    higher.onClick = [this] { c.view.setPlaying (c.view.playOctave + 1, c.view.touch, c.view.ring); };
     find.onClick = [this] { onFindInstrument(); };
     setUpTouch (touch, ring);
-    touch.onValueChange = ring.onClick = [this] { surface->setTouch ((float) touch.getValue(), ring.getToggleState()); };
+    touch.onValueChange = ring.onClick = [this] { c.view.setPlaying (c.view.playOctave, (float) touch.getValue(), ring.getToggleState()); surface->setTouch (c.view.touch, c.view.ring); };
     for (auto* child : std::initializer_list<juce::Component*> { &picker, &kind, &style, &key, &scale, &lower, &higher, &touch, &ring })
         addAndMakeVisible (child);
     addChildComponent (find);
@@ -714,6 +742,10 @@ void PlayView::changeListenerCallback (juce::ChangeBroadcaster*)
     if (! isVisible())
         return;
     chooseSurface();
+    surface->setOctave (c.view.playOctave);
+    surface->setTouch (c.view.touch, c.view.ring);
+    touch.setValue (c.view.touch, juce::dontSendNotification);
+    ring.setToggleState (c.view.ring, juce::dontSendNotification);
     updateChords();
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     find.setVisible (track != nullptr && ! track->hasInstrument());
@@ -724,33 +756,26 @@ void PlayView::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void PlayView::chooseSurface()
 {
-    const DeviceInfo* instrument = nullptr;
-    if (const auto* track = c.session.getProject().findTrack (c.view.selectedTrack))
-        for (const auto& device : track->devices)
-            if (const auto* info = findDevice (device.type); info != nullptr && info->kind == DeviceKind::instrument && instrument == nullptr)
-                instrument = info;
+    const auto* instrument = getChosenInstrument (c);
     const auto device = instrument != nullptr ? instrument->id : juce::String();
-    auto wanted = std::array { "", "strings", "bass", "keys", "pads" }[(size_t) juce::jlimit (0, 4, kind.getSelectedItemIndex())] + juce::String();
-    if (wanted.isEmpty())
-        wanted = instrument != nullptr && instrument->surface.isNotEmpty() ? instrument->surface : juce::String ("keys");
+    const auto on = getPlayedOn (c);
+    const juce::String wanted = on == PlayedOn::strings ? "strings" : on == PlayedOn::bass ? "bass" : on == PlayedOn::keys ? "keys" : "pads";
     const bool sameTrack = std::exchange (shownTrack, c.view.selectedTrack) == shownTrack;
     if (surface != nullptr && ! sameTrack)
         surface->releaseAll();
     if (surface != nullptr && wanted == shownKind && device == shownDevice)
         return;
-    if (device != shownDevice && instrument != nullptr)
-        octave = instrument->octave;
     shownKind = wanted;
     shownDevice = device;
     surface.reset();   // lets go of its notes first
     if (wanted == "strings" || wanted == "bass")
         surface = std::make_unique<Strings> (c, wanted == "bass", device);
     else if (wanted == "pads")
-        surface = std::make_unique<Pads> (c, device == "stomp.drums");
+        surface = std::make_unique<Pads> (c, on == PlayedOn::kit);
     else
         surface = std::make_unique<Keys> (c);
-    surface->setOctave (octave);
-    surface->setTouch ((float) touch.getValue(), ring.getToggleState());
+    surface->setOctave (c.view.playOctave);
+    surface->setTouch (c.view.touch, c.view.ring);
     addAndMakeVisible (*surface);
     keepKeyboardFree (*surface);
     chosenChord = -1;
@@ -809,7 +834,7 @@ void PlayView::paint (juce::Graphics& g)
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
-        g.drawText ("Octave " + juce::String (octave), octaveArea, juce::Justification::centred, false);
+        g.drawText ("Octave " + juce::String (c.view.playOctave), octaveArea, juce::Justification::centred, false);
     }
     if (touch.isVisible())
     {
@@ -817,6 +842,8 @@ void PlayView::paint (juce::Graphics& g)
         g.setColour (Colours::muted);
         g.drawText ("Touch", touch.getBounds().withX (touch.getX() - 46).withWidth (44), juce::Justification::centredLeft, false);
     }
+    if (heading.getWidth() < 130)
+        return;    // a word or two of it helps nobody
     g.setFont (font (14.0f));
     g.setColour (find.isVisible() ? kAccent : Colours::muted);
     g.drawText (find.isVisible() ? juce::String ("Nothing here plays notes yet") : surface->getHint(), heading, juce::Justification::centredRight, true);
@@ -871,29 +898,32 @@ static void setUpTouch (juce::Slider& touch, LetterButton& ring)
     touch.setValue (0.5, juce::dontSendNotification);
     touch.setDoubleClickReturnValue (true, 0.5);
     touch.setTitle ("Touch");
-    touch.setTooltip ("How hard the notes are played");
+    touch.textFromValueFunction = [] (double value) { return juce::String (juce::roundToInt (value * 100.0)) + "%"; };
+    touch.setTooltip ("How hard the notes are played, here and from the computer's keyboard");
     ring.setClickingTogglesState (true);
 }
 
 /** Keys all along the bottom of a page, playing the selected track. */
-class KeyStrip : public juce::Component, private juce::Timer
+class KeyStrip : public juce::Component, private juce::Timer, private juce::ChangeListener
 {
 public:
     explicit KeyStrip (Context context) : keys (context), c (context)
     {
         for (auto* button : { &lower, &higher })
             addAndMakeVisible (button);
-        lower.onClick = [this] { move (-1); };
-        higher.onClick = [this] { move (1); };
+        lower.onClick = [this] { c.view.setPlaying (c.view.playOctave - 1, c.view.touch, c.view.ring); };
+        higher.onClick = [this] { c.view.setPlaying (c.view.playOctave + 1, c.view.touch, c.view.ring); };
         addAndMakeVisible (keys);
         setUpTouch (touch, ring);
-        touch.onValueChange = ring.onClick = [this] { keys.setTouch ((float) touch.getValue(), ring.getToggleState()); };
+        touch.onValueChange = ring.onClick = [this] { c.view.setPlaying (c.view.playOctave, (float) touch.getValue(), ring.getToggleState()); keys.setTouch (c.view.touch, c.view.ring); };
         addAndMakeVisible (touch);
         addAndMakeVisible (ring);
-        keys.setOctave (octave);
         keepKeyboardFree (*this);
+        c.view.addChangeListener (this);
+        changeListenerCallback (nullptr);
         startTimerHz (40);
     }
+    ~KeyStrip() override    { c.view.removeChangeListener (this); }
     void resized() override
     {
         auto area = getLocalBounds();
@@ -916,10 +946,13 @@ public:
     }
 
 private:
-    void move (int by)
+    void changeListenerCallback (juce::ChangeBroadcaster*) override
     {
-        octave = juce::jlimit (1, 6, octave + by);
-        keys.setOctave (octave);
+        keys.setOctave (c.view.playOctave);
+        keys.setTouch (c.view.touch, c.view.ring);
+        touch.setValue (c.view.touch, juce::dontSendNotification);
+        ring.setToggleState (c.view.ring, juce::dontSendNotification);
+        keys.repaint();
     }
     void timerCallback() override
     {
@@ -934,7 +967,6 @@ private:
     juce::Slider touch;
     LetterButton ring { "Hold", "Notes ring on until they're played again, or this is off", Colours::text };
     juce::Rectangle<int> caption;
-    int octave = 3;
 };
 
 std::unique_ptr<juce::Component> makeKeyStrip (Context context)    { return std::make_unique<KeyStrip> (context); }

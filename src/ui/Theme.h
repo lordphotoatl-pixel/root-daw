@@ -38,7 +38,7 @@ void darkenTitleBar (juce::Component& window);
 /** The dark sheet that dialogs are made of, with the open program's light on it. */
 void paintSheet (juce::Graphics&, const juce::Component&);
 
-enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu, plus, power, close, back, forward };
+enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu, plus, power, close, back, forward, keys };
 
 class IconButton : public juce::Button
 {
@@ -74,6 +74,8 @@ class NumberBox : public juce::Label
 public:
     NumberBox (double low, double high, int decimals);
     void setNumber (double value);
+    /** Moves it by that much, as one step to undo. */
+    void nudge (double by);
     std::function<void()> onDragStart;
     std::function<void (double)> onNumber;
 

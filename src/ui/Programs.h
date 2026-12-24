@@ -12,7 +12,7 @@ class ProgramBar : public WindowBar, private juce::ChangeListener, private juce:
 public:
     explicit ProgramBar (Context context);
     ~ProgramBar() override;
-    std::function<void()> onPlay, onStop, onRecord, onBack;
+    std::function<void()> onPlay, onStop, onRecord, onBack, onTyping;
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -23,6 +23,7 @@ private:
 
     Context c;
     IconButton stop { Icon::stop, "Stop" }, play { Icon::play, "Play or stop (Space)", Colours::play }, record { Icon::record, "Record armed tracks (R)", Colours::record };
+    IconButton typing { Icon::keys, "Play the chosen track from your computer's keyboard (F2). F1 shows which key does what", Colours::listen };
     juce::TextButton back { "Back into Root" };
     juce::Rectangle<int> clockArea, songArea;
     juce::String clock;

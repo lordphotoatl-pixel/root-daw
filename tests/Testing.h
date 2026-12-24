@@ -1,15 +1,42 @@
 #pragma once
 
 #include "engine/Export.h"
+#include <atomic>
 #include <cmath>
 #include <iostream>
+#include <thread>
 
-inline int failures = 0, checks = 0;
+inline std::atomic<int> failures = 0, checks = 0;
 
 #define CHECK(condition) \
     do { ++checks; if (! (condition)) { ++failures; std::cout << "  FAILED line " << __LINE__ << ": " #condition "\n"; } } while (false)
 
 inline bool near (double a, double b, double tolerance)    { return std::abs (a - b) <= tolerance; }
+
+/** Every machine that fits, several at once, as the engine plays them. ROOT_ONLY names the ones to look at, with commas between. */
+inline int eachDevice (const std::function<bool (const root::DeviceInfo&)>& fits, const std::function<void (const root::DeviceInfo&)>& look)
+{
+    const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("ROOT_ONLY", {}), ",", {});
+    std::vector<const root::DeviceInfo*> all;
+    for (const auto& info : root::deviceCatalogue())
+        if (fits (info) && (only.isEmpty() || only.contains (info.id)))
+            all.push_back (&info);
+    std::atomic<size_t> next { 0 };
+    std::vector<std::thread> threads;
+    for (int i = 0; i < juce::jmax (1, juce::SystemStats::getNumCpus()); ++i)
+        threads.emplace_back ([&]
+        {
+            juce::ScopedNoDenormals noDenormals;
+            for (size_t at; (at = next++) < all.size();)
+                look (*all[at]);
+        });
+    for (auto& thread : threads)
+        thread.join();
+    return only.isEmpty() ? (int) all.size() : -1;
+}
+
+/** Other random knobs than usual, for looking further than the usual run does. */
+inline int extraSeed()    { return juce::SystemStats::getEnvironmentVariable ("ROOT_SEED", "0").getIntValue(); }
 
 inline juce::AudioBuffer<float> sine (double frequency, double rate, double seconds, float level = 0.5f, int channels = 1)
 {
@@ -79,6 +106,7 @@ void testAutomation (const juce::File& folder);
 void testWritingAutomation (const juce::File& folder);
 void testBackups (const juce::File& folder);
 void testLoudness (const juce::File& folder);
+void testMastering (const juce::File& folder);
 void waitForSession (root::Session& session);
 void testPlugins (const juce::File& folder);
 void testPresets (const juce::File& folder);
@@ -100,4 +128,6 @@ void testHardwareInsert (const juce::File& folder);
 void testPrinting (const juce::File& folder);
 void testMeters (const juce::File& folder);
 void testMagnets();
+/** The windows themselves. Goes round everything, or only the parts that are named. */
+int testUi (const juce::File& folder, const juce::StringArray& only);
 void testRealTime (const juce::File& folder);

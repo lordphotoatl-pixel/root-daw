@@ -138,9 +138,9 @@ TransportBar::TransportBar (Context context) : c (context), delay (context)
                           [this, samples] { onLatencyLimit (samples); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (delay).withDeletionCheck (*this));
     };
-    for (auto* child : std::initializer_list<juce::Component*> { &toStart, &stop, &play, &record, &loop, &metronome, &automation, &countIn, &signature, &snap, &key, &scale, &tempo, &exportMix })
+    for (auto* child : std::initializer_list<juce::Component*> { &toStart, &stop, &play, &record, &loop, &metronome, &automation, &typing, &countIn, &signature, &snap, &key, &scale, &tempo, &exportMix })
         addAndMakeVisible (child);
-    for (auto* button : { &toStart, &stop, &loop, &metronome, &automation })
+    for (auto* button : { &toStart, &stop, &loop, &metronome, &automation, &typing })
         button->makeRound();
     play.makeRound (Colours::play);
     record.makeRound (Colours::record);
@@ -152,6 +152,7 @@ TransportBar::TransportBar (Context context) : c (context), delay (context)
     loop.onClick      = [this] { c.session.adjust ([] (Project& p) { p.loopOn = ! p.loopOn; }); };
     metronome.onClick = [this] { c.engine.metronome = ! c.engine.metronome; refresh(); };
     automation.onClick = [this] { c.session.setWritingAutomation (! c.session.isWritingAutomation()); };
+    typing.onClick = [this] { onTyping(); };
     exportMix.onClick = [this] { onExport(); };
     exportMix.setTooltip (keys ("Export the mix, or a file for each track (Ctrl+E)"));
     key.addItemList (juce::StringArray::fromTokens (kKeyNames, "|", {}), 1);
@@ -224,6 +225,7 @@ void TransportBar::refresh()
 void TransportBar::timerCallback()
 {
     play.setToggleState (c.engine.isPlaying(), juce::dontSendNotification);
+    typing.setToggleState (c.view.typeToPlay, juce::dontSendNotification);
 
     float level = 0.0f;
     for (const auto& track : c.session.getProject().tracks)
@@ -245,7 +247,7 @@ void TransportBar::resized()
         button.setBounds (area.removeFromLeft (size).withSizeKeepingCentre (size, size));
         area.removeFromLeft (3);
     };
-    const bool tight = getWidth() < 1040;
+    const bool tight = getWidth() < 1077;
     const auto captioned = [&] (juce::Component& control, int width, const juce::String& caption)
     {
         const auto cell = area.removeFromLeft (width);
@@ -263,6 +265,7 @@ void TransportBar::resized()
     icon (loop, 34);
     icon (metronome, 34);
     icon (automation, 34);
+    icon (typing, 34);
     area.removeFromLeft (7);
     counterArea = area.removeFromLeft (tight ? 146 : 164).withSizeKeepingCentre (tight ? 146 : 164, 46);
     area.removeFromLeft (9);

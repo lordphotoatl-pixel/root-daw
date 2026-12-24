@@ -90,6 +90,14 @@ public:
 
     void reset()    { state = {}; }
 
+    /** How much it lets through at a frequency, as a gain. */
+    double getResponse (double frequency, double rate) const
+    {
+        const double w = 2.0 * kPi * frequency / rate, c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2.0 * w), s2 = std::sin (2.0 * w);
+        const double top = std::hypot (b0 + b1 * c1 + b2 * c2, b1 * s1 + b2 * s2), bottom = std::hypot (1.0 + a1 * c1 + a2 * c2, a1 * s1 + a2 * s2);
+        return top / std::max (1.0e-12, bottom);
+    }
+
 private:
     double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
     std::array<std::array<double, 2>, 2> state {};

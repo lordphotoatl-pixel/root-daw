@@ -125,6 +125,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
         addChildComponent (page);
         page->onLayout = [this, page] (bool live) { if (page->isVisible()) repaintGlass (live); };
     }
+    controls.onlyInside = [this] { return exportPanel.get(); };
     fleet.onSettled = [this] { rememberWindows(); };
 
     message.setFont (font (15.5f));
@@ -147,7 +148,8 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     transport.onPlay = [this] { togglePlay(); };
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
-    transport.onExport = [this] { chooseExport(); };
+    transport.onExport = song.onExport = [this] { chooseExport(); };
+    transport.onTyping = [this] { setTyping (! view.typeToPlay); };
     transport.onLatencyLimit = [this] (int samples)
     {
         settings.setValue ("lowLatencyLimit", samples);
@@ -266,11 +268,27 @@ void MainView::showStage (bool projectOpen)
         openWindows();
     else
         closeWindows();
+    if (open && wanted.has_value())
+        showApp (*std::exchange (wanted, {}));
     view.sendChangeMessage();
     if (projectOpen)
         grabKeyboardFocus();
     else if (isShowing())
         launcher.focusName();
+}
+
+void MainView::startIn (App app, bool songIsComing)
+{
+    if (auto* top = findParentComponentOfClass<GlassWindow>())
+    {
+        top->setMinimised (false);
+        top->toFront (true);
+    }
+    if (open && ! songIsComing)
+        return showApp (app);
+    wanted = app;
+    if (app != App::root && ! songIsComing)
+        showMessage ("Open a song or start a new one, and " + juce::String (lookOf (app).name) + " opens with it.");
 }
 
 void MainView::showApp (App app)
@@ -332,6 +350,7 @@ void MainView::takeOut (App app, std::optional<juce::Rectangle<int>> place)
     shown.bar.onPlay = [this] { togglePlay(); };
     shown.bar.onStop = [this] { session.stopTransport(); };
     shown.bar.onRecord = [this] { toggleRecord(); };
+    shown.bar.onTyping = [this] { setTyping (! view.typeToPlay); };
     shown.bar.onBack = [this, app] { putBack (app); };
     fleet.add (*its, (int) app);
     sidebar.setApart (app, true);
@@ -484,6 +503,9 @@ void MainView::openPart (int page)
         case ViewState::kMixer: case ViewState::kNotes:
             song.showDock (page);
             return showApp (App::root);
+        case ViewState::kMastering:
+            song.showDock (2);
+            return showApp (App::root);
         case ViewState::kInstruments:
             kiln.showInstruments();
             return showApp (App::kiln);
@@ -573,12 +595,12 @@ void MainView::chooseExport()
     if (p.getLength() <= 0.0)
         return showMessage ("There is nothing to export yet.");
 
-    showExportOptions (*this, settings, p, [safe = SafePointer<MainView> (this)] (ExportPlan plan)
+    showExportOptions (*this, settings, p, engine.getSampleRate(), [safe = SafePointer<MainView> (this)] (ExportPlan plan)
     {
         if (safe == nullptr)
             return;
         auto& self = *safe;
-        const auto extension = getExtension (plan.settings.format);
+        const auto extension = juce::String (getFileKind (plan.settings.kind).extension);
         const auto folder = self.session.getProjectFile().getParentDirectory();
         const auto songName = self.session.getProjectFile().getFileNameWithoutExtension();
         if (plan.mix)
@@ -609,14 +631,15 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
 {
     session.stopTransport();
     session.capturePlugins();
-    const auto song = std::make_shared<const Project> (session.getProject());
+    const auto exported = std::make_shared<const Project> (session.getProject());
     const double rate = engine.getSampleRate();
     std::vector<ExportPanel::Job> jobs;
     if (plan.mix)
     {
         auto e = plan.settings;
         e.file = file;
-        jobs.push_back ({ e, [this, song, rate] { return buildMix (*song, session.getPool(), rate); } });
+        e.title = exported->name;
+        jobs.push_back ({ e, [this, exported, rate] { return buildMix (*exported, session.getPool(), rate); } });
     }
     juce::File folder;
     if (plan.tracks || plan.groups)
@@ -627,16 +650,17 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
         int number = 0;
         std::vector<int> stems;
         if (plan.groups)
-            stems = getStemGroups (*song);
+            stems = getStemGroups (*exported);
         if (plan.tracks)
-            for (const int id : getStemTracks (*song))
+            for (const int id : getStemTracks (*exported))
                 stems.push_back (id);
         for (const int id : stems)
         {
             auto e = plan.settings;
             e.loudness.reset();
-            e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (song->findTrack (id)->name) + getExtension (e.format));
-            jobs.push_back ({ e, [this, song, rate, id, through = plan.throughMixBus] { return buildMix (isolateTrack (*song, id, through), session.getPool(), rate); } });
+            e.title = exported->findTrack (id)->name;
+            e.file = folder.getChildFile (juce::String (++number).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (exported->findTrack (id)->name) + getFileKind (e.kind).extension);
+            jobs.push_back ({ e, [this, exported, rate, id, through = plan.throughMixBus] { return buildMix (isolateTrack (*exported, id, through), session.getPool(), rate); } });
         }
     }
     if (jobs.empty())
@@ -653,7 +677,7 @@ void MainView::startExport (const ExportPlan& plan, const juce::File& file)
         {
             if (plan.mix)
             {
-                text = "Exported to " + file.getFullPathName() + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
+                text = "Exported to " + file.getFullPathName() + ", " + describeSize ((double) file.getSize()) + ". Loudness " + juce::String (first.loudness, 1) + " LUFS, true peak " + juce::String (first.truePeakDb, 1) + " dB.";
                 if (! plan.settings.loudness.has_value() && first.peak > 1.0f && plan.settings.bitsPerSample != 32)
                     text = "Exported " + file.getFileName() + ", but it clips: the mix peaks " + juce::String (juce::Decibels::gainToDecibels (first.peak), 1)
                              + " dB over the limit. Turn the Mix Bus down, or choose a loudness when you export.";
@@ -749,6 +773,9 @@ void MainView::timerCallback()
     for (auto& its : apart)
         if (its != nullptr)
             its->program->hideStrayTooltip();
+    findOctave();
+    if (nudgeTicks > 0 && --nudgeTicks == 0)
+        endNudge();
     fleet.tick (juce::Process::isForegroundProcess());
     if (message.isVisible() && --messageTicks <= 0)
         message.setVisible (false);
@@ -782,7 +809,10 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster* source)
     {
         session.setKeysTrack (view.selectedTrack);
         if (! view.typeToPlay)
-            releaseTypedKeys();
+            typist.releaseAll();
+        else if (! view.ring)
+            typist.releaseHeld();
+        findOctave();
         return;
     }
 
@@ -796,7 +826,7 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster* source)
 void MainView::globalFocusChanged (juce::Component* focused)
 {
     if (dynamic_cast<GlassView*> (focused) == nullptr)
-        releaseTypedKeys();
+        typist.releaseAll();
 
     // After typing in a box, give the keyboard back to the shortcuts.
     if (focused == nullptr && open)
@@ -816,41 +846,54 @@ void MainView::globalFocusChanged (juce::Component* focused)
 void MainView::mouseDown (const juce::MouseEvent& e)
 {
     clicked = e.originalComponent;
+    auto* on = dynamic_cast<GlassView*> (e.originalComponent);
+    if (on == nullptr)
+        on = e.originalComponent->findParentComponentOfClass<GlassView>();
+    if (on != nullptr)
+        on->controls.clicked (e.originalComponent);
 }
 
 //==============================================================================
-/** The bottom two rows of a piano on the letters, as most music software lays them out. */
-static constexpr const char* kTypingKeys = "awsedftgyhujkolp";
-
-void MainView::releaseTypedKeys()
+void MainView::setTyping (bool on)
 {
-    for (const auto& [key, pitch] : typedKeys)
-        engine.playKey (pitch, 0.0f);
-    typedKeys.clear();
+    view.typeToPlay = on;
+    view.sendChangeMessage();
+    if (! on)
+        return showMessage ("Your keyboard is back to shortcuts.");
+    const auto played = getPlayedOn (context);
+    const bool pads = played == PlayedOn::kit || played == PlayedOn::pads;
+    const auto* track = session.getProject().findTrack (view.selectedTrack);
+    showMessage ((track == nullptr ? juce::String ("Pick a track with an instrument and your keyboard plays it. ")
+                    : ! track->hasInstrument() ? track->name + " has no instrument yet, so nothing sounds. " : "Your keyboard plays " + track->name + ". ")
+                 + (pads ? "The pads are 1 2 3 4, Q W E R, A S D F and Z X C V." : "A to ' are the keys, 1 to 7 chords, Z and X the octave, C and V softer and harder.") + " F2 goes back to shortcuts.");
+}
+
+void MainView::findOctave()
+{
+    int id = 0, best = 4;
+    if (const auto* track = session.getProject().findTrack (view.selectedTrack))
+        for (const auto& device : track->devices)
+            if (const auto* info = findDevice (device.type); info != nullptr && info->kind == DeviceKind::instrument)
+            {
+                id = device.id;
+                best = info->octave;
+                break;
+            }
+    if (shownInstrument == id)
+    {
+        if (id != 0)
+            octaves[id] = view.playOctave;
+        return;
+    }
+    shownInstrument = id;
+    if (id != 0)
+        view.setPlaying (octaves.try_emplace (id, best).first->second, view.touch, view.ring);
 }
 
 bool MainView::keyStateChanged (bool)
 {
-    if (! view.typeToPlay || ! open || dynamic_cast<GlassView*> (getCurrentlyFocusedComponent()) == nullptr)
-        return false;
-    const bool shortcut = juce::ModifierKeys::currentModifiers.isCommandDown() || juce::ModifierKeys::currentModifiers.isAltDown();
-    for (int i = 0; kTypingKeys[i] != 0; ++i)
-    {
-        const int key = kTypingKeys[i];
-        const bool down = juce::KeyPress::isKeyCurrentlyDown (key) || juce::KeyPress::isKeyCurrentlyDown (juce::CharacterFunctions::toUpperCase ((char) key));
-        const auto found = typedKeys.find (key);
-        if (down && found == typedKeys.end() && ! shortcut)
-        {
-            const int pitch = 12 * (typingOctave + 1) + i;
-            typedKeys[key] = pitch;
-            engine.playKey (pitch, 0.8f);
-        }
-        else if (! down && found != typedKeys.end())
-        {
-            engine.playKey (found->second, 0.0f);
-            typedKeys.erase (found);
-        }
-    }
+    if (view.typeToPlay && open && exportPanel == nullptr && dynamic_cast<GlassView*> (getCurrentlyFocusedComponent()) != nullptr)
+        typist.update();
     return false;
 }
 
@@ -867,37 +910,236 @@ void MainView::mouseUp (const juce::MouseEvent& e)
     }
 }
 
+//==============================================================================
+void MainView::chooseTrack (int by)
+{
+    std::vector<int> all;
+    for (const auto& track : session.getProject().tracks)
+        all.push_back (track.id);
+    all.push_back (Project::kMaster);
+    const auto found = std::find (all.begin(), all.end(), view.selectedTrack);
+    const int now = found == all.end() ? (by > 0 ? -1 : (int) all.size()) : (int) (found - all.begin());
+    timeline.showTrack (all[(size_t) juce::jlimit (0, (int) all.size() - 1, now + by)]);
+}
+
+void MainView::nudgeVolume (double db)
+{
+    const int id = view.selectedTrack;
+    if (id == 0)
+        return;
+    if (nudged != id)
+    {
+        endNudge();
+        nudged = id;
+        session.beginControl (id, Control::volume());
+    }
+    nudgeTicks = 3;
+    const auto range = Control::volume().getRange();
+    const float next = juce::jlimit (range.getStart(), range.getEnd(), juce::jmax (range.getStart(), session.getControlNow (id, Control::volume())) + (float) db);
+    session.moveControl (id, Control::volume(), next);
+    const auto* track = session.getProject().findTrack (id);
+    showMessage ((track != nullptr ? track->name : juce::String ("Mix Bus")) + "  " + formatDb (next) + " dB");
+}
+
+void MainView::endNudge()
+{
+    nudgeTicks = 0;
+    if (std::exchange (nudged, 0) != 0)
+        session.endControl();
+}
+
+void MainView::moveMachine (int by)
+{
+    const auto* chain = session.getProject().findChain (view.selectedTrack);
+    if (chain == nullptr || chain->empty())
+        return showMessage ("There are no machines on this track yet.");
+    int at = by > 0 ? -1 : (int) chain->size();
+    for (int i = 0; i < (int) chain->size(); ++i)
+        if ((*chain)[(size_t) i].id == view.featured)
+            at = i;
+    const auto& next = (*chain)[(size_t) juce::jlimit (0, (int) chain->size() - 1, at + by)];
+    view.featured = next.id;
+    view.sendChangeMessage();
+    if (const auto* info = findDevice (next.type))
+        showMessage (info->name);
+}
+
+/** Arrows for the tracks and the playhead, and Shift with a letter for the chosen track's own buttons. */
+bool MainView::trackKey (const juce::KeyPress& key)
+{
+    using K = juce::KeyPress;
+    constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    const auto is = [&key] (int code, int modifiers = 0) { return key == K (code, modifiers, 0); };
+    const bool canEdit = ! session.isRecording();
+    const int id = view.selectedTrack;
+    const auto* track = session.getProject().findTrack (id);
+
+    if (is (K::upKey, shift))      return nudgeVolume (1.0), true;
+    if (is (K::downKey, shift))    return nudgeVolume (-1.0), true;
+    endNudge();
+    if (is (K::upKey))             return chooseTrack (-1), true;
+    if (is (K::downKey))           return chooseTrack (1), true;
+    if (is (K::leftKey, ctrl))     return moveMachine (-1), true;
+    if (is (K::rightKey, ctrl))    return moveMachine (1), true;
+    if (const int by = key.getKeyCode() == K::rightKey ? 1 : key.getKeyCode() == K::leftKey ? -1 : 0; by != 0)
+    {
+        const auto& p = session.getProject();
+        const double grid = key.getModifiers().isShiftDown() ? p.secondsPerBar() : p.secondsPerBeat(), place = context.playheadSeconds() / grid;
+        const double next = by > 0 ? std::floor (place + 1.0e-3) + 1.0 : std::ceil (place - 1.0e-3) - 1.0;
+        if (canEdit)
+            engine.seek ((juce::int64) std::llround (juce::jmax (0.0, next * grid) * engine.getSampleRate()));
+        return true;
+    }
+
+    // The same buttons as on its header. What isn't there for this kind of track isn't here either.
+    const auto flip = [&] (bool Track::* field, bool there, const char* onText, const char* offText)
+    {
+        if (track == nullptr)
+            return showMessage ("Pick a track first."), true;
+        if (! there)
+            return showMessage (track->name + " doesn't have that button."), true;
+        const bool on = ! (track->*field);
+        const auto name = track->name;
+        session.setSwitch (id, [=] (Track& t) { t.*field = on; });
+        return showMessage (name + (on ? onText : offText)), true;
+    };
+    if (is ('m', shift))    return flip (&Track::mute, true, " is muted.", " isn't muted any more.");
+    if (is ('s', shift))    return flip (&Track::solo, true, " is solo.", " isn't solo any more.");
+    if (is ('r', shift))    return canEdit ? flip (&Track::armed, track == nullptr || ! track->isGroup, " is armed for recording.", " isn't armed any more.") : true;
+    if (is ('i', shift))    return flip (&Track::monitor, track == nullptr || (! track->isGroup && ! track->hasInstrument()), ": you hear its input. Use headphones.", ": its input is quiet again.");
+    if (is ('a', shift))    return id != 0 ? (toggleAutomation (context, id), true) : true;
+    if (track == nullptr || ! canEdit)
+        return false;
+    if (is ('r', ctrl))
+    {
+        askForText (this, "Name this track", track->name, "Rename", [safe = SafePointer<MainView> (this), id] (const juce::String& name)
+        {
+            if (safe != nullptr)
+                safe->session.edit ([&] (Project& p) { if (auto* t = p.findTrack (id)) t->name = name; });
+        });
+        return true;
+    }
+    if (is ('d', ctrl | shift))
+    {
+        int copy = 0;
+        session.edit ([&] (Project& p) { copy = p.duplicateTrack (id); });
+        timeline.showTrack (copy);
+        return true;
+    }
+    if (is (K::deleteKey, ctrl) || is (K::backspaceKey, ctrl))
+    {
+        const auto name = track->name;
+        chooseTrack (track == &session.getProject().tracks.back() ? -1 : 1);
+        session.edit ([id] (Project& p) { std::erase_if (p.tracks, [id] (const Track& t) { return t.id == id; }); });
+        showMessage ("Deleted " + name + keys (". Ctrl+Z brings it back."));
+        return true;
+    }
+    return false;
+}
+
+/** The four programs, their windows, and what's shown in them. */
+bool MainView::windowKey (const juce::KeyPress& key)
+{
+    using K = juce::KeyPress;
+    constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    const auto is = [&key] (int code, int modifiers = 0) { return key == K (code, modifiers, 0); };
+    static const std::array<int, 4> programs { K::F5Key, K::F6Key, K::F7Key, K::F8Key };
+    auto& active = getActiveView();
+    for (int i = 0; i < 4; ++i)
+    {
+        if (is (programs[(size_t) i]))
+            return showApp ((App) i), true;
+        if (i > 0 && is (programs[(size_t) i], shift))
+        {
+            if (isApart ((App) i))
+                putBack ((App) i);
+            else
+                takeOut ((App) i);
+            return true;
+        }
+    }
+    if (is (K::F1Key))         return showShortcuts (active), true;
+    if (is (K::F2Key))         return setTyping (! view.typeToPlay), true;
+    if (is (K::F9Key))         return sidebar.onPopAll(), true;
+    if (is (K::F10Key))        return showProjectMenu(), true;
+    if (is (K::F11Key))
+    {
+        if (auto* its = active.findParentComponentOfClass<GlassWindow>())
+            its->maximiseButtonPressed();
+        return true;
+    }
+    if (is ('w', ctrl))
+    {
+        if (&active != this)
+            putBack (active.getApp());
+        else if (! session.isRecording())
+            leaveProject ([this] { showStage (false); });
+        else
+            showMessage ("Stop recording first.");
+        return true;
+    }
+    if (is ('b', ctrl))        return titleBar.onToggleSide(), true;
+    if (is ('m', juce::ModifierKeys::ctrlModifier))        return getApp() == App::root ? (titleBar.onToggleDock(), true) : true;
+    if (is ('p', ctrl) || is (',', ctrl))    return showSettings(), true;
+    if (is ('f', ctrl))
+    {
+        // The list of the program that's in front. Root's own page has none, so Kiln's comes up.
+        auto app = &active != this ? active.getApp() : getApp();
+        if (app == App::root)
+            showApp (app = App::kiln);
+        if (auto* search = pages[(size_t) app]->getSearch())
+        {
+            search->grabKeyboardFocus();
+            search->selectAll();
+        }
+        return true;
+    }
+    return false;
+}
+
 bool MainView::keyPressed (const juce::KeyPress& key)
 {
+    auto& active = getActiveView();
+    if (key.getKeyCode() == juce::KeyPress::tabKey)
+        if (auto* editor = dynamic_cast<juce::TextEditor*> (getCurrentlyFocusedComponent()))
+        {
+            // On from the box that was being typed in.
+            active.controls.choose (editor);
+            active.grabKeyboardFocus();
+        }
    #if JUCE_MAC
-    if (auto* active = dynamic_cast<juce::DocumentWindow*> (getActiveView().getTopLevelComponent()); active != nullptr && key.getModifiers() == juce::ModifierKeys::commandModifier)
+    if (auto* its = active.findParentComponentOfClass<GlassWindow>())
     {
-        if (key.getKeyCode() == 'M' || key.getKeyCode() == 'm')    return active->minimiseButtonPressed(), true;
-        if (key.getKeyCode() == 'W' || key.getKeyCode() == 'w')    return active->closeButtonPressed(), true;
+        if (key == juce::KeyPress ('m', juce::ModifierKeys::commandModifier, 0))              return its->minimiseButtonPressed(), true;
+        if (key == juce::KeyPress ('f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::ctrlModifier, 0))    return its->maximiseButtonPressed(), true;
+        if (! open && key == juce::KeyPress ('w', juce::ModifierKeys::commandModifier, 0))    return its->closeButtonPressed(), true;
     }
    #endif
     if (! open || exportPanel != nullptr)
+    {
+        if (key == juce::KeyPress (juce::KeyPress::F1Key))
+            return showShortcuts (active), true;
+        return active.controls.handleKey (key);
+    }
+    // What a text box, or something else that has the keyboard, had no use for isn't meant for the song.
+    if (dynamic_cast<juce::TextEditor*> (getCurrentlyFocusedComponent()) != nullptr && ! key.getModifiers().isCommandDown() && key.getKeyCode() < 256)
         return false;
 
     const auto is = [&key] (int code, int modifiers = 0) { return key == juce::KeyPress (code, modifiers, 0); };
     constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
 
-    if (view.typeToPlay && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isAltDown())
-    {
-        const auto letter = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) key.getKeyCode());
-        if (letter == 'z' || letter == 'x')
-        {
-            typingOctave = juce::jlimit (0, 8, typingOctave + (letter == 'z' ? -1 : 1));
-            showMessage ("Your keyboard now starts at C" + juce::String (typingOctave) + ".");
-            return true;
-        }
-        if (juce::String (kTypingKeys).containsChar (letter))
-            return true;
-    }
+    if (view.typeToPlay && typist.keyPressed (key, [this] (const juce::String& text) { showMessage (text); }))
+        return true;
+    if (active.controls.handleKey (key))
+        return true;
     if (clicked != nullptr)
         for (auto* page : pages)
             if (page->isShowing() && page->handleKey (key, clicked))
                 return true;
+    if (windowKey (key) || trackKey (key))
+        return true;
+    if (view.typeToPlay && is (juce::KeyPress::escapeKey))
+        return setTyping (false), true;
 
     if (is (juce::KeyPress::spaceKey))                              togglePlay();
     else if (is ('r'))                                              toggleRecord();
@@ -909,15 +1151,16 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     else if (is ('a'))                                              session.setWritingAutomation (! session.isWritingAutomation());
     else if (key.getTextCharacter() == ',')                         timeline.jumpToMarker (-1);
     else if (key.getTextCharacter() == '.')                         timeline.jumpToMarker (1);
-    else if (is (juce::KeyPress::F1Key))                            showShortcuts (*this);
     else if (is ('c', ctrl))                                        timeline.copySelection (false);
     else if (is ('x', ctrl))                                        { if (! session.isRecording()) timeline.copySelection (true); }
     else if (is ('v', ctrl))                                        timeline.paste();
     else if (is ('a', ctrl))                                        timeline.selectAll();
     else if (is ('g', ctrl))                                        timeline.addGroupTrack();
     else if (is (juce::KeyPress::homeKey))                          { if (! session.isRecording()) engine.seek (0); }
+    else if (is (juce::KeyPress::endKey))                           { if (! session.isRecording()) engine.seek ((juce::int64) (session.getProject().getLength() * engine.getSampleRate())); }
     else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))  timeline.deleteSelection();
     else if (key.getKeyCode() >= '1' && key.getKeyCode() <= '5' && ! key.getModifiers().isAnyModifierKeyDown())  view.openDock (key.getKeyCode() - '1');
+    else if (is ('6'))                                              view.openDock (ViewState::kMastering);
     else if (is ('s', ctrl))                                        save();
     else if (is ('e', ctrl))                                        chooseExport();
     else if (is ('d', ctrl))                                        timeline.duplicateSelection();

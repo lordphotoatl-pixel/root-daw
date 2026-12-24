@@ -6,6 +6,7 @@
 #include "Programs.h"
 #include "Sidebar.h"
 #include "TransportBar.h"
+#include "Typing.h"
 #include <map>
 
 namespace root
@@ -22,6 +23,8 @@ public:
     ~MainView() override;
 
     void openProject (const juce::File& file);
+    /** Goes to a program, now or as soon as a song is open. */
+    void startIn (App, bool songIsComing);
     /** Offers to save first when there are unsaved changes. Runs the action unless the person cancels. */
     void leaveProject (std::function<void()> action);
     void showMessage (const juce::String& message);
@@ -38,11 +41,21 @@ public:
     bool keyStateChanged (bool) override;
 
 private:
+    friend struct UiProbe;       // the tests, which look at what the mouse did
     class ExportPanel;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void enableNewMidiInputs();
-    void releaseTypedKeys();
+    /** Turns playing from the computer keyboard on or off. */
+    void setTyping (bool);
+    /** Every instrument starts in the octave that suits it, and later where it was left. */
+    void findOctave();
+    bool trackKey (const juce::KeyPress&);
+    bool windowKey (const juce::KeyPress&);
+    void chooseTrack (int by);
+    void nudgeVolume (double db);
+    void endNudge();
+    void moveMachine (int by);
     void timerCallback() override;
     void globalFocusChanged (juce::Component*) override;
     void showStage (bool projectOpen);
@@ -92,6 +105,7 @@ private:
     Timeline& timeline = song.timeline;
     PluginWindows pluginWindows { context };
     bool open = false, sideShown = true, wasRecording = false;
+    std::optional<App> wanted;               // the program to open the next song in
 
     Fleet fleet;
     GlassWindow* window = nullptr;
@@ -106,8 +120,10 @@ private:
     int messageTicks = 0;
 
     juce::MidiDeviceListConnection midiDevices = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
-    std::map<int, int> typedKeys;                // computer key to the pitch it's playing
-    int typingOctave = 4;
+    Typist typist { context };
+    std::map<int, int> octaves;                  // of every instrument that's been chosen
+    int shownInstrument = 0;
+    int nudged = 0, nudgeTicks = 0;              // the track whose volume the keys are moving
     SafePointer<juce::Component> clicked;        // the last thing clicked
 };
 
