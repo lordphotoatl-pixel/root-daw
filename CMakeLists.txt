@@ -51,7 +51,7 @@ add_library(RootCodecs STATIC ${ROOT_CODEC_SOURCES})
 target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac PRIVATE third_party/lame third_party/lame/libmp3lame)
 target_compile_definitions(RootCodecs PRIVATE HAVE_CONFIG_H=1 TARGET_RT_LITTLE_ENDIAN=1 $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS>)
 target_compile_options(RootCodecs PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
-target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid>)
+target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid$<SEMICOLON>shlwapi>)
 
 # Machines from open-source projects. See third_party/README.md. Their own code, changed only where README says, so without our warnings.
 file(GLOB ROOT_THIRD_PARTY CONFIGURE_DEPENDS
@@ -249,3 +249,9 @@ if(ROOT_BUILD_TOOLS)
     target_compile_definitions(MoreTool PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(MoreTool PRIVATE RootData RootThirdParty juce::juce_audio_utils juce::juce_dsp juce::juce_events juce::juce_recommended_config_flags)
 endif()
+juce_add_console_app(AacCheck)
+target_sources(AacCheck PRIVATE aac.cpp src/engine/Codecs.cpp)
+target_compile_features(AacCheck PRIVATE cxx_std_20)
+target_include_directories(AacCheck PRIVATE src/engine)
+target_compile_definitions(AacCheck PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(AacCheck PRIVATE RootCodecs juce::juce_audio_utils juce::juce_recommended_config_flags)

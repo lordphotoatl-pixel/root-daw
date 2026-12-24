@@ -13,6 +13,7 @@
  #include <mferror.h>
  #include <mfidl.h>
  #include <mfreadwrite.h>
+ #include <shlwapi.h>
 #endif
 
 namespace root
@@ -867,6 +868,61 @@ juce::MemoryBlock readAll (juce::InputStream& stream)
 
 } // namespace
 
+#if JUCE_WINDOWS
+/** AAC in an .m4a file, read by the decoder that's part of Windows. JUCE's reader for Windows doesn't take these. */
+static std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWindows (const juce::MemoryBlock& file)
+{
+    const MediaFoundation media;
+    Com<IStream> stream;
+    Com<IMFByteStream> bytes;
+    Com<IMFSourceReader> reader;
+    Com<IMFMediaType> wanted, given;
+    constexpr auto audio = (DWORD) MF_SOURCE_READER_FIRST_AUDIO_STREAM;
+    stream.p = SHCreateMemStream (static_cast<const BYTE*> (file.getData()), (UINT) file.getSize());
+    if (! media.started || stream.p == nullptr || FAILED (MFCreateMFByteStreamOnStream (stream.p, &bytes)))
+        return {};
+    // There's no file name to tell what it is.
+    Com<IMFAttributes> about;
+    if (SUCCEEDED (bytes->QueryInterface (__uuidof (IMFAttributes), reinterpret_cast<void**> (&about))))
+        about->SetString (MF_BYTESTREAM_CONTENT_TYPE, L"audio/mp4");
+    if (FAILED (MFCreateSourceReaderFromByteStream (bytes.p, nullptr, &reader)) || FAILED (MFCreateMediaType (&wanted)))
+        return {};
+    wanted->SetGUID (MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+    wanted->SetGUID (MF_MT_SUBTYPE, MFAudioFormat_Float);
+    reader->SetStreamSelection ((DWORD) MF_SOURCE_READER_ALL_STREAMS, FALSE);
+    UINT32 channels = 0, rate = 0;
+    if (FAILED (reader->SetStreamSelection (audio, TRUE)) || FAILED (reader->SetCurrentMediaType (audio, nullptr, wanted.p)) || FAILED (reader->GetCurrentMediaType (audio, &given))
+         || FAILED (given->GetUINT32 (MF_MT_AUDIO_NUM_CHANNELS, &channels)) || FAILED (given->GetUINT32 (MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate)) || channels == 0 || rate == 0)
+        return {};
+    std::vector<float> all;
+    for (;;)
+    {
+        Com<IMFSample> sample;
+        Com<IMFMediaBuffer> buffer;
+        DWORD flags = 0, size = 0;
+        BYTE* data = nullptr;
+        if (FAILED (reader->ReadSample (audio, 0, nullptr, &flags, nullptr, &sample)) || (flags & MF_SOURCE_READERF_ERROR) != 0)
+            return {};
+        if (sample.p != nullptr && SUCCEEDED (sample->ConvertToContiguousBuffer (&buffer)) && SUCCEEDED (buffer->Lock (&data, nullptr, &size)))
+        {
+            const auto* values = reinterpret_cast<const float*> (data);
+            all.insert (all.end(), values, values + size / sizeof (float));
+            buffer->Unlock();
+        }
+        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+            break;
+    }
+    const int length = (int) (all.size() / channels);
+    if (length == 0)
+        return {};
+    juce::AudioBuffer<float> sound ((int) channels, length);
+    for (int ch = 0; ch < (int) channels; ++ch)
+        for (int n = 0; n < length; ++n)
+            sound.setSample (ch, n, all[(size_t) n * channels + (size_t) ch]);
+    return std::pair { std::move (sound), (double) rate };
+}
+#endif
+
 juce::AudioFormatReader* OpusFormat::createReaderFor (juce::InputStream* stream, bool deleteIfFails)
 {
     if (stream != nullptr)
@@ -880,8 +936,16 @@ juce::AudioFormatReader* OpusFormat::createReaderFor (juce::InputStream* stream,
 juce::AudioFormatReader* AlacFormat::createReaderFor (juce::InputStream* stream, bool deleteIfFails)
 {
     if (stream != nullptr)
-        if (auto sound = decodeAlac (readAll (*stream)))
+    {
+        const auto all = readAll (*stream);
+        auto sound = decodeAlac (all);
+       #if JUCE_WINDOWS
+        if (! sound)
+            sound = decodeWithWindows (all);
+       #endif
+        if (sound)
             return new WholeReader (stream, getFormatName(), std::move (sound->first), sound->second);
+    }
     if (deleteIfFails)
         delete stream;
     return nullptr;

@@ -63,7 +63,7 @@ public:
     std::unique_ptr<juce::AudioFormatWriter> createWriterFor (std::unique_ptr<juce::OutputStream>&, const juce::AudioFormatWriterOptions&) override    { return {}; }
 };
 
-/** ALAC in an .m4a file. Anything else in one, such as AAC, is left to the computer's own reader. */
+/** ALAC in an .m4a file, and on Windows also AAC, with the decoder that Windows has. */
 class AlacFormat : public juce::AudioFormat
 {
 public:
