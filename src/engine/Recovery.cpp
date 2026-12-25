@@ -843,6 +843,8 @@ FlacLook lookAtFlac (Span s)
 {
     FlacLook look;
     look.info = readFlacInfo (s, juce::jmin (s.find ("fLaC"), s.size));
+    if (look.info && ! readFlacFrame (s, look.info->end, *look.info))
+        look.info->end = 0;                   // the notes before the sound are damaged, and with them where it begins
     const auto info = look.info.value_or (FlacInfo());
     look.frames = findFlacFrames (s, info);
     auto& frames = look.frames;

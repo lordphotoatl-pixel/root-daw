@@ -294,6 +294,14 @@ void testRecovery (const juce::File& folder)
         CHECK (again != nullptr && again->buffer.getNumSamples() == heard->buffer.getNumSamples());
     }
 
+    // One byte gone from the notes at the start of a FLAC file, so that where its sound begins is written down wrong.
+    {
+        auto bytes = read ("16.flac");
+        bytes.erase (bytes.begin() + 43);
+        const auto heard = open ("notes.flac", bytes);
+        CHECK (heard != nullptr && near (heard->getLengthSeconds(), kSeconds, 0.01));
+    }
+
     // Kinds of WAV that JUCE doesn't take, and low quality. Written out here: 8 bits per sample or less, and more than anyone needs.
     const auto wav = [&] (int tag, int bits, int rate, int align, int bytesPerSecond, const std::vector<juce::uint8>& extra, const Bytes& samples)
     {
