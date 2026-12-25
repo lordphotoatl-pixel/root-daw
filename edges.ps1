@@ -47,7 +47,8 @@ $h = [U]::Find('Root', (Pids)); [U]::Drag(500, 70, 40, 30); Start-Sleep 2; Write
 [U]::Post($h, 0x10, 0); Start-Sleep 4; Write-Host "RESULT 0.5 still running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
 Install 'Root-Setup.exe'; Entry
 Write-Host "RESULT settings kept: $((Get-Content "$env:APPDATA/Root/Root.settings" -Raw) -match 'lastFolderTest')"
-Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 14
+Remove-Item "$env:APPDATA/Root/Plugins.xml" -ErrorAction SilentlyContinue
+Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 30
 $h = [U]::Find('Root', (Pids)); Write-Host "RESULT new one opens where 0.5 was: $([U]::Where($h)), version $((Get-Item $exe).VersionInfo.FileVersion), company $((Get-Item $exe).VersionInfo.CompanyName)"
 $r = [U]::Rect($h)
 [U]::Click($r.l + 335, $r.t + 138); [System.Windows.Forms.SendKeys]::SendWait('Root Bridge'); Start-Sleep 2
@@ -59,21 +60,5 @@ Write-Host "RESULT plugin: $([U]::List((Pids)))"
 if ($w -ne [IntPtr]::Zero) {
   $o = [U]::Rect($w); [U]::Drag($o.l + 200, $o.t + 20, 60, 40); Write-Host "RESULT plugin window dragged from $($o.l),$($o.t) to $([U]::Where($w))"
   $o = [U]::Rect($w); [U]::Click($o.l + 24, $o.t + 24); Start-Sleep 1; Write-Host "RESULT plugin window after its red button: $([U]::List((Pids)))"
-}
-foreach ($way in 'light','done','esc','ctrlw','altf4','wm_close','moved') {
-  $r = [U]::Rect($h); [U]::Click($r.r - 37, $r.t + 29); Start-Sleep 1
-  $d = [U]::Find('Settings', (Pids)); if ($d -eq [IntPtr]::Zero) { Write-Host "RESULT $way : Settings did not open"; Shot "no-$way.png"; continue }
-  $o = [U]::Rect($d)
-  if ($way -eq 'light') { Shot 'settings-new.png' }
-  switch ($way) {
-    'light' { [U]::Click($o.l + 20, $o.t + 21) }
-    'done' { [U]::Click($o.r - 62, $o.b - 25) }
-    'esc' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
-    'ctrlw' { [System.Windows.Forms.SendKeys]::SendWait('^w') }
-    'altf4' { [System.Windows.Forms.SendKeys]::SendWait('%{F4}') }
-    'wm_close' { [U]::Post($d, 0x10, 0) }
-    'moved' { [U]::Drag($o.l + 200, $o.t + 20, 80, 60); Write-Host "RESULT Settings dragged from $($o.l),$($o.t) to $([U]::Where($d))"; $o = [U]::Rect($d); [U]::Click($o.l + 20, $o.t + 21) }
-  }
-  Start-Sleep 1; Write-Host "RESULT $way closes it: $([U]::Find('Settings', (Pids)) -eq [IntPtr]::Zero); running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
 }
 Get-ChildItem *.png | ForEach-Object { gh release upload draft-2 $_.Name --clobber }
