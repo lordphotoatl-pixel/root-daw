@@ -1,5 +1,7 @@
 #include "AudioData.h"
 #include "Codecs.h"
+#include "Recovery.h"
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 
@@ -125,42 +127,114 @@ AudioPool::AudioPool()
     formats.registerFormat (new AlacFormat(), false);    // where the computer can read .m4a files itself, that's tried first
 }
 
+// Kinds that Root's own readers take, besides those that JUCE knows by name.
+static constexpr const char* kMoreKinds = "*.wave;*.bwf;*.rf64;*.w64;*.aifc;*.mp2;*.mpga;*.oga;*.aac;*.mp4;*.m4b;*.m4r;*.mov;*.3gp";
+
+juce::String AudioPool::getWildcard() const    { return formats.getWildcardForAllFormats() + ";" + kMoreKinds; }
+
 bool AudioPool::canRead (const juce::File& file) const
 {
-    return formats.findFormatForFileExtension (file.getFileExtension()) != nullptr;
+    const auto kind = file.getFileExtension().toLowerCase();
+    // Rescued files often have no ending any more. What's inside tells.
+    return kind.isEmpty() ? file.existsAsFile() : formats.findFormatForFileExtension (kind) != nullptr || juce::StringArray::fromTokens (kMoreKinds, ";", {}).contains ("*" + kind);
 }
 
-AudioDataPtr AudioPool::loadFile (const juce::File& file, double targetRate, juce::String& error) const
+bool AudioPool::Repair::save (const juce::File& file) const
 {
-    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr)
+    std::unique_ptr<juce::OutputStream> stream (file.createOutputStream());
+    if (stream == nullptr)
+        return false;
+    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (sound.getNumChannels())
+                                                                      .withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+    const bool done = writer != nullptr && writer->writeFromAudioSampleBuffer (sound, 0, sound.getNumSamples()) && writer->flush();
+    writer.reset();
+    if (! done)
+        file.deleteFile();
+    return done;
+}
+
+AudioDataPtr AudioPool::loadFile (const juce::File& file, double targetRate, juce::String& error, Repair* repair) const
+{
+    if (! file.existsAsFile())
     {
-        error = file.existsAsFile() ? file.getFileName() + " is not an audio file Root can read."
-                                    : file.getFileName() + " could not be found.";
+        error = file.getFileName() + " could not be found.";
+        return {};
+    }
+    if (file.getSize() == 0)
+    {
+        error = file.getFileName() + " is empty.";
         return {};
     }
 
-    const double ratio = targetRate / juce::jmax (1.0, reader->sampleRate);
-    if (reader->lengthInSamples <= 0 || (double) reader->lengthInSamples * juce::jmax (1.0, ratio) > 1.0e9)
+    juce::AudioBuffer<float> original;
+    double rate = 0.0;
+    bool tooLong = false;
+    const auto fits = [&] (juce::int64 length, double from)
     {
-        error = file.getFileName() + (reader->lengthInSamples <= 0 ? " is empty." : " is too long to load.");
-        return {};
+        tooLong = (double) length * juce::jmax (1.0, targetRate / juce::jmax (1.0, from)) > 1.0e9;
+        return ! tooLong;
+    };
+    const auto readAsUsual = [&]
+    {
+        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0 || reader->numChannels == 0 || ! fits (reader->lengthInSamples, reader->sampleRate))
+            return false;
+        original.setSize (juce::jlimit (1, 2, (int) reader->numChannels), (int) reader->lengthInSamples);
+        rate = reader->sampleRate;
+        return reader->read (original.getArrayOfWritePointers(), original.getNumChannels(), 0, original.getNumSamples());
+    };
+
+    // The usual readers take a file at its word, so look first whether it's all there.
+    auto bytes = std::make_unique<FileBytes> (file);
+    const bool whole = ! bytes->unreadable && looksWhole (bytes->data);
+    const bool blank = std::all_of (bytes->data.begin(), bytes->data.end(), [] (char c)    { return c == 0; });
+    if (whole)
+        bytes.reset();                  // it may be large, and what's decoded is larger
+    // One that isn't is kept from them: some of what they do with damage is far worse than turning it away.
+    if (! whole || ! readAsUsual())
+    {
+        const bool couldBeLong = tooLong;
+        if (bytes == nullptr)
+            bytes = std::make_unique<FileBytes> (file);
+        auto recovered = blank ? std::nullopt : recoverSound (bytes->data, file.getFileExtension());
+        const bool unreadable = bytes->unreadable;
+        bytes.reset();
+        if (recovered && fits (recovered->sound.getNumSamples(), recovered->rate))
+        {
+            original = std::move (recovered->sound);
+            rate = recovered->rate;
+            if (repair != nullptr && (recovered->damaged || unreadable))
+            {
+                repair->what = juce::String (unreadable ? "The disk can't read all of it any more. " : "") + recovered->describe();
+                if (repair->what.isEmpty())
+                    repair->what = "What's left of it should play.";
+            }
+        }
+        else
+        {
+            error = file.getFileName() + (couldBeLong || tooLong ? " is too long to load."
+                                          : blank               ? " is blank. Something wiped it, and there is no sound left in it to rescue."
+                                                                : " has no sound in it that Root can find.");
+            return {};
+        }
     }
+
+    // One value that isn't a number would silence everything it's mixed with, and a damaged one can be louder than anything should be.
+    for (int ch = 0; ch < original.getNumChannels(); ++ch)
+        for (auto *value = original.getWritePointer (ch), *end = value + original.getNumSamples(); value != end; ++value)
+            if (! (std::abs (*value) <= 64.0f))
+                *value = 0.0f;
 
     auto data = std::make_shared<AudioData>();
     data->file = file;
     data->sampleRate = targetRate;
-
-    const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
-    juce::AudioBuffer<float> original (channels, (int) reader->lengthInSamples);
-    if (! reader->read (original.getArrayOfWritePointers(), channels, 0, original.getNumSamples()))
-    {
-        error = file.getFileName() + " could not be read. The file may be damaged.";
-        return {};
-    }
-
-    data->buffer = resample (original, reader->sampleRate, targetRate);
+    data->buffer = resample (original, rate, targetRate);
     data->peaks.build (data->buffer);
+    if (repair != nullptr && repair->what.isNotEmpty())
+    {
+        repair->sound = std::move (original);
+        repair->rate = rate;
+    }
     return data;
 }
 

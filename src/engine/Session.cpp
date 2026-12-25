@@ -1236,6 +1236,34 @@ void Session::loadProjectAudio()
     });
 }
 
+/** Decodes a file and puts a copy in the project's folder, so the folder holds everything the song needs. A damaged file goes in repaired. */
+static AudioDataPtr bringIn (const AudioPool& pool, const juce::File& source, const juce::File& folder, double rate, juce::StringArray& said)
+{
+    juce::String error;
+    AudioPool::Repair repair;
+    auto data = pool.loadFile (source, rate, error, &repair);
+    if (data == nullptr)
+    {
+        said.add (error);
+        return {};
+    }
+    const bool repaired = repair.what.isNotEmpty();
+    if (! repaired && source.isAChildOf (folder))
+        return data;
+    const auto copy = repaired ? folder.getNonexistentChildFile (source.getFileNameWithoutExtension() + " (repaired)", ".wav")
+                               : folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
+    if (! folder.createDirectory() || ! (repaired ? repair.save (copy) : source.copyFileTo (copy)))
+    {
+        said.add (source.getFileName() + " couldn't be copied into the project. The disk may be full.");
+        return {};
+    }
+    if (repaired)
+        said.add (source.getFileName() + " was damaged, so Root repaired a copy. " + repair.what);
+    auto moved = std::make_shared<AudioData> (*data);
+    moved->file = copy;
+    return moved;
+}
+
 void Session::importFiles (const juce::Array<juce::File>& files, int trackId, double time)
 {
     if (files.isEmpty() || ! isOpen())
@@ -1256,26 +1284,9 @@ void Session::importFiles (const juce::Array<juce::File>& files, int trackId, do
 
         for (const auto& source : files)
         {
-            juce::String error;
-            auto data = pool.loadFile (source, rate, error);
+            const auto data = bringIn (pool, source, folder, rate, errors);
             if (data == nullptr)
-            {
-                errors.add (error);
                 continue;
-            }
-            if (! source.isAChildOf (folder))
-            {
-                // Copy it in, so the project folder holds everything the song needs.
-                const auto copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
-                if (! folder.createDirectory() || ! source.copyFileTo (copy))
-                {
-                    errors.add (source.getFileName() + " couldn't be copied into the project. The disk may be full.");
-                    continue;
-                }
-                auto moved = std::make_shared<AudioData> (*data);
-                moved->file = copy;
-                data = moved;
-            }
             imported.push_back ({ source.getFileNameWithoutExtension(), data });
         }
 
@@ -1342,24 +1353,9 @@ void Session::setReference (const juce::File& source)
     sendChangeMessage();
     loader.addJob ([this, weak = juce::WeakReference<Session> (this), asked = generation, rate = engine.getSampleRate(), folder = getAudioFolder(), source, put]
     {
-        juce::String error;
-        auto data = pool.loadFile (source, rate, error);
-        if (data != nullptr && ! source.isAChildOf (folder))
-        {
-            const auto copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
-            if (folder.createDirectory() && source.copyFileTo (copy))
-            {
-                auto moved = std::make_shared<AudioData> (*data);
-                moved->file = copy;
-                data = moved;
-            }
-            else
-            {
-                error = source.getFileName() + " couldn't be copied into the project. The disk may be full.";
-                data = nullptr;
-            }
-        }
-        juce::MessageManager::callAsync ([weak, asked, rate, data, error, put]
+        juce::StringArray said;
+        const auto data = bringIn (pool, source, folder, rate, said);
+        juce::MessageManager::callAsync ([weak, asked, rate, data, said, put]
         {
             auto* self = weak.get();
             if (self == nullptr)
@@ -1372,8 +1368,8 @@ void Session::setReference (const juce::File& source)
                 put (data->file);
                 self->loadProjectAudio();
             }
-            if (error.isNotEmpty())
-                self->say (error);
+            if (! said.isEmpty())
+                self->say (said.joinIntoString ("\n"));
             self->sendChangeMessage();
         });
     });

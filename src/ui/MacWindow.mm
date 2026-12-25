@@ -29,11 +29,6 @@ void roundCorners (juce::Component& component, float radius)
     [window invalidateShadow];
 }
 
-void darkenTitleBar (juce::Component& component)
-{
-    [windowOf (component) setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
-}
-
 void askForInputs (std::function<void (bool)> then)
 {
     const auto status = [AVCaptureDevice authorizationStatusForMediaType: AVMediaTypeAudio];

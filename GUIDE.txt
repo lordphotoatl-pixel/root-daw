@@ -1,4 +1,4 @@
-DARK TOOLS - ROOT 0.8
+WORDSMITH BY SHENANIGANZ - ROOT 0.8.2
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -125,6 +125,14 @@ large the file will be.
 Choose a loudness and Root sets the level for you, and holds the peaks below the limit. For film and video it can also play 0.1% slower or faster.
 Real gear can't play faster than it does, so a song with a Hardware Insert is finished by recording
 "The finished mix" on a track.
+
+DAMAGED AND OLD FILES
+Root plays audio of any quality, and files that are damaged: cut short, partly unreadable, never
+finished recording, or with the wrong name. Drag one in like any other. Root plays all that can still
+be read and leaves silence for the rest, so the song stays in time. It tells you what was missing.
+A repaired copy goes into the project. The file you dragged in is never changed.
+If the file no longer says how fast it plays, Root picks the most usual speed and tells you.
+A file that was wiped completely, or an Ogg file without its beginning, can't be rescued.
 
 IF SOMETHING GOES WRONG
 Root keeps a copy of unsaved work as you go. If it closes unexpectedly, open the song again and choose

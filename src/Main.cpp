@@ -38,7 +38,9 @@ public:
        #endif
         if (isHostingPlugin())
         {
-            PluginHostProcess::onWindow = [] (juce::TopLevelWindow& pluginWindow) { darkenTitleBar (pluginWindow); };
+            PluginHostProcess::onWindow = [] (juce::TopLevelWindow& pluginWindow) { roundCorners (pluginWindow); };
+            juce::LookAndFeel::setDefaultLookAndFeel (&theme);
+            PluginHostProcess::onNewWindow = [] (juce::DocumentWindow& pluginWindow) { drawOwnTitleBar (pluginWindow); };
             host = std::make_unique<PluginHostProcess> (getCommandLineParameterArray());
             return;
         }

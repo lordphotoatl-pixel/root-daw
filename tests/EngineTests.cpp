@@ -377,6 +377,7 @@ int main (int argc, char** argv)
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
         { "mastering",           [&] { testMastering (folder); } },
+        { "recovery",            [&] { testRecovery (folder); } },
         { "presets",             [&] { testPresets (folder); } },
         { "graph",               [&] { testGraph(); } },
         { "sidechain",           [&] { testSidechain (folder); } },

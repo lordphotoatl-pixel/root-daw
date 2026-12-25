@@ -78,6 +78,16 @@ for keys in 'key code 122' 'keystroke "p" using command down' 'keystroke "e" usi
   infront "closing a panel"
 done
 
+# Settings closes with its own red light.
+ask 'keystroke "p" using command down'
+sleep 2
+picture mac-settings
+IFS=', ' read -r x y <<< "$(place Settings)"
+cliclick c:$((x + 22)),$((y + 22)) w:300
+sleep 1
+echo "After the light in Settings: $(windows)"
+if windows | grep -q Settings; then echo "Settings doesn't close"; picture mac-settings-stuck; exit 1; fi
+
 # An instrument, played from the keyboard.
 ask 'key code 20'
 sleep 1

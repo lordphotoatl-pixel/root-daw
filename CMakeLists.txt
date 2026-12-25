@@ -6,7 +6,7 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
 
-project(Root VERSION 0.8.0 LANGUAGES C CXX)
+project(Root VERSION 0.8.2 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)
@@ -62,10 +62,13 @@ else()
     FetchContent_MakeAvailable(opus)
 endif()
 
-file(GLOB ROOT_CODEC_SOURCES CONFIGURE_DEPENDS third_party/lame/libmp3lame/*.c third_party/alac/*.c third_party/alac/*.cpp)
+file(GLOB ROOT_CODEC_SOURCES CONFIGURE_DEPENDS third_party/lame/libmp3lame/*.c third_party/alac/*.c third_party/alac/*.cpp
+    third_party/faad2/libfaad/*.c third_party/minimp3/*.c third_party/dr_libs/*.c)
 add_library(RootCodecs STATIC ${ROOT_CODEC_SOURCES})
-target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac PRIVATE third_party/lame third_party/lame/libmp3lame)
+target_include_directories(RootCodecs PUBLIC third_party/lame/include third_party/alac third_party/faad2/include third_party/minimp3 third_party/dr_libs PRIVATE third_party/lame third_party/lame/libmp3lame third_party/faad2/libfaad)
 target_compile_definitions(RootCodecs PRIVATE HAVE_CONFIG_H=1 TARGET_RT_LITTLE_ENDIAN=1 $<$<BOOL:${WIN32}>:_CRT_SECURE_NO_WARNINGS>)
+file(GLOB ROOT_FAAD_SOURCES CONFIGURE_DEPENDS third_party/faad2/libfaad/*.c)
+set_source_files_properties(${ROOT_FAAD_SOURCES} PROPERTIES COMPILE_DEFINITIONS "HAVE_INTTYPES_H=1;HAVE_MEMCPY=1;HAVE_STRING_H=1;HAVE_SYS_TYPES_H=1;HAVE_LRINTF=1;APPLY_DRC;PACKAGE_VERSION=\"2.11\"")
 target_compile_options(RootCodecs PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>)
 target_link_libraries(RootCodecs PUBLIC opus $<$<BOOL:${WIN32}>:mfplat$<SEMICOLON>mfreadwrite$<SEMICOLON>mfuuid$<SEMICOLON>shlwapi>)
 
@@ -96,6 +99,7 @@ endif()
 set(ROOT_ENGINE_SOURCES
     src/engine/AudioData.cpp
     src/engine/Codecs.cpp
+    src/engine/Recovery.cpp
     src/engine/MixCheck.cpp
     src/engine/AudioGraph.cpp
     src/engine/MixRenderer.cpp
@@ -181,7 +185,7 @@ juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID "audio.root.daw"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
@@ -227,7 +231,7 @@ endif()
 # The Root Bridge: goes into other DAWs, and carries sound between them and Root.
 juce_add_plugin(RootBridge
     PRODUCT_NAME "Root Bridge"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID audio.root.bridge
     PLUGIN_MANUFACTURER_CODE Root
     PLUGIN_CODE Rbrg
@@ -243,7 +247,7 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/RecoveryTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE
@@ -260,7 +264,7 @@ if(ROOT_BUILD_TESTS)
     # A small plugin to try the plugin hosting on, delays, crashes and all.
     juce_add_plugin(RootTestPlugin
         PRODUCT_NAME "Root Test Plugin"
-        COMPANY_NAME "Dark Tools"
+        COMPANY_NAME "Shenaniganz"
         BUNDLE_ID com.rootaudio.testplugin
         PLUGIN_MANUFACTURER_CODE Root
         PLUGIN_CODE Rtst

@@ -334,11 +334,7 @@ void GlassWindow::dress()
     }
     if (auto* peer = getPeer())
         peer->setIcon (logo);
-   #endif
-   #if JUCE_WINDOWS
-    const int round = 2;    // DWMWCP_ROUND: Windows 11 rounds the corners, and older ones ignore it
-    if (auto* handle = getWindowHandle())
-        DwmSetWindowAttribute ((HWND) handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof (round));
+    roundCorners (*this);
    #endif
 }
 

@@ -7,21 +7,39 @@
 namespace root
 {
 
-static juce::DialogWindow* launch (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
+/** A window that has to be closed before going on. Its light, Escape, Alt+F4 and Ctrl+W all do. */
+class Dialog : public juce::DialogWindow
 {
-    juce::DialogWindow::LaunchOptions options;
-    options.dialogTitle = title;
-    options.dialogBackgroundColour = lookOf (currentApp()).darkest;
-    options.content.setOwned (content.release());
-    options.componentToCentreAround = &parent;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    auto* window = options.launchAsync();
-    darkenTitleBar (*window);
-    // The window itself gets the keyboard, so what has keys of its own has to listen there.
-    if (auto* keys = dynamic_cast<juce::KeyListener*> (window->getContentComponent()))
-        window->addKeyListener (keys);
-    return window;
+public:
+    Dialog (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
+        : DialogWindow (title, lookOf (currentApp()).darkest, true, false, juce::Component::getApproximateScaleFactorForComponent (&parent))
+    {
+        drawOwnTitleBar (*this);
+        // The window itself gets the keyboard, so what has keys of its own has to listen there.
+        if (auto* keys = dynamic_cast<juce::KeyListener*> (content.get()))
+            addKeyListener (keys);
+        setContentOwned (content.release(), true);
+        centreAroundComponent (&parent, getWidth(), getHeight());
+        setResizable (false, false);
+        Component::addToDesktop (getDesktopWindowStyleFlags());    // now that it has its size
+        enterModalState (true, nullptr, true);
+        roundCorners (*this);
+    }
+
+    void closeButtonPressed() override    { exitModalState (0); }
+    bool escapeKeyPressed() override      { closeButtonPressed(); return true; }
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress ('w', juce::ModifierKeys::commandModifier, 0) || key == juce::KeyPress (juce::KeyPress::F4Key, juce::ModifierKeys::altModifier, 0))
+            return closeButtonPressed(), true;
+        return DialogWindow::keyPressed (key);
+    }
+    WindowControlKind findControlAtPoint (juce::Point<float> at) const override    { return withoutSystemButtons (DialogWindow::findControlAtPoint (at)); }
+};
+
+static void launch (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
+{
+    new Dialog (parent, title, std::move (content));    // deletes itself once it's closed
 }
 
 static void closeDialog (juce::Component& inside)
@@ -353,7 +371,7 @@ public:
         g.drawText ("Root", title.withTrimmedLeft (14), juce::Justification::centredLeft, false);
         g.setFont (font (16.0f));
         g.setColour (Colours::muted);
-        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ROOT_STAGE ", by Dark Tools", area.removeFromTop (26), juce::Justification::centredLeft, false);
+        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ROOT_STAGE ", Wordsmith by Shenaniganz", area.removeFromTop (26), juce::Justification::centredLeft, false);
         area.removeFromTop (14);
         g.setColour (Colours::text);
         g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"
@@ -362,7 +380,7 @@ public:
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. MP3 files are made with LAME, Opus files with Opus, and Apple Lossless files with Apple's own code; their licences are in Root's folder. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (60), juce::Justification::topLeft, 3, 1.0f);
+        g.drawFittedText ("Made with JUCE. MP3 files are made with LAME, Opus files with Opus, and Apple Lossless files with Apple's own code. Damaged files are read with minimp3, dr_wav and FAAD2. Code from FAAD2 is copyright (c) Nero AG, www.nero.com. Their licences are in Root's folder. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (100), juce::Justification::topLeft, 5, 1.0f);
     }
 
 private:
@@ -479,6 +497,26 @@ void showSettingsWindow (juce::Component& parent, Context& c, juce::PropertiesFi
         Sheet() : TabbedComponent (juce::TabbedButtonBar::TabsAtTop) {}
         void paint (juce::Graphics& g) override    { paintSheet (g, *this); }
     };
+    /** The pages, and a plain way out under them. */
+    struct Pages : juce::Component
+    {
+        explicit Pages (std::unique_ptr<Sheet> s) : sheet (std::move (s))
+        {
+            addAndMakeVisible (*sheet);
+            addAndMakeVisible (done);
+            done.onClick = [this] { closeDialog (*this); };
+            setSize (580, 588);
+        }
+        void paint (juce::Graphics& g) override    { paintSheet (g, *this); }
+        void resized() override
+        {
+            auto area = getLocalBounds();
+            done.setBounds (area.removeFromBottom (48).removeFromRight (124).reduced (12, 8));
+            sheet->setBounds (area);
+        }
+        std::unique_ptr<Sheet> sheet;
+        juce::TextButton done { "Done" };
+    };
     auto tabs = std::make_unique<Sheet>();
     tabs->setTabBarDepth (34);
     tabs->setOutline (0);
@@ -489,9 +527,8 @@ void showSettingsWindow (juce::Component& parent, Context& c, juce::PropertiesFi
     tabs->addTab ("Plugins", juce::Colours::transparentBlack, new PluginPage(), true);
     tabs->addTab ("Look", juce::Colours::transparentBlack, new LookPage (settings), true);
     tabs->addTab ("About Root", juce::Colours::transparentBlack, new AboutPage(), true);
-    tabs->setSize (580, 540);
     tabs->setCurrentTabIndex (page);
-    launch (parent, "Settings", std::move (tabs));
+    launch (parent, "Settings", std::make_unique<Pages> (std::move (tabs)));
 }
 
 //==============================================================================

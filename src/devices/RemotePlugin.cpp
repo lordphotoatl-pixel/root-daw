@@ -325,6 +325,8 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
             : DocumentWindow (title, juce::Colours::black, closeButton | minimiseButton), owner (h)
         {
             setUsingNativeTitleBar (true);
+            if (onNewWindow)
+                onNewWindow (*this);
             std::unique_ptr<juce::AudioProcessorEditor> editor (instance.createEditorAndMakeActive());
             if (editor == nullptr)
                 editor = std::make_unique<juce::GenericAudioProcessorEditor> (instance);
@@ -341,6 +343,11 @@ struct PluginHostProcess::Host : private juce::InterprocessConnection,
             toFront (true);
         }
         ~Window() override                    { clearContentComponent(); }
+        WindowControlKind findControlAtPoint (juce::Point<float> at) const override
+        {
+            const auto kind = DocumentWindow::findControlAtPoint (at);    // its buttons take plain clicks, whatever changes the system's own
+            return kind == WindowControlKind::close || kind == WindowControlKind::minimise ? WindowControlKind::client : kind;
+        }
         void closeButtonPressed() override    { juce::MessageManager::callAsync ([this] { owner.closeWindow(); }); }
 
     private:

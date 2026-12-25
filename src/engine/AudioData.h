@@ -61,8 +61,19 @@ class AudioPool
 public:
     AudioPool();
 
-    /** Decodes a file. Safe on any thread. On failure returns null and fills in the error. */
-    AudioDataPtr loadFile (const juce::File& file, double targetRate, juce::String& error) const;
+    /** What had to be done to a file that was damaged. */
+    struct Repair
+    {
+        juce::String what;                  // empty if nothing was wrong
+        juce::AudioBuffer<float> sound;     // at its own rate
+        double rate = 0.0;
+        /** Keeps it as a file of its own, that any program can open. */
+        bool save (const juce::File&) const;
+    };
+
+    /** Decodes a file of any quality. Safe on any thread. A damaged one gives whatever is left in it, with silence for what's lost.
+        On failure returns null and fills in the error. */
+    AudioDataPtr loadFile (const juce::File& file, double targetRate, juce::String& error, Repair* repair = nullptr) const;
 
     AudioDataPtr get (const juce::File& file) const;
     void put (const AudioDataPtr& data);
@@ -72,7 +83,7 @@ public:
     AudioDataPtr getTuned (int clipId) const    { const auto found = tuned.find (clipId); return found != tuned.end() ? found->second : nullptr; }
     void setTuned (std::map<int, AudioDataPtr> versions)    { tuned = std::move (versions); }
 
-    juce::String getWildcard() const    { return formats.getWildcardForAllFormats(); }
+    juce::String getWildcard() const;
     bool canRead (const juce::File& file) const;
 
 private:

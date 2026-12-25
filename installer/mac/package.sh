@@ -31,6 +31,7 @@ cp "$here/assets/fonts/OFL.txt" "$disk/Licences/Inter font.txt"
 cp "$here/third_party/lame/COPYING" "$disk/Licences/LAME.txt"
 cp "$here/third_party/alac/LICENSE" "$disk/Licences/ALAC.txt"
 cp "$here/third_party/opus/COPYING" "$disk/Licences/Opus.txt"
+cp "$here/third_party/faad2/COPYING" "$disk/Licences/FAAD2.txt"
 cp "$here/third_party/LICENCES.txt" "$disk/Licences/Open-source parts.txt"
 # The guide is written for Windows. Its shortcuts and its first page differ on a Mac.
 sed -e '/^Run Root-Setup.exe/,/^Choose "More info"/c\
