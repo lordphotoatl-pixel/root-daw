@@ -1,4 +1,5 @@
 #include "Companion.h"
+#include "OurFolder.h"
 #include <SoulPages.h>
 
 #if JUCE_WINDOWS
@@ -157,7 +158,7 @@ juce::String unpackProject (const juce::File& zipFile, const juce::File& folder)
 juce::File Companion::getSettingsFolder()
 {
     const auto other = juce::SystemStats::getEnvironmentVariable ("SOUL_FOLDER", {});
-    return other.isNotEmpty() ? juce::File (other) : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Dark Tools").getChildFile ("Soul");
+    return other.isNotEmpty() ? juce::File (other) : ourFolder (juce::File::userApplicationDataDirectory);
 }
 
 Companion::Companion (const juce::File& settingsFolder, const juce::File& projectsFolder, Shell s)

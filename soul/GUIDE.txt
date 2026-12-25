@@ -1,4 +1,4 @@
-SOUL
+WORDSMITH BY SHENANIGANZ - SOUL
 A studio that other people can walk into, with your DAW's sound in it.
 
 START
@@ -55,5 +55,5 @@ GAMES
 - If your connection drops, your seat is kept for 45 seconds.
 
 REMOVING SOUL
-Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Dark Tools\Soul, and projects you opened
+Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Shenaniganz\Soul, and projects you opened
 stay in Documents\Soul, until you delete them.

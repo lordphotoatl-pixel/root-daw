@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.1.0
+# Release checklist for Soul 0.1.1
 
-As of 2026-12-24. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, microphone and second computer passes. What needs those is marked NOT TESTED.
+As of 2026-12-25. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, microphone and second computer passes. What needs those is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -13,8 +13,10 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Install and uninstall on Windows | PASS | the Soul workflow |
 | Soul's own window on Windows | PASS | the Soul workflow, with a picture of it |
 | The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
+| From 0.1.0, which had another maker's name: settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
+| Songs saved with 0.1.0 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
 | A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
-| Mac | NOT TESTED | the code allows for it, nobody has built it |
+| Mac | see the Mac beta | built and tested apart, on GitHub's Macs only |
 
 ## The plugin
 

@@ -50,7 +50,7 @@ sed -e 's/^1\. Start Soul from the Start menu\./1. Open Soul from Applications (
 - The Mac version is a beta." \
     -e '/^Windows Settings, Apps, Soul, Uninstall/,$c\
 Drag Soul from Applications to the Trash, and Soul.vst3 and Soul.component from Library/Audio/Plug-Ins. Your account'"'"'s sign-in\
-stays in the Library folder of your home folder, in Dark Tools/Soul, and projects you opened stay in Documents/Soul,\
+stays in the Library folder of your home folder, in Shenaniganz/Soul, and projects you opened stay in Documents/Soul,\
 until you delete them.' \
     "$here/soul/GUIDE.txt" > "$disk/GUIDE.txt"
 if grep -nE 'Windows|Ctrl|APPDATA|Start menu|\.exe' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi

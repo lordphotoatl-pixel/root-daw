@@ -1,4 +1,5 @@
 #include "Look.h"
+#include "OurFolder.h"
 #include <SoulFonts.h>
 #if JUCE_MAC
  #include "Mac.h"
@@ -114,7 +115,7 @@ juce::File findApp()
     if (const auto told = juce::SystemStats::getEnvironmentVariable ("SOUL_APP", {}); told.isNotEmpty())
         return juce::File (told);
    #if JUCE_WINDOWS
-    for (const auto* where : { "HKEY_CURRENT_USER\\Software\\Dark Tools\\Soul\\App", "HKEY_LOCAL_MACHINE\\Software\\Dark Tools\\Soul\\App" })
+    for (const auto* where : { "HKEY_CURRENT_USER\\Software\\Shenaniganz\\Soul\\App", "HKEY_LOCAL_MACHINE\\Software\\Shenaniganz\\Soul\\App" })
         if (const auto path = juce::WindowsRegistry::getValue (where); juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile())
             return juce::File (path);
     return juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Programs/Soul/Soul.exe");
@@ -134,7 +135,7 @@ std::unique_ptr<PageView> PageView::create (const juce::String& address, const j
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withKeepPageLoadedWhenBrowserIsHidden()
         .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2()
-            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Dark Tools").getChildFile ("Soul").getChildFile (folder))
+            .withUserDataFolder (ourFolder (juce::File::windowsLocalAppData).getChildFile (folder))
             .withBackgroundColour (juce::Colour (0xff343c43)).withStatusBarDisabled().withBuiltInErrorPageDisabled());
    #else
     juce::ignoreUnused (folder);
