@@ -2,6 +2,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace root
@@ -76,5 +77,11 @@ public:
     juce::AudioFormatReader* createReaderFor (juce::InputStream*, bool deleteStreamIfOpeningFails) override;
     std::unique_ptr<juce::AudioFormatWriter> createWriterFor (std::unique_ptr<juce::OutputStream>&, const juce::AudioFormatWriterOptions&) override    { return {}; }
 };
+
+#if JUCE_WINDOWS
+/** Whatever the decoders that are part of Windows can open, such as AAC in an .m4a file, which JUCE's reader for Windows doesn't take.
+    Kind is what it's most likely to be, such as "audio/mp4". KeepPart takes what there is of a file that breaks off. */
+std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWindows (const juce::MemoryBlock& file, const char* kind, bool keepPart);
+#endif
 
 } // namespace root

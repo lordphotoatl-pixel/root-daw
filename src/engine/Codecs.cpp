@@ -825,7 +825,7 @@ std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juc
     sound.channels.resize ((size_t) channels);
     std::vector<juce::uint8> plain ((size_t) frame * (size_t) (channels * juce::jmax (4, bytes))), packet;
     const size_t numPackets = u32 (sizes, 8), same = u32 (sizes, 4), numRuns = u32 (chunks, 4), numChunks = u32 (places, 4);
-    size_t number = 0, run = 0;
+    size_t number = 0, run = 0, unmarked = 0;
     for (size_t chunk = 0; chunk < numChunks && number < numPackets; ++chunk)
     {
         while (run + 1 < numRuns && u32 (chunks, 8 + (run + 1) * 12) <= chunk + 1)
@@ -837,13 +837,14 @@ std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juc
             if (size == 0 || from > all.size || size > all.size - from)
                 return {};
             packet.assign (all.data + from, all.data + from + size);
-            packet.resize (size + 8);              // the reader looks a little ahead
+            packet.resize (size + (size_t) frame * 16 + 64);    // the reader looks ahead, and far when the file is damaged
             from += size;
             BitBuffer reader;
             BitBufferInit (&reader, packet.data(), (juce::uint32) size);
             juce::uint32 count = 0;
             if (decoder.Decode (&reader, plain.data(), frame, (juce::uint32) channels, &count) != 0)
                 return {};
+            unmarked += reader.cur >= reader.end || BitBufferReadSmall (&reader, 3) != 7 ? 1 : 0;    // the mark at the end of each
             const auto* s = plain.data();
             for (juce::uint32 n = 0; n < juce::jmin (count, frame); ++n)
                 for (int ch = 0; ch < channels; ++ch, s += bytes)
@@ -855,6 +856,8 @@ std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juc
                 }
         }
     }
+    if (unmarked > 0 && unmarked * 10 < number)
+        return {};              // those were read wrong: the file is damaged
     return std::pair { sound.take (0, sound.channels[0].size()), (double) decoder.mConfig.sampleRate };
 }
 
@@ -869,8 +872,7 @@ juce::MemoryBlock readAll (juce::InputStream& stream)
 } // namespace
 
 #if JUCE_WINDOWS
-/** AAC in an .m4a file, read by the decoder that's part of Windows. JUCE's reader for Windows doesn't take these. */
-static std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWindows (const juce::MemoryBlock& file)
+std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWindows (const juce::MemoryBlock& file, const char* kind, bool keepPart)
 {
     const MediaFoundation media;
     Com<IStream> stream;
@@ -884,7 +886,7 @@ static std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWind
     // There's no file name to tell what it is.
     Com<IMFAttributes> about;
     if (SUCCEEDED (bytes->QueryInterface (__uuidof (IMFAttributes), reinterpret_cast<void**> (&about))))
-        about->SetString (MF_BYTESTREAM_CONTENT_TYPE, L"audio/mp4");
+        about->SetString (MF_BYTESTREAM_CONTENT_TYPE, juce::String (kind).toWideCharPointer());
     if (FAILED (MFCreateSourceReaderFromByteStream (bytes.p, nullptr, &reader)) || FAILED (MFCreateMediaType (&wanted)))
         return {};
     wanted->SetGUID (MF_MT_MAJOR_TYPE, MFMediaType_Audio);
@@ -902,7 +904,11 @@ static std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithWind
         DWORD flags = 0, size = 0;
         BYTE* data = nullptr;
         if (FAILED (reader->ReadSample (audio, 0, nullptr, &flags, nullptr, &sample)) || (flags & MF_SOURCE_READERF_ERROR) != 0)
+        {
+            if (keepPart)
+                break;
             return {};
+        }
         if (sample.p != nullptr && SUCCEEDED (sample->ConvertToContiguousBuffer (&buffer)) && SUCCEEDED (buffer->Lock (&data, nullptr, &size)))
         {
             const auto* values = reinterpret_cast<const float*> (data);
@@ -941,7 +947,7 @@ juce::AudioFormatReader* AlacFormat::createReaderFor (juce::InputStream* stream,
         auto sound = decodeAlac (all);
        #if JUCE_WINDOWS
         if (! sound)
-            sound = decodeWithWindows (all);
+            sound = decodeWithWindows (all, "audio/mp4", false);
        #endif
         if (sound)
             return new WholeReader (stream, getFormatName(), std::move (sound->first), sound->second);

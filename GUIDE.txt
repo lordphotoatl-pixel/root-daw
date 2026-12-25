@@ -126,6 +126,14 @@ Choose a loudness and Root sets the level for you, and holds the peaks below the
 Real gear can't play faster than it does, so a song with a Hardware Insert is finished by recording
 "The finished mix" on a track.
 
+DAMAGED AND OLD FILES
+Root plays audio of any quality, and files that are damaged: cut short, partly unreadable, never
+finished recording, or with the wrong name. Drag one in like any other. Root plays all that can still
+be read and leaves silence for the rest, so the song stays in time. It tells you what was missing.
+A repaired copy goes into the project. The file you dragged in is never changed.
+If the file no longer says how fast it plays, Root picks the most usual speed and tells you.
+A file that was wiped completely, or an Ogg file without its beginning, can't be rescued.
+
 IF SOMETHING GOES WRONG
 Root keeps a copy of unsaved work as you go. If it closes unexpectedly, open the song again and choose
 "Bring it back". The arrow by the song's name also has "Go back to an earlier version",

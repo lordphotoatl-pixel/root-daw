@@ -31,6 +31,7 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 | `src/engine/Automation.h` | Lines of points that move a fader, pan or knob along the song. |
 | `src/engine/Export`, `Loudness` | Files out: the mix or each track, at a chosen loudness (ITU-R BS.1770). |
 | `src/engine/Codecs` | Writes WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis and Opus, reads the ones JUCE can't, and works out how large a file will be. |
+| `src/engine/Recovery` | Opens damaged and unusual audio files. It finds the chunks, pages or frames that are still good, decodes those with readers of its own (`third_party/README.txt`), and puts silence where the rest was. Files that are whole never go through it. |
 | `src/devices/Mastering`, `src/engine/MixCheck` | The mastering machine on the Mix Bus, and measuring the song or the one it's compared with. |
 | `src/engine/Presets` | Saved settings and chains, and the chains that come with Root. |
 | `src/devices/Plugins` | Other companies' VST3 plugins: finding them, trying each in a separate process, running them. |

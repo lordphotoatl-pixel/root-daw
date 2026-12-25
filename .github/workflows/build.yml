@@ -42,6 +42,7 @@ jobs:
           Copy-Item third_party/lame/COPYING "Root/Licences/LAME.txt"
           Copy-Item third_party/alac/LICENSE "Root/Licences/ALAC.txt"
           Copy-Item third_party/opus/COPYING "Root/Licences/Opus.txt"
+          Copy-Item third_party/faad2/COPYING "Root/Licences/FAAD2.txt"
           Copy-Item third_party/LICENCES.txt "Root/Open-source parts.txt"
           Compress-Archive Root/* Root-Windows.zip
           $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"

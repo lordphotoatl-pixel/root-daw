@@ -11,6 +11,8 @@ zita-resampler and Autowah. Copyright 2006-2014 Fons Adriaensen.                
 Steve Harris's LADSPA plugins. Copyright 1999-2005 Steve Harris and others.                      GPL
 TAP plugins. Copyright 2004-2009 Tom Szilagyi.                                                   GPL 2 or later
 Computer Music Toolkit. Copyright 2000-2016 Richard W.E. Furse, David A. Bartold and others.     GPL 2 or later
+FAAD2. Code from FAAD2 is copyright (c) Nero AG, www.nero.com                                    GPL 2 or later
+minimp3, by lieff, and dr_wav, by David Reid                                                     Public domain
 Faust libraries. Copyright GRAME, Julius O. Smith III, Romain Michon, Dario Sanfilippo, Eric Tarr, Christopher Arndt,
 Oleg Nesterov, Bart Brouns, Till Bovermann and others. Each function under its own licence: MIT, STK-4.3, BSD, LGPL
 with an exception for compiled code, GPL 3 or AGPL 3.
