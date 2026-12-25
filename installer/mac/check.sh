@@ -42,6 +42,22 @@ sleep 3
 running
 picture mac-start
 
+# What Soul finds Root by, which only this person's programs may read.
+remote=~/Library/"Application Support/Shenaniganz/Root/remote.json"
+[ "$(stat -f %Lp "$remote")" = 600 ] || { echo "Others can read how to reach Root"; exit 1; }
+hello() {
+  python3 - "$remote" <<'END'
+import json, socket, sys
+about = json.load(open(sys.argv[1]))
+line = socket.create_connection(("127.0.0.1", about["port"]), 5)
+line.sendall((json.dumps({"hello": "check", "v": about["v"], "token": about["token"]}) + "\n").encode())
+state = json.loads(line.makefile().readline())
+print("Root answers another program:", ", ".join(state)[:200])
+END
+}
+hello
+if lsof -nP -a -c Root -iTCP -sTCP:LISTEN | tail -n +2 | grep -v 127.0.0.1; then echo "Root listens to other computers"; exit 1; fi
+
 # A new song, and every page of it.
 cliclick c:721,433
 ask 'keystroke "Beta"'
@@ -193,6 +209,7 @@ sleep 2
 ask 'keystroke "q" using command down'
 sleep 4
 if pgrep -xq Root; then echo "Root is still running after Cmd+Q"; picture mac-quit; exit 1; fi
+[ ! -e "$remote" ] || { echo "Root left its way in behind"; exit 1; }
 
 echo "Opening $song"
 open "$song"    # double-clicking a song opens it in Root

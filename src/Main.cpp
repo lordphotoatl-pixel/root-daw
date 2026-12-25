@@ -84,6 +84,7 @@ public:
         window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
         sayIfNoDevice (error);
        #endif
+        window->view->letOthersIn (Remote::getUsualFile());
         anotherInstanceStarted (toOpen.isNotEmpty() ? toOpen : commandLine);
         if (firstTime)
             PluginStore::get().scan (false);

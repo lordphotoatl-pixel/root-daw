@@ -287,7 +287,11 @@ void testRecovery (const juce::File& folder)
     // A recording that was never finished: the header says it's empty.
     {
         auto bytes = read ("24.wav");
-        const auto data = std::search (bytes.begin(), bytes.end(), std::begin ("data"), std::end ("data") - 1);
+        const std::string name ("data");
+        const auto data = std::search (bytes.begin(), bytes.end(), name.begin(), name.end());
+        CHECK (data != bytes.end());
+        if (data == bytes.end())
+            return;
         std::fill_n (data + 4, 4, (juce::uint8) 0);
         AudioPool::Repair repair;
         const auto heard = open ("unfinished.wav", bytes, &repair);
@@ -352,7 +356,8 @@ void testRecovery (const juce::File& folder)
         // A header that contradicts itself about the speed, and one that lost the number of channels.
         CHECK (isTone (open ("speed.wav", wav (3, 64, 77777777, 8, 64000, {}, sixtyFour)), 0.5f));
         auto channels = read ("16.wav");
-        const auto about = std::search (channels.begin(), channels.end(), std::begin ("fmt "), std::end ("fmt ") - 1);
+        const std::string name ("fmt ");
+        const auto about = std::search (channels.begin(), channels.end(), name.begin(), name.end());
         std::fill_n (about + 10, 2, (juce::uint8) 0);
         AudioPool::Repair repair;
         const auto heard = open ("channels.wav", channels, &repair);

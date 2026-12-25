@@ -554,16 +554,42 @@ void MainView::leaveProject (std::function<void()> action)
 }
 
 //==============================================================================
+juce::String MainView::startPlaying()
+{
+    if (! open)
+        return "Open a song in Root first.";
+    if (exportPanel != nullptr)
+        return "Root is busy exporting.";
+    if (devices.getCurrentAudioDevice() == nullptr)
+        return "Root has no audio device to play through. Pick one in Audio settings.";
+    engine.play();
+    return {};
+}
+
 void MainView::togglePlay()
 {
     if (exportPanel != nullptr)
         return;
-    if (devices.getCurrentAudioDevice() == nullptr)
-        return showMessage ("Root has no audio device to play through. Pick one in Audio settings.");
     if (engine.isPlaying())
         session.stopTransport();
-    else
-        engine.play();
+    else if (const auto problem = startPlaying(); problem.isNotEmpty())
+        showMessage (problem);
+}
+
+juce::String MainView::startRecording()
+{
+    if (! open)
+        return "Open a song in Root first.";
+    if (exportPanel != nullptr)
+        return "Root is busy exporting.";
+
+    auto* device = devices.getCurrentAudioDevice();
+    const auto& tracks = session.getProject().tracks;
+    const bool needsInput = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed && ! t.hasInstrument() && t.input < Outside::kInterface; })
+                         || std::none_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed; });
+    if (device == nullptr || (needsInput && device->getActiveInputChannels().isZero()))
+        return "Root has no input to record from. Turn one on in Audio settings.";
+    return session.startRecording (transport.getCountInBars()).getErrorMessage();
 }
 
 void MainView::toggleRecord()
@@ -572,15 +598,28 @@ void MainView::toggleRecord()
         return session.stopTransport();
     if (exportPanel != nullptr)
         return;
+    if (const auto problem = startRecording(); problem.isNotEmpty())
+        showMessage (problem);
+}
 
-    auto* device = devices.getCurrentAudioDevice();
-    const auto& tracks = session.getProject().tracks;
-    const bool needsInput = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed && ! t.hasInstrument() && t.input < Outside::kInterface; })
-                         || std::none_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.armed; });
-    if (device == nullptr || (needsInput && device->getActiveInputChannels().isZero()))
-        return showMessage ("Root has no input to record from. Turn one on in Audio settings.");
-    if (const auto result = session.startRecording (transport.getCountInBars()); result.failed())
-        showMessage (result.getErrorMessage());
+void MainView::letOthersIn (const juce::File& file)
+{
+    RemoteDesk::Hooks hooks;
+    hooks.isSongOpen = [this] { return open; };
+    hooks.isOpen = [this] (App app) { return app == App::root || (open && (isApart (app) || getApp() == app)); };
+    hooks.play = [this] { return startPlaying(); };
+    hooks.record = [this] { return startRecording(); };
+    hooks.show = [this] (App app)
+    {
+        if (window != nullptr && ! isApart (app))
+        {
+            window->setMinimised (false);
+            window->toFront (true);
+        }
+        if (open)
+            showApp (app);
+    };
+    remote = std::make_unique<RemoteDesk> (context, file, std::move (hooks));
 }
 
 bool MainView::save()

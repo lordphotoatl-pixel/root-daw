@@ -6,7 +6,7 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
 
-project(Root VERSION 0.8.2 LANGUAGES C CXX)
+project(Root VERSION 0.8.3 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)
@@ -105,6 +105,7 @@ set(ROOT_ENGINE_SOURCES
     src/engine/MixRenderer.cpp
     src/engine/Engine.cpp
     src/engine/Bridge.cpp
+    src/engine/Remote.cpp
     src/engine/Project.cpp
     src/engine/Session.cpp
     src/engine/VoicePitch.cpp
@@ -154,6 +155,7 @@ set(ROOT_UI_SOURCES
     src/ui/Sidebar.cpp
     src/ui/Pages.cpp
     src/ui/Programs.cpp
+    src/ui/RemoteDesk.cpp
     src/ui/MainView.cpp)
 
 if(APPLE)
@@ -247,7 +249,7 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/RecoveryTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/RecoveryTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/RemoteTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE

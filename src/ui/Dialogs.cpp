@@ -8,7 +8,7 @@ namespace root
 {
 
 /** A window that has to be closed before going on. Its light, Escape, Alt+F4 and Ctrl+W all do. */
-class Dialog : public juce::DialogWindow
+class Dialog : public juce::DialogWindow, private juce::Timer
 {
 public:
     Dialog (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
@@ -24,6 +24,7 @@ public:
         Component::addToDesktop (getDesktopWindowStyleFlags());    // now that it has its size
         enterModalState (true, nullptr, true);
         roundCorners (*this);
+        startTimer (60);
     }
 
     void closeButtonPressed() override    { exitModalState (0); }
@@ -35,6 +36,18 @@ public:
         return DialogWindow::keyPressed (key);
     }
     WindowControlKind findControlAtPoint (juce::Point<float> at) const override    { return withoutSystemButtons (DialogWindow::findControlAtPoint (at)); }
+
+private:
+    /** The system may not give the keyboard to a window that has only just appeared, and then Escape would do nothing.
+        So it's asked for until it's here, for the first two seconds. */
+    void timerCallback() override
+    {
+        if (hasKeyboardFocus (true) || ++asked > 32)
+            stopTimer();
+        else if (isCurrentlyModal() && juce::Process::isForegroundProcess())
+            toFront (true);
+    }
+    int asked = 0;
 };
 
 static void launch (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
