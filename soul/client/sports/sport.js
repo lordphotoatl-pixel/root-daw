@@ -83,7 +83,7 @@ export class Sport {
     const ball = g.hasBall, lobbed = g.last?.b.some(b => b[3] === 'lob'), act = (what, more = {}) => this.say({ do: 'act', act: what, ...more });
     if (!down) { if (actions.includes('shoot')) { const held = g.letGo(); if (held !== null) act('release', { held }); } return; }
     const has = a => actions.includes(a), side = info.flick ? info.side : this.side();
-    if (has('shoot') && (ball || lobbed)) { if (g.windUp() || g.last?.clear) act('shoot'); return; }
+    if (has('shoot') && (ball || lobbed)) { const lob = g.meter?.shot === 'oop', ready = g.windUp(this.input.on('sprint')); if (ready || g.last?.clear) act('shoot', lob && ready ? { held: g.letGo() } : {}); return; }
     if (ball) {
       if (has('pass') || has('lob')) { const w = info.x !== undefined ? info : this.want(); act(has('pass') ? 'pass' : 'lob', { x: w.x, z: w.z }); return; }
       for (const kind of ['crossover', 'behind', 'spin', 'stepback', 'hesitation']) if (has(kind)) { act('move', { kind, side: this.sideOf(side) }); return; }

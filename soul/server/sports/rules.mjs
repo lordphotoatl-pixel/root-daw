@@ -69,7 +69,18 @@ export function perksOf(stats) {
 
 // Shooting ---------------------------------------------------------------------------------------------------------
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
-export const SHOTS = { jump: { ideal: 620, base: 30 }, layup: { ideal: 440, base: 42 }, dunk: { ideal: 540, base: 38 }, oop: { ideal: 0, base: 95 } };
+export const SHOTS = { jump: { ideal: 620, base: 30 }, layup: { ideal: 500, base: 44 }, dunk: { ideal: 720, base: 54 }, oop: { ideal: 0, base: 85 } };
+/** How high feet are when a hand meets the rim, in metres, and how long getting up there takes. The same for everyone: training decides from how far out, and how. */
+export const RISE = 1, LEAP = Math.sqrt(2 * RISE / 9.8);
+/** From how far out someone can take off for a dunk. */
+export const dunkReach = jumping => 2.35 + jumping * 0.02;
+/** The dunks somebody knows. `room` is whether nobody's near enough to spoil a fancy one, `side` whether they come along the baseline. */
+export function dunksOf(jumping, { room = true, side = false, standing = false } = {}) {
+  if (standing) return ['two'];
+  const list = side ? ['reverse', 'one'] : ['one', 'two'];
+  if (jumping >= 45) list.push('tomahawk'); if (jumping >= 60 && room) list.push('windmill'); if (jumping >= 75 && room && !side) list.push('spin');
+  return list;
+}
 const touch = { jump: a => a.agility * 0.5 + a.strength * 0.3 + a.stamina * 0.2, layup: a => a.agility * 0.6 + a.speed * 0.4, dunk: a => a.jumping * 0.7 + a.strength * 0.3, oop: a => a.jumping * 0.7 + a.agility * 0.3 };
 /** How many milliseconds either side of perfect still count as green. */
 export function greenWindow(kind, distance, { attrs, perks = {}, energy = 100 }, contest = 0) {
@@ -81,7 +92,7 @@ export function greenWindow(kind, distance, { attrs, perks = {}, energy = 100 },
 export function judge(kind, distance, player, contest, off, random) {
   const green = greenWindow(kind, distance, player, contest), miss = Math.abs(off), perfect = miss <= green;
   const grade = perfect ? 'green' : miss < green + 60 ? off < 0 ? 'early' : 'late' : off < 0 ? 'very early' : 'very late';
-  const base = kind === 'jump' ? clamp(0.72 - distance * 0.035, 0.05, 0.62) : kind === 'layup' ? 0.78 : 0.7;
+  const base = kind === 'jump' ? clamp(0.72 - distance * 0.035, 0.05, 0.62) : 0.8;
   // A green one goes in. Only a heave from the other half has to be lucky as well.
   const chance = perfect ? (kind === 'jump' && distance > 11 ? 0.35 : 1) : base * Math.exp(-(miss - green) / 110) * (1 - contest * 0.6);
   return { grade, green, chance, made: random() < chance };

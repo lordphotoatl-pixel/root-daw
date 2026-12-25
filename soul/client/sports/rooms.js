@@ -79,14 +79,15 @@ function hoop(room, m) {
   k.box(0.03, 1.05, 1.8, plain('#dfe9ef', 0.05, 0, { transparent: true, opacity: 0.32 }), back, 2.9, 0, 0.004);
   for (const [dy, dz, hh, dd] of [[0, 0, 0.05, 1.8], [1.0, 0, 0.05, 1.8], [0, 0.88, 1.05, 0.05], [0, -0.88, 1.05, 0.05]]) k.box(0.045, hh, dd, plain('#c3c9ce', 0.5), back, 2.9 + dy, dz, 0.006);
   for (const [dy, dz, hh, dd] of [[0.2, 0, 0.04, 0.6], [0.62, 0, 0.04, 0.6], [0.2, 0.29, 0.45, 0.04], [0.2, -0.29, 0.45, 0.04]]) k.box(0.05, hh, dd, plain(RED, 0.4), back - m * 0.004, 2.9 + dy, dz, 0.004);
-  k.add(new THREE.TorusGeometry(0.235, 0.011, 10, 40), plain('#ff5a3c', 0.35, 0.4), x, y, 0, PI / 2, 0, 0); k.box(0.16, 0.03, 0.16, plain('#ff5a3c', 0.35, 0.4), m * (COURT.hoopX + 0.3), y - 0.02, 0, 0.004);
+  // The rim hangs from the board on a hinge, so it gives when somebody pulls on it.
+  const rim = new THREE.Group(), iron = plain('#ff5a3c', 0.35, 0.4), ring_ = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.011, 10, 40), iron), arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.16), iron); rim.position.set(m * (COURT.hoopX + 0.37), y, 0); ring_.rotation.x = PI / 2; ring_.position.x = -m * 0.37; arm.position.set(-m * 0.07, -0.02, 0); ring_.castShadow = true; for (const o of [ring_, arm]) { o.userData.apart = true; rim.add(o); } room.group.add(rim);
   k.rod([back + m * 0.03, 3.3, 0], [m * 14.7, 3.0, 0], 0.07, dark()); k.rod([back + m * 0.03, 3.0, 0], [m * 14.7, 2.4, 0], 0.045, dark()); k.box(0.26, 3.1, 0.26, dark(), m * 14.8, 0, 0, 0.03); k.box(0.4, 1.7, 0.46, plain(RED, 0.7), m * 14.72, 0.1, 0, 0.08); k.box(1.0, 0.3, 1.2, dark(), m * 15.3, 0, 0, 0.04);
   room.walls.push([Math.min(m * 14.4, m * 15.8), -0.6, Math.max(m * 14.4, m * 15.8), 0.6]);
   // The net swings when something goes through it.
   const points = [], ring = (r, dy, n, turn) => Array.from({ length: n }, (_, i) => new THREE.Vector3(Math.cos((i + turn) / n * PI * 2) * r, dy, Math.sin((i + turn) / n * PI * 2) * r)), levels = [ring(0.23, 0, 12, 0), ring(0.2, -0.14, 12, 0.5), ring(0.16, -0.28, 12, 0), ring(0.14, -0.42, 12, 0.5)];
   for (let l = 0; l < 3; ++l) for (let i = 0; i < 12; ++i) points.push(levels[l][i], levels[l + 1][i], levels[l][i], levels[l + 1][(i + (l % 2 ? 1 : 11)) % 12]);
-  const net = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#f4f6f8' })); net.position.set(x, y, 0); room.group.add(net); (room.nets ??= {})[m] = { net, hit: 0 };
-  room.moving.push((t, level, dt = 0.03) => { const one = room.nets[m]; one.hit = Math.max(0, one.hit - dt * 1.6); net.scale.set(1 + Math.sin(one.hit * 22) * 0.16 * one.hit, 1 + Math.sin(one.hit * 17) * 0.3 * one.hit, 1 + Math.sin(one.hit * 22) * 0.16 * one.hit); });
+  const net = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#f4f6f8' })); net.position.set(-m * 0.37, 0, 0); rim.add(net); (room.nets ??= {})[m] = { net, hit: 0, push: 0, held: 0, bend: 0, speed: 0 };
+  room.moving.push((t, level, dt = 0.03) => { const one = room.nets[m], pull = performance.now() - one.held < 80 ? 0.13 : 0; if (one.push) { one.speed += one.push * 5; one.push = 0; } for (let i = 0; i < 4; ++i) { const h = Math.min(0.05, dt) / 4; one.speed += ((pull - one.bend) * 900 - one.speed * 9) * h; one.bend += one.speed * h; } one.bend = Math.max(-0.12, Math.min(0.3, one.bend)); rim.rotation.z = m * one.bend; one.hit = Math.max(0, one.hit - dt * 1.6); net.scale.set(1 + Math.sin(one.hit * 22) * 0.16 * one.hit, 1 + Math.sin(one.hit * 17) * 0.3 * one.hit, 1 + Math.sin(one.hit * 22) * 0.16 * one.hit); });
 }
 export function buildCourt() {
   const room = new Room('court'), w = 17, d = 11, h = 8, k = room.fixed;

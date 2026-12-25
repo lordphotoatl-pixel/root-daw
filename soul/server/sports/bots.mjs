@@ -1,6 +1,6 @@
 // Players the server plays: they fill empty places in casual games and stand in for someone whose line dropped.
 // They use the same asks as people do, and their hands are no steadier.
-import { COURT, isThree } from './rules.mjs';
+import { COURT, LEAP, isThree } from './rules.mjs';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const towards = (p, x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d < 0.25 ? { x: 0, z: 0 } : { x: dx / d, z: dz / d }; };
@@ -26,7 +26,7 @@ export class Bot {
       if (between(p, ball) < 1.1 && ball.y > 2.1 && ball.y < 3.4) match.act(p.id, 'jump');
       if (mine || between(p, ball) < 3) return go(ball.x, ball.z, { sprint: true });
     }
-    if (ball.state === 'lob' && ball.to === p.id) { const wait = ball.due - match.now; if (wait < 200 && !ball.finish) match.act(p.id, 'shoot', { at: ball.due + shaky(random) * (170 - 90 * this.skill) }); return go(hoop.x - out * 0.7, 0, { sprint: true }); }
+    if (ball.state === 'lob' && ball.to === p.id) { const jump = ball.due - LEAP * 1000; if (match.now > jump - 100 && !ball.finish) match.act(p.id, 'shoot', { at: jump + shaky(random) * (170 - 90 * this.skill) }); return ball.finish ? undefined : go(hoop.x - out * 0.7, 0, { sprint: true }); }
     if (match.offense === p.team) {
       const place = [...match.players.values()].filter(o => o.team === p.team).indexOf(p), handler = match.mates(p).find(o => o.ball), [ox, z] = SPOTS[place % 5];
       // Now and then someone cuts to the hoop, which is what makes room and lobs.

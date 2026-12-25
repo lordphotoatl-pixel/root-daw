@@ -13,6 +13,7 @@ const blend = (a, b, t) => { const out = {}; for (const k of KEYS) out[k] = mix(
 /** Puts a character into a pose, easing over from the one they're in. `quick` is how fast; `distance` is from the camera. */
 export function take(c, pose, dt, quick = 14, distance = 0) {
   const now = c.posed ??= { ...REST }, e = 1 - Math.exp(-dt * quick);
+  for (const k of ['rx', 'lx']) { const d = now[k] - (pose[k] ?? REST[k]); if (abs(d) > PI) now[k] -= Math.sign(d) * PI * 2; }      // an arm that went right round goes on from there
   for (const k of KEYS) now[k] = k === 'turn' ? pose.turn ?? 0 : now[k] + ((pose[k] ?? REST[k]) - now[k]) * e;
   c.state.sport = now; c.body.position.set(0, now.by, now.bz); c.body.rotation.set(now.bx, now.turn, 0); c.update(dt, distance);
 }
@@ -25,15 +26,69 @@ const running = (phase, much, lean = 0.16) => {
     rx: -s * 0.85 * much, lx: s * 0.85 * much, re: 0.25 + 1.15 * much, le: 0.25 + 1.15 * much, ro: 0.13, lo: 0.13 };
 };
 
+/** The same pose with left and right changed over, for the other hand. */
+export function mirrored(p) {
+  const out = { ...p }; for (const [a, b] of [['rx', 'lx'], ['ry', 'ly'], ['ro', 'lo'], ['re', 'le'], ['px', 'qx'], ['po', 'qo'], ['pk', 'qk']]) { out[a] = p[b] ?? REST[b]; out[b] = p[a] ?? REST[a]; }
+  for (const k of ['ty', 'tz', 'hr', 'hz', 'ny', 'turn']) if (p[k]) out[k] = -p[k];
+  return out;
+}
+/** Legs that go the way somebody's moving, whichever way they face. along: -1 to 1, forwards. across: -1 to 1, to their left. */
+function steps(phase, much, along, across, lean) {
+  const m = running(phase, much, lean * along); if (abs(across) < 0.25) { m.px *= along < 0 ? -0.8 : 1; m.qx *= along < 0 ? -0.8 : 1; return m; }
+  const s = sin(phase), wide = s * 0.3 * much * abs(across); return { ...m, px: m.px * along * 0.8 + 0.12, qx: m.qx * along * 0.8 + 0.12, pk: 0.3 + max(0, -cos(phase)) * 0.6 * much, qk: 0.3 + max(0, cos(phase)) * 0.6 * much, po: 0.14 + wide, qo: 0.14 - wide, hr: 0, tz: -across * 0.08 * much };
+}
+const between = (u, list) => { let i = 0; while (i < list.length - 2 && u > list[i + 1][0]) ++i; const [a, p] = list[i], [b, q] = list[i + 1]; return blend(p, q, soft((u - a) / (b - a))); };
+
+/** Dunks, from the last dribble to the hand on the rim. u runs from 0 to 1 at the rim; feet leave the floor a little after a third of the way. Written for the right hand. */
+const PLANT = { ...sink(0.74), tx: 0.42, nx: -0.25, rx: 0.55, re: 1.35, lx: 0.5, le: 1.35, ro: 0.12, lo: 0.12, ft: 0.7 };
+const DUNKS = {
+  one: [{ tx: 0.02, nx: -0.3, ty: 0.15, rx: 1.75, re: 1.5, ro: 0.2, lx: 1.1, lo: 0.6, le: 0.9, px: 1.25, pk: 1.7, qx: -0.25, qk: 0.5, ft: 0.2 }, { tx: -0.2, ty: 0.38, nx: -0.2, rx: 3.0, re: 0.95, ro: 0.28, lx: 0.9, lo: 1.05, le: 0.5, px: 1.15, pk: 1.85, qx: -0.4, qk: 1.0, ft: 0.15 }],
+  two: [{ tx: 0.05, nx: -0.3, rx: 1.7, re: 1.5, ro: 0.05, lx: 1.7, le: 1.5, lo: 0.05, px: 0.7, pk: 1.5, qx: 0.5, qk: 1.4, ft: 0.2 }, { tx: -0.34, nx: -0.05, rx: 3.15, re: 1.3, ro: 0.12, lx: 3.15, le: 1.3, lo: 0.12, px: 0.35, pk: 1.75, qx: 0.25, qk: 1.75, ft: 0.1 }],
+  tomahawk: [{ tx: -0.1, nx: -0.2, ty: 0.3, rx: 2.3, re: 1.6, ro: 0.35, lx: 1.5, lo: 0.4, le: 0.4, px: 1.3, pk: 1.6, qx: -0.3, qk: 0.4, ft: 0.2 }, { tx: -0.42, ty: 0.55, nx: 0.05, rx: 3.55, re: 1.75, ro: 0.4, lx: 1.75, lo: 0.7, le: 0.15, px: 1.35, pk: 1.9, qx: -0.55, qk: 1.25, ft: 0.1 }],
+  reverse: [{ tx: 0, nx: -0.3, rx: 1.6, re: 1.2, lx: 1.5, le: 1.2, px: 1.0, pk: 1.5, qx: 0.1, qk: 0.7, ft: 0.2 }, { tx: -0.36, nx: -0.45, rx: 3.0, re: 0.6, ro: 0.15, lx: 2.9, le: 0.7, lo: 0.2, px: 0.6, pk: 1.6, qx: 0.35, qk: 1.5, ft: 0.1 }] };
+DUNKS.spin = DUNKS.one;
+export function dunking(style, u, phase) {
+  const run = { ...running(phase, 1), rx: 0.75, re: 1.35, lx: 0.65, le: 1.35, ro: 0.1, lo: 0.1 }, reach = { tx: -0.02, ty: 0.12, nx: -0.32, rx: 2.95, re: 0.12, ro: 0.1, lx: style === 'two' || style === 'reverse' || style === 'oop' ? 2.95 : 0.7, le: style === 'two' || style === 'reverse' || style === 'oop' ? 0.12 : 0.6, lo: style === 'two' || style === 'oop' ? 0.1 : 0.9, px: 0.6, pk: 1.3, qx: 0.1, qk: 1.1, ft: 0.2 };
+  if (style === 'windmill') {      // the whole arm goes round: down past the hip, behind, and over the top
+    const w = clamp((u - 0.36) / 0.56), arm = w < 0.18 ? mix(1.2, 0.5, w / 0.18) : mix(0.5, -3.3, soft((w - 0.18) / 0.82));
+    const air = { tx: mix(0.2, -0.25, w), ty: 0.45 * sin(w * PI), nx: -0.22, rx: arm, re: 0.25, ro: 0.35 * sin(w * PI) + 0.1, lx: 1.4, lo: 0.75, le: 0.35, px: 1.25, pk: 1.7, qx: -0.35, qk: 1.1, ft: 0.15 };
+    return u < 0.36 ? between(u, [[0, run], [0.2, run], [0.34, PLANT], [0.4, PLANT]]) : u > 0.93 ? blend(air, { ...reach, rx: -3.33 }, soft((u - 0.93) / 0.07)) : blend(PLANT, air, soft(w / 0.14));
+  }
+  const [rise, back] = DUNKS[style] ?? DUNKS[style === 'oop' ? 'two' : 'one'], pose = between(u, [[0, run], [0.2, run], [0.35, PLANT], [0.58, rise], [0.83, back], [1, reach]]);
+  if (style === 'oop') Object.assign(pose, u > 0.45 && { rx: mix(pose.rx, 2.9, soft((u - 0.45) / 0.3)), re: 0.35, lx: mix(pose.lx, 2.9, soft((u - 0.45) / 0.3)), le: 0.35 });      // both hands up to meet it
+  if (style === 'reverse') pose.turn = PI * soft((u - 0.34) / 0.6); if (style === 'spin') pose.turn = -PI * 2 * soft((u - 0.36) / 0.62);
+  return pose;
+}
+/** On the rim: arms long, legs swinging through and back. */
+export function hanging(style, t) { const s = sin(t * 7.2) * Math.exp(-t * 0.9), two = style !== 'one' && style !== 'tomahawk' && style !== 'windmill' && style !== 'spin'; return { tx: -0.12 - s * 0.16, bx: -s * 0.24, nx: -0.25, rx: 3.0, re: 0.12, ro: 0.1, lx: two ? 3.0 : 0.5, le: two ? 0.12 : 0.9, lo: two ? 0.1 : 0.85, px: 0.5 + s * 0.55, pk: 1.25, qx: 0.35 + s * 0.6, qk: 1.35, ft: 0.15, grip: 0.9, turn: style === 'reverse' ? PI : 0 }; }
+/** Down from up there: legs reach for the floor, take the weight, and stand up. y is how high feet still are. */
+export function landing(t, y, turn = 0) {
+  if (y > 0.05) return { tx: 0.16, nx: 0.12, rx: 1.5 * clamp(y * 1.4), re: 0.7, ro: 0.75, lx: 1.2 * clamp(y * 1.4), le: 0.7, lo: 0.8, px: 0.4, pk: 0.6, qx: 0.25, qk: 0.55, ft: 0.4, turn };
+  const d = clamp((t - 0.42) / 0.3), low = sin(PI * mix(0.35, 1, d)); return { ...sink(0.12 + 0.72 * low), tx: 0.1 + 0.5 * low, nx: -0.1 - 0.2 * low, rx: 0.3 - 0.6 * low, ro: 0.55 * low + 0.12, re: 0.5, lx: 0.3 - 0.6 * low, lo: 0.55 * low + 0.12, le: 0.5, turn };
+}
+/** What somebody does after putting one down. */
+export const CHEERS = ['flex', 'roar', 'shrug', 'point', 'stare'];
+const cheering = (what, t) => { const b = sin(t * 9), s = sin(t * 5);
+  return { flex: { ...sink(0.3), tx: -0.06 + b * 0.03, nx: -0.15, rx: 0.15, ro: 1.5, re: 2.0 + b * 0.12, lx: 0.15, lo: 1.5, le: 2.0 + b * 0.12, grip: 1, po: 0.24, qo: 0.24 }, roar: { ...sink(0.42), tx: 0.34 + b * 0.05, nx: -0.4, rx: -0.3, ro: 0.6, re: 1.0, lx: -0.3, lo: 0.6, le: 1.0, grip: 1, po: 0.26, qo: 0.26 }, shrug: { ...sink(0.1), tx: -0.08, nx: -0.05, tz: s * 0.05, rx: 0.55, ro: 0.75, re: 1.5, ry: -0.7, lx: 0.55, lo: 0.75, le: 1.5, ly: -0.7, grip: 0.05 },
+    point: { ...sink(0.08), tx: -0.1, nx: -0.45, rx: 2.9, ro: 0.12, re: 0.05, lx: 0.5, lo: 0.5, le: 1.9, grip: 0.7, po: 0.12, qo: 0.12 }, stare: { ...sink(0.06), tx: -0.02, ny: s * 0.3, rx: 0.25, ro: 0.95, re: 1.9, lx: 0.25, lo: 0.95, le: 1.9, grip: 0.4, po: 0.2, qo: 0.2 } }[what]; };
+/** Dunked on: off their feet, sitting there a moment, and up again. */
+export function floored(t) {
+  const sat = { hy: -0.62, by: 0.02, tx: -0.3 + 0.3 * sin(clamp((t - 0.5) / 0.4) * PI), nx: 0.15, rx: -0.85, ro: 0.5, re: 0.1, lx: -0.85, lo: 0.5, le: 0.1, px: 1.42, pk: 0.75, qx: 1.3, qk: 0.4, po: 0.3, qo: 0.26, ft: 0.35 }, back = { hy: -0.14, tx: -0.55, nx: 0.3, rx: 1.2, ro: 1.1, re: 0.3, lx: 1.0, lo: 1.25, le: 0.3, px: 0.95, pk: 0.5, qx: 0.3, qk: 0.3, ft: 0.2 };
+  return between(t, [[0, { ...REST }], [0.14, back], [0.36, sat], [0.82, sat], [1.0, { ...sink(0.85), tx: 0.6, rx: 0.3, lx: 0.9, le: 0.5 }], [1.2, sink(0.16)]]);
+}
+const LAYUPS = {
+  finger: { hy: 0.02, tx: -0.02, ty: 0.22, nx: -0.4, rx: 2.85, re: 0.22, ro: 0.08, lx: 0.9, lo: 0.7, le: 1.0, px: 1.3, pk: 1.6, qx: -0.24, qk: 0.18, ft: 0.35 }, scoop: { hy: 0, tx: -0.12, ty: 0.42, tz: 0.12, nx: -0.36, rx: 2.15, re: 0.1, ro: 0.55, ry: -0.6, lx: 0.95, lo: 0.95, le: 1.25, px: 1.35, pk: 1.75, qx: -0.3, qk: 0.35, ft: 0.3 },
+  reverse: { hy: 0.02, tx: -0.34, ty: -0.35, nx: -0.6, rx: 3.35, re: 0.18, ro: 0.3, lx: 0.7, lo: 0.9, le: 0.9, px: 1.1, pk: 1.5, qx: -0.1, qk: 0.5, ft: 0.3 }, power: { hy: 0, tx: -0.05, nx: -0.4, rx: 2.8, re: 0.35, ro: 0.05, lx: 2.6, le: 0.6, lo: 0.1, px: 0.35, pk: 0.7, qx: 0.3, qk: 0.75, ft: 0.3 } };
+
 /** What a player looks like at one moment.
  *  s: { doing, t: seconds into it, ideal: seconds a shot takes, speed, back: walking backwards, ball, y, guard, side, phase, clock, after: { what, t } } */
 export function playing(s) {
-  const pace = clamp(s.speed / 5.2), move = s.speed > 0.35 ? running(s.phase, max(0.3, pace)) : {}, beat = s.clock * 9.5, bob = max(0, sin(beat));
+  const pace = clamp(s.speed / 5.2), move = s.speed > 0.35 ? steps(s.phase, max(0.3, pace), s.along ?? 1, s.across ?? 0, 0.16) : {}, beat = s.clock * 9.5, bob = max(0, sin(beat));
   let pose = { ...sink(s.ball ? 0.36 : 0.16), tx: s.ball ? 0.24 : 0.08, nx: s.ball ? -0.16 : 0, ...move };
   if (s.speed <= 0.35 && !s.ball) { pose.hy += sin(s.clock * 2) * 0.006; pose.rx = 0.12; pose.lx = 0.12; pose.re = 0.5; pose.le = 0.5; }
   if (s.ball) Object.assign(pose, { rx: 0.42 + 0.28 * bob, ro: 0.2, re: 0.62 - 0.3 * (1 - bob), lx: 0.55, lo: 0.5, le: 1.15 });      // one hand on the ball, the other keeping people off it
   if (s.guard && !s.ball) {      // low and wide, one hand up and one in the lane
-    const slide = s.speed > 0.35 ? sin(s.phase * 1.1) * 0.17 : 0;
+    const slide = s.speed > 0.35 ? sin(s.phase * 1.1) * 0.2 : 0;
     pose = { ...sink(0.62), po: 0.34 + slide, qo: 0.34 - slide, tx: 0.34, nx: -0.26, rx: 1.75 + sin(s.clock * 5) * 0.12, ro: 0.42, re: 0.75, lx: 0.75, lo: 1.05 + sin(s.clock * 4) * 0.12, le: 0.35 };
   }
   const { doing, t = 0, ideal = 0.62 } = s, u = t / ideal;
@@ -43,16 +98,17 @@ export function playing(s) {
   }
   if (doing === 'layup') {      // off one foot with the other knee driving
     const gather = { ...running(s.phase, 0.9), rx: 0.95, re: 1.3, lx: 0.95, le: 1.3 }, reach = { hy: 0.02, tx: -0.02, ty: 0.22, nx: -0.4, rx: 2.85, re: 0.25, ro: 0.08, lx: 0.9, lo: 0.7, le: 1.0, px: 1.25, pk: 1.5, qx: -0.22, qk: 0.18, ft: 0.35 };
-    return blend(gather, reach, soft((u - 0.3) / 0.5));
+    // Carried low across to the other hip first, then up.
+    const low = { ...PLANT, ty: -0.3, rx: 0.7, re: 1.2, lx: 0.9, le: 1.3 }, full = LAYUPS[s.style] ?? reach, pose = between(u, [[0, gather], [0.22, gather], [0.42, low], [0.86, full], [1, full]]); return s.hand < 0 ? mirrored(pose) : pose;
   }
-  if (doing === 'dunk') {      // cocked far behind the head
-    const gather = { ...running(s.phase, 1), rx: 0.7, re: 1.5, lx: 0.7, le: 1.5 }, cocked = { hy: 0.04, tx: -0.24, ty: 0.3, nx: -0.12, rx: 3.35, re: 1.3, ro: 0.16, lx: 1.7, lo: 0.62, le: 0.5, px: 0.85, pk: 1.75, qx: 0.35, qk: 1.35, ft: 0.2 };
-    return blend(gather, cocked, soft((u - 0.25) / 0.5));
-  }
+  if (doing === 'dunk' || doing === 'oop') { const pose = dunking(doing === 'oop' ? 'oop' : s.style, min(1, u), s.phase); return s.hand < 0 ? mirrored(pose) : pose; }
+  if (doing === 'hang') { const pose = hanging(s.style, t); return s.hand < 0 ? mirrored(pose) : pose; }
+  if (doing === 'land') return landing(t, s.y, s.style === 'reverse' ? PI + PI * soft(t / 0.5) : 0);
+  if (doing === 'down') return floored(t);
+  if (s.after && CHEERS.includes(s.after.what)) { const { what, t: a } = s.after, much = soft(a / 0.22) * (1 - soft((a - 1.45) / 0.25)), on = cheering(what, a); if (s.speed > 0.35) for (const k of ['hy', 'px', 'pk', 'po', 'qx', 'qk', 'qo', 'ft']) on[k] = pose[k]; return blend(pose, on, much); }
   if (s.after && s.after.t < 0.55) {
     const { what, t: a } = s.after, out = 1 - soft((a - 0.38) / 0.17);
-    const end = what === 'jump' ? { ...sink(0.06), tx: 0.02, nx: -0.22, rx: 2.72, re: 0.04, ro: 0.03, lx: 2.1, le: 0.7, lo: 0.2, ft: 0.4 } : what === 'dunk' || what === 'oop' ? { hy: 0, tx: 0.42, nx: -0.1, rx: a < 0.12 ? 3.1 : 1.5, re: a < 0.12 ? 0.5 : 0.1, ro: 0.1, lx: 0.4, lo: 0.95, le: 0.6, px: 0.5, pk: 0.95, qx: 0.2, qk: 0.7, ft: 0.3 }
-      : what === 'layup' ? { tx: 0, nx: -0.35, rx: 2.95, re: 0.08, lx: 0.6, lo: 0.7, le: 0.8, px: 0.7, pk: 0.9, qx: -0.1, qk: 0.2, ft: 0.4 } : what === 'pass' ? { ...pose, tx: 0.3, rx: 1.5, re: 0.08, ro: 0.05, lx: 1.5, le: 0.08, lo: 0.05, ry: -0.2, ly: -0.2 }
+    const end = what === 'jump' ? { ...sink(0.06), tx: 0.02, nx: -0.22, rx: 2.72, re: 0.04, ro: 0.03, lx: 2.1, le: 0.7, lo: 0.2, ft: 0.4 } : what === 'layup' ? { tx: 0, nx: -0.35, rx: 2.95, re: 0.08, lx: 0.6, lo: 0.7, le: 0.8, px: 0.7, pk: 0.9, qx: -0.1, qk: 0.2, ft: 0.4 } : what === 'pass' ? { ...pose, tx: 0.3, rx: 1.5, re: 0.08, ro: 0.05, lx: 1.5, le: 0.08, lo: 0.05, ry: -0.2, ly: -0.2 }
         : what === 'lob' ? { ...pose, tx: -0.1, nx: -0.3, rx: 2.5, re: 0.15, lx: 2.5, le: 0.15 } : what === 'reach' ? { ...pose, tx: 0.55, ty: 0.42, rx: 1.35, re: 0.08, ro: 0.05, lx: -0.4, lo: 0.6 } : what === 'score' ? { ...pose, rx: 1.0, re: 1.9, ro: 0.5, tx: -0.08, nx: -0.12 } : pose;
     return blend(pose, end, out);
   }

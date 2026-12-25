@@ -79,7 +79,7 @@ export class Character {
   change(name, options) { for (const [n, m] of this.playing) if (n !== name && m.whole) { m.to = 0; m.fade = options?.fade ?? 0.18; } const m = this.playing.get(name); if (!m || !m.to || options) this.play(name, options); return this; }
   isPlaying(name) { return (this.playing.get(name)?.to ?? 0) > 0; }
   /** Brings a hand to a point in the world (Vector3), over whatever is playing. much 0 lets go. */
-  reach(side, point, much = 1) { this.reaching ??= {}; if (much) this.reaching[side] = { point, much }; else delete this.reaching[side]; }
+  reach(side, point, much = 1, long = 1) { this.reaching ??= {}; if (much) this.reaching[side] = { point, much, long }; else delete this.reaching[side]; }
   /** Something to hold: hangs an object in the palm of a hand. */
   hold(side, object) { this.palm(side).add(object); return object; }
   palm(side) { this.palms ??= {}; return this.palms[side] ??= (() => { const o = new THREE.Group(); this.bone('hand' + side).add(o); return o; })(), this.setPalm(side); }
@@ -100,7 +100,7 @@ export class Character {
     const hips = this.bones[0], leg = this.joints[BONE.thighL][1] / 0.9; hips.position.set(hips.userData.at.x + p.at[0], hips.userData.at.y + p.at[1] * leg, hips.userData.at.z + p.at[2]);
     for (const [n, v] of Object.entries(this.shifts)) { const b = this.bone(n); b.position.set(b.userData.at.x + v[0] * (n.endsWith('R') ? -1 : 1), b.userData.at.y + v[1], b.userData.at.z + v[2]); }
     const big = this.look.who ? 0 : ARTS[artOf(this.look)]?.head ?? 0; if (this.grown) { for (const side of ['L', 'R']) { this.bone('arm' + side).scale.setScalar(1); this.bone('hand' + side).scale.setScalar(1); } } this.grown = big > 0.3; if (this.grown) for (const side of ['L', 'R']) if (!this.reaching?.[side]) this.clear(side, 1 + big);
-    if (this.reaching) for (const side of Object.keys(this.reaching)) this.bend(side, this.reaching[side]);
+    if (this.reaching) for (const side of Object.keys(this.reaching)) { const { long } = this.reaching[side]; if (long > 1) { this.grown = true; this.bone('arm' + side).scale.setScalar(long); this.bone('hand' + side).scale.setScalar(1 / long); } this.bend(side, this.reaching[side]); }
   }
   /** How they feel, for this many seconds; 0 is until something else. feelings.js has the names. */
   feel(name, seconds = 0) { if (!FEELINGS[name]) return this; if (seconds) { this.mood = name; this.moodLeft = seconds; } else { this.usual = name; if (!this.moodLeft) this.mood = name; } return this; }
