@@ -1,4 +1,5 @@
 // The window: title bar, sidebar, workspace and inspector. It shows the core's state and asks the core to change it.
+import { Band } from './instrument.js';
 import { emoteKey } from './emotes.js';
 import { h, draw, icon } from './dom.js';
 import { Api } from '../api.js';
@@ -30,7 +31,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this); this.programs = new Programs(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.programs = new Programs(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -99,6 +100,7 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (!(typing && down) && this.band.key(e, down)) return;
     if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
     if (down && !typing && !e.target.isContentEditable && this.room && emoteKey(this, e)) return;
@@ -119,7 +121,7 @@ export class App {
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
         sounding: () => this.sounding, beat: () => this.beatNow(), onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
+      this.world.sport = this.sport; this.enterWorld(); this.band.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   /** Whether a DAW's sound or a take is running here. */
@@ -141,9 +143,9 @@ export class App {
     if (!on || this.tabletop) return; if (this.tooMuch) { this.toast('3D needs a graphics card while sound is running, so here’s the table from above.'); this.setView('plan'); return; }
     try { this.tabletop = new Tabletop(this.world, on.game, on.view, this.state.me.id, touchOf(this)); this.tabletop.of = on.id; } catch (error) { console.warn(error); this.ui.flatTables = true; this.toast('This computer can’t draw the 3D table, so here it is from above.'); this.change(); }
   }
-  through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
+  through(door) { if (!door) this.band.close(); else if (door.thing) this.band.open(door); else if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
-  startEditing() { if (!this.world) return; this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
+  startEditing() { if (!this.world) return; this.band.close(); this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
   async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return undefined; } this.ui.editing = null; if (!this.world || !this.room) return this.change(); const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); return this.change(); }
   redraw(change) { Object.assign(this.ui.editing, change); this.ui.touched = true; this.world?.redraw(this.ui.editing); this.change(); }
   addItem(k) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world?.choose(items.length - 1); return this.change(); }

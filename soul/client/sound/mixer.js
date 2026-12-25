@@ -1,6 +1,7 @@
 // Everything that's heard: voices placed in the room, other people's music, and what goes back into the DAW.
 import { RATE } from './playbuffer.js';
 import { SongClock } from './take.js';
+import { HUSH } from './instruments.js';
 import { unpack, fromPlain, KIND } from './packets.js';
 
 const OPUS_LATE = 312;     // Opus gives sound back this many samples after it went in
@@ -94,16 +95,32 @@ export class Mixer {
     player.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: piece.at / RATE * 1e6, data: piece.body }));
     return undefined;
   }
+  /** Puts an instrument in somebody's hands, or takes it away. Your own isn't sent back to your DAW, like your own voice. */
+  setBand(id, band, own = false) {
+    const p = this.person(id), was = p.band; if (!band) { if (was) { p.band = null; was.node.port.postMessage({ list: [[0, HUSH, 0]] }); setTimeout(() => { was.node.port.postMessage({ end: true }); was.node.port.onmessage = null; was.node.disconnect(); was.gain.disconnect(); was.side.disconnect(); }, 400); } return null; }
+    if (was?.kind === band.kind) { if (was.sound !== band.sound) { was.sound = band.sound; was.node.port.postMessage({ sound: band.sound }); } return was; } if (was) this.setBand(id, null); if (!this.ready) return null;
+    const c = this.context, node = new AudioWorkletNode(c, 'soul-instrument', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: band }), gain = c.createGain(), side = c.createStereoPanner(); gain.gain.value = 0.9; node.connect(gain).connect(side).connect(this.music); if (!own) node.connect(this.back);
+    p.band = { ...band, node, gain, side, own, level: 0, late: null }; const b = p.band; node.port.onmessage = ({ data }) => { b.level = data; }; this.placeOne(p); return b;
+  }
+  /** Notes to play now (your own), or as they were played by somebody else: their clock, a little later, so that an uneven line doesn't spoil the rhythm. */
+  notes(id, list, at) {
+    const b = this.people.get(id)?.band; if (!b) return; if (at === undefined) return b.node.port.postMessage({ list: list.map(([note, vel, string, late]) => [late ? Math.round((this.context.currentTime + late / 1000) * RATE) : 0, note, vel, string]) });
+    const now = this.context.currentTime * 1000, off = now - at; if (b.late === null || off < b.late || off > b.late + 1500) b.late = off; else b.late += (off - b.late) * 0.004;
+    b.node.port.postMessage({ list: list.map(([ms, ...e]) => [Math.max(0, Math.round((ms + b.late + 45) / 1000 * RATE)), ...e]) }); return undefined;
+  }
   stopMusic(id) { const p = this.people.get(id); if (!p?.player) return; const { node, gain, decoder } = p.player; p.player = null; node.port.onmessage = null; node.disconnect(); gain.disconnect(); if (decoder?.state === 'configured') decoder.close(); }
-  forget(id) { this.people.get(id)?.voice?.stop(); this.stopMusic(id); this.people.delete(id); }
+  forget(id) { this.people.get(id)?.voice?.stop(); if (this.people.has(id)) this.setBand(id, null); this.stopMusic(id); this.people.delete(id); }
   setPerson(id, { volume, music, muted }) { const p = this.person(id); if (volume !== undefined) p.volume = volume; if (music !== undefined) p.musicVolume = music; if (muted !== undefined) p.muted = muted; if (p.player) p.player.gain.gain.setTargetAtTime(p.muted ? 0 : p.musicVolume ?? 1, this.context.currentTime, 0.03); this.placeOne(p); }
   setDelay(seconds) { this.delay = seconds; for (const p of this.people.values()) p.player?.node.port.postMessage({ delay: seconds }); }
 
   place(id, x, z, zone) { const p = this.person(id); p.x = x; p.z = z; p.zone = zone; this.placeOne(p); }
   listener(at) { this.me = at; if (!this.context) return; for (const p of this.people.values()) this.placeOne(p); }
   placeOne(p) {
-    if (!p.voice) return;
+    if (!p.voice && !p.band) return;
     const { x, z, a, zone } = this.me, now = this.context.currentTime, apart = p.zone !== zone, dx = p.x - x, dz = p.z - z;
+    // An instrument fills a studio, and carries across a big room.
+    if (p.band) { const far = Math.hypot(dx, dz), across = -dx * Math.cos(a) + dz * Math.sin(a); p.band.gain.gain.setTargetAtTime(p.muted ? 0 : (p.musicVolume ?? 1) * 0.9 * (p.band.own || !this.spatial ? 1 : (apart ? 0.35 : 1) / (1 + Math.max(0, far - 3) * 0.09)), now, 0.05); p.band.side.pan.setTargetAtTime(p.band.own || !this.spatial ? 0 : Math.max(-0.6, Math.min(0.6, across / 6)), now, 0.08); }
+    if (!p.voice) return;
     // Turned so that ahead of you is ahead in the headphones.
     const ahead = dx * Math.sin(a) + dz * Math.cos(a), right = -dx * Math.cos(a) + dz * Math.sin(a), at = this.spatial ? [right, 0, -ahead] : [0, 0, -1];
     [p.voice.place.positionX, p.voice.place.positionY, p.voice.place.positionZ].forEach((axis, i) => axis.setTargetAtTime(at[i], now, 0.05));
@@ -117,7 +134,7 @@ export class Mixer {
       let voice = 0;
       if (p.voice) voice = loudest(p.voice.level);
       if (p.player && performance.now() - p.player.last > 4000) this.stopMusic(id);
-      out[id] = { voice, music: p.player?.level ?? 0, held: p.player?.held ?? 0, gaps: p.player?.gaps ?? 0, song: p.player?.song };
+      out[id] = { voice, music: Math.max(p.player?.level ?? 0, (p.band?.level ?? 0) * 0.5), band: p.band?.level ?? 0, held: p.player?.held ?? 0, gaps: p.player?.gaps ?? 0, song: p.player?.song };
     }
     return out;
   }

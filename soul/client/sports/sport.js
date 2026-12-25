@@ -99,7 +99,7 @@ export class Sport {
   pointer(e, down) { const g = this.game; let info = {}; if (down && g && !g.watching && this.app.world) { const p = this.app.world.floorAt(e), m = g.mine; if (p && m) info = { x: p.x - m[1], z: p.z - m[3] }; } this.input.mouse(e, down, info); }
   /** Going through what's on offer with a controller. */
   menu(b) {
-    if (!this.here || this.app.ui.page !== 'world') return;
+    if (!this.here || this.app.ui.playing || this.app.ui.page !== 'world') return;
     const list = [...this.app.root.querySelectorAll('.board button:not(:disabled), .board select')], at = list.indexOf(document.activeElement);
     if (!list.length) { if (b === 0 && this.app.ui.near) this.app.through(this.app.ui.near); return; }
     if (b === 12 || b === 14) list[(at - 1 + list.length) % list.length].focus(); if (b === 13 || b === 15) list[(at + 1) % list.length].focus(); if (b === 0) { if (at < 0) list[0].focus(); else document.activeElement.click(); }

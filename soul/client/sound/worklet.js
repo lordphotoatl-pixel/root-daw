@@ -1,5 +1,6 @@
 // The parts that run on the sound thread. They pass blocks along and never wait for anything.
 import { PlayBuffer } from './playbuffer.js';
+import { Instrument } from './instruments.js';
 
 /** Hands what comes in to the page, in pieces of 960 (20 ms), each with the moment it was captured. */
 class Capture extends AudioWorkletProcessor {
@@ -38,3 +39,17 @@ class Player extends AudioWorkletProcessor {
   }
 }
 registerProcessor('soul-player', Player);
+
+/** An instrument somebody in the room is playing. Notes arrive as [frame, note, how hard, string]; frame 0 is now. */
+class Playing extends AudioWorkletProcessor {
+  constructor({ processorOptions: o }) {
+    super(); this.instrument = new Instrument(sampleRate, o.kind, o.sound); this.n = 0; this.spare = new Float32Array(128);
+    this.port.onmessage = ({ data }) => { if (data.list) this.instrument.later(data.list); else if (data.sound) this.instrument.set(data.sound); else if (data.end) this.ended = true; };
+  }
+  process(_, [output]) {
+    this.instrument.render(output[0], output[1] ?? this.spare, currentFrame);
+    if (++this.n % 24 === 0) this.port.postMessage(this.instrument.level);
+    return !this.ended;
+  }
+}
+registerProcessor('soul-instrument', Playing);

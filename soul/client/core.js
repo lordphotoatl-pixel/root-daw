@@ -6,6 +6,7 @@ import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
 import { MusicSender } from './sound/send.js';
 import { Recorder } from './sound/recorder.js';
+import { SOUNDS, HUSH, midiFile } from './sound/instruments.js';
 import { SongClock } from './sound/take.js';
 import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
@@ -18,13 +19,13 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null };
     this.mixer = new Mixer(worklet);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
       changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); } });
     this.sender = new MusicSender(bytes => this.mesh.music(bytes));
-    this.recorder = new Recorder(this.mixer);
+    this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
     this.ownSong = new SongClock();
     this.offset = 0; this.retry = 0; this.wants = null;
     if (bridge) this.wireBridge();
@@ -92,7 +93,8 @@ export class Core {
       const here = new Set(m.people.map(p => p.id));
       for (const id of this.mesh.ids) if (!here.has(id)) this.mesh.close(id);
       this.set({ room: { studio: m.studio, people: m.people, transport: m.transport, leader: m.leader }, knocks: m.knocks, ...(same ? {} : { chat: [], desk: null, status: 'Available' }) });
-      for (const p of m.people) this.mixer.place(p.id, p.x, p.z, p.zone);
+      for (const p of m.people) { this.mixer.place(p.id, p.x, p.z, p.zone); this.hearBand(p); }
+      if (same && this.state.band) this.say({ t: 'band', kind: this.state.band.kind, sound: this.state.band.sound });
       this.tellMedia(); this.chooseLines(); this.tellApp();
       if (same && this.lastMove) this.say({ t: 'move', ...this.lastMove });
       if (m.studio.role !== 'visitor') await this.loadDesk();
@@ -103,11 +105,13 @@ export class Core {
     person(m) {
       const before = this.person(m.person.id);
       this.withPeople(people => people.map(p => p.id === m.person.id ? m.person : p));
+      this.hearBand(m.person);
       if (before?.media.daw && !m.person.media.daw) this.mixer.stopMusic(m.person.id);
       if (m.person.id === this.state.me.id && before && before.member !== m.person.member) { this.set({ room: { ...this.state.room, studio: { ...this.state.room.studio, role: m.person.member } } }); this.loadDesk(); if (this.state.music.kind && !m.person.media.daw) this.can.stopMusic.call(this); this.tell(`You’re now ${m.person.member} here`); }
       this.linesChanged();
     },
     moves(m) { for (const [id, x, y, z, a, pose, zone] of m.moves) { const p = this.person(id); if (p) Object.assign(p, { x, y, z, a, pose, zone }); this.mixer.place(id, x, z, zone); } this.emit('moves', m.moves); },
+    notes(m) { this.mixer.notes(m.id, m.e, m.e[0][0]); this.emit('played', { id: m.id, e: m.e.map(([, ...e]) => e) }); },
     chat(m) { this.set({ chat: [...this.state.chat.slice(-199), m] }); if (m.from !== this.state.me.id) this.emit('said', m); else this.emit('spoke', m); },
     signal(m) { if (this.person(m.from)) this.mesh.hear(m.from, this.state.me.id, m.data); },
     transport(m) { if (this.state.room) this.set({ room: { ...this.state.room, transport: m.transport, leader: m.leader === undefined ? this.state.room.leader : m.leader } }); },
@@ -157,7 +161,10 @@ export class Core {
     this.lastMove = null; this.set({ games: null });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
+  /** Somebody else picked up an instrument, or put it down. */
+  hearBand(p) { if (p.id !== this.state.me?.id) this.mixer.setBand(p.id, this.state.blocked.some(b => b.id === p.id) ? null : p.band); }
   stopAll() {
+    if (this.state.band) this.can.band.call(this, { kind: null });
     if (this.state.record.on) this.can.record.call(this, { on: false });
     this.can.stopMusic.call(this); this.can.stopScreen.call(this);
     if (this.state.mic.on) this.can.mic.call(this, { on: false });
@@ -188,11 +195,13 @@ export class Core {
   tellMedia() { this.say({ t: 'media', mic: this.state.mic.on, daw: !!this.state.music.kind, screen: this.state.screen.mine, dawName: this.state.music.name }); }
   tick() {
     const levels = this.mixer.levels();
-    if (this.state.me) levels[this.state.me.id] = { voice: this.ownVoice(), music: this.state.music.kind ? this.sender.level : 0 };
+    if (this.state.me) levels[this.state.me.id] = { voice: this.ownVoice(), music: Math.max(this.state.music.kind ? this.sender.level : 0, (levels[this.state.me.id]?.band ?? 0) * 0.5), band: levels[this.state.me.id]?.band ?? 0 };
+    if (this.state.band?.recording) { const seconds = Math.floor(this.bandRecorder.seconds); if (seconds !== this.state.band.seconds) this.setBand({ seconds }); }
     this.emit('levels', levels);
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
   }
+  setBand(more) { if (this.state.band) this.set({ band: { ...this.state.band, ...more } }); }
   ownVoice() { return this.micLevel && this.state.mic.talking ? loudest(this.micLevel) : 0; }
 
   // The app on this computer -------------------------------------------------------------------------------------
@@ -201,6 +210,7 @@ export class Core {
     b.on.open = () => { this.asking = null; this.set({ app: true }); this.tellApp(); this.sendFrom(this.state.music.kind === 'daw' ? this.state.music.source : 0); };
     // Root and what's open in it. It moves too often to go round with the rest of the state.
     b.on.programs = ({ t, ...m }) => { if (!m.levels && !m.error) this.state.programs = m; this.emit('programs', m); };
+    b.on.midi = ({ t, ...m }) => this.emit('midi', m);
     b.on.closed = () => { b.on.programs({ open: false }); this.set({ app: false }); if (this.state.music.kind === 'daw') this.can.stopMusic.call(this); };
     b.on.sources = ({ sources, returning, n }) => {
       const music = { ...this.state.music, sources };
@@ -239,6 +249,12 @@ export class Core {
   // Sound in and out ---------------------------------------------------------------------------------------------
   applySettings() { const s = this.state.settings; this.mixer.spatial = s.spatial; this.mixer.setVolumes({ voice: s.voiceVolume, music: s.musicVolume }); this.mixer.setDelay(s.musicDelay); this.sender.setQuality(s.musicQuality); this.recorder.ownDelay = s.ownDelay; this.mixer.listener(this.mixer.me); if (this.mixer.context?.setSinkId && s.speaker !== undefined) this.mixer.context.setSinkId(s.speaker || '').catch(() => {}); this.bridge?.say({ t: 'key', key: s.micMode === 'push' ? s.globalKey ?? '' : '' }); }
   async listDevices() { const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []; const list = kind => all.filter(d => d.kind === kind && d.deviceId !== 'communications').map(d => ({ id: d.deviceId === 'default' ? '' : d.deviceId, name: d.label || 'Default' })); this.set({ mic: { ...this.state.mic, devices: list('audioinput'), outputs: list('audiooutput') } }); }
+  sendNotes() { clearTimeout(this.sendingNotes); this.sendingNotes = null; const e = this.outgoing ?? []; this.outgoing = []; for (let i = 0; i < e.length; i += 60) this.say({ t: 'notes', e: e.slice(i, i + 60) }); }
+  /** A click for whoever's playing, and for nobody else. `count` starts it again, that many beats before the first bar. */
+  ticking(count = 0) {
+    clearInterval(this.clicking); this.setBand({ counting: 0 }); const c = this.mixer.context; if (!this.state.band?.click || !c) return; let next = c.currentTime + 0.12, n = 0; this.beatAt = next; const { bpm } = this.state.band, beat = 60 / bpm;
+    const go = () => { if (!this.state.band) return clearInterval(this.clicking); while (next < c.currentTime + 0.2) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = n % 4 ? 1100 : 1650; g.gain.setValueAtTime(0.0001, next); g.gain.exponentialRampToValueAtTime(n % 4 ? 0.12 : 0.2, next + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, next + 0.05); o.connect(g).connect(this.mixer.out); o.start(next); o.stop(next + 0.06); next += beat; ++n; } const left = count ? Math.max(0, count - Math.floor((c.currentTime - this.beatAt) / beat)) : 0; if (left <= count && left !== this.state.band.counting) this.setBand({ counting: Math.min(count, left) }); return undefined; }; go(); this.clicking = setInterval(go, 40);
+  }
   startMusic(kind, name, more = {}) { this.sender.stop(); this.song = null; this.told = null; this.set({ music: { ...this.state.music, kind, name, ...more } }); this.tellMedia(); this.tellApp(); this.chooseLines(); }
   /** Takes that haven't arrived yet are sent again whenever there's a connection. */
   async sendKept() {
@@ -355,6 +371,50 @@ export class Core {
       this.screenStream = stream; this.mesh.setScreen(track); this.set({ screen: { ...this.state.screen, mine: true } }); this.tellMedia();
     },
     stopScreen() { this.screenStream?.getTracks().forEach(t => t.stop()); this.screenStream = null; this.mesh.setScreen(null); if (this.state.screen.mine) { this.set({ screen: { ...this.state.screen, mine: false } }); this.tellMedia(); } },
+
+    /** Picks up an instrument, changes its sound, or puts it down with no kind. */
+    async band({ kind, sound }) {
+      const me = this.state.me?.id, was = this.state.band;
+      if (!kind) { if (!was) return; clearInterval(this.clicking); await this.can.bandRecord.call(this, { on: false }); this.sendNotes(); this.mixer.setBand(me, null); this.set({ band: null }); this.say({ t: 'band', kind: null }); return; }
+      if (!this.state.room || !Object.hasOwn(SOUNDS, kind)) throw new Error('That instrument isn’t here.');
+      const { bpm } = this.state.room.transport ?? {}, one = { kind, sound: sound ?? SOUNDS[kind][0][0] };
+      this.set({ band: { bpm: Math.round(bpm || was?.bpm || 90), click: false, recording: false, seconds: 0, counting: 0, ...(was?.kind === kind ? was : {}), ...one } }); this.say({ t: 'band', ...one });
+      await this.mixer.wake(); if (this.state.band?.kind === kind) this.mixer.setBand(me, { kind, sound: this.state.band.sound }, true);
+    },
+    /** MIDI keyboards and pads: the app listens to them, or the browser once it has been asked. */
+    async midi({ on, ask }) {
+      if (this.bridge) { this.bridge.say({ t: 'midi', on: !!on }); return {}; }
+      if (!navigator.requestMIDIAccess) return { names: [] }; if (!on) { if (this.midiPorts) for (const i of this.midiPorts.inputs.values()) i.onmidimessage = null; return {}; }
+      const may = ask || this.midiPorts || await navigator.permissions?.query({ name: 'midi' }).then(p => p.state === 'granted', () => false); if (!may) return { names: [], ask: true };
+      const ports = this.midiPorts ??= await navigator.requestMIDIAccess().catch(() => { throw new Error('This browser didn’t allow MIDI.'); });
+      const listen = () => { const inputs = [...ports.inputs.values()]; for (const i of inputs) i.onmidimessage = m => this.emit('midi', { e: [[...m.data]] }); return inputs.map(i => i.name); }; ports.onstatechange = () => this.emit('midi', { names: listen() }); return { names: listen() };
+    },
+    /** Notes you play: [note, how hard, string, later in ms]. Heard here at once, and by everyone else a moment later. */
+    notes({ e }) {
+      if (!this.state.band) return; const at = performance.now(); this.mixer.notes(this.state.me.id, e); this.emit('played', { id: this.state.me.id, e });
+      const now = this.mixer.context?.currentTime ?? 0; (this.outgoing ??= []).push(...e.map(([note, vel, string, late = 0]) => [Math.round(at + late), note, vel, ...(string === undefined || string === null ? [] : [string])])); if (this.state.band.recording) for (const [note, vel, , late = 0] of e) this.played.push([now + late / 1000, note, vel]);
+      this.sendingNotes ??= setTimeout(() => this.sendNotes(), 25);
+    },
+    bandSet({ bpm, click }) { this.setBand({ ...(bpm && { bpm: Math.max(40, Math.min(220, Math.round(bpm))) }), ...(click !== undefined && { click }) }); if (bpm || click !== undefined) this.ticking(); },
+    /** Records what you play, without the room and without the click, as sound and as MIDI. */
+    async bandRecord({ on }) {
+      const { band, me } = this.state; if (!band || on === band.recording) return;
+      if (on) {
+        const studio = this.mayUpload ? this.state.room.studio.id : this.state.studios.find(s => s.role === 'owner')?.id; if (!studio) throw new Error('Make an account and your own studio keeps what you record.');
+        await this.mixer.wake(); const own = this.mixer.people.get(me.id)?.band; if (!own) throw new Error('There’s no sound yet. Click anywhere once and try again.');
+        const c = this.mixer.context, tap = new AudioWorkletNode(c, 'soul-capture', { numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit', processorOptions: { channels: 2, on: true } }), beat = 60 / band.bpm; own.node.connect(tap);
+        this.setBand({ recording: true, seconds: 0 }); this.played = []; let from = 0; if (band.click) { this.ticking(4); from = Math.round((this.beatAt + 4 * beat) * RATE); }
+        const guide = () => { const people = this.state.room?.people.filter(p => p.media.daw) ?? [], one = people.find(p => p.id === this.state.room.leader) ?? people[0]; return one && this.mixer.people.get(one.id)?.player?.clock; };
+        this.bandTake = { studio, from, bpm: band.bpm, click: band.click, kind: band.kind };
+        await this.bandRecorder.start({ guide, from, other: { tap, channels: 2, track: null, close: () => { tap.port.onmessage = null; try { own.node.disconnect(tap); } catch { /* it's been put down */ } } } }); return;
+      }
+      const take = this.bandTake, first = this.bandRecorder.now?.first, notes = this.played; this.setBand({ recording: false, counting: 0 }); const who = me.name.replace(/ #\w+$/, ''), mine = this.state.takes.length + (this.state.desk?.files.filter(f => f.byId === me.id).length ?? 0) + 1, title = `${who} ${take.kind} ${mine}`;
+      const made = await this.bandRecorder.stop({ name: title, by: who }); if (!made || !notes.some(([, n, v]) => n < 128 && v)) { this.tell('Nothing was played, so nothing was kept.'); return; }
+      const bpm = made.meta.bpm ?? take.bpm, midi = midiFile(notes.map(([t, ...e]) => [t - first / RATE, ...e]).filter(([t, , v]) => t > -0.12 || !v), { bpm, name: title, drums: take.kind === 'drums' });
+      const sound = { id: crypto.randomUUID(), user: me.id, studio: take.studio, name: `${title}.wav`, meta: { bpm, ...made.meta, take: Math.random().toString(36).slice(2, 10) }, file: made.file }, score = { ...sound, id: crypto.randomUUID(), name: `${title}.mid`, meta: { bpm, seconds: made.seconds, who }, file: midi };
+      for (const one of [sound, score]) { this.setTake(one, { state: 'waiting' }); await keep(one).catch(() => this.tell('This computer couldn’t keep a copy of that.', 'bad')); }
+      this.tell(take.studio === this.state.room?.studio.id ? 'Saved in Files, as sound and as MIDI' : 'Saved in your own studio’s files, as sound and as MIDI'); this.sendKept();
+    },
 
     arm({ on }) { this.set({ record: { ...this.state.record, armed: on } }); },
     /** Starts everyone's recorder at the same moment. */
@@ -473,6 +533,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

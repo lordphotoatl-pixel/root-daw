@@ -1,6 +1,7 @@
 // The rooms: a studio from its owner's plan, and the three places that belong to everyone.
 import * as THREE from 'three';
 import { Kit, build, wrap, mergeAll } from './models.js';
+import { PLAYABLE } from './playing.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
 
 export const HALF = { small: [4, 3.5], medium: [5.5, 4.5], large: [7.5, 6] };
@@ -13,7 +14,7 @@ const MOODS = {
 /** What the world needs to know about a room. */
 export class Room {
   constructor(kind) {
-    this.kind = kind; this.group = new THREE.Group(); this.fixed = new Kit(); this.items = []; this.walls = []; this.seats = []; this.lights = []; this.doors = []; this.screens = []; this.zones = []; this.moving = []; this.spawn = { x: 0, z: 2, a: Math.PI };
+    this.kind = kind; this.group = new THREE.Group(); this.fixed = new Kit(); this.items = []; this.walls = []; this.seats = []; this.lights = []; this.doors = []; this.screens = []; this.zones = []; this.moving = []; this.things = []; this.spawn = { x: 0, z: 2, a: Math.PI };
     this.group.add(this.fixed.group);
   }
   light(colour, power, x, y, z, reach = 8) { const l = new THREE.PointLight(colour, power, reach, 1.9); l.position.set(x, y, z); l.userData.power = power; this.group.add(l); this.lights.push(l); return l; }
@@ -30,7 +31,7 @@ export class Room {
     this.group.add(group);
     const [w, d] = [info.w / 2, info.d / 2], corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(p => place(...p));
     const box = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
-    const one = { item, group, info, box };
+    const one = { item, group, info, box }; if (PLAYABLE[item.k]) this.things.push({ thing: item.k, item, box, words: PLAYABLE[item.k].words, colour: '#d93848' });
     for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool' }); }
     if (info.walls) for (const [x0, z0, x1, z1] of info.walls) { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => place(...p)); this.walls.push([Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]); }
     else if (!info.flat && !info.wall && item.k !== 'stool') this.walls.push(box);
@@ -44,7 +45,7 @@ export class Room {
     return one;
   }
   /** Joins everything that stands still into as few pieces as there are surfaces. Tables somebody can sit at stay apart, so they can be cleared. */
-  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
+  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'guitar', 'bass'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
   join(root) {
     this.group.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert(), sets = new Map(), gone = [], whole = new THREE.Group();

@@ -16,7 +16,7 @@ import { Root } from './root.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
 const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
-const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), SOUL_ROOT_NOTE: process.env.SOUL_ROOT_NOTE ?? path.join(folder, 'root', 'remote.json'), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), SOUL_ROOT_NOTE: path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json'), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -99,7 +99,6 @@ test('signing in, and a guest coming in by link', async () => {
   if (windows) { const busy = () => Number(spawnSync('pwsh', ['-NoProfile', '-Command', '(Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum'], { encoding: 'utf8', timeout: 30000 }).stdout), was = busy(), at = Date.now(); await wait(6000); console.log(`  Soul’s window in a studio, seen from above: ${((busy() - was) * 100000 / (Date.now() - at)).toFixed(0)}% of one core, without a graphics card`); }
 });
 test('Root is found when it opens, shows its panels at the desk, does what it’s told, and is missed when it closes', async () => {
-  if (process.env.SOUL_ROOT_NOTE) return;
   const panels = () => a.evaluate(() => [...document.querySelectorAll('.remote')].map(e => e.getAttribute('aria-label')).join()), root = new Root(env.SOUL_ROOT_NOTE);
   await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); await wait(1500); assert.equal(await panels(), '', 'nothing while Root is closed');
   await root.start(); await until('the panels', async () => await panels() === 'Root,Kiln'); assert.equal(root.wrong, 0);
@@ -112,6 +111,23 @@ test('Root is found when it opens, shows its panels at the desk, does what it’
   // One that closed without tidying up, and a note that makes no sense.
   root.close(); await until('gone again', async () => await panels() === ''); writeFileSync(env.SOUL_ROOT_NOTE, JSON.stringify({ v: 1, port: 9, token: root.token, pid: 1 })); await wait(1500); writeFileSync(env.SOUL_ROOT_NOTE, 'not a note'); await wait(1500); assert.equal(await panels(), ''); assert.equal(app.exitCode, null);
   await a.evaluate(() => { delete soul.app.world.placeNow; }); rmSync(env.SOUL_ROOT_NOTE, { force: true });
+});
+// SOUL_ROOT is a real Root, and SOUL_ROOT_SONG one of its songs: then the panels are tried with the program itself.
+test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, async () => {
+  const run_ = (...more) => { const p = spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }); return p; }, state = () => a.evaluate(() => soul.core.state.programs), press = (what, inside = '.remote') => a.evaluate(([w, i]) => [...document.querySelectorAll(`${i} button`)].find(b => b.getAttribute('aria-label') === w || b.title === w).click(), [what, inside]);
+  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const real = run_(process.env.SOUL_ROOT_SONG);
+  try {
+    const s = await until('Root with its song', async () => { const p = await state(); return p?.open && p.state?.song && p; }, 60000); console.log(`  open: ${JSON.stringify(s.state.open)}, song ${JSON.stringify(s.state.song)}, tracks ${s.state.root.tracks.map(t => t.name).join(', ')}`);
+    await until('the panels', () => a.evaluate(() => !!document.querySelector('.p-root'))); const [first] = s.state.root.tracks;
+    await a.evaluate(() => { window.said = []; soul.core.on('programs', m => m.error && said.push(m.error)); });
+    if (process.env.SOUL_NO_CARD) { await press('Play', '.p-root'); await wait(1000); console.log(`  play without a sound card: ${JSON.stringify(await a.evaluate(() => said))}`); }
+    else { await press('Play', '.p-root'); await until('Root playing', async () => (await state()).state.song.playing); await until('its place moving', async () => (await state()).state.song.bar + (await state()).state.song.beat > 2); await press('Stop', '.p-root'); await until('Root stopping', async () => !(await state()).state.song.playing); }
+    await press(`Mute ${first.name}`); await until('muted', async () => (await state()).state.root.tracks[0].mute); await press(`Mute ${first.name}`); await until('heard again', async () => !(await state()).state.root.tracks[0].mute); await press(`Choose ${first.name}`);
+    await a.evaluate(n => { const el = document.querySelector(`.remote input[aria-label=${JSON.stringify(`${n} volume`)}]`); el.value = 0.4; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, first.name); await until('quieter', async () => Math.abs((await state()).state.root.tracks[0].volume - first.volume) > 3);
+    for (const [name, place] of [['echo', 'booth'], ['kiln', 'desk'], ['stomp', 'band']]) { await run(a, 'program', { do: 'show', value: name }); await until(`${name} open`, async () => (await state()).state.open[name]); await a.evaluate(p => { soul.app.world.placeNow = () => p; }, place); await until(`${name}’s panel`, () => a.evaluate(n => !!document.querySelector(`.p-${n}`), name)); console.log(`  ${name}: ${JSON.stringify((await state()).state[name])}`); }
+    const more = (await state()).state; if (more.kiln?.chain[0]) { const m = more.kiln.chain[0]; await run(a, 'program', { do: 'kiln.on', id: m.id, value: !m.on }); await until('a machine switched', async () => (await state()).state.kiln.chain[0].on === !m.on); } if (more.echo) { await run(a, 'program', { do: 'echo.tune', value: 0.5 }); await until('tuning', async () => Math.abs((await state()).state.echo.tune - 0.5) < 0.02); }
+  } finally { real.kill(); }
+  await until('the panels going with Root', async () => !(await state())?.open); await a.evaluate(() => { delete soul.app.world.placeNow; });
 });
 test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
   const sources = await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; })); const mix = sources.find(s => s.mode === 'send');

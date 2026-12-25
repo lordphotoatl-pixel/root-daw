@@ -456,6 +456,8 @@ void Companion::heard (Line from, const juce::String& text)
     }
     else if (what == "program")
         programs.send (m);
+    else if (what == "midi")
+        midi.want (m["on"]);
     else if (what == "key" && shell.talkKey)
         shell.talkKey (m["key"].toString());
     else if (what == "window" && shell.window)
@@ -495,6 +497,7 @@ void Companion::left (Line line)
     }
     pageHere = false;
     programs.want (false);
+    midi.want (false);
     if (link)
     {
         link->online = link->signedIn = link->people = link->mic = link->talking = link->recording = link->music = 0;

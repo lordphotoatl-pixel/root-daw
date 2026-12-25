@@ -198,9 +198,9 @@ export const models = {
       sub.group.position.set(x, y, z); sub.group.rotation.set(rx, 0, rz); kit.group.add(sub.group);
     };
     const cymbal = (x, y, z, radius, tilt) => { kit.rod([x * 1.08, 0, z], [x, y, z], 0.011, chrome()); kit.add(lathe([[0, 0.03], [radius * 0.16, 0.022], [radius * 0.2, 0.012], [radius, 0], [radius, -0.003], [0, 0.02]], 40), plain('#c9983a', 0.28, 1), x, y, z, tilt, 0, tilt * 0.6); };
-    drum(0, 0.29, 0, 0.28, 0.42, Math.PI / 2); drum(-0.22, 0.72, -0.02, 0.15, 0.2, 0.35, 0.12); drum(0.2, 0.72, -0.02, 0.165, 0.22, 0.35, -0.12); drum(0.62, 0.42, -0.4, 0.2, 0.36); drum(-0.5, 0.6, -0.42, 0.18, 0.13, 0.12);
-    for (const [x, z] of [[0.62, -0.4], [-0.5, -0.42]]) for (let i = 0; i < 3; ++i) kit.rod([x, 0.35, z], [x + Math.cos(i * 2.1) * 0.22, 0, z + Math.sin(i * 2.1) * 0.22], 0.009, chrome());
-    cymbal(-0.85, 0.92, -0.3, 0.19, 0.05); cymbal(-0.62, 1.25, 0.12, 0.23, 0.3); cymbal(0.72, 1.22, 0.08, 0.27, 0.28);
+    drum(0, 0.29, 0, 0.28, 0.42, Math.PI / 2); drum(0.22, 0.72, -0.02, 0.15, 0.2, -0.35, 0.12); drum(-0.2, 0.72, -0.02, 0.165, 0.22, -0.35, -0.12); drum(-0.62, 0.42, -0.4, 0.2, 0.36); drum(0.5, 0.6, -0.42, 0.18, 0.13);
+    for (const [x, z] of [[-0.62, -0.4], [0.5, -0.42]]) for (let i = 0; i < 3; ++i) kit.rod([x, 0.35, z], [x + Math.cos(i * 2.1) * 0.22, 0, z + Math.sin(i * 2.1) * 0.22], 0.009, chrome());
+    cymbal(0.85, 0.92, -0.3, 0.19, 0.03); cymbal(0.62, 1.2, 0.02, 0.23, -0.3); cymbal(-0.7, 1.12, -0.1, 0.27, -0.25);
     kit.tube(0.02, 0.46, chrome(), 0, 0, -0.85); kit.tube(0.18, 0.09, surface('leather'), 0, 0.46, -0.85, 0.17);
     return { w: 1.9, d: 1.6, h: 1.0 };
   },
@@ -416,15 +416,20 @@ function keys(kit, w, x, y, z, count) {
 }
 function keyboard(kit, w, x, y, z, accent) { kit.box(w, 0.055, 0.24, plain('#1c1e25', 0.5), x, y, z, 0.012); keys(kit, w - 0.06, x, y + 0.057, z + 0.045, 29); for (let i = 0; i < 8; ++i) kit.add(new THREE.CylinderGeometry(0.01, 0.012, 0.018, 12), i % 3 ? plain('#d8dbe2', 0.4) : plain(accent, 0.4), x - w / 2 + 0.08 + i * 0.055, y + 0.063, z - 0.075); }
 function padBox(kit, x, y, z, accent) { kit.box(0.27, 0.045, 0.27, plain('#d6d3cb', 0.45), x, y, z, 0.012); for (let i = 0; i < 16; ++i) kit.box(0.049, 0.01, 0.049, i === 5 || i === 10 ? glow(accent, 1.8) : plain('#34363f', 0.8), x - 0.087 + (i % 4) * 0.058, y + 0.044, z - 0.06 + Math.floor(i / 4) * 0.055, 0.004); kit.face(0.12, 0.035, pictured(meterStrip(), 1.4), x - 0.04, y + 0.0456, z - 0.108, -Math.PI / 2); }
-function guitarOnStand(kit, colour, isBass) {
+/** A guitar or a bass, standing upright with its strings to the front. Gives the length of its neck. */
+export function guitarBody(sub, colour, isBass) {
   const body = new THREE.Shape();
   body.moveTo(0, -0.2); body.bezierCurveTo(0.2, -0.22, 0.2, -0.02, 0.125, 0.03); body.bezierCurveTo(0.09, 0.08, 0.15, 0.13, 0.155, 0.23); body.bezierCurveTo(0.13, 0.25, 0.08, 0.17, 0.035, 0.17); body.lineTo(-0.035, 0.17); body.bezierCurveTo(-0.08, 0.18, -0.13, 0.27, -0.16, 0.22); body.bezierCurveTo(-0.16, 0.12, -0.09, 0.08, -0.125, 0.02); body.bezierCurveTo(-0.2, -0.04, -0.2, -0.22, 0, -0.2);
-  const sub = new Kit(), neck = isBass ? 0.78 : 0.62;
+  const neck = isBass ? 0.78 : 0.62;
   sub.add(new THREE.ExtrudeGeometry(body, { depth: 0.032, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.009, bevelSegments: 3, curveSegments: 20 }), plain(colour, 0.15, 0.05), 0, 0.42, -0.016);
   sub.box(0.05, neck, 0.02, surface('oak'), 0, 0.52, 0.026, 0.006); sub.box(0.046, neck - 0.02, 0.006, surface('walnut'), 0, 0.53, 0.037, 0); sub.box(0.075, 0.16, 0.018, surface('oak'), 0.006, 0.51 + neck, 0.02, 0.006, -0.12);
   for (let i = 0; i < (isBass ? 4 : 6); ++i) sub.add(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), chrome(), -0.04, 0.54 + neck + i * (isBass ? 0.036 : 0.024), 0.02, 0, 0, Math.PI / 2);
   for (let i = 0; i < (isBass ? 4 : 6); ++i) sub.box(0.0012, neck + 0.18, 0.0012, chrome(), (i - (isBass ? 1.5 : 2.5)) * (isBass ? 0.01 : 0.007), 0.36, 0.045, 0);
   for (const y of isBass ? [0.44] : [0.4, 0.46, 0.52]) sub.box(0.075, 0.024, 0.014, plain('#15151a', 0.4), 0, y, 0.026, 0.005); sub.box(0.08, 0.016, 0.014, chrome(), 0, 0.345, 0.027, 0.003);
+  return neck;
+}
+function guitarOnStand(kit, colour, isBass) {
+  const sub = new Kit(); guitarBody(sub, colour, isBass);
   sub.group.rotation.x = -0.16; sub.group.position.set(0, -0.02, 0.05); kit.group.add(sub.group);
   for (const x of [-0.13, 0.13]) kit.rod([x, 0, 0.15], [x * 0.3, 0.5, -0.03], 0.008, dark()); kit.rod([0, 0.62, -0.05], [0, 0, -0.17], 0.008, dark()); kit.rod([-0.1, 0.2, 0.11], [0.1, 0.2, 0.11], 0.008, dark());
 }

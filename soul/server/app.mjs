@@ -11,6 +11,7 @@ import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
 import { clean as cleanAvatar } from '../client/characters/look.js';
 import { FIRST as FIRST_EMOTE, LAST as LAST_EMOTE } from '../client/characters/emotes.js';
+import { SOUNDS } from '../client/sound/instruments.js';
 import { createGames, GAMES_SPACES } from './games/index.mjs';
 import { createSports, SPORTS_SPACES } from './sports/index.mjs';
 
@@ -29,6 +30,7 @@ const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
   { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
+const LAST_PLAYING = 14;     // poses 11 to 14 are people at an instrument
 const COLUMNS = ['ideas', 'doing', 'review', 'done'];
 
 // What a shared file may be, and how its first bytes must look where the kind has a signature.
@@ -125,7 +127,7 @@ export async function createSoul(options = {}) {
   const tellRoom = (studioId, message, except) => { for (const p of rooms.get(studioId)?.here.values() ?? []) if (p.user.id !== except) send(p.connection, message); };
   /** Tells everyone in a studio that something was changed, so their screens can fetch it. */
   const changed = (studioId, what, more = {}) => tellRoom(studioId, { t: 'changed', what, ...more });
-  const presence = p => ({ ...card(p.user), member: p.role, status: p.status, x: p.x, y: p.y, z: p.z, a: p.a, pose: p.pose, zone: p.zone, media: p.media });
+  const presence = p => ({ band: p.band, ...card(p.user), member: p.role, status: p.status, x: p.x, y: p.y, z: p.z, a: p.a, pose: p.pose, zone: p.zone, media: p.media });
   const friendsOf = userId => store.all('SELECT CASE a WHEN ? THEN b ELSE a END AS other FROM friends WHERE accepted = 1 AND (a = ? OR b = ?)', userId, userId, userId).map(r => r.other);
   const whereabouts = userId => {
     const connection = [...online.get(userId) ?? []].find(c => c.room) ?? [...online.get(userId) ?? []][0];
@@ -169,7 +171,7 @@ export async function createSoul(options = {}) {
     leave(connection, true, connection.room === s.id); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
-    const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, moved: false };
+    const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, band: null, moved: false };
     tellRoom(s.id, { t: 'joined', person: presence(p) });
     room.here.set(user.id, p);
     tellThem();
@@ -196,7 +198,18 @@ export async function createSoul(options = {}) {
     leave(c) { leave(c); },
     move(c, m, p) {
       p.x = number(m.x, -40, 40); p.y = number(m.y, 0, 6); p.z = number(m.z, -40, 40); p.a = number(m.a, -7, 7);
-      p.pose = Math.round(number(m.pose, 0, LAST_EMOTE)); if (p.pose > 10 && p.pose < FIRST_EMOTE) p.pose = 0; p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+      p.pose = Math.round(number(m.pose, 0, LAST_EMOTE)); if (p.pose > LAST_PLAYING && p.pose < FIRST_EMOTE) p.pose = 0; p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+    },
+    /** Picking up an instrument, changing its sound, or putting it down. */
+    band(c, m, p) {
+      const sounds = Object.hasOwn(SOUNDS, m.kind) ? SOUNDS[m.kind] : null, band = sounds && { kind: m.kind, sound: sounds.some(([one]) => one === m.sound) ? m.sound : sounds[0][0] };
+      if (JSON.stringify(band) === JSON.stringify(p.band)) return; p.band = band; tellRoom(c.room, { t: 'person', person: presence(p) });
+    },
+    /** What they're playing, a few hundredths of a second at a time. Everybody's own computer makes the sound. */
+    notes(c, m, p) {
+      if (!p.band || !Array.isArray(m.e) || !m.e.length || m.e.length > 64) return;
+      const e = m.e.filter(Array.isArray).map(([at, note, vel, string]) => { const one = [Math.round(number(at, 0, 1e12)), Math.round(number(note, 0, 130)), Math.round(number(vel, 0, 127))]; if (Number.isInteger(string) && string >= 0 && string < 8) one.push(string); return one; });
+      for (const other of rooms.get(c.room).here.values()) if (other !== p && !isBlocked(c.user.id, other.user.id)) send(other.connection, { t: 'notes', id: c.user.id, e });
     },
     status(c, m, p) { p.status = STATUSES.includes(m.status) ? m.status : STATUSES[0]; tellRoom(c.room, { t: 'person', person: presence(p) }); tellFriends(c.user.id); },
     chat(c, m, p) {
