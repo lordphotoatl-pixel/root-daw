@@ -11,7 +11,7 @@ export const PLAYABLE = {
   guitar: { words: 'Play the guitar', at: [0, 0.72, 0, 0, 13] }, bass: { words: 'Play the bass', at: [0, 0.72, 0, 0, 13] }, drums: { words: 'Play the drums', at: [0, -0.84, 0, 0.1, 14] },
   turntable: { words: 'Step up to the decks', at: [0, -0.5, 0, 0, 15] } };
 export const PLAYPOSE = { 11: 'synth', 12: 'piano', 13: 'guitar', 14: 'drums', 15: 'dj', 16: 'pinball' };
-const STANDS = { pinball: [0, 0.86, PI, 0, 16] };
+const STANDS = { desk: [0, 0.98, PI, 0.08, 5], pinball: [0, 0.86, PI, 0, 16] };
 /** Where somebody goes to play this item. */
 export function spotFor(item) { let [x, z, a, y, pose] = STANDS[item.k] ?? PLAYABLE[item.k].at; if (item.flip) { z = -z; a += PI; } y += item.y ?? 0; const c = cos(item.r), s = sin(item.r); return { x: item.x + x * c + z * s, z: item.z - x * s + z * c, a: item.r + a, y, pose }; }
 

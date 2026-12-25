@@ -168,6 +168,8 @@ export class Instrument {
   start(v) { this.voices.push(v); if (this.voices.length > MOST) this.voices.splice(this.voices.findIndex(o => !o.held) >= 0 ? this.voices.findIndex(o => !o.held) : 0, 1); }
   /** For later: a list of [frame, note, vel, string]. */
   later(list) { for (const e of list) { let i = this.waiting.length; while (i && this.waiting[i - 1][0] > e[0]) --i; this.waiting.splice(i, 0, e); } if (this.waiting.length > 4000) this.waiting.splice(0, 1000); }
+  /** Nothing that was still to come, and nothing left ringing on. */
+  clear() { this.waiting = []; this.note(HUSH, 0); }
   /** Fills L and R, starting at this frame. */
   render(L, R, frame, n = L.length) {
     let at = 0; while (at < n) {
@@ -185,10 +187,14 @@ export class Instrument {
 export function bounce(kind, sound, events, seconds, rate = 48000) { const i = new Instrument(rate, kind, sound), n = Math.ceil(seconds * rate), L = new Float32Array(n), R = new Float32Array(n); i.later(events.map(([t, ...e]) => [Math.round(t * rate), ...e])); for (let at = 0; at < n; at += 128) i.render(L.subarray(at, Math.min(n, at + 128)), R.subarray(at, Math.min(n, at + 128)), at); return [L, R]; }
 
 /** What was played as a MIDI file, which any DAW opens. events: [seconds, note, vel]. */
-export function midiFile(events, { bpm = 120, name = 'Soul', drums = false } = {}) {
-  const per = 480, out = [], ch = drums ? 9 : 0, push = v => { const b = [v & 127]; while (v >>= 7) b.unshift((v & 127) | 128); out.push(...b); }, text = [...new TextEncoder().encode(name)].slice(0, 120), us = Math.round(6e7 / bpm); let was = 0;
-  out.push(0, 0xff, 3, text.length, ...text, 0, 0xff, 0x51, 3, us >> 16 & 255, us >> 8 & 255, us & 255);
-  const all = []; for (const [t, note, vel] of events) { const at = Math.max(0, Math.round(t * bpm / 60 * per)); if (note < 128) { all.push([at, vel ? 0x90 | ch : 0x80 | ch, note, vel]); if (drums && vel) all.push([at + 60, 0x80 | ch, note, 0]); } else if (note === PEDAL) all.push([at, 0xb0 | ch, 64, vel ? 127 : 0]); else if (note === BEND) { const b = Math.min(16383, Math.round(vel * 128)); all.push([at, 0xe0 | ch, b & 127, b >> 7]); } }
-  all.sort((a, b) => a[0] - b[0]); for (const [at, ...e] of all) { push(at - was); was = at; out.push(...e); } out.push(0, 0xff, 0x2f, 0);
-  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, per >> 8, per & 255, 0x4d, 0x54, 0x72, 0x6b, out.length >>> 24 & 255, out.length >> 16 & 255, out.length >> 8 & 255, out.length & 255]; return Uint8Array.from([...head, ...out]);
+export function midiFile(events, { bpm = 120, name = 'Soul', drums = false } = {}) { return file([track(events, { bpm, name, drums, first: true })]); }
+/** Several parts in one file, each on a track of its own. */
+export function midiSong(parts, { bpm = 120, name = 'Soul' } = {}) { return file(parts.map((p, i) => track(p.events, { bpm, name: i ? p.name : `${name}: ${p.name}`, drums: p.drums, first: !i, ch: p.drums ? 9 : i < 9 ? i : i + 1 }))); }
+const PER = 480;
+function file(tracks) { return Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, tracks.length > 1 ? 1 : 0, 0, tracks.length, PER >> 8, PER & 255, ...tracks.flatMap(out => [0x4d, 0x54, 0x72, 0x6b, out.length >>> 24 & 255, out.length >> 16 & 255, out.length >> 8 & 255, out.length & 255, ...out])]); }
+function track(events, { bpm, name, drums, first, ch = drums ? 9 : 0 }) {
+  const out = [], push = v => { const b = [v & 127]; while (v >>= 7) b.unshift((v & 127) | 128); out.push(...b); }, text = [...new TextEncoder().encode(name)].slice(0, 120), us = Math.round(6e7 / bpm); let was = 0;
+  out.push(0, 0xff, 3, text.length, ...text); if (first) out.push(0, 0xff, 0x51, 3, us >> 16 & 255, us >> 8 & 255, us & 255);
+  const all = []; for (const [t, note, vel] of events) { const at = Math.max(0, Math.round(t * bpm / 60 * PER)); if (note < 128) { all.push([at, vel ? 0x90 | ch : 0x80 | ch, note, vel]); if (drums && vel) all.push([at + 60, 0x80 | ch, note, 0]); } else if (note === PEDAL) all.push([at, 0xb0 | ch, 64, vel ? 127 : 0]); else if (note === BEND) { const b = Math.min(16383, Math.round(vel * 128)); all.push([at, 0xe0 | ch, b & 127, b >> 7]); } }
+  all.sort((a, b) => a[0] - b[0]); for (const [at, ...e] of all) { push(at - was); was = at; out.push(...e); } out.push(0, 0xff, 0x2f, 0); return out;
 }

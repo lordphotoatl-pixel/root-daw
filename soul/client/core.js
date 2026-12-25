@@ -11,6 +11,8 @@ import { SongClock } from './sound/take.js';
 import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
 import { BoothSound, FRESH } from './sound/booth.js';
+import { JamSound } from './sound/jam.js';
+import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8;
 const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
@@ -20,9 +22,9 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, props: { off: [], tv: {} } };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, offset: 0, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
-    this.mixer = new Mixer(worklet);
+    this.mixer = new Mixer(worklet); this.jam = new JamSound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
       changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); } });
@@ -83,7 +85,7 @@ export class Core {
   // What the server says -----------------------------------------------------------------------------------------
   heard = {
     welcome(m) {
-      this.retry = 0; this.offset = m.now - Date.now(); this.set({ online: true });
+      this.retry = 0; this.offset = m.now - Date.now(); this.set({ online: true, offset: this.offset });
       const back = this.wants ?? this.state.room?.studio.id;
       if (back) this.say({ t: 'enter', studio: back });
       this.sendKept();
@@ -100,6 +102,7 @@ export class Core {
       this.tellMedia(); this.chooseLines(); this.tellApp();
       if (same && this.drink) this.say({ t: 'prop', do: 'hold', what: this.drink });
       if (same && this.onDecks) this.say({ t: 'booth', do: 'take' });
+      if (same && this.jam.key) this.say({ t: 'jam', do: 'sit', key: this.jam.key });
       if (same && this.lastMove) this.say({ t: 'move', ...this.lastMove });
       if (m.studio.role !== 'visitor') await this.loadDesk();
       this.emit('entered', { id: m.studio.id, same });
@@ -148,7 +151,10 @@ export class Core {
       return this.set({ games });
     },
     props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
-    booth(m) { this.booth.heard(m); }, pin(m) { this.emit('pin', m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
+    booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); },
+    /** Something happened to a beat on the shelf. */
+    beats({ what, by, name }) { if (what !== 'shelf') this.tell(what === 'on' ? `${by.name} went on with your beat: ${name}` : what === 'for' ? `${by.name} left you a beat: ${name}. It’s on the shelf in the Beat Room` : `${by.name} picked up your beat ${name}`); if (this.state.beats) this.can.beats.call(this).catch(() => {}); },
+     pin(m) { this.emit('pin', m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
     error(m) { if (m.of === 'enter') { this.wants = null; if (!this.state.room) this.emit('entered', null); } this.tell(m.error, 'bad'); },
   };
   withPeople(change) { if (this.state.room) { this.set({ room: { ...this.state.room, people: change(this.state.room.people) } }); this.tellApp(); } }
@@ -163,7 +169,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.set({ games: null, booth: FRESH, props: { off: [], tv: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.set({ games: null, beats: null, booth: FRESH, props: { off: [], tv: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -203,6 +209,7 @@ export class Core {
     if (this.state.me) levels[this.state.me.id] = { voice: this.ownVoice(), music: Math.max(this.state.music.kind ? this.sender.level : 0, (levels[this.state.me.id]?.band ?? 0) * 0.5), band: levels[this.state.me.id]?.band ?? 0 };
     if (this.state.band?.recording) { const seconds = Math.floor(this.bandRecorder.seconds); if (seconds !== this.state.band.seconds) this.setBand({ seconds }); }
     this.booth.tick(); if (this.booth.parts) { const loud = Math.max(...this.booth.look().map(l => l[2])); if (loud > 0.001) levels.booth = { voice: 0, music: loud, band: 0 }; }
+    if (this.state.jam?.playing) { const parts = this.jam.main.levels(), loud = Math.max(0, ...Object.values(parts)); if (loud > 0.001) levels.jam = { voice: 0, music: loud, band: 0, parts }; }
     this.emit('levels', levels);
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
@@ -421,6 +428,21 @@ export class Core {
       else if (what === 'match') { if (!b.match(n)) this.tell('These two are too far apart to match'); } else if (what === 'scratch') b.scratch(n, m.on); else if (what === 'hold') return void b.hold(n); else if (what === 'drag') b.drag(n, m.pos); else if (what === 'let') b.letGo(n, true);
     },
     pin(m) { this.say({ t: 'pin', ...m }); },
+    /** Everything at a desk in the Beat Room. */
+    jam(m) { return this.jam.do(m); },
+    /** The beats that were kept and the ones on the shelf: { save, take, back, drop } does something with one first. */
+    async beats({ save, take, back, drop, hear, close } = {}) {
+      if (close) { this.jam.hear(null); this.set({ beats: null }); return; } if (hear !== undefined) { const b = [...this.state.beats?.mine ?? [], ...this.state.beats?.shelf ?? []].find(o => o.id === hear); await this.jam.hear(b?.body, b && this.state.hearing !== b.id ? b.id : null); return; }
+      if (save) await this.api.post('/music/beats', { room: this.state.room.studio.id, ...save }); if (take) await this.api.post(`/music/beats/${take}/take`); if (back) await this.api.post(`/music/beats/${back}/back`); if (drop) await this.api.call('DELETE', `/music/beats/${drop}`, {});
+      this.set({ beats: await this.api.get('/music/beats') });
+    },
+    /** What's on the desks as files in your own studio: the sound, and MIDI with a track for every part. */
+    async beatFiles({ name }) {
+      const beat = cleanBeat(this.state.jam), { me } = this.state, studio = this.state.studios.find(s => s.role === 'owner')?.id; if (!beat) throw new Error('There’s nothing in it yet.'); if (!studio) throw new Error('Make an account and your own studio keeps the files.');
+      const title = (name || this.state.jam.name || 'Untitled beat').replace(/[\\/:*?"<>|]/g, ' ').trim(), { wav, midi, seconds } = await this.jam.file(beat, title, me.name);
+      for (const [ext, file] of [['wav', wav], ['mid', midi]]) { const one = { id: crypto.randomUUID(), user: me.id, studio, name: `${title}.${ext}`, meta: { bpm: beat.bpm, seconds, who: me.name }, file }; this.setTake(one, { state: 'waiting' }); await keep(one).catch(() => this.tell('This computer couldn’t keep a copy of that.', 'bad')); }
+      this.tell('In your own studio’s files, as sound and as MIDI'); this.sendKept();
+    },
     async crate({ copy, drop, close } = {}) { if (close) { this.set({ crate: null }); return; } if (copy) await this.api.post('/music/copy', copy); if (drop) await this.api.call('DELETE', `/music/tracks/${drop}`, {}); this.set({ crate: await this.api.get('/music/crate') }); },
     bandSet({ bpm, click }) { this.setBand({ ...(bpm && { bpm: Math.max(40, Math.min(220, Math.round(bpm))) }), ...(click !== undefined && { click }) }); if (bpm || click !== undefined) this.ticking(); },
     /** Records what you play, without the room and without the click, as sound and as MIDI. */
@@ -548,6 +570,7 @@ export class RemoteCore {
   on(name, run) { (this.listeners[name] ??= new Set()).add(run); return () => this.listeners[name].delete(run); }
   emit(name, value) { for (const run of this.listeners[name] ?? []) run(value); }
   tell(text, kind = 'note') { this.emit('toast', { text, kind }); }
+  get offset() { return this.state?.offset ?? 0; }
   person(id) { return this.state?.room?.people.find(p => p.id === id); }
   do(name, args = {}) { return new Promise((done, fail) => { const id = this.next++; this.waiting.set(id, { done, fail }); this.bridge.say({ t: 'relay', m: { do: name, args, id } }); if (name === 'move') { this.waiting.delete(id); done(); } }); }
   screenTrack() { return null; }

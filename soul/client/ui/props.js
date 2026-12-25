@@ -20,7 +20,6 @@ const THINGS = {
   whiteboard: { words: app => !public_(app) && app.rank >= 1 && 'Write on the board', run: app => app.go('board') },
   officedesk: { words: app => !public_(app) && app.rank >= 1 && 'Open the projects', run: app => app.go('projects') },
 };
-THINGS.desk = THINGS.console;
 
 export class Props {
   constructor(app) { this.app = app; this.open = null; }
@@ -30,7 +29,7 @@ export class Props {
   close() { if (this.open) { this.open = null; this.app.change(); } }
   /** Walking off puts the card away. */
   near(q) { if (this.open && q?.key !== this.open.key) this.open = null; }
-  card() { const { app, open } = this; return open && !app.ui.playing && !app.ui.dj && !app.ui.pin && !app.ui.editing && !app.ui.games && !app.sport.busy && h('div', { class: 'remote p-prop long', key: 'prop' }, h('div', { class: 'inside' }, THINGS[open.thing].card(app, open)), h('button', { class: 'open', title: 'Close', 'aria-label': 'Close', onClick: () => this.close() }, icon('close', 15))); }
+  card() { const { app, open } = this; return open && !app.ui.playing && !app.ui.dj && !app.ui.pin && !app.ui.jam && !app.ui.editing && !app.ui.games && !app.sport.busy && h('div', { class: 'remote p-prop long', key: 'prop' }, h('div', { class: 'inside' }, THINGS[open.thing].card(app, open)), h('button', { class: 'open', title: 'Close', 'aria-label': 'Close', onClick: () => this.close() }, icon('close', 15))); }
 }
 /** Other rooms' things are added where they're made. */
 export const thing = (name, what) => { THINGS[name] = { ...THINGS[name], ...what }; };

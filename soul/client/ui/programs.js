@@ -19,7 +19,7 @@ export class Programs {
   constructor(app) { this.app = app; this.levels = null; this.held = new Map(); this.told = new Map(); }
   get all() { return this.app.state?.programs; }
   /** The panels to show now. */
-  get here() { const { app, all } = this; return all?.open && app.room && !app.ui.editing && !app.ui.games && !app.sport.busy && !app.ui.dj && !app.ui.pin ? (PLACES[app.ui.place] ?? []).filter(n => all.state?.open?.[n] && !app.ui.away?.[n]) : []; }
+  get here() { const { app, all } = this; return all?.open && app.room && !app.ui.editing && !app.ui.games && !app.sport.busy && !app.ui.dj && !app.ui.pin && !app.ui.jam ? (PLACES[app.ui.place] ?? []).filter(n => all.state?.open?.[n] && !app.ui.away?.[n]) : []; }
   heard(m) {
     if (m.levels) { this.levels = m.levels; return this.meters(); }
     if (m.error) return this.app.toast(m.error, 'bad');

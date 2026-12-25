@@ -8,7 +8,7 @@ export function createJams({ store, route, limit, refuse, tell, nameOf, isBlocke
     CREATE INDEX IF NOT EXISTS beatsByPerson ON beats (by, place); CREATE INDEX IF NOT EXISTS beatsByPlace ON beats (place, at);`);
   const jams = new Map(), everyone = (room, m, except) => { for (const user of peopleIn(room)) if (user !== except) tell(user, m); };
   const of = room => { let j = jams.get(room); if (!j) jams.set(room, j = { ...structuredClone(FRESH_BEAT), playing: false, epoch: 0, seats: new Map(), makers: new Set(), from: null, used: Date.now() }); return j; };
-  const person = user => user && { id: user, name: nameOf(user) }, part = p => ({ ...p, by: person(p.by) });
+  const person = user => user && { id: user, name: nameOf(user) }, part = p => ({ ...p, by: person(p.by), maker: person(p.maker) });
   const whole = j => ({ t: 'jam', what: 'all', name: j.name, bpm: j.bpm, swing: j.swing, key: j.key, mode: j.mode, playing: j.playing, epoch: j.epoch, parts: j.parts.map(part), seats: [...j.seats].map(([user, key]) => ({ key, ...person(user) })), credits: [...j.makers].map(person) });
   const show = (room, j) => everyone(room, whole(j));
   const seated = (j, user) => { if (!j.seats.has(user)) refuse(403, 'Sit down at a desk first.'); j.used = Date.now(); };
@@ -17,8 +17,9 @@ export function createJams({ store, route, limit, refuse, tell, nameOf, isBlocke
   const fill = (j, beat, credits, user) => { Object.assign(j, cleanSet(beat)); j.parts = beat.parts.map(p => ({ ...p, id: id(6), by: user, maker: p.maker ?? user })); j.makers = new Set(credits); };
 
   const can = {
-    sit(c, m, j) { if (!SEATS.test(m.key)) refuse(400, 'That didn’t make sense.'); const other = [...j.seats].find(([user, key]) => key === m.key && user !== c.user.id); if (other) refuse(409, `${nameOf(other[0])} is at that desk.`); j.seats.set(c.user.id, m.key); j.used = Date.now(); show(c.room, j); },
-    up(c, m, j) { if (j.seats.delete(c.user.id)) show(c.room, j); },
+    sit(c, m, j) { if (!SEATS.test(m.key)) refuse(400, 'That didn’t make sense.'); const other = [...j.seats].find(([user, key]) => key === m.key && user !== c.user.id); if (other) refuse(409, `${nameOf(other[0])} is at that desk.`); j.seats.set(c.user.id, m.key); for (const p of j.parts) if (!p.by && p.maker === c.user.id) p.by = c.user.id; j.used = Date.now(); show(c.room, j); },
+    /** What you made waits for you, but somebody else may take it over. */
+    up(c, m, j) { if (!j.seats.delete(c.user.id)) return; for (const p of j.parts) if (p.by === c.user.id) p.by = null; show(c.room, j); },
     play(c, m, j) { seated(j, c.user.id); const on = m.on === true; if (on === j.playing) return; j.playing = on; j.epoch = on ? Date.now() + START : 0; show(c.room, j); },
     /** Tempo, key and swing are everybody's. The music goes on from where it is. */
     set(c, m, j) { seated(j, c.user.id); const now = Date.now(), step = stepAt(j, now), next = cleanSet(m, j); if (typeof m.name === 'string') j.name = text(m.name, 60); Object.assign(j, next); if (j.playing && now > j.epoch) j.epoch = now - step * 15000 / j.bpm; everyone(c.room, { t: 'jam', what: 'set', name: j.name, ...next, epoch: j.epoch }); },
@@ -58,7 +59,7 @@ export function createJams({ store, route, limit, refuse, tell, nameOf, isBlocke
   route('POST', '/music/beats', ({ user, body }) => {
     account(user); limit('beats ' + user.id, 20, 0.1); const { j, beat, credits } = taken(user, body), shelf = body.place === 'shelf', forWho = shelf && body.forWho ? String(body.forWho) : null; if (forWho && !areFriends(user.id, forWho)) refuse(404, 'You can hand a beat to a friend, or leave it for anyone.');
     if (store.get('SELECT COUNT(*) AS n FROM beats WHERE by = ? AND place = ?', user.id, shelf ? 'shelf' : 'mine').n >= (shelf ? 20 : MOST_BEATS)) refuse(409, shelf ? 'You have 20 beats on the shelf. Take one back first.' : `You can keep ${MOST_BEATS} beats. Take one out first.`);
-    const from = shelf && j.from ? store.get('SELECT * FROM beats WHERE id = ? AND holder = ?', j.from, user.id) : null, b = keep(user, shelf ? 'shelf' : 'mine', body.name || j.name, body.note, forWho, beat, credits, from ? from.passed + 1 : 0); if (typeof body.name === 'string' && body.name) j.name = b.name;
+    const from = shelf && j.from ? store.get('SELECT * FROM beats WHERE id = ? AND holder = ?', j.from, user.id) : null, b = keep(user, shelf ? 'shelf' : 'mine', body.name || j.name, body.note, forWho, beat, credits, from ? from.passed + 1 : 0); if (typeof body.name === 'string' && body.name && j.name !== b.name) { j.name = b.name; show(String(body.room), j); }
     // What was picked up has been handed on, so the old one leaves the shelf and its maker hears of it.
     if (from) { store.run('DELETE FROM beats WHERE id = ?', from.id); j.from = null; for (const who of new Set([from.by, ...JSON.parse(from.credits)])) if (who !== user.id) { tell(who, { t: 'beats', what: 'on', by: person(user.id), name: b.name }); } did(user.id, 'handed'); did(from.by, 'handoffs'); } else if (shelf) did(user.id, 'shelved');
     if (forWho) tell(forWho, { t: 'beats', what: 'for', by: person(user.id), name: b.name }); if (!shelf) { did(user.id, 'beats'); if (credits.length > 1) for (const who of credits) if (j.seats.has(who)) did(who, 'jams', `${b.id}`); } everyone(String(body.room), { t: 'beats', what: 'shelf' }); return out(b, user.id);
