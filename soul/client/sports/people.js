@@ -1,6 +1,7 @@
 // Soul's characters at play: the angles worked out in moves.js, put on the skeleton from client/characters, and the shirts they wear.
 import * as THREE from 'three';
 import { Character, addMove, load, lookFor } from '../characters/character.js';
+import { forSport } from '../characters/look.js';
 export { load, lookFor };
 
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), SIDE = { L: 1, R: -1 };
@@ -27,7 +28,7 @@ function nameTag(name) {
 }
 
 /** A look in a team's colours. */
-export const kitted = (look, kit) => ({ ...look, wear: 5, bottom: 4, shoe: 1, top: kit.main, legs: kit.main, extra: kit.trim, cans: 0, chain: 0 });
+export const kitted = (look, kit) => ({ ...forSport(look), wear: 5, bottom: 4, shoe: 1, top: kit.main, legs: kit.main, extra: kit.trim });
 /** Prints a shirt on somebody: a sheet laid over their own chest and back, that bends with them. `draw(g, back)` fills a 256 square. */
 export async function printShirt(c, draw) {
   await load(); if (c.gone) return;

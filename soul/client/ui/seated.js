@@ -29,13 +29,16 @@ export function seatedPanel(app, table, flat) {
     h('div', { class: 'space', key: 'space' }, getting ? h('div', { class: 'getready', key: 'ready' }, list) : inside(flat, has('summary')).map(x => ({ ...x, props: { ...x.props, class: 'summary board' } }))),
     !getting && h('div', { class: 'bottomline', key: 'bottom' }, keep, h('div', { class: 'unseen', key: 'mine', 'aria-label': 'Your cards' }, at('mine')), at('moves')));
 }
-seatedPanel.buttons = app => { const quiet = localStorage.getItem(QUIET) === 'yes', top = app.tabletop; return h('span', { class: 'row', key: 'views' }, h('button', { class: 'button small', key: 'over', title: 'C', onClick: () => { top?.key({ code: 'KeyC' }); } }, top?.over ? 'Your own eyes' : 'See the table'), h('button', { class: 'button small', key: 'straight', title: 'Drag to look around, scroll to look closer', onClick: () => top?.straight() }, 'Look ahead'), h('button', { class: `quiet ${quiet ? '' : 'on'}`, key: 'sound', title: quiet ? 'Table sounds are off' : 'Table sounds are on', 'aria-label': 'Table sounds', 'aria-pressed': !quiet, onClick: () => { localStorage.setItem(QUIET, localStorage.getItem(QUIET) === 'yes' ? 'no' : 'yes'); app.change(); } }, icon(quiet ? 'micoff' : 'sound'))); };
+/** Game sounds, on or off: one choice for every game. */
+export const quietGames = app => !!app.state.record?.on || localStorage.getItem(QUIET) === 'yes';
+export function soundButton(app) { const quiet = localStorage.getItem(QUIET) === 'yes'; return h('button', { class: `quiet ${quiet ? '' : 'on'}`, key: 'sound', title: quiet ? 'Table sounds are off' : 'Table sounds are on', 'aria-label': 'Table sounds', 'aria-pressed': !quiet, onClick: () => { localStorage.setItem(QUIET, localStorage.getItem(QUIET) === 'yes' ? 'no' : 'yes'); app.change(); } }, icon(quiet ? 'micoff' : 'sound')); }
+seatedPanel.buttons = app => { const top = app.tabletop; return h('span', { class: 'row', key: 'views' }, h('button', { class: 'button small', key: 'over', title: 'C', onClick: () => { top?.key({ code: 'KeyC' }); } }, top?.over ? 'Your own eyes' : 'See the table'), h('button', { class: 'button small', key: 'straight', title: 'Drag to look around, scroll to look closer', onClick: () => top?.straight() }, 'Look ahead'), soundButton(app)); };
 
 /** What the table asks the page. */
 export const touchOf = app => { const of = tap => { const [what, ...rest] = (tap ?? '').split(':'); return [app.ui.touch?.[what], rest.join(':')]; };
   return { may(tap) { const [t, x] = of(tap); return !!t?.go && !!t.ok(x); }, tap(tap) { const [t, x] = of(tap); t.go(x); }, voice: id => app.levels?.[id]?.voice ?? 0, covers: () => (app.root.querySelector('.bottomline .moves')?.offsetHeight ?? 0) / (app.world?.canvas.clientHeight || 1), plates: () => app.root.querySelectorAll('.plates [data-seat]'), changed: () => app.change(),
     // Nothing of the table ends up in a recording.
-    quiet: () => !!app.state.record?.on || localStorage.getItem(QUIET) === 'yes' }; };
+    quiet: () => quietGames(app) }; };
 export function hearTable(app) {
   const top = app.tabletop, table = app.state.games?.table; if (!app.world) return;
   // While music passes through this page, the table is drawn less often, and always at the same size: on a computer without a graphics card, changing the size holds the page up for a third of a second.

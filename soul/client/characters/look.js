@@ -95,3 +95,6 @@ export function anyone(random = Math.random, keep = {}) {
   look.glasses = some([0, 0, 0, 0, 3, 2]); look.dye = some([0, 0, 0, 1, 2]); if (look.over === 8) look.overPattern = 1; if (look.bottom === 9) look.legPattern = some([0, 1, 1]);
   return { ...look, ...keep };
 }
+
+/** What comes off for sport, whatever somebody has on: coats, bags, chains and hats with a brim. Hair, durags, headbands, glasses and piercings stay. */
+export const forSport = look => ({ ...look, over: 0, carried: 0, chain: 0, chains: 0, cans: 0, tuck: 0, pattern: 0, overPattern: 0, legPattern: 0, hat: [1, 2, 3, 4, 6].includes(look.hat) ? 0 : look.hat });

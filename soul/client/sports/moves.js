@@ -2,6 +2,7 @@
 // A pose is a handful of numbers. r and l are the right and left arm, p and q the right and left leg: x forward, o outward, e and k the bend.
 import * as THREE from 'three';
 import { plain, surface } from '../world/textures.js';
+import { forSport } from '../characters/look.js';
 import { gone, handAt, hipsOf, lookFor, player, printShirt } from './people.js';
 
 const REST = { hy: 0, hx: 0, hr: 0, hz: 0, tx: 0.03, ty: 0, tz: 0, nx: 0, ny: 0, rx: 0, ry: 0, ro: 0.1, re: 0.22, lx: 0, ly: 0, lo: 0.1, le: 0.22, px: 0, po: 0.05, pk: 0, qx: 0, qo: 0.05, qk: 0, ft: 1, by: 0, bz: 0, bx: 0, turn: 0, grip: 0.25 }, KEYS = Object.keys(REST);
@@ -151,7 +152,7 @@ const V = () => new THREE.Vector3(), grips = [V(), V()];
 /** Someone working out, moved by their own timing if it's known and by an even pace if they're somebody else. */
 export function work(avatar, dt, distance = 0) {
   const station = ATPOSE[avatar.pose]; if (!station) return;
-  if (!avatar.double) { avatar.double = player({ ...lookFor(avatar.look, ''), cans: 0 }); avatar.group.add(avatar.double.group); avatar.body.visible = false; }
+  if (!avatar.double) { avatar.double = player(forSport(lookFor(avatar.look, ''))); avatar.group.add(avatar.double.group); avatar.body.visible = false; }
   avatar.clock = (avatar.clock ?? 0) + dt;
   const c = avatar.double, t = avatar.clock, own = avatar.drive, down = own ? own.down : (1 - cos(t * 3.1)) / 2, phase = own ? own.phase : t * (station === 'bike' ? 8 : 9.5), pose = training(station, { down, phase, tired: own?.tired ?? 0.3, clock: t }), hips = hipsOf(c);
   // Machines are one size and people aren't: hips go to the saddle, and shoulders to the head of the bench.

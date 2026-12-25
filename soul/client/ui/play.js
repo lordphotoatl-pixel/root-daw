@@ -1,6 +1,7 @@
 // Draws the games that move, from the positions the server sends, 30 times a second at most, so the sound beside it isn't disturbed.
 // Plain 2D drawing, except football where there's a graphics card for it.
 import { Pitch } from '../world/pitch.js';
+import { quietGames } from './seated.js';
 
 const DELAY = 90;       // draws a little in the past, so there's always a next position to move towards
 const mix = (a, b, t) => a + (b - a) * t;
@@ -12,7 +13,7 @@ class LiveView {
     const on = (target, name, run) => target.addEventListener(name, run, { signal: this.off.signal });
     this.stop = app.core.on('frame', m => { if (m.id === this.table?.id) { this.frames.push({ at: performance.now(), f: m.f }); if (this.frames.length > 6) this.frames.shift(); } });
     on(window, 'keydown', e => { if (!app.ui.games || app.ui.sheet || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { this.keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); this.steer(); } else if (!e.repeat) this.press(e.code); });
-    on(window, 'keyup', e => { this.keys.delete(e.code); this.steer(); });
+    on(window, 'keyup', e => { this.keys.delete(e.code); this.release(e.code); this.steer(); });
     on(window, 'blur', () => { this.keys.clear(); this.finger = null; this.steer(); });
     const point = e => { const box = canvas.getBoundingClientRect(); this.finger = [e.clientX - box.left, e.clientY - box.top]; this.steer(); };
     on(canvas, 'pointerdown', e => { canvas.setPointerCapture(e.pointerId); point(e); }); on(canvas, 'pointermove', e => { if (this.finger) point(e); });
@@ -23,6 +24,7 @@ class LiveView {
   get table() { const t = this.app.state.games?.table; return t?.id === this.of ? t : undefined; }
   has(...names) { return names.some(n => this.keys.has(n)); }
   press() {}
+  release() {}
   /** Says where to go, but only when that changed. */
   go(more) { const now = JSON.stringify(more), t = performance.now(); if (now === this.told) return; clearTimeout(this.later); if (t - (this.sent ?? 0) < 60) { this.later = setTimeout(() => this.steer(), 60); return; } this.told = now; this.sent = t; if (this.table?.seated) this.app.play('act', { move: 'go', ...more }); }
   now() {
@@ -36,7 +38,7 @@ class LiveView {
     if (!this.canvas.isConnected) return this.end();
     requestAnimationFrame(this.draw);
     if (document.hidden || !this.table || t - (this.drawn ?? 0) < 30) return undefined;
-    this.drawn = t;
+    this.drawn = t; if (this.charge) { this.meter(); if (!this.mine && t - this.charge > 250) { this.charge = null; this.meter(); } }
     // Between points the table says where everything is, and older positions don't count.
     if (!['on', 'ready'].includes(this.table.view.phase)) this.frames = [];
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight, s = Math.min(devicePixelRatio, 2);
@@ -51,10 +53,22 @@ class LiveView {
 }
 
 export class PitchView extends LiveView {
-  press(code) { if (code === 'KeyJ') this.app.play('act', { move: 'shoot' }); if (code === 'KeyK') this.app.play('act', { move: 'pass' }); }
+  /** With the ball: J is held for how hard, K passes, L lofts it, I turns past somebody. Without it J slides in or heads it, and K tackles. */
+  press(code) { const what = { KeyJ: 'shoot', KeyK: 'pass', KeyL: 'lob', KeyI: 'skill' }[code]; if (what) this.does(what); }
+  release(code) { if (code === 'KeyJ') this.letFly(); }
+  get mine() { const v = this.table?.view, f = this.frames.at(-1)?.f ?? v?.frame; return !!v && v.you >= 0 && f?.b[2] === v.you; }
+  /** Whether the ball's in the air nearby, to be met with the head. */
+  get above() { const v = this.table?.view, f = this.frames.at(-1)?.f; const m = f?.m[v?.you]; return !!m && f.b[2] < 0 && (f.b[3] ?? 0) > 0.7 && Math.hypot(f.b[0] - m[0], f.b[1] - m[1]) < 4; }
+  does(what) {
+    if (what === 'shoot') { if (this.mine) { this.charge = performance.now(); this.meter(); return; } what = this.above ? 'shoot' : 'slide'; }
+    this.app.play('act', { move: what });
+  }
+  letFly() { if (!this.charge) return; const power = Math.min(1, (performance.now() - this.charge) / 850); this.charge = null; this.meter(); this.app.play('act', { move: 'shoot', power: Math.round(power * 100) / 100 }); }
+  meter() { const box = this.canvas.parentElement; if (!box) return; let bar = box.querySelector('.charge'); if (!bar) { bar = document.createElement('div'); bar.className = 'charge'; bar.key = 'charge'; bar.append(document.createElement('i')); box.append(bar); } bar.hidden = !this.charge; if (this.charge) { const p = Math.min(1, (performance.now() - this.charge) / 850); bar.firstChild.style.width = `${p * 100}%`; bar.classList.toggle('hot', p > 0.84); } }
   steer() {
     let x = (this.has('KeyD', 'ArrowRight') ? 1 : 0) - (this.has('KeyA', 'ArrowLeft') ? 1 : 0), z = (this.has('KeyS', 'ArrowDown') ? 1 : 0) - (this.has('KeyW', 'ArrowUp') ? 1 : 0), run = this.has('ShiftLeft', 'ShiftRight');
     if (!x && !z && this.finger && this.you) { const dx = this.finger[0] - this.you[0], dz = this.finger[1] - this.you[1], d = Math.hypot(dx, dz); if (d > 14) { x = Math.round(dx / d * 8) / 8; z = Math.round(dz / d * 8) / 8; run = d > 130; } }
+    const s = this.stick; if (!x && !z && s && (s.x || s.y)) { x = Math.round(s.x * 16) / 16; z = Math.round(-s.y * 16) / 16; run = !!this.sprint; }
     this.go({ x, z, run });
   }
   paint(g, w, h, a, b, t, v) {
@@ -71,7 +85,8 @@ export class PitchView extends LiveView {
       g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.sin(turn) * size * 0.35, y + Math.cos(turn) * size * 0.35); g.lineTo(x + Math.sin(turn) * size * 0.95, y + Math.cos(turn) * size * 0.95); g.stroke();
       if (m.id) { g.fillStyle = '#fff'; g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(self ? 'You' : names[m.id] ?? '', x, y - size - 8); }
     });
-    g.fillStyle = '#fff'; g.strokeStyle = '#1c242a'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(mix(a.b[0], b.b[0], t)), Y(mix(a.b[1], b.b[1], t)), Math.max(4, 0.2 * s), 0, 7); g.fill(); g.stroke();
+    const high = mix(a.b[3] ?? 0, b.b[3] ?? 0, t); if (high > 0.05) { g.fillStyle = 'rgba(8,14,12,.4)'; g.beginPath(); g.arc(X(mix(a.b[0], b.b[0], t)), Y(mix(a.b[1], b.b[1], t)) + 2, Math.max(4, 0.2 * s), 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.strokeStyle = '#1c242a'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(mix(a.b[0], b.b[0], t)), Y(mix(a.b[1], b.b[1], t)) - high * s * 0.5, Math.max(4, 0.2 * s) * (1 + high * 0.16), 0, 7); g.fill(); g.stroke();
     this.clock(b);
   }
   clock(b) {
@@ -86,7 +101,7 @@ export class PitchView3D extends PitchView {
   paint3(now, w, h, s, a, b, t, v) {
     if (!this.pitch) try { this.pitch = new Pitch(this.canvas, v.pitch, this.app.state.settings.quality, [w, h, s]); return; } catch (error) { console.warn(error); this.end(); this.giveUp('This computer can’t draw the 3D pitch, so here it is from above.'); return; }
     const dt = Math.min(0.1, (now - (this.before ?? now)) / 1000), { app } = this; this.before = now; this.clock(b);
-    this.pitch.fit(w, h, s); this.pitch.dress(v, this.table.names, app.state.room?.people ?? [], app.state.me.id); const drawn = this.pitch.frames; this.you = this.pitch.draw(now, dt, a, b, t, v, w, h) ?? null;
+    this.pitch.quiet = quietGames(app); this.pitch.fit(w, h, s); this.pitch.dress(v, this.table.names, app.state.room?.people ?? [], app.state.me.id); const drawn = this.pitch.frames; this.you = this.pitch.draw(now, dt, a, b, t, v, w, h) ?? null;
     this.canvas.parentElement.classList.toggle('loading', !this.pitch.frames);
     if (!drawn) { this.since = now; this.slow = 0; return; }
     this.slow = this.slow * 0.8 + dt * 0.2; if (this.slow > 0.095 && now - this.since > 5000) { this.since = now; const words = app.tooSlow('here’s the pitch from above'); if (words) this.giveUp(words); }
