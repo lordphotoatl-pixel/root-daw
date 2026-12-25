@@ -215,7 +215,10 @@ void testRecovery (const juce::File& folder)
                 continue;
             }
             // A page of Ogg holds up to a second, and one that's damaged is gone.
-            const double least = damage.least - (pages && damage.least > 10.0 && what.containsAnyOf ("sl") && what != "whole" ? 1.5 : pages && what == "first half gone" ? 1.0 : 0.0);
+            // macOS leaves room in front of the sound for its table, so less of it is in the first part of the file.
+            const auto start = std::search (bytes.begin(), bytes.end(), std::begin ("mdat"), std::begin ("mdat") + 4) - bytes.begin();
+            const bool later = kind == ".m4a" && what == "cut short" && start > 4096 && start < (std::ptrdiff_t) bytes.size();
+            const double least = later ? 12.0 * (double) ((std::ptrdiff_t) bytes.size() - start) / (double) ((std::ptrdiff_t) original.getSize() - start) - 0.7 : damage.least - (pages && damage.least > 10.0 && what.containsAnyOf ("sl") && what != "whole" ? 1.5 : pages && what == "first half gone" ? 1.0 : 0.0);
             // Plain samples have nothing in them to tell that some were changed.
             const double most = plain && (what == "noise inside" || what == "bytes lost") ? 0.16 : 0.01;
             const bool right = data != nullptr && heard.good >= least && heard.wrong <= most;

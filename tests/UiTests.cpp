@@ -1626,6 +1626,9 @@ public:
        #endif
         rig.hand.key (fill, fillWith);
         want (until ([&] { return rig.window->getBounds() == size; }), "and goes back");
+       #if JUCE_MAC
+        Hand::wait (2500);      // the same on the way back
+       #endif
         test ("+ zooms in", '=', 0, [&] { return state.pixelsPerSecond > 65.0; });
         test ("- zooms out", '-', 0, [&] { return state.pixelsPerSecond < 55.0; });
         test ("F shows the whole song", 'f', 0, [&] { return std::abs (state.pixelsPerSecond - 60.0) > 1.0; });
@@ -1889,9 +1892,9 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
         // Every way out of it: its light, the button, and the keys.
         for (const juce::String way : { "Close", "Done", "Escape", "Ctrl+W", "Alt+F4" })
         {
-           #if JUCE_LINUX
+           #if JUCE_LINUX || JUCE_MAC
             if (way == "Alt+F4")
-                continue;    // the window manager keeps that one
+                continue;    // the window manager keeps that one, and a Mac has Cmd+W instead
            #endif
             walker.reset();
             UiProbe::settings (view, 0);

@@ -103,6 +103,8 @@ std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithMac (const 
     AudioStreamBasicDescription kept {};
     UInt32 size = sizeof (kept);
     if (ExtAudioFileWrapAudioFileID (id, false, &file) == noErr && ExtAudioFileGetProperty (file, kExtAudioFileProperty_FileDataFormat, &size, &kept) == noErr
+         // Root reads these itself, so the file is damaged, and macOS would play the damage as noise.
+         && ! (kept.mFormatID == kAudioFormatAppleLossless && kept.mChannelsPerFrame <= 2 && kept.mFormatFlags != kAppleLosslessFormatFlag_20BitSourceData)
          && kept.mChannelsPerFrame >= 1 && kept.mChannelsPerFrame <= 8 && kept.mSampleRate > 0)
     {
         const auto channels = (int) kept.mChannelsPerFrame;
