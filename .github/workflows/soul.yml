@@ -151,15 +151,22 @@ jobs:
       - name: Check the installer
         if: '!cancelled()'
         run: |
+          # What Soul 0.1.0, which had another maker's name, leaves on a computer.
+          $old = "$env:APPDATA/Dark Tools/Soul", "$env:LOCALAPPDATA/Dark Tools/Soul/Window"
+          foreach ($folder in $old) { New-Item -ItemType Directory $folder -Force | Out-Null; 'from before' | Set-Content "$folder/kept.txt" }
+          New-Item 'HKCU:\Software\Dark Tools\Soul' -Force | New-ItemProperty -Name App -Value 'C:\Gone\Soul.exe' | Out-Null
           $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"
           foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
-          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Dark Tools\Soul').App -PassThru
+          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Shenaniganz\Soul').App -PassThru
           Start-Sleep 12
           if ($app.HasExited) { throw "Soul closed by itself with code $($app.ExitCode)" }
           $app.Refresh()
+          foreach ($file in "$env:APPDATA/Shenaniganz/Soul/kept.txt", "$env:LOCALAPPDATA/Shenaniganz/Soul/Window/kept.txt") { if (-not (Test-Path $file)) { throw "$file didn't move along" } }
+          foreach ($gone in "$env:APPDATA/Dark Tools", "$env:LOCALAPPDATA/Dark Tools", 'HKCU:\Software\Dark Tools\Soul') { if (Test-Path $gone) { throw "$gone is still there" } }
+          "By $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*Soul*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E0B1C4*' -ErrorAction SilentlyContinue).Publisher), app by $((Get-Item "$home_/Soul.exe").VersionInfo.CompanyName), version $((Get-Item "$home_/Soul.exe").VersionInfo.ProductVersion)"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
@@ -175,7 +182,7 @@ jobs:
           Start-Sleep 3
           if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
-          if (Test-Path 'HKCU:\Software\Dark Tools\Soul') { throw "The registry entry wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
       - name: Keep the files in an unpublished draft
         if: '!cancelled()'
         env:

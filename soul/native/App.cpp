@@ -3,11 +3,20 @@
 #include "Look.h"
 #include <SoulPages.h>
 
+#if JUCE_MAC
+ #include "Mac.h"
+#endif
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
  #define NOMINMAX
  #include <windows.h>
  #include <dwmapi.h>
+#endif
+
+#if JUCE_MAC
+ #define SOUL_BESIDE "in the menu bar"
+#else
+ #define SOUL_BESIDE "beside the clock"
 #endif
 
 /** What's shown when there's no page in the window: on computers without WebView2, or while testing on Linux. */
@@ -48,17 +57,33 @@ public:
         juce::Image image (juce::Image::ARGB, 64, 64, true);
         juce::Graphics g (image);
         soul::paintLogo (g, { 0.0f, 0.0f, 64.0f, 64.0f });
+       #if JUCE_MAC
+        // The menu bar draws only a shape, in black or white.
+        juce::Image shape (juce::Image::ARGB, 64, 64, true);
+        juce::Graphics s (shape);
+        soul::paintLogoShape (s, juce::Rectangle<float> (64.0f, 64.0f).expanded (12.0f), juce::Colours::black);
+        setIconImage (image, shape);
+       #else
         setIconImage (image, image);
+       #endif
         setIconTooltip ("Soul");
     }
+   #if JUCE_MAC
+    void mouseDown (const juce::MouseEvent&) override    { showDropdownMenu (makeMenu()); }
+   #else
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (! e.mods.isPopupMenu())
             return open();
+        makeMenu().showMenuAsync ({});
+    }
+   #endif
+    juce::PopupMenu makeMenu() const
+    {
         juce::PopupMenu menu;
         menu.addItem ("Open Soul", open);
         menu.addItem ("Quit", quit);
-        menu.showMenuAsync ({});
+        return menu;
     }
     std::function<void()> open, quit;
 };
@@ -70,9 +95,9 @@ public:
     {
         juce::Component* content = nullptr;
        #if JUCE_WEB_BROWSER
-        if (auto page = soul::PageView::create (address, "Window"))
+        if (auto made = soul::PageView::create (address, "Window"))
         {
-            content = page.release();
+            content = page = made.release();
             hasOwnBar = true;
         }
        #endif
@@ -93,6 +118,11 @@ public:
         DwmSetWindowAttribute ((HWND) getWindowHandle(), 33, &round, sizeof (round));
         DwmSetWindowAttribute ((HWND) getWindowHandle(), 20, &dark, sizeof (dark));
        #endif
+       #if JUCE_MAC
+        soul::mac::roundCorners (*this, 12.0f);
+        soul::mac::setUpPage (*this);
+        soul::mac::listenForKeys ([this] (const juce::String& what) { return isActiveWindow() && (act (what), true); });
+       #endif
         restored = getBounds();
     }
     ~Window() override    { clearContentComponent(); }
@@ -107,19 +137,52 @@ public:
         ResizableWindow::resized();
         // The page covers its whole area, so the edges that resize the window stay outside it.
         inside->setBounds (frame.getLocalBounds().reduced (hasOwnBar && ! filled ? 3 : 0));
+       #if JUCE_MAC
+        if (isOnDesktop())
+            soul::mac::roundCorners (*this, filled ? 0.0f : 12.0f);
+       #endif
     }
     void userTriedToCloseWindow() override    { close(); }
     void act (const juce::String& what)
     {
         if (what == "close")      close();
         else if (what == "min")   setMinimised (true);
-        else if (what == "max")   fill (! filled);
+        else if (what == "max")
+        {
+           #if JUCE_MAC
+            if (juce::Time::getMillisecondCounter() - lastFill < 700)
+                return;
+           #endif
+            fill (! filled);
+        }
         else if (what == "show")
         {
             setVisible (true);
             setMinimised (false);
+           #if JUCE_MAC
+            juce::Process::makeForegroundProcess();
+           #endif
             toFront (true);
         }
+       #if JUCE_MAC
+        else if (what == "drag")
+        {
+            // The window follows the mouse until it's let go, so the page never sees the second click of a double click.
+            const auto now = juce::Time::getMillisecondCounter();
+            const auto at = juce::Desktop::getMousePosition();
+            if (now - lastPress < (juce::uint32) juce::MouseEvent::getDoubleClickTimeout() && at.getDistanceFrom (lastPlace) < 4)
+            {
+                lastPress = 0;
+                lastFill = now;
+                fill (! filled);
+                return;
+            }
+            lastPress = now;
+            lastPlace = at;
+            if (! filled)
+                soul::mac::drag (*this);
+        }
+       #endif
        #if JUCE_WINDOWS
         else if (what == "drag")
         {
@@ -132,6 +195,9 @@ public:
        #endif
     }
     std::function<void()> close;
+   #if JUCE_WEB_BROWSER
+    soul::PageView* page = nullptr;
+   #endif
 
 private:
     void fill (bool on)
@@ -149,7 +215,74 @@ private:
     std::unique_ptr<juce::Component> inside;
     juce::Rectangle<int> restored;
     bool hasOwnBar = false, filled = false;
+   #if JUCE_MAC
+    juce::uint32 lastPress = 0, lastFill = 0;
+    juce::Point<int> lastPlace;
+   #endif
 };
+
+#if JUCE_MAC && JUCE_WEB_BROWSER
+/** Takes a line of script from a test, runs it in the window's page and gives back what came of it, one line for each. */
+class Wheel : private juce::Thread
+{
+public:
+    Wheel (int port, std::function<soul::PageView*()> p) : Thread ("Steering"), page (std::move (p))
+    {
+        if (listener.createListener (port, "127.0.0.1"))
+            startThread();
+    }
+    ~Wheel() override
+    {
+        signalThreadShouldExit();
+        listener.close();
+        stopThread (4000);
+    }
+
+private:
+    struct Question { juce::WaitableEvent done; juce::String answer; };
+    void run() override
+    {
+        while (! threadShouldExit())
+            if (std::unique_ptr<juce::StreamingSocket> line { listener.waitForNextConnection() })
+                for (juce::MemoryOutputStream said; ! threadShouldExit();)
+                {
+                    const int ready = line->waitUntilReady (true, 200);
+                    char part[65536];
+                    const int n = ready > 0 ? line->read (part, sizeof (part), false) : 0;
+                    if (ready < 0 || (ready > 0 && n <= 0))
+                        break;
+                    for (int i = 0; i < n; ++i)
+                        if (part[i] != '\n')
+                            said.writeByte (part[i]);
+                        else
+                        {
+                            const auto answer = ask (said.toUTF8()) + "\n";
+                            const auto* rest = answer.toRawUTF8();
+                            for (int left = (int) answer.getNumBytesAsUTF8(), sent = 0; left > 0 && line->waitUntilReady (false, 5000) > 0; rest += sent, left -= sent)
+                                if (sent = line->write (rest, left); sent < 0)
+                                    break;
+                            said.reset();
+                        }
+                }
+    }
+    juce::String ask (const juce::String& script)
+    {
+        auto question = std::make_shared<Question>();
+        juce::MessageManager::callAsync ([question, script, where = page]
+        {
+            if (auto* p = where())
+                p->evaluateJavascript (script, [question] (const juce::WebBrowserComponent::EvaluationResult& r)
+                {
+                    question->answer = r.getResult() != nullptr ? r.getResult()->toString() : juce::String();
+                    question->done.signal();
+                });
+        });
+        return question->done.wait (20000) ? question->answer : juce::String();
+    }
+    std::function<soul::PageView*()> page;
+    juce::StreamingSocket listener;
+};
+#endif
 
 //==============================================================================
 class SoulApp : public juce::JUCEApplication, private juce::Timer
@@ -190,6 +323,9 @@ public:
             for (const auto* root : { "HKEY_CURRENT_USER\\Software\\Classes\\", "HKEY_LOCAL_MACHINE\\Software\\Classes\\" })
                 if (juce::WindowsRegistry::getValue (juce::String (root) + "RootAudio.Song\\shell\\open\\command\\").isNotEmpty())
                     return song.hasFileExtension ("root") && song.startAsProcess();
+           #elif JUCE_MAC
+            if (song.hasFileExtension ("root"))
+                return soul::mac::openWith (soul::mac::findProgram ("audio.root.daw"), song);
            #endif
             juce::ignoreUnused (song);
             return false;
@@ -197,16 +333,23 @@ public:
         companion = std::make_unique<soul::Companion> (soul::Companion::getSettingsFolder(), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Soul"), std::move (shell));
         if (! companion->start())
         {
-            juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withTitle ("Soul").withMessage ("Soul couldn't start. If it's already open, look beside the clock.").withButton ("OK"), [] (int) { quit(); });
+            juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withTitle ("Soul").withMessage ("Soul couldn't start. If it's already open, look " SOUL_BESIDE ".").withButton ("OK"), [] (int) { quit(); });
             return;
         }
         const bool testing = juce::SystemStats::getEnvironmentVariable ("SOUL_LINK", {}).isNotEmpty();
+       #if JUCE_MAC
+        soul::mac::stayAwake();
+       #endif
         window = std::make_unique<Window> (companion->getAddress() + (testing ? "?test" : ""));
         window->close = [this]
         {
             // While a DAW has Soul plugins, closing the window leaves the session running beside the clock.
             if (companion->countPlugins() > 0 && tray != nullptr)
+               #if JUCE_MAC
+                juce::Process::hide();      // and a click on the Dock brings it back
+               #else
                 window->setVisible (false);
+               #endif
             else
                 quit();
         };
@@ -216,10 +359,19 @@ public:
             tray->open = [this] { window->act ("show"); };
             tray->quit = [] { quit(); };
         }
+       #if JUCE_MAC && JUCE_WEB_BROWSER
+        // Tests steer the page in this window through here, as they do in Edge on Windows. Only a Soul that was started for a test listens.
+        if (const int port = juce::SystemStats::getEnvironmentVariable ("SOUL_STEER", {}).getIntValue(); testing && port > 0)
+            wheel = std::make_unique<Wheel> (port, [this] { return window != nullptr ? window->page : nullptr; });
+       #endif
     }
     void shutdown() override
     {
         stopTimer();
+       #if JUCE_MAC
+        talkKey.reset();
+        wheel.reset();
+       #endif
         tray.reset();
         chooser.reset();
         window.reset();
@@ -233,6 +385,15 @@ private:
     /** One key that works while the DAW is in front. It's only watched while the page asks for it, and no other key ever is. */
     void setTalkKey (const juce::String& name)
     {
+       #if JUCE_MAC
+        if (name == talkKeyName)
+            return;
+        talkKeyName = name;
+        talkKey.reset();
+        companion->talk (false);
+        if (name.isNotEmpty())
+            talkKey = std::make_unique<soul::mac::TalkKey> (name, [this] (bool down) { companion->talk (down); });
+       #else
         static const std::map<juce::String, int> keys { { "F13", 0x7c }, { "F8", 0x77 }, { "F9", 0x78 }, { "ScrollLock", 0x91 }, { "Pause", 0x13 }, { "RightControl", 0xa3 } };
         const auto found = keys.find (name);
         talkKey = found == keys.end() ? 0 : found->second;
@@ -244,6 +405,7 @@ private:
             if (std::exchange (isDown, false))
                 companion->talk (false);
         }
+       #endif
     }
     void timerCallback() override
     {
@@ -258,8 +420,14 @@ private:
     std::unique_ptr<Tray> tray;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File lastFolder { juce::File::getSpecialLocation (juce::File::userDocumentsDirectory) };
+   #if JUCE_MAC
+    std::unique_ptr<soul::mac::TalkKey> talkKey;
+    juce::String talkKeyName;
+    std::unique_ptr<Wheel> wheel;
+   #else
     int talkKey = 0;
     bool isDown = false;
+   #endif
 };
 
 START_JUCE_APPLICATION (SoulApp)

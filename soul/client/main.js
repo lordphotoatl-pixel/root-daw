@@ -6,6 +6,8 @@ import { App } from './ui/app.js';
 const where = Bridge.where(), inPlugin = new URLSearchParams(location.search).has('view'), worklet = new URL('audio-worklet.js', location.href).href;
 const browserStore = { async load() { try { return JSON.parse(localStorage.getItem('soul') ?? '{}'); } catch { return {}; } }, async save(all) { localStorage.setItem('soul', JSON.stringify(all)); } };
 let core;
+// Older Macs' pages can't do Opus by themselves.
+if (!globalThis.AudioDecoder || !globalThis.AudioEncoder) await import('./sound/opus.js');
 if (where) {
   const bridge = new Bridge();
   await bridge.connect(where.url, inPlugin ? 'view' : 'main');

@@ -4,17 +4,18 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createSoul } from '../server/app.mjs';
 import { song } from './companion.mjs';
+import { steer } from './steer.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32';
-const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3')); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
-const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), HOME: windows ? process.env.HOME : folder, SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') };
+const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
+const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
+const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -27,10 +28,11 @@ setTimeout(() => { look('This took far too long'); console.log('Stopped after 8 
 let looked = false;
 /** Once: a picture of the screen and what is open on it. */
 function look(why) {
+  if (mac && !looked) { looked = true; const to = path.join(here, '..', '..', 'Soul-window-missing.png'); spawnSync('screencapture', ['-x', to]); console.log(`  ${why}: see ${to}`); }
   if (!windows || looked) return; looked = true;
   const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8', timeout: 30000 }); console.log(`  ${why}\n${said.stdout}${said.stderr}`);
 }
-const startApp = () => { const p = spawn(find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
+const startApp = () => { const p = spawn(process.env.SOUL_APP_BINARY || find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
 async function open(url, page) {
   const inside = !!page; page ??= await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage();
   const ask = page.evaluate.bind(page); page.evaluate = (f, x) => within(`${inside ? 'the app’s window' : 'a browser'}: ${String(f).slice(0, 160)} ${JSON.stringify(x ?? '').slice(0, 120)}`, 45000, ask(f, x));
@@ -43,6 +45,8 @@ async function open(url, page) {
 async function openApp() {
   let wrong;
   if (!process.env.SOUL_WEBVIEW) return open(`${now.url}?test`);
+  // On a Mac nothing can take hold of a page inside an app, so Soul itself runs what the test asks in it.
+  if (mac) return open(null, await steer(9334));
   const page = await until('the app’s window', async () => {
     try {
       inner = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 10000 }); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
@@ -81,7 +85,7 @@ test('the app answers its own page and nobody else', async () => {
 });
 test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
   const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
-  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('an address', () => a.evaluate(() => /:8787$/.test(document.querySelector('.sheet input').value)));
+  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('an address', () => a.evaluate(() => /:8787$/.test(document.querySelector('.sheet input').value))).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
   await press('Use it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet));
 });
 test('signing in, and a guest coming in by link', async () => {

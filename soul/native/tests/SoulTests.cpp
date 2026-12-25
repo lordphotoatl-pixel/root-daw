@@ -1,6 +1,7 @@
 // Tests for the plugin and the app's insides. With "host" it's a small DAW instead: it plays a known song through the real plugin.
 #include "Listen.h"
 #include "Companion.h"
+#include "OurFolder.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <iostream>
 
@@ -179,6 +180,35 @@ struct ProjectTests : juce::UnitTest
         expectEquals (unpackProject (zip, home.getChildFile ("wrapped")), juce::String());
         expect (home.getChildFile ("wrapped/Audio/a.wav").existsAsFile());
 
+        beginTest ("What an earlier version kept under another name moves along");
+        {
+            const juce::TemporaryFile temporary;
+            const auto place = temporary.getFile();
+            const auto before = place.getChildFile ("Dark Tools").getChildFile ("Soul"), now = place.getChildFile ("Shenaniganz").getChildFile ("Soul");
+            expect (ourFolder (place) == now && ! place.exists(), "looking makes nothing");
+            before.getChildFile ("server").createDirectory();
+            before.getChildFile ("settings.dat").replaceWithText ("signed in");
+            before.getChildFile ("server/accounts").replaceWithText ("people");
+            expect (ourFolder (place) == now);
+            expectEquals (now.getChildFile ("settings.dat").loadFileAsString(), juce::String ("signed in"));
+            expectEquals (now.getChildFile ("server/accounts").loadFileAsString(), juce::String ("people"));
+            expect (! before.getParentDirectory().exists(), "and the empty folder goes");
+            before.getChildFile ("settings.dat").create();
+            before.getChildFile ("settings.dat").replaceWithText ("older");
+            expect (ourFolder (place) == now, "what's here now is never replaced");
+            expectEquals (now.getChildFile ("settings.dat").loadFileAsString(), juce::String ("signed in"));
+            place.deleteRecursively();
+           #if JUCE_WINDOWS
+            before.createDirectory();
+            {
+                juce::FileOutputStream open (before.getChildFile ("settings.dat"));
+                expect (ourFolder (place) == before, "still open: it stays in use where it is");
+            }
+            expect (ourFolder (place) == now && now.getChildFile ("settings.dat").exists(), "and moves the next time");
+            place.deleteRecursively();
+           #endif
+        }
+
         beginTest ("Settings come back, and aren't readable on Windows");
         const auto file = home.getChildFile ("deep/settings.dat");
         expect (writePrivately (file, "{\"token\":\"secret\"}"));
@@ -243,6 +273,20 @@ struct PluginTests : juce::UnitTest
     void runTest() override
     {
         Link link;
+        beginTest ("Songs saved with an earlier Soul still find it");
+        {
+            juce::VST3PluginFormat format;
+            juce::OwnedArray<juce::PluginDescription> all;
+            format.findAllTypesForFile (all, SOUL_PLUGIN);
+            expectEquals (all.size(), 1);
+            if (! all.isEmpty())
+            {
+                logMessage ("  " + all[0]->createIdentifierString() + " by " + all[0]->manufacturerName);
+                expectEquals (all[0]->manufacturerName, juce::String ("Shenaniganz"));
+                expectEquals (juce::String::toHexString (all[0]->uniqueId), juce::String ("eadaa00a"));      // what 0.1.0 has
+            }
+        }
+
         beginTest ("A scan leaves no trace");
         expect (load (48000.0, 512) != nullptr);
         wait (50);

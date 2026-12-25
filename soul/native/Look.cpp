@@ -1,5 +1,9 @@
 #include "Look.h"
+#include "OurFolder.h"
 #include <SoulFonts.h>
+#if JUCE_MAC
+ #include "Mac.h"
+#endif
 
 #if JUCE_WINDOWS
  #include <stdlib.h>
@@ -43,22 +47,35 @@ void paintGlass (juce::Graphics& g, juce::Rectangle<float> r, float corner, floa
     g.drawRoundedRectangle (r.reduced (0.5f), corner, 1.0f);
 }
 
-void paintLogo (juce::Graphics& g, juce::Rectangle<float> r)
+static juce::Path letter()
 {
-    // The same drawing as client/logo.svg, on a square of 64.
-    const auto to = juce::AffineTransform::scale (r.getWidth() / 64.0f).translated (r.getX(), r.getY());
-    juce::Path tile, s;
-    tile.addRoundedRectangle (2.0f, 2.0f, 60.0f, 60.0f, 15.0f);
-    g.setGradientFill ({ juce::Colour (0xff5b343d), r.getX(), r.getY(), juce::Colour (0xff2b2026), r.getRight(), r.getBottom(), false });
-    g.fillPath (tile, to);
-    g.setColour (juce::Colours::white.withAlpha (0.22f));
-    g.strokePath (tile, juce::PathStrokeType (1.5f), to);
+    juce::Path s;
     s.startNewSubPath (44.0f, 21.5f);
     s.cubicTo (41.4f, 17.5f, 37.0f, 15.5f, 32.0f, 15.5f);
     s.cubicTo (25.2f, 15.5f, 20.0f, 18.8f, 20.0f, 24.0f);
     s.cubicTo (20.0f, 35.5f, 44.0f, 29.0f, 44.0f, 40.5f);
     s.cubicTo (44.0f, 45.7f, 38.8f, 49.0f, 32.0f, 49.0f);
     s.cubicTo (26.7f, 49.0f, 22.0f, 46.8f, 19.5f, 42.5f);
+    return s;
+}
+
+void paintLogoShape (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c);
+    g.strokePath (letter(), juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::scale (r.getWidth() / 64.0f).translated (r.getX(), r.getY()));
+}
+
+void paintLogo (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    // The same drawing as client/logo.svg, on a square of 64.
+    const auto to = juce::AffineTransform::scale (r.getWidth() / 64.0f).translated (r.getX(), r.getY());
+    juce::Path tile;
+    const auto s = letter();
+    tile.addRoundedRectangle (2.0f, 2.0f, 60.0f, 60.0f, 15.0f);
+    g.setGradientFill ({ juce::Colour (0xff5b343d), r.getX(), r.getY(), juce::Colour (0xff2b2026), r.getRight(), r.getBottom(), false });
+    g.fillPath (tile, to);
+    g.setColour (juce::Colours::white.withAlpha (0.22f));
+    g.strokePath (tile, juce::PathStrokeType (1.5f), to);
     g.setGradientFill ({ juce::Colour (0xffff7480), r.getX(), r.getY() + r.getHeight() * 0.2f, colour::red, r.getX(), r.getBottom() - r.getHeight() * 0.2f, false });
     g.strokePath (s, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), to);
     g.setColour (juce::Colours::white);
@@ -98,12 +115,13 @@ juce::File findApp()
     if (const auto told = juce::SystemStats::getEnvironmentVariable ("SOUL_APP", {}); told.isNotEmpty())
         return juce::File (told);
    #if JUCE_WINDOWS
-    for (const auto* where : { "HKEY_CURRENT_USER\\Software\\Dark Tools\\Soul\\App", "HKEY_LOCAL_MACHINE\\Software\\Dark Tools\\Soul\\App" })
+    for (const auto* where : { "HKEY_CURRENT_USER\\Software\\Shenaniganz\\Soul\\App", "HKEY_LOCAL_MACHINE\\Software\\Shenaniganz\\Soul\\App" })
         if (const auto path = juce::WindowsRegistry::getValue (where); juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile())
             return juce::File (path);
     return juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Programs/Soul/Soul.exe");
    #elif JUCE_MAC
-    return juce::File ("/Applications/Soul.app");
+    const auto found = mac::findProgram ("audio.darktools.soul");      // wherever it was put
+    return found.exists() ? found : juce::File ("/Applications/Soul.app");
    #else
     return {};
    #endif
@@ -117,7 +135,7 @@ std::unique_ptr<PageView> PageView::create (const juce::String& address, const j
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withKeepPageLoadedWhenBrowserIsHidden()
         .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2()
-            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Dark Tools").getChildFile ("Soul").getChildFile (folder))
+            .withUserDataFolder (ourFolder (juce::File::windowsLocalAppData).getChildFile (folder))
             .withBackgroundColour (juce::Colour (0xff343c43)).withStatusBarDisabled().withBuiltInErrorPageDisabled());
    #else
     juce::ignoreUnused (folder);

@@ -196,7 +196,7 @@ private:
         const auto size = answer.file != juce::File() ? answer.file.getSize() : (juce::int64) answer.data.getSize();
         const juce::String head = "HTTP/1.1 " + juce::String (answer.status) + " Soul\r\nContent-Type: " + answer.type + "\r\nContent-Length: " + juce::String (size)
             + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Frame-Options: DENY\r\n"
-              "Content-Security-Policy: default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http: https: ws: wss:; frame-ancestors 'none'\r\n\r\n";
+              "Content-Security-Policy: default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http: https: ws: wss:; frame-ancestors 'none'\r\n\r\n";
         if (! writeAll (head.toRawUTF8(), head.getNumBytesAsUTF8()))
             return;
         if (answer.file == juce::File())

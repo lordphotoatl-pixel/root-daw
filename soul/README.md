@@ -1,6 +1,6 @@
 # Soul
 
-A studio other people can walk into, with your DAW's sound in it. The fifth Dark Tools program, next to Root, Kiln, Echo and Stomp. It's a program and a plugin of its own: nothing in Root's engine or the other programs changes, and Root loads Soul as it does any VST3.
+A studio other people can walk into, with your DAW's sound in it. The fifth program of Wordsmith by Shenaniganz, next to Root, Kiln, Echo and Stomp. It's a program and a plugin of its own: nothing in Root's engine or the other programs changes, and Root loads Soul as it does any VST3.
 
 [GUIDE.txt](GUIDE.txt) is for people using it, [SERVER.md](SERVER.md) for whoever runs a server, [CHECKLIST.md](CHECKLIST.md) says what has and hasn't been tested, and [SPORTS.md](SPORTS.md) is about the gym and the basketball court.
 

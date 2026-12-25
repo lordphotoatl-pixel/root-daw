@@ -1,6 +1,7 @@
 // The session itself: signing in, being somewhere, talking, sending music, recording. It draws nothing.
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
 import { Api } from './api.js';
+import { onMac } from './bridge.js';
 import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
 import { MusicSender } from './sound/send.js';
@@ -285,7 +286,7 @@ export class Core {
       if (on) {
         await this.mixer.wake();
         const { micDevice, cleanMic } = this.state.settings;
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { ...(micDevice ? { deviceId: { exact: micDevice } } : {}), echoCancellation: true, noiseSuppression: cleanMic, autoGainControl: cleanMic } }).catch(error => { this.set({ mic: { ...this.state.mic, on: false, talking: false } }); this.mesh.setMic(null); this.tellMedia(); throw new Error(error.name === 'NotAllowedError' ? 'Soul isn’t allowed to use the microphone. Allow it in Windows’ or your browser’s privacy settings.' : 'No microphone was found.'); });
+        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { ...(micDevice ? { deviceId: { exact: micDevice } } : {}), echoCancellation: true, noiseSuppression: cleanMic, autoGainControl: cleanMic } }).catch(error => { this.set({ mic: { ...this.state.mic, on: false, talking: false } }); this.mesh.setMic(null); this.tellMedia(); throw new Error(error.name === 'NotAllowedError' ? `Soul isn’t allowed to use the microphone. Allow it in ${this.state.app ? onMac ? 'System Settings, Privacy & Security, Microphone' : 'Windows’ privacy settings' : 'your browser’s or your computer’s privacy settings'}.` : 'No microphone was found.'); });
         const track = this.micStream.getAudioTracks()[0];
         track.onended = () => { if (this.micStream?.getAudioTracks()[0] === track) { this.can.mic.call(this, { on: false }); this.tell('The microphone was unplugged', 'bad'); } };
         this.micSource = this.mixer.context.createMediaStreamSource(this.micStream); this.micLevel = this.mixer.context.createAnalyser(); this.micLevel.fftSize = 8192; this.micSource.connect(this.micLevel);

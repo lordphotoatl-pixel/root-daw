@@ -1,6 +1,6 @@
 {
   "name": "soul",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -14,5 +14,5 @@
     "sports": "node tools/sports.mjs"
   },
   "dependencies": { "ws": "8.23.4" },
-  "devDependencies": { "esbuild": "0.28.2", "three": "0.180.0" }
+  "devDependencies": { "esbuild": "0.28.2", "libopus-wasm": "0.5.1", "three": "0.180.0" }
 }

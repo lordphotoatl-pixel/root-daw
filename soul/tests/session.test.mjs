@@ -28,6 +28,8 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 async function open(url, name) {
   const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } }), page = await context.newPage();
   page.problems = []; page.warned = []; page.on('console', m => m.type() === 'warning' && page.warned.push(m.text())); page.on('pageerror', e => page.problems.push(e.stack)); page.on('console', m => { if (m.type() === 'error' && !/status of 4/.test(m.text())) page.problems.push(`${name}: ${m.text()}`); });
+  // SOUL_OWN_OPUS: these people's pages use Soul's own Opus, as on Macs whose pages have none.
+  if (process.env.SOUL_OWN_OPUS?.split(',').includes(name)) await page.addInitScript(() => { delete globalThis.AudioDecoder; delete globalThis.AudioEncoder; });
   await page.goto(url); await until('starting', page, () => window.soul?.core.state?.stage && soul.core.state.stage !== 'start'); await page.evaluate(() => { soul.app.ui.view = 'plan'; });
   return page;
 }
