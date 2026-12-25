@@ -27,6 +27,8 @@ const bump = (x, y, z, cx, cy, cz, rx, ry, rz) => { const d = ((x - cx) / rx) **
 
 /** Where along the arm (metres from the shoulder) and how much of an arm this spot is. */
 export function armAt(x, y) { const ax = Math.abs(x) - SH[0], b = y - SH[1], along = ax * ARM.x + b * ARM.y, over = -ax * ARM.y + b * ARM.x; return [along, over]; }
+/** How much of the arm a spot under it is. Close to the armpit sleeve and side run into each other; further down there's air between them, and even the thickest sleeve is all sleeve. */
+const under = (along, over) => { const t = step(0.09, 0.18, along), far = Math.max(0, along - 0.18); return step(-0.115 - far * 0.4, -0.05 - 0.054 * t - far * 0.3, over); };
 /** Adds [bone, weight] pairs for a spot. `kind` is how the part hangs: body, head, hair, skirt, or the name of one bone. */
 export function weigh(x, y, z, kind, out) {
   out.length = 0;
@@ -45,7 +47,7 @@ export function weigh(x, y, z, kind, out) {
     add('lip' + s, lip); add('jaw', jaw * (1 - lip)); add('head', (1 - lip) * (1 - jaw));
     return out;
   }
-  const [along, over] = armAt(x, y), inArm = kind === 'skirt' ? 0 : step(-0.05, 0.055, along) * step(-0.115, -0.05, over);
+  const [along, over] = armAt(x, y), inArm = kind === 'skirt' ? 0 : step(-0.05, 0.055, along) * under(along, over) * (1 - step(0.035, 0.065, z) * step(1.35, 1.315, y) * step(0.17, 0.135, ax));   // the front of the chest, and the pockets on it, stay where they are
   if (inArm > 0) {
     const elbow = step(UP - 0.034, UP + 0.034, along), wrist = step(UP + FORE - 0.018, UP + FORE + 0.02, along);
     add('arm' + s, inArm * (1 - elbow)); add('forearm' + s, inArm * elbow * (1 - wrist));
@@ -141,7 +143,7 @@ export function swell(x, y, z, g, kind, o) {
   const s = x < 0 ? -1 : 1, ax = Math.abs(x); let dx = 0, dy = 0, dz = 0;
   if (kind === 'cloth' && y > 1.455) { o[0] = o[1] = o[2] = 0; return; }
   if (y > 1.455 || kind === 'head' || kind === 'hair') { if (y > 1.44) face(x, y, z, g, kind, o); else o[0] = o[1] = o[2] = 0; return; }
-  const [along] = armAt(x, y), arm = along > 0.02 && armAt(x, y)[1] > -0.07;
+  const [along, over] = armAt(x, y), arm = along > 0.02 && under(along, over) > (along < 0.09 ? 0.77 : 0.5);
   if (!arm) {
     if (y > 0.86 && y < 1.36) {
       const belly = bump(x, y, z, 0, 1.055, 0.07, 0.2, 0.2, 0.17); dz += belly * (g.big * 0.13 - g.thin * 0.01); dy -= belly * g.big * 0.025; dx += s * bump(ax, y, z, 0.13, 1.05, 0, 0.12, 0.16, 0.14) * g.big * 0.035;

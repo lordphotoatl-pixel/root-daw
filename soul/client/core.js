@@ -560,6 +560,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks', 'pin', 'gym', 'game', 'stage']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

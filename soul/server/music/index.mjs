@@ -1,9 +1,11 @@
 // What people do together with music, joined to Soul's accounts and rooms. app.mjs only knows what's returned from here.
 import { Booth } from './booth.mjs';
 import { Tracks } from './tracks.mjs';
+import { createJams } from './jam.mjs';
 
 export function createMusic(soul) {
   const { route, limit, refuse, tell, nameOf, isBlocked, peopleIn, need, store, give } = soul, tracks = new Tracks(soul), booths = new Map();
+  const did = () => {}, jams = createJams({ ...soul, did });
 
   // The DJ booth ---------------------------------------------------------------------------------------------------
   const boothOf = room => { let b = booths.get(room); if (!b) booths.set(room, b = new Booth()); return b; };
@@ -41,11 +43,11 @@ export function createMusic(soul) {
   });
 
   return {
-    tracks, booths, holds: sha => !!store.get('SELECT 1 FROM music_tracks WHERE sha = ?', sha),
-    on: { booth(c, m, p) { if (!soul.mayPlay(p)) refuse(403, 'Listeners can’t play music here.'); if (!Object.hasOwn(booth, m.do)) refuse(400, 'That didn’t make sense.'); booth[m.do](c, m, p, boothOf(c.room)); } },
-    entered(s, user) { const b = booths.get(s.id); if (b) tell(user.id, whole(b)); },
+    tracks, booths, jams, holds: sha => !!store.get('SELECT 1 FROM music_tracks WHERE sha = ?', sha),
+    on: { ...jams.on, booth(c, m, p) { if (!soul.mayPlay(p)) refuse(403, 'Listeners can’t play music here.'); if (!Object.hasOwn(booth, m.do)) refuse(400, 'That didn’t make sense.'); booth[m.do](c, m, p, boothOf(c.room)); } },
+    entered(s, user) { jams.entered(s, user); const b = booths.get(s.id); if (b) tell(user.id, whole(b)); },
     /** The records keep turning when the DJ leaves, so the next one can take over. */
-    left(room, user) { const b = booths.get(room); if (!b) return; if (!peopleIn(room).length) booths.delete(room); else if (b.dj === user) step(room, b, null); },
-    gone(user) { for (const [room, b] of booths) b.decks.forEach((d, n) => { if (d.track?.by === user) { b.load(n, null); showBooth(room); } }); tracks.gone(user); }, tidy() { tracks.tidy(); }, close() { booths.clear(); },
+    left(room, user) { jams.left(room, user); const b = booths.get(room); if (!b) return; if (!peopleIn(room).length) booths.delete(room); else if (b.dj === user) step(room, b, null); },
+    gone(user) { for (const [room, b] of booths) b.decks.forEach((d, n) => { if (d.track?.by === user) { b.load(n, null); showBooth(room); } }); tracks.gone(user); jams.gone(user); }, tidy() { tracks.tidy(); jams.tidy(); }, close() { booths.clear(); },
   };
 }

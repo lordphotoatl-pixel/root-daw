@@ -1,7 +1,7 @@
 // More to wear, made to go on over each other: open jackets for on top of any top, more tops, skirts, trousers, sneakers, boots, jewellery and bags.
 import { join, cut, meet, ball, egg, rod, box, ring, step, noise, clamp, len, mix } from './sdf.mjs';
 import { form, skin, SPOTS } from './body.mjs';
-import { ARMY, LONG, NECK, TRUNK, SHOE, neckline, sleeve, armhole, most, hem, folds, cloth, band, hang, tee, tank, skirt, lower, straight, trousers, stripe, outline, slab, upper, laces, shoe, sneaker, SIX, pull } from './clothes.mjs';
+import { rise, down, ARMY, LONG, NECK, TRUNK, SHOE, neckline, sleeve, armhole, most, hem, folds, cloth, band, hang, tee, tank, skirt, lower, straight, trousers, stripe, outline, slab, upper, laces, shoe, sneaker, SIX, pull } from './clothes.mjs';
 import { p, hung, round8 } from './extras.mjs';
 import { bunch } from './hair.mjs';
 import { armAt, FINGERS } from '../../client/characters/rig.js';
@@ -11,12 +11,12 @@ const isArm = (x, y) => { const [a, o] = armAt(x, y); return o > -0.1 && a > 0 ?
 /** A jacket worn open. `out` is what makes each one itself; everything sits far enough out for a hoodie to go under it. */
 const open = ({ loose = 0.03, base = 0.033, at = 0.93, gap = 0.05, spread = 0.12, long = LONG - 0.012, more = () => 0, shape, crumple = 0.005, bare = false } = {}) => {
   const f = shape ?? hang(loose, at), out = (x, y, z) => { const a = isArm(x, y); return base + (a > 0 ? -step(0.38, 0.48, a) * 0.008 : 0) + more(x, y, z, a) + folds(x, y, z, crumple); };
-  const front = (x, y, z) => z > 0.005 ? gap + Math.max(0, y - 1.2) * spread - Math.abs(x) : -1, arms = bare ? armhole(-0.012) : sleeve(long), clip = most(hem(at), arms, neckline(-0.004, 0.022), front);
-  return { f, out, front, clip, arms, at, edge: (wide, thick, tag, cell = 0.003) => ({ f: (x, y, z) => pad(Math.abs(f(x, y, z) - out(x, y, z)) - thick, Math.max(Math.abs(front(x, y, z) + wide * 0.7) - wide, at + 0.004 - y, y - 1.41, 0.01 - z), 0.001), box: [-0.16, at - 0.03, 0, 0.16, 1.44, 0.26], cell, tag }) };
+  const front = (x, y, z) => z > 0.005 ? gap + Math.max(0, y - 1.2) * spread - Math.abs(x) : -1, arms = bare ? armhole(-0.012) : sleeve(long), line = rise(base), clip = most(hem(at), arms, (x, y, z) => y - line(x, z), (x, y, z) => front(x, y, z) + 0.004);
+  return { f, out, front, clip, arms, at, line, edge: (wide, thick, tag, cell = 0.003) => ({ f: (x, y, z) => pad(Math.abs(f(x, y, z) - out(x, y, z)) - thick, Math.max(Math.abs(front(x, y, z) + wide * 0.7) - wide, at + 0.004 - y, y - 1.41, 0.01 - z), 0.001), box: [-0.16, at - 0.03, 0, 0.16, 1.44, 0.26], cell, tag }) };
 };
 /** A folded collar on an open jacket. */
-const collar = (j, tall, wide, tag) => ({ f: (x, y, z) => { const X = Math.abs(x), t = neckline(-0.026, 0.024)(x, y, z), d = j.f(x, y, z), flap = step(-0.02, 0.06, z) * wide; return pad(Math.abs(d - j.out(x, y, z) - 0.004 - Math.max(0, -t) * 0.1) - 0.0034, Math.max(t, -t - tall - flap * step(0.11, 0.05, X), z > 0.02 ? j.front(x, y, z) - 0.006 : -1), 0.001); }, box: [-0.2, 1.28, -0.2, 0.2, 1.53, 0.2], cell: 0.0033, tag });
-const OUTER = [-0.62, 0.84, -0.24, 0.62, 1.52, 0.26];
+const collar = (j, tall, wide, tag) => ({ f: (x, y, z) => { const X = Math.abs(x), low = down(j.line, x, y, z), t = y - j.line(x, z) - 0.014, d = j.f(x, y, z), flap = step(-0.02, 0.06, z) * wide; return pad(Math.abs(d - j.out(x, y, z) - 0.004 - Math.max(0, low) * 0.1) - 0.0034, Math.max(t, low - tall - flap * step(0.11, 0.05, X), z > 0.02 ? j.front(x, y, z) - 0.006 : -1), 0.001); }, box: [-0.2, 1.28, -0.2, 0.2, 1.54, 0.2], cell: 0.0033, tag });
+const OUTER = [-0.62, 0.84, -0.24, 0.62, 1.54, 0.26];
 const buttons = (j, ys, x0, r = 0.0062, tag = 5) => { const at = ys.map(y => { let z = 0.28; const X = x0 + Math.max(0, y - 1.2) * 0.12; while (j.f(X, y, z) > j.out(X, y, z) + 0.002 && z > 0) z -= 0.001; return [X, y, z]; }); return { f: (x, y, z) => Math.min(...at.map(([a, b, c]) => egg(x, y, z, a, b, c, r, r, r * 0.5))), box: [0, ys.at(-1) - 0.03, 0, 0.16, ys[0] + 0.03, 0.27], cell: 0.0019, tag }; };
 const patch = (j, x0, y0, w, h, thick, tag, extra = 0) => ({ f: (x, y, z) => { const a = Math.abs(j.f(x, y, z) - j.out(x, y, z) - 0.0015) - thick, b = Math.max(Math.abs(Math.abs(x) - x0) - w, Math.abs(y - y0) - h - Math.max(0, y0 - y) * extra * Math.max(0, 1 - Math.abs(Math.abs(x) - x0) / w), 0.02 - z); return pad(a, b, 0.0014); }, box: [-0.2, y0 - h - 0.03, 0.01, 0.2, y0 + h + 0.02, 0.26], cell: 0.0033, tag });
 export const OVERS = {
@@ -24,7 +24,7 @@ export const OVERS = {
   varsity() {
     const j = open({ at: 0.945, base: 0.034 }), cut_ = (x, y, z) => { const a = isArm(x, y); return a > 0 ? a - 0.012 : -0.02; }, one = cloth(j.f, j.out, most(j.clip, cut_)), two = cloth(j.f, j.out, most(j.clip, (x, y) => -cut_(x, y)));
     return [{ ...one, box: OUTER, cell: 0.005, tag: 0, rims: [{ clip: hem(0.945), wide: 0.046, thick: 0.0058, off: -0.014, tag: 1 }] }, { ...two, box: OUTER, cell: 0.005, tag: 4, rims: [{ clip: j.arms, wide: 0.04, thick: 0.0052, off: -0.012, tag: 1 }] },
-      { f: (x, y, z) => Math.max(band(j.f, () => 0.036, neckline(-0.03, 0.026), 0.034, 0.005)(x, y, z), j.front(x, y, z) - 0.004), box: [-0.2, 1.31, -0.2, 0.2, 1.53, 0.19], cell: 0.0035, tag: 1 }, j.edge(0.008, 0.004, 0), buttons(j, [1.34, 1.26, 1.18, 1.1, 1.02], 0.056, 0.0072, 2)];
+      { f: (x, y, z) => pad(Math.abs(j.f(x, y, z) - 0.036) - 0.005, Math.max(y - j.line(x, z) - 0.02, down(j.line, x, y, z) - 0.014, j.front(x, y, z) - 0.004), 0.001), box: [-0.2, 1.31, -0.2, 0.2, 1.54, 0.19], cell: 0.0035, tag: 1 }, j.edge(0.008, 0.004, 0), buttons(j, [1.34, 1.26, 1.18, 1.1, 1.02], 0.056, 0.0072, 2)];
   },
   puffer() {
     const puff = v => (Math.sqrt(Math.sin(v * Math.PI / 0.066) ** 2 + 0.05) - 0.22) * 0.0185, j = open({ loose: 0.034, at: 0.955, base: 0.036, gap: 0.062, spread: 0.1, crumple: 0.0035, more: (x, y, z, a) => { const k = a > 0 ? step(0, 0.15, a) : 0; return puff(y + 0.012) * (1 - k) + puff(a) * k * step(0.49, 0.45, a); } });

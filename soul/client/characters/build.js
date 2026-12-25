@@ -32,11 +32,13 @@ function part(name, level) {
   for (let i = 0; i < n * 3; ++i) pos[i] = box[i % 3] + raw[i] / 65535 * (box[3 + i % 3] - box[i % 3]);
   for (let i = 0; i < n; ++i) { let x = oct[i * 2] / 127, y = oct[i * 2 + 1] / 127; const z = 1 - Math.abs(x) - Math.abs(y); if (z < 0) [x, y] = [(1 - Math.abs(y)) * Math.sign(x || 1), (1 - Math.abs(x)) * Math.sign(y || 1)]; const l = Math.hypot(x, y, z); normal[i * 3] = x / l; normal[i * 3 + 1] = y / l; normal[i * 3 + 2] = z / l; }
   const kind = KIND(name), bone = new Uint8Array(n * 4), much = new Float32Array(n * 4), w = [];
+  const lies = /^(top|over|chain|carried)\./.test(name) || /^extra\.(chain|cuban|medallion|layers)/.test(name);
   for (let i = 0; i < n; ++i) {
-    weigh(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], kind, w);
+    // A collar moves with the shoulders all the way up, not suddenly with the head.
+    const X = pos[i * 3], Y = pos[i * 3 + 1], Z = pos[i * 3 + 2]; weigh(X, lies && Math.abs(X) < 0.25 ? Math.min(Y, 1.46 - Z * 0.5) : Y, Z, kind, w);
     const best = []; for (let k = 0; k < w.length; k += 2) { const same = best.find(b => b[0] === w[k]); if (same) same[1] += w[k + 1]; else best.push([w[k], w[k + 1]]); }
     // Collars and chains lie on the shoulders, however long the neck and big the head is.
-    if (/^(top|over|chain|carried)\./.test(name) || /^extra\.(chain|cuban|medallion|layers)/.test(name)) for (const b of best) if (b[0] === BONE.head || b[0] === BONE.jaw || b[0] === BONE.neck) b[0] = name === 'top.rollneck' ? BONE.neck : BONE.chest;
+    if (lies) for (const b of best) if (b[0] === BONE.head || b[0] === BONE.jaw || b[0] === BONE.neck) b[0] = name === 'top.rollneck' ? BONE.neck : BONE.chest;
     best.sort((a, b) => b[1] - a[1]); best.length = Math.min(4, best.length); const sum = best.reduce((s, b) => s + b[1], 0); best.forEach(([b, q], k) => { bone[i * 4 + k] = b; much[i * 4 + k] = q / sum; });
   }
   kept.set(id, p = { n, pos, normal, shade, tag, tri, hide, bone, much, kind, flat: spread(pos, normal, tri) });

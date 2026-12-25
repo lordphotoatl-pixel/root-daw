@@ -9,6 +9,10 @@ export const LONG = 0.485;     // shoulder to wrist
 export const neckline = (low = 0, open = 0) => (x, y, z) => -meet(Math.hypot(x, z + 0.02) - 0.069 - open - Math.max(0, z) * 0.35, 1.419 - low * (0.35 + 0.65 * step(-0.04, 0.04, z)) - (z + 0.06) * (0.36 + low) - y, 0.03);
 export const sleeve = long => (x, y) => { const [a, o] = armAt(x, y); return a > 0.03 && o > -0.105 ? a - long : -1; };
 export const armhole = (wide = 0) => (x, y) => { const X = Math.abs(x); return X - 0.135 + wide - Math.max(0, 1.3 - y) * 0.75 - Math.max(0, y - 1.4) * 0.2; };
+/** How high a thick jacket comes round the neck: low in front, highest on the shoulders. Its edge is cut level, because up here the cloth runs straight up. */
+export const rise = out => (x, z) => { const c = (z + 0.02) / (Math.hypot(x, z + 0.02) || 1); return 1.478 - c * c * (c > 0 ? 0.046 : 0.034) + (out - 0.032) * 1.6; };
+/** How far down from that edge a spot is, along the cloth. */
+export const down = (line, x, y, z) => Math.max(Math.hypot(x, z + 0.02) - 0.097, line(x, z) - y);
 export const most = (...list) => (x, y, z) => { let m = -1; for (const f of list) m = Math.max(m, f(x, y, z)); return m; };
 export const hem = at => (x, y) => at - y;
 export const folds = (x, y, z, much) => much * (noise(x * 9 + 3, y * 22, z * 9) * 0.6 + noise(x * 21, y * 38 + x * 14, z * 17) * 0.4);
@@ -45,10 +49,10 @@ export const TOPS = {
   tee: () => tee(0.155),
   jacket() {
     const f = hang(0.022, 0.92), out = (x, y, z) => { const [a, o] = armAt(x, y); return 0.021 + (o > -0.08 && a > 0 ? step(0, 0.08, a) * 0.003 - step(0.4, 0.48, a) * 0.007 : 0) + folds(x, y, z, 0.005); };
-    const front = (x, y, z) => z > 0.01 ? 0.036 + Math.max(0, y - 1.2) * 0.13 - Math.abs(x) : -1, clip = most(hem(0.94), sleeve(LONG - 0.02), neckline(-0.004, 0.012), front), white = tee(0.05, { tag: 4, trim: 4 });
+    const front = (x, y, z) => z > 0.01 ? 0.036 + Math.max(0, y - 1.2) * 0.13 - Math.abs(x) : -1, line = rise(0.021), clip = most(hem(0.94), sleeve(LONG - 0.02), (x, y, z) => y - line(x, z), (x, y, z) => front(x, y, z) + 0.003), white = tee(0.05, { tag: 4, trim: 4 });
     const edge = (x, y, z) => { const a = Math.abs(f(x, y, z) - out(x, y, z)) - 0.0042, b = Math.max(Math.abs(front(x, y, z) + 0.004) - 0.005, 0.915 - y, y - 1.405, 0.02 - z); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.001; };
     return [{ ...cloth(f, out, clip), box: ARMY, cell: 0.005, tag: 0, rims: [cuff, { clip: hem(0.94), wide: 0.044, thick: 0.0055, off: -0.014, tag: 1 }] }, { ...white[0], rims: white[0].rims.slice(0, 2), clip: (x, y, z) => Math.max(white[0].clip(x, y, z), Math.abs(x) - 0.105, 0.005 - z), box: [-0.13, 0.87, -0.01, 0.13, 1.5, 0.2] },
-      { f: ribs((x, y, z) => Math.max(band(f, () => 0.02, neckline(-0.03, 0.02), 0.036, 0.0048)(x, y, z), front(x, y, z) - 0.004)), box: [-0.17, 1.33, -0.17, 0.17, 1.52, 0.16], cell: 0.0035, tag: 1 }, { f: edge, box: [-0.1, 0.9, 0.01, 0.1, 1.42, 0.2], cell: 0.0028, tag: 5 }];
+      { f: ribs((x, y, z) => { const a = Math.abs(f(x, y, z) - 0.0205) - 0.0048, b = Math.max(y - line(x, z) - 0.016, down(line, x, y, z) - 0.016, front(x, y, z) - 0.004); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.0012; }), box: [-0.17, 1.33, -0.17, 0.17, 1.52, 0.16], cell: 0.0035, tag: 1 }, { f: edge, box: [-0.1, 0.9, 0.01, 0.1, 1.42, 0.2], cell: 0.0028, tag: 5 }];
   },
   tank: () => tank(),
   longsleeve: () => tee(LONG, { base: 0.007, sleeves: 0.007 }),
@@ -60,7 +64,7 @@ export const TOPS = {
     const collar = (x, y, z) => { const X = Math.abs(x), t = neckline(-0.022, 0.018)(x, y, z), d = f(x, y, z), flap = step(-0.02, 0.05, z) * 0.026; const a = Math.abs(d - 0.017 - Math.max(0, -t) * 0.12) - 0.003, b = Math.max(t, -t - 0.03 - flap * step(0.075, 0.03, X), z > 0.02 ? 0.006 + Math.max(0, 1.42 - y) * 0.35 - X : -1); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.001; };
     const placket = (x, y, z) => { const a = Math.abs(f(x, y, z) - out() - 0.001) - 0.0035, b = Math.max(Math.abs(x) - 0.013, 0.89 - y, y - 1.39, 0.03 - z); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.001; };
     const dots = [1.35, 1.27, 1.19, 1.11, 1.03, 0.95].map(y => { let z = 0.25; while (f(0, y, z) > 0.0185 && z > 0) z -= 0.001; return [y, z]; });
-    return [{ ...own[0], rims: own[0].rims.slice(1) }, { f: collar, box: [-0.15, 1.33, -0.15, 0.15, 1.52, 0.15], cell: 0.003, tag: 0 }, { f: placket, box: [-0.03, 0.87, 0.02, 0.03, 1.41, 0.2], cell: 0.0032, tag: 0 }, { f: (x, y, z) => Math.min(...dots.map(([a, b]) => egg(x, y, z, 0, a, b, 0.0052, 0.0052, 0.0028))), box: [-0.01, 0.93, 0.02, 0.01, 1.37, 0.2], cell: 0.0018, tag: 2 }];
+    return [{ ...own[0], clip: most(own[0].clip, (x, y, z) => y - rise(0.013)(x, z) - 0.004), rims: own[0].rims.slice(1) }, { f: collar, box: [-0.15, 1.33, -0.15, 0.15, 1.52, 0.15], cell: 0.003, tag: 0 }, { f: placket, box: [-0.03, 0.87, 0.02, 0.03, 1.41, 0.2], cell: 0.0032, tag: 0 }, { f: (x, y, z) => Math.min(...dots.map(([a, b]) => egg(x, y, z, 0, a, b, 0.0052, 0.0052, 0.0028))), box: [-0.01, 0.93, 0.02, 0.01, 1.37, 0.2], cell: 0.0018, tag: 2 }];
   },
   dress() {
     const top = tank({ low: 0.035, at: 1.0, loose: 0.004, base: 0.0065 }), s = skirt(0.56, 0.098, 1.07, 0.012);
