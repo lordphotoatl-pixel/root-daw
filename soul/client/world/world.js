@@ -245,7 +245,9 @@ export class World {
   /** Goes to an instrument and stays there with the camera where the hands can be seen, until told to stop. */
   perform(thing) {
     this.stand(); this.path = null; this.keys.clear(); clearTimeout(this.emoting); const { x, z, a, y, pose } = spotFor(thing.item); this.performing = { thing, yaw: this.yaw, pitch: this.pitch, zoom: this.zoom }; Object.assign(this.at, { x, z, a, y }); this.pose = pose;
-    if (!this.flat) { this.yaw = this.first ? a - Math.PI : a + { piano: -2.1, synth: -2.2, drums: 0.55, guitar: 0.45, bass: 0.45 }[thing.thing]; this.pitch = this.first ? { drums: 0.5, piano: 0.62, synth: 0.62 }[thing.thing] ?? 0.75 : 0.22; this.zoom = 2.3; } this.report(true);
+    if (!this.flat) { // From the side that shows the hands and has the most room for a camera.
+      const { w, d } = this.room.size, room = way => { let r = 0; while (r < 2.6 && Math.abs(x + Math.sin(a + way) * r) < w - 0.2 && Math.abs(z + Math.cos(a + way) * r) < d - 0.2) r += 0.1; return r; };
+      this.yaw = this.first ? a - Math.PI : a + ({ piano: [-2.1, 2.1, -1.6], synth: [-2.2, 2.2, -1.7], drums: [0.55, -0.55, 0.95, -0.95] }[thing.thing] ?? [0.45, -0.45, 0.1]).reduce((best, way) => room(way) > room(best) + 0.25 ? way : best); this.pitch = this.first ? { drums: 0.5, piano: 0.62, synth: 0.62 }[thing.thing] ?? 0.75 : thing.thing === 'drums' ? 0.32 : 0.22; this.zoom = thing.thing === 'drums' ? 2.6 : 2.3; } this.report(true);
   }
   occupied(thing) { const s = spotFor(thing.item); return [...this.people].some(([id, p]) => id !== this.me && p.pose === s.pose && Math.hypot(p.x - s.x, p.z - s.z) < 0.5); }
   finish() { const was = this.performing; if (!was) return; this.performing = null; this.yaw = was.yaw; this.pitch = was.pitch; this.zoom = was.zoom; this.pose = 0; this.at.y = 0; this.free(this.at); this.report(true); }
@@ -359,9 +361,9 @@ export class World {
   look(dt) {
     const c = this.camera, { w, d, h } = this.room.size, s = Math.sin(this.yaw), k = Math.cos(this.yaw), ease = 1 - Math.exp(-dt * 14);
     if (this.editing) { c.position.set(s * Math.cos(this.pitch) * this.zoom, Math.sin(this.pitch) * this.zoom, k * Math.cos(this.pitch) * this.zoom); c.lookAt(0, 0.4, 0); return; }
-    const eye = new THREE.Vector3(this.at.x, this.at.y + EYE - (this.seat ? 0.02 : 0), this.at.z), forward = new THREE.Vector3(-s * Math.cos(this.pitch), -Math.sin(this.pitch), -k * Math.cos(this.pitch));
+    const eye = new THREE.Vector3(this.at.x, this.at.y + EYE - (this.seat ? 0.02 : this.performing && (this.pose === 12 || this.pose === 14) ? 0.4 : 0), this.at.z), forward = new THREE.Vector3(-s * Math.cos(this.pitch), -Math.sin(this.pitch), -k * Math.cos(this.pitch));
     // The panel covers the bottom of the view, so whoever's playing is drawn higher up.
-    if (this.performing || this.raised) { this.raised = (this.raised ?? 0) + ((this.performing ? 0.17 : 0) - (this.raised ?? 0)) * ease; if (this.raised < 0.002) { this.raised = 0; c.clearViewOffset(); } else { const { clientWidth: W, clientHeight: H } = this.canvas; c.setViewOffset(W, H, 0, H * this.raised, W, H); } }
+    if (this.performing || this.raised) { this.raised = (this.raised ?? 0) + ((this.performing ? this.first ? 0.2 : 0.27 : 0) - (this.raised ?? 0)) * ease; if (this.raised < 0.002) { this.raised = 0; c.clearViewOffset(); } else { const { clientWidth: W, clientHeight: H } = this.canvas; c.setViewOffset(W, H, 0, H * this.raised, W, H); } }
     const own = this.first && this.performing && this.people.get(this.me)?.avatar.character; if (own) { own.bone('head').getWorldPosition(eye); eye.y += 0.1; eye.x += Math.sin(this.at.a) * 0.07; eye.z += Math.cos(this.at.a) * 0.07; }
     const fov = own ? 76 : 58; if (Math.abs(c.fov - fov) > 0.05) { c.fov += (fov - c.fov) * ease; c.updateProjectionMatrix(); }
     if (this.first) { c.position.lerp(eye, this.wasFirst ? 1 : ease); c.lookAt(eye.clone().addScaledVector(forward, 2)); this.wasFirst = c.position.distanceTo(eye) < 0.05; return; }
