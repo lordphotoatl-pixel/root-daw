@@ -16,13 +16,13 @@ const soften = (material, wrap, fuzz, clay) => { material.onBeforeCompile = s =>
   if (!fuzz && !clay) return;
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;${clay ? '\nattribute vec3 stuff;\nvarying vec3 vStuff;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;${clay ? 'vStuff = stuff;' : ''}`);
   if (clay) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PRESS}`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FINISH}`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${clay ? `varying vec3 vStuff;\n${WORK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${clay ? `float high = 0.0, dents = ${clay === 'shiny' ? 'vStuff.x > 17.5 ? 0.25 : 0.0' : 'vStuff.x < 1.5 ? 0.3 : 0.62'}; work( vStuff, vRest, diffuseColor.rgb, high );` : fuzz}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${clay ? `varying vec3 vStuff;\n${WORK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${clay ? `float high = 0.0, dents = ${clay === 'shiny' ? 'vStuff.x > 17.5 ? 0.25 : 0.0' : 'vStuff.x < 1.5 ? 0.5 : 0.7'}; work( vStuff, vRest, diffuseColor.rgb, high );` : fuzz}`);
 }; material.customProgramCacheKey = () => wrap + fuzz + (clay ? `clay ${clay}` : ''); return material; };
 let materials = null;
 const WEAVE = 'vec3 q = vRest * 2400.0; float close = 1.0 - smoothstep( 0.5, 1.8, max( fwidth( q.x + q.z ), fwidth( q.y ) ) ); diffuseColor.rgb *= 1.0 + 0.16 * close * ( sin( q.x + q.z ) * sin( q.y ) );', STRANDS = 'float s = vRest.x * 900.0 + vRest.z * 700.0 + sin( vRest.y * 60.0 ) * 6.0; diffuseColor.rgb *= 1.0 + 0.05 * ( 1.0 - smoothstep( 0.6, 2.0, fwidth( s ) ) ) * sin( s ) * sin( s * 0.37 );';
 let clays = null;
 const mould = () => clays ??= [
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.56, clearcoat: 0.16, clearcoatRoughness: 0.42, sheen: 0.22, sheenRoughness: 0.45, sheenColor: '#ffb59c', specularIntensity: 0.7 }), 'vec3( 0.42, 0.14, 0.08 )', '', true),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.74, sheen: 0.12, sheenRoughness: 0.6, sheenColor: '#ffb59c', specularIntensity: 0.45 }), 'vec3( 0.42, 0.14, 0.08 )', '', true),
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.82, sheen: 0.24, sheenRoughness: 0.5, sheenColor: '#8a8d96', specularIntensity: 0.5, side: THREE.DoubleSide }), 'vec3( 0.12 )', '', true),
   soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'vec3( 0.12 )', '', true),
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03 }), 'vec3( 0.0 )', '', 'shiny')];

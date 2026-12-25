@@ -1,6 +1,6 @@
 // The body and head, sculpted from scratch. One person of no particular sex or size; client/characters/rig.js makes everyone else from it.
 import { join, cut, ball, egg, rod, box, step, mix } from './sdf.mjs';
-import { ARM, onHand, FINGERS, EYE, EYE_R, REST, BONE } from '../../client/characters/rig.js';
+import { ARM, onHand, FINGERS, EYE, EYE_R, OPEN, opening, REST, BONE } from '../../client/characters/rig.js';
 const SH = REST[BONE.armL], EL = REST[BONE.forearmL], WR = REST[BONE.handL];
 
 export function torso(x, y, z, k = 0.05) {
@@ -66,33 +66,38 @@ export function skull(x, y, z) {
 export function head(x, y, z) {
   const X = Math.abs(x), [ex, ey, ez] = EYE;
   let d = skull(x, y, z);
-  d = join(d, rod(X, y, z, 0.012, 1.64, 0.088, 0.055, 1.645, 0.072, 0.012, 0.01), 0.03);          // the bone under the brows
-  d = cut(d, egg(X, y, z, ex - 0.002, ey - 0.002, 0.112, 0.034, 0.024, 0.02), 0.022);            // sockets
+  d = join(d, rod(X, y, z, 0.012, 1.64, 0.088, 0.058, 1.647, 0.07, 0.0165, 0.0125), 0.026);          // the bone under the brows
+  d = cut(d, egg(X, y, z, ex - 0.002, ey - 0.002, 0.114, 0.038, 0.029, 0.022), 0.02);            // sockets
+  // Bags under the eyes, and the fold from the nose down past the mouth, pressed in with a tool.
+  d = join(d, rod(X, y, z, ex - 0.02, ey - 0.0275, 0.0855, ex + 0.017, ey - 0.026, 0.0775, 0.0062, 0.0052), 0.012);
+  d = join(d, egg(X, y, z, 0.052, 1.558, 0.066, 0.023, 0.021, 0.022), 0.016);
+  d = cut(d, rod(X, y, z, 0.0235, 1.572, 0.1035, 0.0405, 1.545, 0.0945, 0.0026, 0.0032), 0.0075);
+  d = cut(d, rod(X, y, z, 0.0405, 1.545, 0.0945, 0.0435, 1.516, 0.082, 0.0032, 0.0016), 0.0075);
   // Nose.
-  let n = rod(x, y, z, 0, 1.622, 0.087, 0, 1.574, 0.108, 0.0072, 0.01);
-  n = join(n, ball(x, y, z, 0, 1.5675, 0.1115, 0.0128), 0.014);
-  n = join(n, egg(X, y, z, 0.0115, 1.5635, 0.1005, 0.0078, 0.0075, 0.0105), 0.009);
-  d = join(d, n, 0.017);
-  d = cut(d, egg(X, y, z, 0.0066, 1.5552, 0.1085, 0.0036, 0.0042, 0.0052), 0.003);
+  let n = rod(x, y, z, 0, 1.622, 0.087, 0, 1.574, 0.11, 0.0088, 0.0125);
+  n = join(n, ball(x, y, z, 0, 1.568, 0.1145, 0.0165), 0.012);
+  n = join(n, egg(X, y, z, 0.0175, 1.5625, 0.101, 0.0105, 0.0098, 0.0128), 0.006);
+  d = join(d, n, 0.0115);
+  d = cut(d, egg(X, y, z, 0.0098, 1.5525, 0.108, 0.0052, 0.0048, 0.0066), 0.003);
   // Lids: a shell round the eyeball that melts into the face, then the opening.
-  d = join(d, ball(X, y, z, ex, ey, ez, EYE_R + 0.0052), 0.01);
-  const u = X - ex, c = u * 0.12, q = (y - ey - 0.0005 - c) / (y - ey - c > 0 ? 0.0163 - Math.max(0, -u) * 0.12 : 0.0142), p = u / 0.0236, open = Math.max((Math.sqrt(p * p + q * q) - 1) * 0.0135, ez + 0.004 - z);
-  d = cut(d, open, 0.0022);
-  d = Math.max(d, -(ball(X, y, z, ex, ey, ez, EYE_R + 0.0022)));
+  d = join(d, ball(X, y, z, ex, ey, ez, EYE_R + 0.0086), 0.007);
+  const [p, q] = opening(X - ex, y - ey), open = Math.max((Math.sqrt(p * p + q * q) - 1) * 0.016, ez + 0.004 - z);
+  d = cut(d, open, 0.0036);
+  d = Math.max(d, -(ball(X, y, z, ex, ey, ez, EYE_R + OPEN.lid + 0.001)));
   // Mouth: lips with a gap between them, which the jaw closes again.
-  const curve = 1.5298 + X * X * 9.5, front = 0.0935 - X * X * 14;
-  let lips = rod(X, y, z, 0.0055, curve + 0.0055, front + 0.0008, 0.0245, 1.5372, 0.0842, 0.0066, 0.003);
-  lips = join(lips, rod(X, y, z, 0, 1.5228, 0.0935, 0.021, 1.5315, 0.0858, 0.0084, 0.0034), 0.0015);
-  d = join(d, lips, 0.0085);
-  d = cut(d, egg(x, y, z, 0, 1.512, 0.106, 0.018, 0.0055, 0.008), 0.012);
-  d = cut(d, rod(x, y, z, 0, 1.553, 0.1075, 0, 1.543, 0.104, 0.0028, 0.0036), 0.007);
-  const gap = Math.max(Math.abs(y - curve) - 0.0017 * step(0.0275, 0.007, X) - 0.0001, X - 0.0265, 0.045 - z);
+  const curve = 1.5298 + X * X * 9.5, front = 0.0955 - X * X * 14;
+  let lips = rod(X, y, z, 0.0065, curve + 0.0088, front + 0.0012, 0.0275, 1.5385, 0.084, 0.0102, 0.0048);
+  lips = join(lips, rod(X, y, z, 0, 1.5188, 0.0955, 0.0235, 1.5305, 0.0855, 0.0122, 0.0052), 0.0015);
+  d = join(d, lips, 0.0055);
+  d = cut(d, egg(x, y, z, 0, 1.5025, 0.107, 0.021, 0.0055, 0.0085), 0.01);
+  d = cut(d, rod(x, y, z, 0, 1.5575, 0.11, 0, 1.549, 0.108, 0.003, 0.004), 0.006);
+  const gap = Math.max(Math.abs(y - curve) - 0.0017 * step(0.031, 0.007, X) - 0.0001, X - 0.0295, 0.045 - z);
   d = cut(d, gap, 0.0022);
   d = cut(d, egg(x, y, z, 0, 1.531, 0.066, 0.03, 0.016, 0.017), 0.004);
   // Ears.
   const a = X - 0.0955 - (-(z + 0.012)) * 0.42, b = y - 1.594 + (z + 0.012) * 0.12, e = z + 0.014;
-  let ear = egg(a, b, e, 0, 0.004, 0, 0.0085, 0.0335, 0.0225); ear = join(ear, egg(a, b, e, 0, -0.022, 0.006, 0.0075, 0.014, 0.0115), 0.01);
-  ear = cut(ear, egg(a, b, e, 0.0085, 0.006, 0.0035, 0.0062, 0.0225, 0.0135), 0.004); ear = join(ear, egg(a, b, e, 0.001, 0.002, 0.0145, 0.0045, 0.008, 0.0045), 0.004);
+  let ear = egg(a, b, e, 0, 0.004, 0, 0.0105, 0.0375, 0.026); ear = join(ear, egg(a, b, e, 0, -0.027, 0.005, 0.0105, 0.016, 0.0135), 0.01);
+  ear = cut(ear, egg(a, b, e, 0.0105, 0.007, 0.0035, 0.0078, 0.0245, 0.0155), 0.004); ear = join(ear, egg(a, b, e, 0.001, 0.002, 0.0145, 0.0045, 0.008, 0.0045), 0.004);
   return join(d, ear, 0.008);
 }
 export const NECKLINE = 1.455;

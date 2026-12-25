@@ -279,13 +279,18 @@ export class World {
       if (!next) { if (this.path.seat && !this.taken(this.path.seat) && Math.hypot(this.path.seat.x - this.at.x, this.path.seat.z - this.at.z) < 1.3) this.sitDown(this.path.seat); this.path = null; }
       else { const dx = next.x - this.at.x, dz = next.z - this.at.z, l = Math.hypot(dx, dz); if (l < 0.06) this.path.points.shift(); else { speed = Math.min(2.4, l / dt); vx = dx / l; vz = dz / l; } }
     }
+    // A body takes a moment to get going and another to stop.
+    const go = this.going ??= { x: 0, z: 0 }, wants = vx || vz; if (this.pose === 2 || this.pose === 5 || this.seat) go.x = go.z = 0;
+    if (this.path && wants) { const now = Math.min(speed, Math.hypot(go.x, go.z) + dt * 9); speed = now; go.x = vx * now; go.z = vz * now; }
+    else { const tx = vx * speed, tz = vz * speed, ex = tx - go.x, ez = tz - go.z, l = Math.hypot(ex, ez), most = dt * (wants ? 13 : 11); if (l <= most) { go.x = tx; go.z = tz; } else { go.x += ex / l * most; go.z += ez / l * most; } speed = Math.hypot(go.x, go.z); if (speed > 0.05) { vx = go.x / speed; vz = go.z / speed; } else vx = vz = 0; }
     const moving = vx || vz;
     if (moving) {
       const nx = this.at.x + vx * speed * dt, nz = this.at.z + vz * speed * dt, stuck = this.blocked(this.at.x, this.at.z, 0.02), onPath = !!this.path;
       let went = false;
       if (onPath || stuck || !this.blocked(nx, this.at.z)) { this.at.x = nx; went = true; } if (onPath || stuck || !this.blocked(this.at.x, nz)) { this.at.z = nz; went = true; }
       const { w, d } = this.room.size; this.at.x = Math.max(-w + RADIUS, Math.min(w - RADIUS, this.at.x)); this.at.z = Math.max(-d + RADIUS, Math.min(d - RADIUS, this.at.z));
-      this.at.a += turnTo(this.at.a, Math.atan2(vx, vz)) * Math.min(1, dt * 12);
+      if (!went) go.x = go.z = 0;
+      this.at.a += turnTo(this.at.a, Math.atan2(vx, vz)) * (1 - Math.exp(-dt * 11));
       this.pose = went ? 1 : 0;
     } else if (this.pose === 1) this.pose = 0;
     this.zone = this.room.zoneAt(this.at.x, this.at.z);

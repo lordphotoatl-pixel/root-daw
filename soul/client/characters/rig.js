@@ -8,6 +8,9 @@ export const onHand = (a, z, n) => [WR[0] + ARM.x * a + ARM.y * n, WR[1] + ARM.y
 export const FINGERS = [   // across, start, length, thickness, name
   [0.0305, 0.089, 0.068, 0.0096, 'index'], [0.0105, 0.094, 0.077, 0.0098, 'grip'], [-0.0098, 0.091, 0.071, 0.0094, 'grip'], [-0.029, 0.083, 0.055, 0.0084, 'grip']];
 export const EYE = [0.0452, 1.611, 0.0655], EYE_R = 0.0272;
+/** The opening between the lids: half as wide, up and down from the middle of the eye. The lid itself is thick, and slides behind the skin. */
+export const OPEN = { wide: 0.026, up: 0.0205, low: 0.0142, lid: 0.0042 };
+export const opening = (u, v) => { const c = u * 0.12, q = v - 0.0005 - c; return [u / OPEN.wide, q / (q > 0 ? OPEN.up - Math.max(0, -u) * 0.14 : OPEN.low)]; };
 const both = list => ['L', 'R'].flatMap((s, i) => list.map(([name, parent, at]) => [name + s, parent && (/^(chest|hips|head)$/.test(parent) ? parent : parent + s), [i ? -at[0] : at[0], at[1], at[2]]]));
 /** [name, parent, where]. The order is part of the format: add at the end only. */
 export const BONES = [
@@ -74,7 +77,7 @@ export function weigh(x, y, z, kind, out) {
 export const artOf = look => look.art ?? 'clay';
 export const ARTS = {
   // Handmade, like clay: big heads, hands and shoes on short legs, and faces that differ far more from one another.
-  clay: { head: 0.62, neck: -0.12, eye: 0.17, blush: 0.5, range: 1.9, legs: 0.8, hand: 1.34, foot: 1.2, lid: 0.26, face: { nose: 0.45, noseLong: 0.35, noseUp: 0.3, cheeks: 0.75, chin: 0.1, jaw: 0.55, eyeGap: 0.6, mouth: 0.6, lips: 0.8, ears: 0.35 } },
+  clay: { head: 0.84, neck: -0.34, eye: 0.17, blush: 0.3, range: 1.9, legs: 0.86, hand: 1.46, foot: 1.3, lid: 0.13, face: { nose: 0.2, noseLong: 0.2, noseUp: 0.1, cheeks: 0.4, chin: 0.1, jaw: 0.2, eyeGap: 0.6, mouth: 0.4, lips: 0.45, ears: 0.1 }, torso: 0.9, limb: 0.8, neckLong: 1.35 },
   now: {},
   cartoon: { head: 0.2, neck: -0.12, eye: 0.22, blush: 0.35, face: { nose: -0.35, noseLong: -0.35, noseUp: 0.9, cheeks: 0.5, chin: -0.55, jaw: -0.25, eyeGap: 1.1, mouth: -0.15, ears: -0.3 } },
   real: { head: -0.09, eye: -0.24, blush: -0.55, face: { nose: 0, noseLong: 0.6, noseUp: -0.2, cheeks: -0.6, chin: 0.3, jaw: 0.1, eyeGap: -0.3, mouth: 0.35, lips: 0.15, ears: -0.45 }, m: { jaw: 0.3 } },
@@ -100,6 +103,7 @@ export function shapeOf(look) {
   const foot = 1 - f * 0.05 + big * 0.05; set('foot', foot, 1, foot); set('toes', foot, 1, foot);
   const art = ARTS[artOf(look)] ?? ARTS.now; k[BONE.neck][0] *= 1 + (art.neck ?? 0); k[BONE.neck][2] *= 1 + (art.neck ?? 0);
   const head = (1 + (art.head ?? 0)) * 1.05 * (1 - H * 0.055) * (1 - f * 0.012) * (1 + v('head') * 0.09); const tall = v('headLong') * (art.range ? 0.17 : 0.08) || 0; for (const n of ['head', 'jaw', 'eye', 'lid', 'brow', 'lip']) set(n, head * (1 - tall * 0.75), head * (1 + tall), head * (1 - tall * 0.2));
+  if (art.torso) { for (const n of ['hips', 'spine', 'chest']) { k[BONE[n]][0] *= art.torso; k[BONE[n]][2] *= art.torso * 1.03; } for (const n of ['arm', 'forearm', 'thigh', 'shin']) for (const s of ['L', 'R']) { const b = k[BONE[n + s]]; b[/arm/.test(n) ? 1 : 0] *= art.limb; b[2] *= art.limb; } k[BONE.neck][1] *= art.neckLong; }
   if (art.legs) { for (const n of ['thighL', 'thighR', 'shinL', 'shinR']) k[BONE[n]][1] *= art.legs; for (const n of ['hand', 'index', 'indexTip', 'grip', 'gripTip', 'thumb', 'thumbTip']) for (const s of ['L', 'R']) k[BONE[n + s]] = k[BONE[n + s]].map(q => q * art.hand); for (const n of ['footL', 'footR', 'toesL', 'toesR']) k[BONE[n]] = [k[BONE[n]][0] * art.foot, 1, k[BONE[n]][2] * art.foot]; }
   // Joints follow the stretching of the bone above them.
   const at = REST.map(p => [...p]), stretch = (b, d) => { const [sx, sy, sz] = k[b], name = BONES[b][0]; if (!/^(arm|forearm|hand|index|grip|thumb)/.test(name)) return [d[0] * sx, d[1] * sy, d[2] * sz]; const m = name.endsWith('L') ? 1 : -1, a = d[0] * m * ARM.x + d[1] * ARM.y, n = -d[0] * m * ARM.y + d[1] * ARM.x, A = a * sx, N = n * sy; return [(A * ARM.x - N * ARM.y) * m, A * ARM.y + N * ARM.x, d[2] * sz]; };
@@ -109,11 +113,29 @@ export function shapeOf(look) {
   const soles = at[BONE.footL][1] - REST[BONE.footL][1], lift = arms > 1 ? (arms - 1) * 0.03 : 0;
   for (const p of at) p[1] -= soles;
   for (const [n, m] of [['L', 1], ['R', -1]]) for (const j of ['arm', 'forearm', 'hand', 'index', 'indexTip', 'grip', 'gripTip', 'thumb', 'thumbTip']) at[BONE[j + n]][0] += lift * m;
-  const face = {}; for (const n of ['jaw', 'chin', 'cheeks', 'nose', 'noseLong', 'noseUp', 'lips', 'mouth', 'eyeSize', 'eyeTilt', 'eyeGap', 'ears']) face[n] = v(n) * (art.range ?? 1);
+  const heads = HEADS[look.shape ?? 0] ?? HEADS[0], face = { heads, lines: (look.lines ?? 50) / 100, at: head_(EYE[0], EYE[1], EYE[2] + 0.02, heads) }; for (const n of ['jaw', 'chin', 'cheeks', 'nose', 'noseLong', 'noseUp', 'lips', 'mouth', 'eyeSize', 'eyeTilt', 'eyeGap', 'ears']) face[n] = v(n) * (art.range ?? 1);
   for (const n in art.face) face[n] += art.face[n]; if (f < 0) for (const n in art.m) face[n] += art.m[n];
+  for (const [n, m] of [['L', 1], ['R', -1]]) for (const b of [BONE['eye' + n], BONE['lid' + n]]) { at[b][0] += m * (face.at[0] + face.eyeGap * 0.0052) * k[b][0]; at[b][1] += face.at[1] * k[b][1]; at[b][2] += face.at[2] * k[b][2]; }
   return { k, at, overall, fat, big, thin, fit, f, face, bust: up('chest_') * (0.35 + 0.65 * clamp(0.5 + f / 2)) + Math.max(0, f) * 0.32, seat: Math.max(0, hips) * 0.6 + Math.max(0, f) * 0.35 + big * 0.5, stretch, eye: 1 + v('eyeSize') * 0.14 + f * 0.03 + (art.eye ?? 0) };
 }
 
+/** Head shapes. How wide the head is at the chin, jaw, cheeks, temples and crown; how much is added to the forehead and the jaw; how deep the back is; how far the face leans out at the bottom. */
+export const HEADS = [
+  [1, 1, 1, 1, 1, 0, 0, 1, 0],                          // as sculpted
+  [0.86, 0.84, 0.86, 0.9, 0.92, 0.6, 0.2, 0.94, 0],     // tall
+  [0.8, 0.84, 0.96, 1.12, 1.16, 0.42, -0.12, 1.1, 0],   // egg: all forehead
+  [1.12, 1.3, 1.16, 0.86, 0.76, 0.12, 0.02, 0.94, 0.004],    // pear: all jowls
+  [1.26, 1.2, 1.08, 1.05, 1.08, 0.1, 0.1, 1, 0.003],    // block
+  [0.86, 0.86, 0.85, 0.84, 0.85, 0.08, 0.95, 0.96, 0.008],   // long jaw
+  [1.1, 1.2, 1.26, 1.18, 1.1, -0.12, -0.3, 1.04, 0],    // round
+  [0.62, 0.8, 1.06, 1.12, 1.06, 0.1, 0.12, 1, 0]];      // heart
+const LEVELS = [1.485, 1.528, 1.572, 1.64, 1.72];
+/** Where a spot on or around the head goes for a head shape: [x, y, z] to add. Hair, hats and glasses go along. */
+export function head_(x, y, z, h) {
+  let i = 0; while (i < 3 && y > LEVELS[i + 1]) ++i; const t = clamp((y - LEVELS[i]) / (LEVELS[i + 1] - LEVELS[i])), q = t * t * (3 - 2 * t), a = h[i] + (h[i + 1] - h[i]) * q;
+  const on = step(1.44, 1.485, y + z * 0.25), up = Math.max(0, y - 1.632), down = Math.max(0, 1.522 - y), lean = step(1.6, 1.5, y);
+  return [x * (a - 1) * on, (up * h[5] * (1 - 0.35 * step(0.03, 0.14, up)) - Math.min(0.05, down) * h[6] * step(-0.05, 0.03, z)) * on, (z * ((a - 1) * 0.35 + (z < 0 ? h[7] - 1 : 0)) + lean * h[8] * step(0, 0.06, z)) * on];
+}
 /** The soft parts: bellies, busts, muscles, noses. Adds to o where this spot moves before the bones stretch it. */
 export function swell(x, y, z, g, kind, o) {
   const s = x < 0 ? -1 : 1, ax = Math.abs(x); let dx = 0, dy = 0, dz = 0;
@@ -142,20 +164,22 @@ function face(x, y, z, g, kind, o) {
   const chin = bump(x, y, z, 0, 1.488, 0.07, 0.062, 0.042, 0.06); dy -= chin * t.chin * 0.016; dz += chin * (t.chin * 0.006 - g.f * 0.003);
   const brow = bump(x, y, z, 0, 1.648, 0.09, 0.1, 0.026, 0.05) * hair; dz -= brow * g.f * 0.0028;
   if (z > 0.06) {
-    const n = bump(x, y, z, 0, 1.563, 0.118, 0.031, 0.028, 0.045), tip = bump(x, y, z, 0, 1.566, 0.128, 0.026, 0.026, 0.03), bridge = bump(x, y, z, 0, 1.595, 0.105, 0.028, 0.04, 0.035);
-    dx += x * n * (t.nose * 0.62 - g.f * 0.1); dz += tip * (t.noseLong * 0.0135 - g.f * 0.0015) + bridge * t.noseLong * 0.006; dy += tip * (t.noseUp * 0.0085 + g.f * 0.0014) + n * -t.noseLong * 0.003;
-    const q = bump(x, y, z, 0, 1.5305, 0.096, 0.043, 0.026, 0.05), out = Math.max(-1, Math.min(1, (y - 1.5305) / 0.007)), full = t.lips * 0.55 + g.f * 0.16; dy += q * out * full * 0.0052 * (1 - ax / 0.05); dz += q * full * 0.0062 * step(0.035, 0.005, ax); dx += x * q * (t.mouth * 0.3 - g.f * 0.04);
+    const n = bump(x, y, z, 0, 1.563, 0.118, 0.038, 0.032, 0.05), tip = bump(x, y, z, 0, 1.566, 0.128, 0.026, 0.026, 0.03), bridge = bump(x, y, z, 0, 1.595, 0.105, 0.028, 0.04, 0.035);
+    dx += x * n * (t.nose * 0.5 - g.f * 0.1); dz += tip * (t.noseLong * 0.0135 - g.f * 0.0015) + bridge * t.noseLong * 0.006; dy += tip * (t.noseUp * 0.0085 + g.f * 0.0014) + n * -t.noseLong * 0.003;
+    const q = bump(x, y, z, 0, 1.5305, 0.1, 0.05, 0.034, 0.055), out = Math.max(-1, Math.min(1, (y - 1.5305) / 0.007)), full = t.lips * 0.6 + g.f * 0.12; dy += q * out * full * 0.0052 * (1 - ax / 0.055); dz += q * full * 0.0062 * step(0.035, 0.005, ax); dx += x * q * (t.mouth * 0.3 - g.f * 0.04);
   }
   if (kind !== 'hair') {
     const e = bump(ax, y, z, EYE[0], EYE[1], 0.09, 0.058, 0.054, 0.075), ex = ax - EYE[0], ey = y - EYE[1], soft = step(0, 0.62, e), big = (g.eye - 1) * soft, turn = t.eyeTilt * 0.17 * soft;
     dx += s * (ex * big - ey * turn + e * t.eyeGap * 0.0052); dy += ey * big + ex * turn; dz += (z - EYE[2]) * big;
-    const ear = step(0.084, 0.1, ax) * step(1.53, 1.555, y) * step(1.66, 1.64, y) * step(0.045, 0.03, z) * step(-0.06, -0.04, z); dx += s * ear * t.ears * 0.007; dy += ear * (y - 1.592) * t.ears * 0.32; dz += ear * (z + 0.012) * t.ears * 0.25;
+    const w = head_(x, y, z, t.heads), hold = step(0.05, 0.75, bump(ax, y, z, EYE[0], EYE[1], 0.085, 0.066, 0.064, 0.085)); dx += w[0] + (s * t.at[0] - w[0]) * hold; dy += w[1] + (t.at[1] - w[1]) * hold; dz += w[2] + (t.at[2] - w[2]) * hold;
+    const ear = step(0.084, 0.1, ax) * step(1.53, 1.555, y) * step(1.66, 1.64, y) * step(0.045, 0.03, z) * step(-0.06, -0.04, z); dx += s * ear * t.ears * 0.007; dy += ear * (y - 1.592) * t.ears * 0.2; dz += ear * (z + 0.012) * t.ears * 0.22;
   }
+  else { const w = head_(x, y, z, t.heads); dx += w[0]; dy += w[1]; dz += w[2]; }
   o[0] = dx; o[1] = dy; o[2] = dz;
 }
 /** Where a sculpted spot ends up on this body. `w` comes from weigh(). */
 export function place(x, y, z, w, g, kind, o) {
-  swell(x, y, z, g, kind, o);
+  if (w.length === 2 && LID[w[0]]) o[0] = o[1] = o[2] = 0; else swell(x, y, z, g, kind, o);
   const px = x + o[0], py = y + o[1], pz = z + o[2]; let X = 0, Y = 0, Z = 0, sum = 0;
   for (let i = 0; i < w.length; i += 2) {
     const b = w[i], q = w[i + 1], r = REST[b], a = g.at[b], [sx, sy, sz] = g.k[b], dx = px - r[0], dy = py - r[1], dz = pz - r[2]; sum += q;
@@ -166,4 +190,5 @@ export function place(x, y, z, w, g, kind, o) {
   o[0] = X / sum; o[1] = Y / sum; o[2] = Z / sum;
 }
 const LIMB = BONES.map(([n]) => /^(arm|forearm|hand|index|grip|thumb)/.test(n) ? (n.endsWith('L') ? 1 : -1) : 0);
+const LID = BONES.map(([n]) => /^(lid|eye)/.test(n));
 void S;

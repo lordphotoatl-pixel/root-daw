@@ -20,15 +20,38 @@ export const MASKS = { upper: from('spine'), head: from('head'), armL: from('col
 
 /** Closes a hand: 0 flat, 1 a fist. */
 export const grip = (p, side, much) => { p.turn('index' + side, 0, 0, (side === 'L' ? -1 : 1) * much * 1.35); p.turn('indexTip' + side, 0, 0, (side === 'L' ? -1 : 1) * much * 1.2); p.turn('grip' + side, 0, 0, (side === 'L' ? -1 : 1) * much * 1.45); p.turn('gripTip' + side, 0, 0, (side === 'L' ? -1 : 1) * much * 1.25); p.turn('thumb' + side, -0.25 * much, 0, (side === 'L' ? -1 : 1) * much * 0.6); };
-const step_ = (p, c, stride, knee, arms, bounce, lean) => {
-  const s = sin(c.phase), k = cos(c.phase);
-  p.shift(0, -0.012 * stride / 0.5 + abs(k) * bounce, 0); p.turn('hips', lean * 0.4, s * 0.1, -k * 0.025); p.turn('spine', lean * 0.35, -s * 0.07); p.turn('chest', lean * 0.25, -s * 0.12); p.turn('head', -lean * 0.8, s * 0.09);
-  for (const [n, w, v] of [['L', s, k], ['R', -s, -k]]) { const swing = max(0, v), hit = max(0, w); p.turn('thigh' + n, -w * stride - swing * stride * 0.28 - 0.04); p.turn('shin' + n, 0.08 + swing * knee + max(0, -w) * knee * 0.22); p.turn('foot' + n, -hit * 0.16 + max(0, -w) * 0.3 - swing * 0.12); p.turn('toes' + n, -max(0, -w) * 0.42); p.turn('arm' + n, w * arms + 0.03, 0, (n === 'L' ? 1 : -1) * 0.03); p.turn('forearm' + n, -(0.2 + arms * 0.35 + max(0, -w) * arms * 0.6)); }
+/** How far each joint of a leg turns through one stride, from one heel touching down to the same heel again, in degrees at every tenth of it. The way people really walk and run. */
+const GAIT = {
+  walk: { hip: [27, 24, 15, 5, -5, -12, -3, 14, 27, 31], knee: [4, 15, 16, 9, 4, 9, 36, 60, 46, 14], foot: [1, -7, 0, 5, 10, 7, -19, -9, 1, 4], stand: 0.6 },
+  run: { hip: [38, 34, 20, 4, -13, -20, -6, 20, 46, 50], knee: [18, 42, 38, 24, 16, 30, 68, 104, 92, 48], foot: [6, 15, 23, 15, -10, -24, -14, 0, 6, 7], stand: 0.36 } };
+const at = (list, u) => { const n = list.length, x = (u - Math.floor(u)) * n, i = Math.floor(x), t = x - i, [a, b, c, d] = [-1, 0, 1, 2].map(k => list[(i + k + n) % n]); return (b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))) * PI / 180; };
+const THIGH = 0.41, SHIN = 0.405, SOLE = 0.085;
+/** One leg somewhere in its stride: angles, how far the sole reaches below the hip, and how far in front of it the foot is. */
+const leg = (g, u, big) => { const hip = at(g.hip, u) * big, knee = at(g.knee, u) * (0.35 + 0.65 * big), foot = at(g.foot, u) * big, pitch = hip - knee + foot; return { hip, knee, foot, pitch, reach: THIGH * cos(hip) + SHIN * cos(hip - knee) + SOLE * cos(pitch) + max(0.125 * sin(-pitch), 0.05 * sin(pitch)), ahead: THIGH * sin(hip) + SHIN * sin(hip - knee) }; };
+const WHOLE = THIGH + SHIN + SOLE;
+/** Radians of c.phase for every metre walked, so that a foot on the ground stays where it is. `big`: how long the steps are, 1 is an ordinary walk. */
+export const pace = (kind, big = 1) => { const g = GAIT[kind]; return g.stand * PI * 2 / (leg(g, 0.03, big).ahead - leg(g, g.stand - 0.02, big).ahead); };
+/** How long the steps are at a speed (metres a second). */
+export const stridesAt = (kind, speed) => kind === 'run' ? max(0.75, min(1.25, 0.55 + speed * 0.13)) : max(0.45, min(1.18, 0.5 + speed * 0.38));
+const { min } = Math;
+/** Walking and running. c.big: how long the steps are; c.lean: leaning into a bend (-1 to 1); c.push: speeding up (1) or slowing down (-1); c.swagger: 0 to 1.
+ *  Everything follows from the feet: hips drop, turn and shift over the foot that stands, the shoulders turn the other way, arms swing late, and the head stays level. */
+const stride = (p, c, kind) => {
+  const g = GAIT[kind], run = kind === 'run', big = c.big ?? 1, u = c.phase / (PI * 2), L = leg(g, u, big), R = leg(g, u + 0.5, big), s = sin(c.phase + 0.35), k = cos(c.phase), swag = c.swagger ?? 0.5, bend = c.lean ?? 0, push = c.push ?? 0;
+  const over = sin(c.phase - (run ? 0.2 : 0.55)), fly = run ? max(0, -cos(c.phase * 2 + 0.75)) * 0.055 * big : 0, dip = max(L.reach, R.reach) - WHOLE;      // over: 1 while the left foot carries
+  p.shift(over * (run ? 0.012 : 0.026 + swag * 0.012), dip + fly, 0); p.turn('hips', (run ? 0.12 : 0.02) + push * 0.05, k * -(run ? 0.14 : 0.13) * big, bend * 0.1 + over * (run ? 0.035 : 0.05));
+  p.turn('spine', (run ? 0.07 : 0.015) + push * 0.04, k * 0.09 * big, bend * 0.05 - over * 0.045); p.turn('chest', (run ? 0.05 : 0.01) + abs(s) * 0.02 - swag * 0.03, k * (0.17 + (run ? 0.12 : 0.04)) * big, -over * (0.03 + swag * 0.05) + bend * 0.04);
+  p.turn('neck', -(run ? 0.08 : 0) + swag * 0.015, -k * 0.06 * big); p.turn('head', -(run ? 0.12 : 0.01) - push * 0.06 + sin(c.phase * 2 - 0.9) * (run ? 0.02 : 0.018 + swag * 0.025), -k * 0.07 * big, over * 0.02 - bend * 0.12);
+  for (const [n, l, m, v] of [['L', L, 1, u], ['R', R, -1, u + 0.5]]) {
+    p.turn('thigh' + n, -l.hip, m * 0.05, m * (0.015 - (run ? 0.03 : 0)) - over * (run ? 0.035 : 0.05)); p.turn('shin' + n, l.knee); p.turn('foot' + n, -l.foot); p.turn('toes' + n, -max(0, -l.pitch) * ((v % 1 + 1) % 1 < 0.7 ? 0.8 : 0.2));
+    const swing = cos(c.phase - 0.28 + (m > 0 ? 0 : PI)), hand = cos(c.phase - 0.75 + (m > 0 ? 0 : PI)), arms = run ? 0.62 : 0.3 + swag * 0.08;      // the arm goes back as this side's leg goes forward
+    p.turn('collar' + n, 0, m * -swing * 0.05, m * (over * m > 0 ? -0.03 : 0.03) * (0.5 + swag)); p.turn('arm' + n, (swing * arms + (run ? 0.16 : 0.02)) * (0.4 + 0.6 * big), 0, m * (run ? 0.1 : 0.045 + swag * 0.03)); p.turn('forearm' + n, run ? -1.35 + hand * 0.28 : -(0.26 + swag * 0.08) - (0.5 - 0.5 * hand) * 0.42 * big, m * (run ? 0.35 : 0.12)); p.turn('hand' + n, hand * (run ? 0.05 : 0.14), 0, 0); grip(p, n, run ? 0.75 : 0.3);
+  }
 };
 export const MOVES = {
   idle(p, t, c) { const b = sin(t * 1.7), w = sin(t * 0.36 + c.seed); p.shift(w * 0.012, b * 0.0015 - 0.004, 0); p.turn('hips', 0, 0, w * 0.022); p.turn('thighL', -0.02, 0.09, -w * 0.022 + 0.05); p.turn('thighR', -0.02, -0.09, -w * 0.022 - 0.05); p.both('shin', 0.05); p.both('foot', -0.03, 0, -0.045); p.turn('chest', b * 0.014, w * 0.03, -w * 0.02); p.both('collar', 0, 0, b * 0.012); p.both('arm', 0.03 + b * 0.008, 0, 0.02); p.both('forearm', -0.2 - b * 0.012); p.turn('head', sin(t * 0.7) * 0.025, sin(t * 0.43 + c.seed) * 0.13, sin(t * 0.31) * 0.025); for (const s of ['L', 'R']) grip(p, s, 0.17); },
-  walk(p, t, c) { step_(p, c, 0.46, 0.95, 0.38, 0.018, 0.05); for (const s of ['L', 'R']) grip(p, s, 0.25); },
-  run(p, t, c) { step_(p, c, 0.8, 1.55, 0.72, 0.045, 0.2); p.both('forearm', -0.75); for (const s of ['L', 'R']) grip(p, s, 0.75); },
+  walk(p, t, c) { stride(p, c, 'walk'); },
+  run(p, t, c) { stride(p, c, 'run'); },
   sit(p, t, c) { const b = sin(t * 1.6); p.shift(0, -0.4, -0.02); p.turn('spine', -0.04); p.turn('chest', b * 0.014 + 0.05); p.both('thigh', -1.5, 0.1, 0.09); p.both('shin', 1.42); p.both('foot', 0.08); p.both('arm', -0.42, -0.1, 0.02); p.both('forearm', -0.72, 0.28); p.turn('head', sin(t * 0.7) * 0.03, sin(t * 0.4 + c.seed) * 0.16); for (const s of ['L', 'R']) grip(p, s, 0.25); },
   desk(p, t, c) { MOVES.sit(p, t, c); p.turn('spine', 0.1); p.turn('chest', 0.1); p.turn('head', -0.1); p.turn('armL', -0.42 + sin(t * 1.1) * 0.02, 0, 0.05); p.turn('armR', -0.46 + sin(t * 1.4) * 0.03, 0, -0.05); p.both('forearm', -0.32); p.both('hand', 0, 0, 0.12); },
   wave(p, t) { p.turn('armL', 0.05, 0, 0.02); p.turn('forearmL', -0.18); p.turn('collarR', 0, 0, -0.18); p.turn('armR', -0.2, 0, -1.3); p.turn('forearmR', -0.15, 0, -1.5 + sin(t * 9) * 0.3); p.turn('handR', 0, 0, sin(t * 9 - 0.6) * 0.22); p.turn('chest', 0, 0, 0.05); p.turn('head', -0.03, 0.05, 0.09); grip(p, 'L', 0.2); },

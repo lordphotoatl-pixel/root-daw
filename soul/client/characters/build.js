@@ -1,5 +1,5 @@
 // Puts one character together from its look: plain arrays, no graphics card and no three.js needed.
-import { EYE, EYE_R, BONE, weigh, place, shapeOf, ARTS, artOf } from './rig.js';
+import { EYE, EYE_R, OPEN, opening, BONE, weigh, place, shapeOf, ARTS, artOf } from './rig.js';
 import { PARTS } from './look.js';
 import { stuffOf } from './clay.js';
 export const MATERIALS = ['skin', 'cloth', 'hair', 'shiny'];
@@ -42,7 +42,7 @@ function part(name, level) {
   kept.set(id, p = { n, pos, normal, shade, tag, tri, hide, bone, much, kind, flat: spread(pos, normal, tri) });
   return p;
 }
-const KIND = n => n === 'mouth' ? 'mouth' : n.startsWith('hair.') ? 'hair' : n.startsWith('beard.') ? 'head' : n.startsWith('brows.') ? 'brow' : n.startsWith('lashes') || /^extra\.(round|square|shades|studs|hoops|headphones|diamonds)/.test(n) ? BONE.head : n === 'bottom.skirt' ? 'skirt' : n === 'top.dress' ? 'dress' : 'body';
+const KIND = n => n === 'mouth' ? 'mouth' : n.startsWith('hair.') ? 'hair' : n.startsWith('beard.') ? 'head' : n.startsWith('brows.') ? 'brow' : n === 'lashes' ? 'lid' : /^extra\.(round|square|shades|studs|hoops|headphones|diamonds)/.test(n) ? BONE.head : n === 'bottom.skirt' ? 'skirt' : n === 'top.dress' ? 'dress' : 'body';
 /** Each point's direction as its triangles see it. */
 function spread(pos, _, tri) { const out = new Float32Array(pos.length); for (let i = 0; i < tri.length; i += 3) { const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3, ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const v of [a, b, c]) { out[v] += x; out[v + 1] += y; out[v + 2] += z; } } for (let i = 0; i < out.length; i += 3) { const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1; out[i] /= l; out[i + 1] /= l; out[i + 2] /= l; } return out; }
 
@@ -69,12 +69,12 @@ function skinPaint(look, g) {
     if (y > 1.45 && X < 0.2) {
       const warm = Math.min(1, bump(X, y, z, 0.056, 1.563, 0.075, 0.046) * blush * 1.5 + bump(x, y, z, 0, 1.566, 0.118, 0.027) * 0.62 + step(0.092, 0.104, X) * step(1.55, 1.565, y) * 0.5 + bump(x, y, z, 0, 1.497, 0.085, 0.03) * 0.2); c = blend(c, flush, warm);
       if (z > 0.05) {
-        const e = Math.hypot((X - EYE[0]) / 0.033, (y - EYE[1] - 0.004) / 0.027); if (e < 1.25 && y > EYE[1] - 0.004) c = blend(c, shadow, step(1.25, 0.72, e) * step(EYE[1] - 0.004, EYE[1] + 0.012, y));
-        const u = X - EYE[0], v = y - EYE[1] - 0.0005 - u * 0.12, rim = Math.hypot(u / 0.0236, v / (v > 0 ? 0.0163 - Math.max(0, -u) * 0.12 : 0.0142)); if (v > -0.002 && rim < 1.2) c = blend(c, LASH, step(1.17, 1.03, rim) * step(-0.002, 0.005, v) * 0.8);
-        const curve = 1.5298 + X * X * 9.5, upper = y > curve, h = upper ? 0.0096 * (1 - (X / 0.034) ** 2) - Math.exp(-((x / 0.004) ** 2)) * 0.0016 : 0.0125 * (1 - (X / 0.031) ** 2), m = Math.abs(y - curve) / Math.max(0.0008, h); if (X < 0.033 && z > 0.074) c = blend(c, upper ? lips.map(v => v * 0.86) : lips, step(1.15, 0.72, m));
-        if (z < 0.082 && Math.abs(y - 1.531) < 0.012 && X < 0.028) c = [0.05, 0.012, 0.014];
+        const e = Math.hypot((X - EYE[0]) / 0.038, (y - EYE[1] - 0.005) / 0.033); if (e < 1.25 && y > EYE[1] - 0.004) c = blend(c, shadow, step(1.25, 0.72, e) * step(EYE[1] - 0.004, EYE[1] + 0.012, y));
+        const rim = Math.hypot(...opening(X - EYE[0], y - EYE[1])); if (rim < 1.25) c = blend(c, deep, step(1.24, 1.0, rim) * 0.75);
+        const curve = 1.5298 + X * X * 9.5, upper = y > curve, h = upper ? 0.0152 * (1 - (X / 0.037) ** 2) - Math.exp(-((x / 0.005) ** 2)) * 0.0024 : 0.0182 * (1 - (X / 0.034) ** 2), m = Math.abs(y - curve) / Math.max(0.0008, h); if (X < 0.036 && z > 0.072) c = blend(c, upper ? lips.map(v => v * 0.86) : lips, step(1.15, 0.72, m));
+        if (z < 0.082 && Math.abs(y - 1.531) < 0.012 && X < 0.03) c = [0.05, 0.012, 0.014];
       }
-      if (stubble) { const area = Math.max(y - 1.552 - Math.max(0, X - 0.045) * 1.4, 0.008 - z, 1.462 - y), lip = Math.hypot(x / 0.031, (y - 1.5295) / 0.013); c = blend(c, hair, stubble * step(0.004, -0.018, area) * step(0.95, 1.25, lip)); }
+      if (stubble) { const area = Math.max(y - 1.552 - Math.max(0, X - 0.045) * 1.4, 0.008 - z, 1.462 - y), lip = Math.hypot(x / 0.031, (y - 1.5295) / 0.019); c = blend(c, hair, stubble * step(0.004, -0.018, area) * step(0.95, 1.25, lip)); }
       if (buzz) { const back = y > 1.66 ? 0.07 : 0.04; c = blend(c, hair, buzz * (fade ? step(1.575, 1.66, y) : 1) * step(0.006, -0.012, Math.max(Math.min(1.693 - X * X * 4.2 - y, z - back), 1.535 - y))); }
     } else if (X > 0.5) c = blend(c, flush, step(0.6, 0.66, X) * 0.4);
     return c;
@@ -92,13 +92,16 @@ function eyeball(look, level, put) {
     if (level < 2) for (const [ox, oy, r, v] of [[0.0052, 0.0066, 0.0031, 2.6], [-0.0055, -0.006, 0.0014, 0.9]]) { const p = [], n = [], c = [], q = [], R = EYE_R + 0.0004, ring = 10; for (let i = 0; i <= ring; ++i) { const a = i / ring * Math.PI * 2, x = ox + (i === ring ? 0 : Math.cos(a) * r), y = oy + (i === ring ? 0 : Math.sin(a) * r * 1.15), z = Math.sqrt(R * R - x * x - y * y); p.push(s * EYE[0] + x, EYE[1] + y, EYE[2] + z); n.push(x / R, y / R, z / R); c.push(v, v, v); } for (let i = 0; i < ring; ++i) q.push(ring, i, (i + 1) % ring); put(p, n, c, q, BONE.head, 3); }
   }
 }
-/** Half a ball over each eye, turned out of sight until they blink. */
+/** The upper lids: thick pieces of clay that slide down over the eyes from behind the skin. */
 function lids(level, colour, put) {
-  const round = [20, 12, 8][level], up = [6, 4, 3][level];
+  const round = [26, 14, 8][level], up = [6, 4, 3][level], thick = OPEN.lid, edge = level ? [[0.0006, 0.35], [thick, 0.02]] : [[0.0006, 0.35], [0.0011, -0.0016], [thick * 0.5, -0.0026], [thick - 0.0006, -0.0013], [thick, 0.0006]];
   for (const s of [1, -1]) {
-    const P = [], N = [], C = [], T = [];
-    for (let j = -1; j <= up; ++j) for (let i = 0; i <= round; ++i) { const e = Math.max(0, j) / up * Math.PI / 2, a = (i / round - 0.5) * Math.PI * 1.7, x = Math.cos(e) * Math.sin(a), y = Math.sin(e), z = Math.cos(e) * Math.cos(a), r = EYE_R + (j < 0 ? -0.0002 : 0.0011), dark = j <= 0 ? 0.32 : 1; P.push(s * EYE[0] + x * r, EYE[1] + y * r, EYE[2] + z * r); N.push(x, y, z); C.push(...colour.map(v => v * dark)); }
-    for (let j = 0; j <= up; ++j) for (let i = 0; i < round; ++i) { const a = j * (round + 1) + i, b = a + round + 1; T.push(a, a + 1, b + 1, a, b + 1, b); }
+    const P = [], N = [], C = [], T = [], rows = edge.length + up;
+    for (let j = 0; j < rows; ++j) for (let i = 0; i <= round; ++i) {
+      const a = (i / round - 0.5) * Math.PI * 1.7, k = Math.min(j, edge.length - 1), e = j < edge.length ? 0 : (j - edge.length + 1) / up * Math.PI / 2, r = EYE_R + edge[k][0], drop = j < edge.length && j ? edge[k][1] : 0, x = Math.cos(e) * Math.sin(a), y = Math.sin(e), z = Math.cos(e) * Math.cos(a), under = j < edge.length ? 1 - j / (edge.length - 1) : 0, dark = [0.5, 0.62, 0.86, 1, 1][j < edge.length ? level ? j * 4 : j : 4] * (e > 0.95 ? 0.75 : 1);
+      P.push(s * EYE[0] + x * r, EYE[1] + y * r + drop, EYE[2] + z * r); const n = [x * (1 - under * 0.7), y - under * 1.1, z * (1 - under * 0.7)], l = Math.hypot(...n); N.push(n[0] / l, n[1] / l, n[2] / l); C.push(...colour.map(v => v * dark));
+    }
+    for (let j = 0; j + 1 < rows; ++j) for (let i = 0; i < round; ++i) { const a = j * (round + 1) + i, b = a + round + 1; T.push(a, a + 1, b + 1, a, b + 1, b); }
     put(P, N, C, T, BONE[s > 0 ? 'lidL' : 'lidR'], 0);
   }
 }
@@ -110,11 +113,11 @@ export function build(look, level = 0) {
   const chunks = [], skinTone = rgb(look.skin); let points = 0;
   const o = [0, 0, 0], w = [];
   const put = (P, N, C, T, bones, material, much, rest, stuff) => { chunks.push({ P, N, C, T, bones, material, much, rest, stuff, at: points }); points += P.length / 3; };
-  const move = P => { for (let i = 0; i < P.length; i += 3) { const s = P[i] > 0 ? 'L' : 'R', b = g.at[BONE['eye' + s]], e = EYE[0] * (s === 'L' ? 1 : -1), k = g.k[BONE.head][0] * g.eye; P[i] = b[0] + (P[i] - e) * k + (s === 'L' ? 1 : -1) * g.face.eyeGap * 0.0052; P[i + 1] = b[1] + (P[i + 1] - EYE[1]) * k; P[i + 2] = b[2] + (P[i + 2] - EYE[2]) * k; } return P; };
+  const move = P => { for (let i = 0; i < P.length; i += 3) { const s = P[i] > 0 ? 'L' : 'R', b = g.at[BONE['eye' + s]], e = EYE[0] * (s === 'L' ? 1 : -1), k = g.k[BONE.head][0] * g.eye; P[i] = b[0] + (P[i] - e) * k; P[i + 1] = b[1] + (P[i + 1] - EYE[1]) * k; P[i + 2] = b[2] + (P[i + 2] - EYE[2]) * k; } return P; };
   const wear = (name, material, colours) => {
     const p = part(name, level); if (!p) return;
     const tucked = name.startsWith('top.') && look.bottom === 5 && ![2, 6, 7, 9, 10, 11, 12].includes(look.wear);      // into the skirt
-    const { n, pos, normal, shade, tag, tri, bone, much, flat } = p, P = new Float32Array(n * 3), C = new Float32Array(n * 3), F = new Float32Array(n * 3), kind = p.kind === 'hair' || p.kind === 'brow' || p.kind === BONE.head || p.kind === 'mouth' || name.startsWith('beard') ? (p.kind === 'hair' ? 'hair' : 'head') : 'body'; let hide = p.hide;
+    const { n, pos, normal, shade, tag, tri, bone, much, flat } = p, P = new Float32Array(n * 3), C = new Float32Array(n * 3), F = new Float32Array(n * 3), kind = p.kind === 'hair' || p.kind === 'brow' || p.kind === 'lid' || p.kind === BONE.head || p.kind === 'mouth' || name.startsWith('beard') ? (p.kind === 'hair' ? 'hair' : 'head') : 'body'; let hide = p.hide;
     for (let i = 0; i < n; ++i) {
       const a = i * 3; let x = pos[a], y = pos[a + 1], z = pos[a + 2]; w.length = 0; for (let k = 0; k < 4; ++k) if (much[i * 4 + k]) w.push(bone[i * 4 + k], much[i * 4 + k]);
       if (tucked && Math.abs(x) < 0.26 && y < 1.07) { y = Math.max(y, 0.99); const q = 1 - 0.2 * Math.min(1, (1.07 - y) / 0.08); x *= q; z *= q; }
@@ -123,6 +126,7 @@ export function build(look, level = 0) {
       if (name === 'mouth') c = tag[i] === 2 ? look.grill ? rgb(METALS[look.metal ?? 0]) : [0.78, 0.75, 0.7] : PINK;
       // Shade on skin is warm, not grey.
       if (material === 0) { C[a] = c[0] * (0.35 + 0.65 * q); C[a + 1] = c[1] * (0.16 + 0.84 * q); C[a + 2] = c[2] * (0.12 + 0.88 * q); } else { C[a] = c[0] * q; C[a + 1] = c[1] * q; C[a + 2] = c[2] * q; }
+      if (F[a] === 1) F[a + 1] = g.face.lines;
     }
     if (name === 'body' && look.shoe !== 3) { hide = hide.slice(); for (let i = 0; i < n; ++i) if (pos[i * 3 + 1] < 0.078) hide[i] = -1 >>> 0; }      // feet are inside the shoes
     let T = tri; if (hide && bits) { T = []; for (let i = 0; i < tri.length; i += 3) if (!((hide[tri[i]] & bits) && (hide[tri[i + 1]] & bits) && (hide[tri[i + 2]] & bits))) T.push(tri[i], tri[i + 1], tri[i + 2]); }
@@ -145,5 +149,5 @@ export function build(look, level = 0) {
   for (let m = 0; m < 4; ++m) { const from = index.length; for (const c of chunks) if (c.material === m) for (let i = 0; i < c.T.length; ++i) index.push(c.T[i] + c.at); if (index.length > from) groups.push({ start: from, count: index.length - from, material: m }); }
   for (let i = 1; i < points * 3; i += 3) position[i] += lift;
   let top = 0; for (let i = 1; i < points * 3; i += 3) top = Math.max(top, position[i]);
-  return { position, normal, color, rest, stuff, skinIndex, skinWeight, index: points > 65535 ? Uint32Array.from(index) : Uint16Array.from(index), groups, joints: g.at.map(p => [p[0], p[1] + lift, p[2]]), scale: g.overall, lid: ARTS[artOf(look)]?.lid ?? 0, top: top * g.overall, hang: 0.07 + g.big * 0.2 + g.fit * 0.07, triangles: index.length / 3 };
+  return { position, normal, color, rest, stuff, skinIndex, skinWeight, index: points > 65535 ? Uint32Array.from(index) : Uint16Array.from(index), groups, joints: g.at.map(p => [p[0], p[1] + lift, p[2]]), scale: g.overall, lid: (ARTS[artOf(look)]?.lid ?? 0) + (ARTS[artOf(look)]?.lid ? ((look.lids ?? 50) - 50) / 50 * 0.3 : 0), top: top * g.overall, hang: 0.07 + g.big * 0.2 + g.fit * 0.07, triangles: index.length / 3 };
 }

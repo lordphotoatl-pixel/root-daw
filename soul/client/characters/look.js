@@ -15,11 +15,12 @@ export const CHOICES = {
   brow: ['Natural', 'Thick', 'Thin', 'Sculpted'], beard: ['None', 'Stubble', 'Moustache', 'Goatee', 'Full', 'Boxed'], lash: ['Natural', 'Long', 'Long with liner'], paint: ['None', 'Soft', 'Bold'], spots: ['None', 'A few', 'Many'],
   glasses: ['None', 'Round', 'Square', 'Shades'], ear: ['None', 'Studs', 'Hoops', 'Diamonds'], cans: ['Off', 'On'], chain: ['None', 'Chain', 'Cuban link', 'Medallion', 'Stacked'], wrist: ['None', 'Watch', 'Bracelets', 'Both'],
   grill: ['None', 'Top row'], metal: ['Gold', 'Silver', 'Rose gold'], stance: ['Relaxed', 'Arms crossed', 'Head nod', 'Leaning back'],
+  shape: ['Even', 'Tall', 'Egg', 'Pear', 'Block', 'Long jaw', 'Round', 'Heart'],
 };
 /** 0 to 100, 50 in the middle. */
 export const SLIDERS = {
   body: { height: ['Height', 'Shorter', 'Taller'], weight: ['Weight', 'Thinner', 'Heavier'], muscle: ['Muscle', 'Softer', 'Stronger'], frame: ['Figure', 'Straighter', 'Curvier'], shoulders: ['Shoulders', 'Narrower', 'Wider'], chest_: ['Chest', 'Flatter', 'Fuller'], hips: ['Hips', 'Narrower', 'Wider'], legs_: ['Legs', 'Shorter', 'Longer'] },
-  face: { head: ['Head', 'Smaller', 'Larger'], headLong: ['Head shape', 'Wider', 'Longer'], jaw: ['Jaw', 'Narrower', 'Wider'], chin: ['Chin', 'Shorter', 'Longer'], cheeks: ['Cheeks', 'Hollow', 'Round'], eyeSize: ['Eye size', 'Smaller', 'Larger'], eyeTilt: ['Eye tilt', 'Down', 'Up'], eyeGap: ['Eye spacing', 'Closer', 'Apart'], nose: ['Nose width', 'Narrower', 'Wider'], noseLong: ['Nose length', 'Flatter', 'Longer'], noseUp: ['Nose tip', 'Down', 'Up'], lips: ['Lips', 'Thinner', 'Fuller'], mouth: ['Mouth', 'Narrower', 'Wider'], ears: ['Ears', 'Smaller', 'Larger'] },
+  face: { head: ['Head', 'Smaller', 'Larger'], headLong: ['Head shape', 'Wider', 'Longer'], jaw: ['Jaw', 'Narrower', 'Wider'], chin: ['Chin', 'Shorter', 'Longer'], cheeks: ['Cheeks', 'Hollow', 'Round'], eyeSize: ['Eye size', 'Smaller', 'Larger'], eyeTilt: ['Eye tilt', 'Down', 'Up'], eyeGap: ['Eye spacing', 'Closer', 'Apart'], nose: ['Nose width', 'Narrower', 'Wider'], noseLong: ['Nose length', 'Flatter', 'Longer'], noseUp: ['Nose tip', 'Down', 'Up'], lips: ['Lips', 'Thinner', 'Fuller'], mouth: ['Mouth', 'Narrower', 'Wider'], ears: ['Ears', 'Smaller', 'Larger'], lids: ['Eyelids', 'Wide awake', 'Heavy'], lines: ['Lines', 'Smooth', 'Deep'] },
 };
 /** People who come ready-made. `who` in a look is a place in this list; 0 is the one you make yourself. The order is part of the format: add at the end only. */
 export const PEOPLE = [null];

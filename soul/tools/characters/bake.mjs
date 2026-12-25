@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), cache = path.join(her
 const wrist = REST[BONE.handL], onHands = (x, y) => (Math.abs(x) - wrist[0]) * 0.72 - (y - wrist[1]) * 0.69;
 /** name: [pieces, triangles near, mid, far, where to keep more detail] */
 const PARTS = {
-  head: [() => [{ f: skin, box: [-0.13, 1.44, -0.14, 0.13, 1.76, 0.15], cell: 0.0018, tag: 0, keep: (x, y) => y > NECKLINE - 0.002 }], 9500, 3000, 900, (x, y, z) => { const X = Math.abs(x); return z > 0.05 && y > 1.505 && y < 1.645 && X < 0.078 ? (Math.hypot(X - EYE[0], (y - EYE[1]) * 1.2) < 0.03 || Math.hypot(x * 0.7, y - 1.5305) < 0.02 ? 5 : 2.4) : X > 0.088 && y < 1.64 && y > 1.55 ? 1.7 : 0.8; }],
+  head: [() => [{ f: skin, box: [-0.13, 1.44, -0.14, 0.13, 1.76, 0.15], cell: 0.0018, tag: 0, keep: (x, y) => y > NECKLINE - 0.002 }], 12000, 3600, 900, (x, y, z) => { const X = Math.abs(x); return z > 0.05 && y > 1.505 && y < 1.645 && X < 0.078 ? (Math.hypot(X - EYE[0], (y - EYE[1]) * 1.2) < 0.034 || Math.hypot(x * 0.7, y - 1.5305) < 0.025 ? 5 : 3) : X > 0.088 && y < 1.64 && y > 1.55 ? 1.7 : 0.8; }],
   body: [() => [{ f: skin, box: [-0.56, -0.01, -0.16, 0.56, 1.47, 0.18], cell: 0.0055, tag: 0, keep: (x, y) => y < NECKLINE + 0.002 && (onHands(x, y) < 0.001 || Math.abs(x) < 0.4) }], 7000, 2600, 800],
   hands: [() => [{ f: skin, box: [-0.72, 0.84, -0.08, 0.72, 1.06, 0.1], cell: 0.0024, tag: 0, keep: (x, y) => onHands(x, y) > -0.003 && Math.abs(x) > 0.4 }], 5200, 1700, 420],
   mouth: [() => [{ f: teeth, box: [-0.03, 1.525, 0.05, 0.03, 1.55, 0.09], cell: 0.0014, tag: 2 }, { f: tongue, box: [-0.02, 1.51, 0.04, 0.02, 1.53, 0.085], cell: 0.0016, tag: 6 }], 500, 0, 0],
@@ -82,7 +82,7 @@ if (isMainThread) {
   // The slow ones first, and a few processors left for whatever else the computer is doing.
   names.sort((a, b) => (b === 'body') - (a === 'body') || (b === 'hands') - (a === 'hands') || (b.startsWith('hair')) - (a.startsWith('hair')));
   const went = [], one = () => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url)); const next = () => { const n = names.shift(); if (n) w.postMessage(n); else w.terminate().then(done); }; w.on('message', m => { writeFileSync(path.join(cache, m.name), m.bytes); went.push(`${m.name} ${(m.ms / 1000).toFixed(1)}s`); next(); }); w.on('error', fail); next(); });
-  await Promise.all(Array.from({ length: Math.min(names.length, Math.max(1, availableParallelism() - 4)) }, one));
+  await Promise.all(Array.from({ length: Math.min(names.length, Number(process.env.SOUL_CORES) || Math.max(1, availableParallelism() - 4)) }, one));
   const places = {}, all = []; let at = 0; for (const n of Object.keys(PARTS)) { const b = readFileSync(path.join(cache, n)); places[n] = [at, b.length]; all.push(b); at += b.length; }
   const text = deflateRawSync(Buffer.concat(all), { level: 9 }).toString('base64');
   writeFileSync(target, `// Made by tools/characters/bake.mjs. Don't edit.\nexport const WEARS = ${JSON.stringify(wears)};\nexport const PLACES = ${JSON.stringify(places)};\nexport default '${text}';\n`);
