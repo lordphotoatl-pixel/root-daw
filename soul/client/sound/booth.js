@@ -1,10 +1,10 @@
 // The DJ booth as this computer hears it. Whoever's on the decks hears their own hands at once and tells the others where the records are;
 // everybody else plays the same records from their own copy, a quarter of a second later, so that an uneven line never breaks a scratch.
 import { stroke } from './deck.js';
-import { tempoOf, shapeOf } from './tempo.js';
+import { opened } from './record.js';
 import { RATE } from './playbuffer.js';
 
-const LATE = 0.25, LONGEST = 15 * 60, PUSH = 0.24, SWING = 0.105, { min, max, abs, round, cos, PI } = Math;
+const LATE = 0.25, PUSH = 0.24, SWING = 0.105, { min, max, abs, round, cos, PI } = Math;
 export const FRESH = { dj: null, decks: [0, 1].map(() => ({ track: null, playing: false, pos: 0, at: 0, rate: 1, cue: 0 })), mix: { level: [0.85, 0.85], eq: [[0, 0, 0], [0, 0, 0]], cross: 0 }, shapes: [null, null], loading: [null, null] };
 /** Where a record is at a moment of the server's clock. */
 export const placeOf = (d, at) => d.playing ? min(d.pos + (at - d.at) / 1000 * d.rate, d.track?.seconds ?? Infinity) : d.pos;
@@ -59,10 +59,8 @@ export class BoothSound {
       const other = this.kept.get(id); let one = other;
       if (!one) {
         const blob = await this.core.api.file(`/music/tracks/${id}`, part => { if (this.want[n] === id && part - (this.state.loading[n] ?? 0) > 0.04) this.set({ loading: this.state.loading.map((l, i) => i === n ? part : l) }); });
-        const sound = await this.core.mixer.context.decodeAudioData(await blob.arrayBuffer()).catch(() => { throw new Error(`${track.name} can’t be played here.`); }); if (sound.duration > LONGEST) throw new Error('A record holds up to 15 minutes.'); if (this.want[n] !== id) return;
-        const left = sound.getChannelData(0), right = sound.numberOfChannels > 1 ? sound.getChannelData(1) : left, small = from => { const to = new Int16Array(from.length); for (let i = 0; i < from.length; ++i) to[i] = max(-32768, min(32767, from[i] * 32767)); return to; };
-        one = { sound: [small(left), small(right)], shape: shapeOf([left, right]), seconds: sound.duration };
-        if (this.mine && (!track.bpm || !track.seconds)) { const mono = new Float32Array(min(left.length, 150 * RATE)); for (let i = 0; i < mono.length; ++i) mono[i] = (left[i] + right[i]) / 2; this.say({ do: 'know', track: id, seconds: sound.duration, ...(track.bpm ? {} : tempoOf(mono, RATE)) }); }
+        one = await opened(this.core.mixer.context, blob, track.name, this.mine && !track.bpm); if (this.want[n] !== id) return;
+        if (this.mine && (!track.bpm || !track.seconds)) this.say({ do: 'know', track: id, seconds: one.seconds, ...one.tempo });
         this.kept.set(id, one); for (const k of this.kept.keys()) if (this.kept.size > 2 && !this.state.decks.some(d => d.track?.id === k)) this.kept.delete(k);
       }
       this.parts?.decks[n].node.port.postMessage({ sound: one.sound }); done({ shapes: this.state.shapes.map((s, i) => i === n ? one.shape : s) }); this.line(n, true);

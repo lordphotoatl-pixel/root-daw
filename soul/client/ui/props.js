@@ -32,4 +32,4 @@ export class Props {
   card() { const { app, open } = this; return open && !app.ui.playing && !app.ui.dj && !app.ui.pin && !app.ui.jam && !app.ui.editing && !app.ui.games && !app.sport.busy && h('div', { class: 'remote p-prop long', key: 'prop' }, h('div', { class: 'inside' }, THINGS[open.thing].card(app, open)), h('button', { class: 'open', title: 'Close', 'aria-label': 'Close', onClick: () => this.close() }, icon('close', 15))); }
 }
 /** Other rooms' things are added where they're made. */
-export const thing = (name, what) => { THINGS[name] = { ...THINGS[name], ...what }; };
+export const thing = (name, what) => { if (what) THINGS[name] = { ...THINGS[name], ...what }; return THINGS[name]; };

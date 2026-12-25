@@ -50,7 +50,7 @@ export class Controller {
   /** What the controller is for just now. */
   get place() {
     const { app } = this, { ui, state } = app; if (!state || state.stage !== 'in' || ui.sheet) return 'menu';
-    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.pin) return 'pinball'; if (ui.jam || app.jam.open_ || ui.editing) return 'menu';
+    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.pin) return 'pinball'; if (ui.jam || app.jam.open_ || app.prem.open_ || app.prem.again || ui.editing) return 'menu';
     if (app.sport.active) return 'court'; const table = state.games?.table;
     if (ui.games) { if (table?.seated && app.live && ['on', 'ready', 'goal'].includes(table.view.phase) && ['football', 'pong'].includes(table.game)) return table.game; return app.tabletop ? 'table' : 'menu'; }
     return 'walk';
@@ -80,7 +80,7 @@ export class Controller {
     const { app } = this, { ui } = app; this.adjusting = false;
     if (ui.sheet) { if (ui.sheet.name !== 'controller') app.sheet(null); return; }
     if (this.chosen() && place !== 'menu') { document.activeElement.blur(); this.mode(false); if (ui.emoting) { ui.emoting = false; app.change(); } return; }
-    if (ui.emoting) { ui.emoting = false; app.change(); return; } if (app.jam.open_ || ui.jam) { app.jam.key({ code: 'Escape', target: {} }, true); return; } if (ui.games) { ui.games = false; app.change(); return; }
+    if (ui.emoting) { ui.emoting = false; app.change(); return; } if (app.prem.open_ || app.prem.again) { app.prem.key({ code: 'Escape' }, true); return; } if (app.jam.open_ || ui.jam) { app.jam.key({ code: 'Escape', target: {} }, true); return; } if (ui.games) { ui.games = false; app.change(); return; }
     if (place === 'walk') { app.world?.use(true); app.change(); return; } if (app.room && ui.page !== 'world') app.go('world'); else if (ui.past.length) app.step(-1);
   }
 

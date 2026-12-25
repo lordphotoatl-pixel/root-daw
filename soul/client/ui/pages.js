@@ -8,6 +8,7 @@ import { bandPanel } from './instrument.js';
 import { djPanels } from './dj.js';
 import { pinPanel } from './pinball.js';
 import { jamPanel } from './jam.js';
+import { premierePanels } from './premiere.js';
 import { programPanels } from './programs.js';
 import { sportsPage } from '../sports/pages.js';
 
@@ -41,9 +42,9 @@ export function worldPage(app) {
     screen && ui.watch === false && h('button', { class: 'button small over', style: 'top:12px;right:12px', key: 'watch', onClick: () => { ui.watch = true; app.change(); } }, icon('screen', 15), `Watch ${screen.name}’s screen`),
     record.on && record.counting > 0 && h('div', { class: 'counting', key: 'count' }, record.counting),
     app.said.length > 0 && h('div', { class: 'over said', key: 'said' }, app.said.map(m => h('p', { key: m.at + m.from }, h('b', null, m.name, m.to ? ' (to you): ' : ': '), m.text))),
-    ui.near && !app.props.open && !app.jam.open_ && (!ui.near.use || app.props.words(ui.near)) && !ui.playing && !ui.dj && !ui.pin && !ui.jam && !ui.editing && !ui.games && !app.sport.busy && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.use ? app.props.words(ui.near) : ui.near.game ? `Play ${ui.near.words}` : ui.near.station || ui.near.thing ? ui.near.words : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', `  (${app.pads.using ? app.pads.name(0) : 'E'})`),
+    ui.near && !app.props.open && !app.jam.open_ && !app.prem.open_ && (!ui.near.use || app.props.words(ui.near)) && !ui.playing && !ui.dj && !ui.pin && !ui.jam && !ui.editing && !ui.games && !app.sport.busy && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.use ? app.props.words(ui.near) : ui.near.game ? `Play ${ui.near.words}` : ui.near.station || ui.near.thing ? ui.near.words : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', `  (${app.pads.using ? app.pads.name(0) : 'E'})`),
     ui.emoting && !ui.playing && !ui.dj && !ui.pin && !ui.jam && !ui.editing && !ui.games && !app.sport.busy && !app.tabletop && emotesPanel(app),
-    programPanels(app), app.props.card(), bandPanel(app), djPanels(app), pinPanel(app), jamPanel(app),
+    programPanels(app), app.props.card(), bandPanel(app), djPanels(app), pinPanel(app), jamPanel(app), premierePanels(app),
     !ui.editing && !ui.games && h('div', { class: 'over dock', key: 'dock' },
       h('button', { class: mic.on ? 'ready' : '', 'aria-pressed': mic.on ? 'true' : 'false', onClick: () => app.run('mic', { on: !mic.on }) }, icon(mic.on ? 'mic' : 'micoff'), mic.on ? 'Mic is on' : 'Mic is off'),
       open ? h('button', { key: 'open', class: mic.talking ? 'on' : '', disabled: !mic.on, onClick: () => app.run('talk', { on: !mic.talking }) }, icon('wave'), mic.talking ? 'Live' : 'Muted') : h('button', { key: 'hold', class: mic.talking ? 'on' : '', disabled: !mic.on, ...hold }, icon('wave'), mic.talking ? 'Talking' : 'Hold to talk'),

@@ -19,6 +19,8 @@ import { Controller } from './controller.js';
 import { Props } from './props.js';
 import { Pin } from './pinball.js';
 import { Jam } from './jam.js';
+import { Premieres } from './premiere.js';
+import { premiereBeat, isOn } from '../sound/premiere.js';
 import { stepAt } from '../play/beat.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
@@ -38,7 +40,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.pin = new Pin(this); this.jam = new Jam(this); this.programs = new Programs(this); this.pads = new Controller(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.programs = new Programs(this); this.pads = new Controller(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -111,7 +113,7 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-    if (!(typing && down && !((this.dj.on || this.jam.on) && e.target.type === 'range')) && (this.band.key(e, down) || this.dj.key(e, down) || this.pin.key(e, down) || this.jam.key(e, down))) return;
+    if (!(typing && down && !((this.dj.on || this.jam.on) && e.target.type === 'range')) && (this.band.key(e, down) || this.dj.key(e, down) || this.pin.key(e, down) || this.jam.key(e, down) || this.prem.key(e, down))) return;
     if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.props.open) this.props.close(); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
     if (down && !typing && !e.target.isContentEditable && this.room && emoteKey(this, e)) return;
@@ -128,7 +130,7 @@ export class App {
     if (flat && !hasGraphics() && !this.ui.insists) { this.ui.insists = true; this.toast('No graphics card here, so this is the plan view. You can still pick 3D.'); }
     try {
       this.world = new World(canvas, {
-        onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
+        onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
         sounding: () => this.sounding, beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
@@ -174,9 +176,9 @@ export class App {
     const at = this.root.querySelector('[data-song]'); if (at) at.textContent = this.songText();
   }
   /** Where the beat is, when something here knows: a jam, or a DAW that's playing. Otherwise the world listens for it. */
-  beatNow() { const { jam } = this.state; if (jam?.playing) return stepAt(jam, Date.now() + (this.core.offset ?? 0)) / 4; const s = this.songNow(); return s?.playing && s.bpm > 30 ? s.beats : boothBeat(this.state.booth, Date.now() + (this.core.offset ?? 0) - (this.dj.on ? 0 : 250)); }
+  beatNow() { const { jam } = this.state; if (jam?.playing) return stepAt(jam, Date.now() + (this.core.offset ?? 0)) / 4; const on = premiereBeat(this.state.premiere?.next, Date.now() + (this.core.offset ?? 0)); if (on !== undefined) return on; const s = this.songNow(); return s?.playing && s.bpm > 30 ? s.beats : boothBeat(this.state.booth, Date.now() + (this.core.offset ?? 0) - (this.dj.on ? 0 : 250)); }
   /** What's on in this room, for the television: a name, and who or what it's from. */
-  nowPlaying() { const { booth, jam } = this.state; if (jam?.playing) return [jam.name || 'A new beat', [...new Set(jam.parts.map(p => p.by?.name).filter(Boolean))].join(', ') || 'The Beat Room']; const on = booth.decks.filter(d => d.playing && d.track); if (on.length) return [on.map(d => d.track.name).join(' / '), booth.dj ? booth.dj.name : 'The decks']; const p = this.room?.people.find(o => o.media.daw); if (p) return [p.media.dawName || 'Music', p.name]; const b = this.room?.people.find(o => o.band); return b ? [b.name, `on the ${b.band.kind}`] : null; }
+  nowPlaying() { const { booth, jam, premiere } = this.state; if (isOn(premiere?.next, Date.now() + (this.core.offset ?? 0))) return [premiere.next.title, premiere.next.by.name]; if (jam?.playing) return [jam.name || 'A new beat', [...new Set(jam.parts.map(p => p.by?.name).filter(Boolean))].join(', ') || 'The Beat Room']; const on = booth.decks.filter(d => d.playing && d.track); if (on.length) return [on.map(d => d.track.name).join(' / '), booth.dj ? booth.dj.name : 'The decks']; const p = this.room?.people.find(o => o.media.daw); if (p) return [p.media.dawName || 'Music', p.name]; const b = this.room?.people.find(o => o.band); return b ? [b.name, `on the ${b.band.kind}`] : null; }
   songNow() { const t = this.room?.transport; if (!t) return null; const s = t.seconds + (t.playing ? Math.max(0, (Date.now() + (this.core.offset ?? 0) - t.at) / 1000) : 0); return { ...t, seconds: s, beats: t.beats + (s - t.seconds) * t.bpm / 60 }; }
   songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
 

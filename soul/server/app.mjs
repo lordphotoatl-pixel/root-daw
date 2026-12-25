@@ -712,7 +712,7 @@ export async function createSoul(options = {}) {
   const sports = createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need });
   Object.assign(on, sports.on);
   // What people do together with music keeps to itself too.
-  const music = createMusic({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, text, id, need, receive, forget, give, mayPlay, areFriends, kindOf: studioId => studio(studioId).kind, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  const music = createMusic({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, text, id, need, receive, forget, give, mayPlay, areFriends, isAdmin, friendsOf, kindOf: studioId => studio(studioId).kind, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
   Object.assign(on, music.on);
   const props = createProps({ limit, refuse, tellRoom, presence, mayPlay });
   Object.assign(on, props.on);
