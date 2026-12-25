@@ -22,7 +22,7 @@ test('the DJ booth', { timeout: 400000 }, async t => {
   const deck = n => page.run(i => { const d = soul.core.state.booth.decks[i], l = soul.core.booth.look()[i]; return { ...d, now: l[0], hand: l[1], loud: l[2] }; }, n), picture = async name => { if (PICTURES) { await wait(700); await page.picture(`${PICTURES}/dj-${name}.png`); } };
 
   await t.test('only at the turntables', async () => {
-    assert.equal(await page.run(() => !!document.querySelector('.p-deck')), false); await page.run(() => Object.assign(soul.app.world.at, { x: 0, z: -5.1 })); await page.until('the turntables close by', () => soul.app.ui.near?.thing === 'turntable'); assert.match(await page.run(() => document.querySelector('.near').textContent), /decks/);
+    assert.equal(await page.run(() => !!document.querySelector('.p-deck')), false); await page.run(() => Object.assign(soul.app.world.at, { x: 0, z: -5.1 })); await page.until('the turntables close by', () => soul.app.ui.near?.thing === 'turntable'); await page.until('what it says', () => /decks/.test(document.querySelector('.near')?.textContent));
     await page.run(() => soul.app.through(soul.app.ui.near)); await page.until('the panels', () => document.querySelectorAll('.p-deck').length === 2 && !!document.querySelector('.p-mixer') && soul.core.booth.mine); assert.equal(await page.run(() => soul.app.world.pose), 15); assert.ok(await page.run(() => !!document.querySelector('.p-crate')), 'the crate opens when nothing’s on');
     await other.until('who is on', () => soul.core.state.booth.dj?.name === 'tone'); await other.until('seen there', () => soul.app.room.people.some(p => p.pose === 15));
   });

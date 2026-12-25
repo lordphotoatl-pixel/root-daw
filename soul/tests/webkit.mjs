@@ -7,7 +7,9 @@ export async function launch() {
   return {
     async page(url, { width = 1360, height = 860, scale = 1 } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale }), inner = await context.newPage(), problems = [];
-      inner.on('pageerror', e => problems.push(e.stack ? `${e.message} ${e.stack}` : String(e))); inner.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+      
+      // WebKit also notes every answer that says no, which Chrome keeps apart from what a page says itself.
+      inner.on('pageerror', e => problems.push(e.stack ? `${e.message} ${e.stack}` : String(e))); inner.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(m.text()); });
       const did = {
         'Page.navigate': p => inner.goto(p.url, { waitUntil: 'commit' }),
         'Emulation.setDeviceMetricsOverride': p => inner.setViewportSize({ width: p.width, height: p.height }),

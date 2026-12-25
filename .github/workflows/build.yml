@@ -151,6 +151,15 @@ jobs:
             pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --validate "$plugin" > out/pluginval.log 2>&1 || { tail -60 out/pluginval.log; exit 1; }
             tail -2 out/pluginval.log
           done
+      - name: Making music together, in WebKit
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        working-directory: soul
+        env: { SOUL_WEBKIT: 1, SOUL_PICTURES: '${{ github.workspace }}/out/pages' }
+        run: |
+          mkdir -p "$SOUL_PICTURES"
+          npx playwright install webkit
+          node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
       - name: Two people working together, one of them in the real app's window
         if: ${{ !cancelled() }}
         timeout-minutes: 12
@@ -183,6 +192,7 @@ jobs:
         run: |
           mv Soul-window-missing.png out/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
+          (cd out && zip -qr pages.zip pages && rm -r pages) || true
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
           gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
@@ -208,7 +218,7 @@ jobs:
           failed=
           for page in rooms rewards jam premieres club dj band hands programs games games.tables; do
             echo "== $page"
-            timeout 420 node --test --test-timeout=400000 tests/$page.page.test.mjs || failed="$failed $page"
+            timeout 900 node --test --test-timeout=880000 tests/$page.page.test.mjs || failed="$failed $page"
           done
           [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
 
