@@ -774,7 +774,7 @@ std::optional<juce::AudioBuffer<float>> decodeOpus (const juce::MemoryBlock& fil
 }
 
 /** The first track of an MP4 file, if it's ALAC. */
-std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juce::MemoryBlock& file)
+std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juce::MemoryBlock& file, bool& known)
 {
     struct Span { const juce::uint8* data = nullptr; size_t size = 0; };
     const Span all { static_cast<const juce::uint8*> (file.getData()), file.getSize() };
@@ -821,6 +821,7 @@ std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeAlac (const juc
     const auto frame = decoder.mConfig.frameLength;
     if (channels < 1 || channels > 2 || (bits != 16 && bits != 24 && bits != 32) || frame == 0 || frame > 65536)
         return {};
+    known = true;
     Growing sound;
     sound.channels.resize ((size_t) channels);
     std::vector<juce::uint8> plain ((size_t) frame * (size_t) (channels * juce::jmax (4, bytes))), packet;
@@ -944,9 +945,11 @@ juce::AudioFormatReader* AlacFormat::createReaderFor (juce::InputStream* stream,
     if (stream != nullptr)
     {
         const auto all = readAll (*stream);
-        auto sound = decodeAlac (all);
+        bool known = false;
+        auto sound = decodeAlac (all, known);
        #if JUCE_WINDOWS
-        if (! sound)
+        // Windows plays what's damaged in Apple Lossless as noise, and says nothing. Turned away here, it gets repaired.
+        if (! sound && ! known)
             sound = decodeWithWindows (all, "audio/mp4", false);
        #endif
         if (sound)
