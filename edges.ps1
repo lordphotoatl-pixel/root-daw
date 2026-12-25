@@ -22,6 +22,7 @@ public static class U {
   [DllImport("user32.dll")] static extern bool PostMessage (IntPtr h, uint m, IntPtr w, IntPtr l);
   public static void Post (IntPtr h, uint m, int w) { PostMessage (h, m, (IntPtr) w, IntPtr.Zero); }
   public static void Click (int x, int y) { SetCursorPos (x, y); Thread.Sleep (400); mouse_event (2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (80); mouse_event (4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (900); }
+  public static void Twice (int x, int y) { SetCursorPos (x, y); Thread.Sleep (700); for (int i = 0; i < 2; ++i) { mouse_event (2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (50); mouse_event (4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (90); } Thread.Sleep (4000); }
   public static void Drag (int x, int y, int dx, int dy) { SetCursorPos (x, y); Thread.Sleep (300); mouse_event (2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (200); for (int i = 1; i <= 15; ++i) { SetCursorPos (x + dx * i / 15, y + dy * i / 15); Thread.Sleep (40); } Thread.Sleep (200); mouse_event (4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (900); }
 }
 '@
@@ -48,11 +49,11 @@ $h = [U]::Find('Root', (Pids)); [U]::Drag(500, 70, 40, 30); Start-Sleep 2; Write
 Install 'Root-Setup.exe'; Entry
 Write-Host "RESULT settings kept: $((Get-Content "$env:APPDATA/Root/Root.settings" -Raw) -match 'lastFolderTest')"
 Remove-Item "$env:APPDATA/Root/Plugins.xml" -ErrorAction SilentlyContinue
-Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 30
+Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 22
 $h = [U]::Find('Root', (Pids)); Write-Host "RESULT new one opens where 0.5 was: $([U]::Where($h)), version $((Get-Item $exe).VersionInfo.FileVersion), company $((Get-Item $exe).VersionInfo.CompanyName)"
 $r = [U]::Rect($h)
 [U]::Click($r.l + 335, $r.t + 138); [System.Windows.Forms.SendKeys]::SendWait('Root Bridge'); Start-Sleep 2
-[U]::Click($r.l + 320, $r.t + 215); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
+[U]::Twice($r.l + 320, $r.t + 215)
 Shot 'plugin-1.png'
 if ([U]::Find('Root Bridge on Bells', (Pids)) -eq [IntPtr]::Zero) { [U]::Click($r.l + 1074, $r.t + 630); Start-Sleep 4 }
 $w = [U]::Find('Root Bridge on Bells', (Pids)); Shot 'plugin-2.png'
