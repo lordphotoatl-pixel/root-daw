@@ -11,7 +11,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Plugin and app build on Linux | PASS | `cmake --build` |
 | Plugin and app build on Windows | PASS | the Soul workflow |
 | Install and uninstall on Windows | PASS | the Soul workflow |
-| Soul's own window on Windows | PASS | the Soul workflow, with a picture of it |
+| Soul's own window on Windows | PASS | the Soul workflow waits for its first page, and keeps a picture. Right after installing that can take well over ten seconds; until then the window says that Soul is starting |
 | The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
 | From 0.1.0, which had another maker's name (0.1.1 already has the new one): settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
 | Songs saved with 0.1 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
@@ -29,7 +29,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS | `SoulInRoot` |
 | A Root export with Soul on the master is the same file as without | PASS | `SoulInRoot` |
 | Inside REAPER 7.86 on Windows: found, opened, the right sound, taken off again | PASS | `tests/reaper.ps1`, with REAPER's Dummy Audio |
-| Inside REAPER: the sound's exact place in the song | PASS | 401 of 401 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
+| Inside REAPER: the sound's exact place in the song | PASS | 400 of 400 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
 | Inside any other DAW | NOT TESTED | |
 | Processor use of one plugin while sending | PASS | about 0.02% of one core at 48 kHz, blocks of 512 |
 

@@ -180,8 +180,19 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          # Right after installing, Windows can take its time over the first page. Until it's there the window shows Soul's sign and little memory is in use; a page that stays empty has one colour.
+          foreach ($try in 0..45) {
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            if ($try -eq 0) { $image.Save("$pwd/Soul-starting.png") }
+            $colours = @{}; for ($x = 60; $x -lt 960; $x += 15) { for ($y = 80; $y -lt 660; $y += 15) { $colours[$image.GetPixel($x, $y).ToArgb()] = 1 } }
+            $pages = (Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+            if ($ready) { break }
+            $ready = $pages -gt 200 -and $colours.Count -gt 60      # one more look, when it has settled
+            Start-Sleep 2
+          }
           $image.Save("$pwd/Soul-screenshot.png")
+          "The first page was there after about $(12 + $try * 2) seconds, with $($colours.Count) colours"
+          if (-not $ready -or $colours.Count -le 60) { throw "Soul's window stayed empty" }
           "Memory of the app: {0:N0} MB, its pages: {1:N0} MB" -f ($app.WorkingSet64 / 1MB), ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
           $busy = { (Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
           $before = & $busy; Start-Sleep 10
@@ -199,7 +210,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
       - name: Let the tests into Soul's own window
         if: '!cancelled()'
