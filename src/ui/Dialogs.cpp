@@ -380,7 +380,7 @@ public:
         area.removeFromTop (56);
         g.setColour (Colours::faint);
         g.setFont (font (14.0f));
-        g.drawFittedText ("Made with JUCE. MP3 files are made with LAME, Opus files with Opus, and Apple Lossless files with Apple's own code; their licences are in Root's folder. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (60), juce::Justification::topLeft, 3, 1.0f);
+        g.drawFittedText ("Made with JUCE. MP3 files are made with LAME, Opus files with Opus, and Apple Lossless files with Apple's own code. Damaged files are read with minimp3, dr_wav and FAAD2. Code from FAAD2 is copyright (c) Nero AG, www.nero.com. Their licences are in Root's folder. Lettering in Inter, by The Inter Project Authors. VST and ASIO are trademarks of Steinberg Media Technologies GmbH.", area.removeFromTop (100), juce::Justification::topLeft, 5, 1.0f);
     }
 
 private:

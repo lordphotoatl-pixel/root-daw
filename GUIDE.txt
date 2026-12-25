@@ -1,4 +1,4 @@
-WORDSMITH BY SHENANIGANZ - ROOT 0.8
+WORDSMITH BY SHENANIGANZ - ROOT 0.8.2
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
