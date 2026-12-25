@@ -1,4 +1,5 @@
 // Everything that's heard: voices placed in the room, other people's music, and what goes back into the DAW.
+import { Mouth } from './mouth.js';
 import { RATE } from './playbuffer.js';
 import { SongClock } from './take.js';
 import { HUSH } from './instruments.js';
@@ -6,7 +7,7 @@ import { unpack, fromPlain, KIND } from './packets.js';
 
 const OPUS_LATE = 312;     // Opus gives sound back this many samples after it went in
 
-const heard = new Float32Array(8192);
+const heard = new Float32Array(8192), RECENT = new Float32Array(8192);
 /** The loudest moment since a little before the last look, a tenth of a second ago. A glance at just now would miss short sounds. */
 export function loudest(analyser) {
   analyser.getFloatTimeDomainData(heard); let most = 0;
@@ -127,6 +128,13 @@ export class Mixer {
     // Through the glass of a booth you hear people dimly, as you would.
     p.voice.wall.frequency.setTargetAtTime(this.spatial && apart ? 900 : 20000, now, 0.08);
     p.voice.gain.gain.setTargetAtTime(p.muted ? 0 : p.volume * (this.spatial && apart ? 0.35 : 1), now, 0.05);
+  }
+  /** The shape of everybody's mouth now, [open, round, wide], for whoever's talking or has only just stopped. */
+  mouths(own, me) {
+    const now = performance.now(), gone = Math.min(0.2, (now - (this.looked ?? now)) / 1000); this.looked = now; const out = {};
+    const look = (id, analyser, keep) => { analyser.getFloatTimeDomainData(RECENT); const m = keep.mouth ??= new Mouth(this.context.sampleRate), shape = m.hear(RECENT, gone), still = shape[0] < 0.01 && shape[2] < 0.01; if (!still || keep.moving) out[id] = still ? [0, 0, 0] : shape.map(v => Math.round(v * 100) / 100); keep.moving = !still; };
+    for (const [id, p] of this.people) if (p.voice) look(id, p.voice.level, p.voice); else if (p.moving) { out[id] = [0, 0, 0]; p.moving = false; }
+    if (own) look(me, own, own); return out;
   }
   levels() {
     const out = {};

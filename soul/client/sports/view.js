@@ -12,7 +12,7 @@ const { PI, sin, cos, min, max, hypot, abs, atan2 } = Math, clamp = (v, a = 0, b
 const turnTo = (from, to) => { let d = (to - from) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; return d; };
 export const SIDES = [{ main: '#a82a38', trim: '#f2f5f7' }, { main: '#dfe7ec', trim: '#26313a' }];
 const BEHIND = 110;      // how far in the past other people are shown, in milliseconds, so there's always a next picture to go to
-const SHOTS = ['jump', 'layup', 'dunk', 'oop'], RIM = ['dunk', 'oop', 'hang', 'land'], LONG = 1.34;      // arms grow by about a third above a big head, the same as in every other move
+const SHOTS = ['jump', 'layup', 'dunk', 'oop'], RIM = ['dunk', 'oop', 'hang', 'land'], LONG = 1;      // arms keep their own length at the rim: the jump does the reaching
 const V = () => new THREE.Vector3(), hands = [V(), V()];
 
 export class Game {
@@ -126,7 +126,7 @@ export class Game {
     if (dt > 0 && going > 0.004 && going < 0.6) { const e = 1 - Math.exp(-dt * 12); one.along = mix(one.along ?? 1, (px * sin(one.a) + pz * cos(one.a)) / going, e); one.across = mix(one.across ?? 0, (px * cos(one.a) - pz * sin(one.a)) / going, e); }
     one.phase += dt * (3.2 + one.speed * 1.75) * (one.speed > 0.35 ? 1 : 0); if (this.world.flat) return;
     // At the rim, a body goes up as far as it takes for its own hand to get there: people aren't all one size.
-    const rim = RIM.includes(one.doing), lift = rim ? this.lift(avatar) : 1; avatar.tired = 1 - (one.energy ?? 100) / 100;
+    const rim = RIM.includes(one.doing), lift = rim ? this.lift(avatar) : 1; avatar.tired = 1 - (one.energy ?? 100) / 100; avatar.speak?.(this.world.mouths?.get(one.id), this.world.levels?.get(one.id) ?? 0, dt);
     avatar.group.position.set(one.x, one.y * lift, one.z); avatar.group.rotation.y = one.a;
     const now = performance.now(), shooting = SHOTS.includes(one.doing), ideal = (one.id === this.me && this.meter?.sure && one.doing !== 'oop' ? this.meter.ideal : one.doing === 'oop' ? LEAP * 1000 + 60 : one.ideal ?? TIMES[one.doing]?.ideal ?? 620) / 1000, t = (now - one.since) / 1000;
     if (one.after && (rim || one.doing === 'down')) one.after.at = now + 120; if (one.after && now - one.after.at > (CHEERS.includes(one.after.what) ? 1700 : 700)) one.after = null;

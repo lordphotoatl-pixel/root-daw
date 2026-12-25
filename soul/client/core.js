@@ -30,7 +30,7 @@ export class Core {
     this.offset = 0; this.retry = 0; this.wants = null;
     if (bridge) this.wireBridge();
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.listDevices());
-    setInterval(() => this.tick(), 100);
+    setInterval(() => this.tick(), 100); setInterval(() => this.lips(), 33);
     setInterval(() => this.chooseLines(), 1000);
   }
   on(name, run) { (this.listeners[name] ??= new Set()).add(run); return () => this.listeners[name].delete(run); }
@@ -202,6 +202,11 @@ export class Core {
     this.lead();
   }
   setBand(more) { if (this.state.band) this.set({ band: { ...this.state.band, ...more } }); }
+  /** Mouths move with every syllable, so they're looked at more often than the meters. */
+  lips() {
+    if (!this.state.room || !this.mixer.context) return; const me = this.state.me?.id, talking = this.micLevel && this.state.mic.talking, shapes = this.mixer.mouths(talking ? this.micLevel : null, me);
+    if (!talking && this.wasTalking) shapes[me] = [0, 0, 0]; this.wasTalking = talking; if (Object.keys(shapes).length) this.emit('mouths', shapes);
+  }
   ownVoice() { return this.micLevel && this.state.mic.talking ? loudest(this.micLevel) : 0; }
 
   // The app on this computer -------------------------------------------------------------------------------------
@@ -533,6 +538,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

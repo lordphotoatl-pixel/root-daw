@@ -31,7 +31,7 @@ export class World {
   constructor(canvas, calls, { flat = false } = {}) {
     this.flat = flat;
     skipPictures(flat);
-    this.canvas = canvas; this.calls = calls; this.people = new Map(); this.keys = new Set(); this.levels = new Map(); this.at = { x: 0, y: 0, z: 0, a: Math.PI }; this.pose = 0; this.zone = 'main'; this.path = null; this.seat = null; this.paused = false; this.sent = 0; this.music = 0; this.pulse = new Beat();
+    this.canvas = canvas; this.calls = calls; this.people = new Map(); this.keys = new Set(); this.levels = new Map(); this.mouths = new Map(); this.at = { x: 0, y: 0, z: 0, a: Math.PI }; this.pose = 0; this.zone = 'main'; this.path = null; this.seat = null; this.paused = false; this.sent = 0; this.music = 0; this.pulse = new Beat();
     this.yaw = 0; this.pitch = 0.16; this.zoom = 2.6; this.first = false;
     if (flat) { this.scene = new THREE.Scene(); this.mark = { position: new THREE.Vector3(), material: { opacity: 0 } }; this.listen(); this.quality = { rate: 20 }; this.frame = this.frame.bind(this); this.running = requestAnimationFrame(this.frame); return; }
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -251,6 +251,8 @@ export class World {
   }
   occupied(thing) { const s = spotFor(thing.item); return [...this.people].some(([id, p]) => id !== this.me && p.pose === s.pose && Math.hypot(p.x - s.x, p.z - s.z) < 0.5); }
   finish() { const was = this.performing; if (!was) return; this.performing = null; this.yaw = was.yaw; this.pitch = was.pitch; this.zoom = was.zoom; this.pose = 0; this.at.y = 0; this.free(this.at); this.report(true); }
+  /** The shapes of mouths that are talking. */
+  speak(shapes) { for (const [id, m] of Object.entries(shapes)) this.mouths.set(id, m); }
   /** Somebody played these notes. */
   played(id, list) { const one = this.people.get(id); if (!one) return; one.lit = performance.now(); one.avatar.played?.(list); }
   stand() { if (this.seat) { this.seat = null; this.at.y = 0; this.pose = 0; this.free(this.at); } }
@@ -397,7 +399,7 @@ export class World {
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
       g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
-      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.music = this.music; p.avatar.beat = beat;
+      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.mouth = this.mouths.get(id); p.avatar.music = this.music; p.avatar.beat = beat;
       if (p.avatar.character && (p.looked ?? 0) < t) { p.looked = t + 0.4 + Math.random() * 0.5; p.watching = this.watch(id, p); } if (p.avatar.character) p.avatar.lookAt(p.watching && this.people.has(p.watching.id) ? p.watching : null);
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.eyes = self && this.first && !!this.performing; p.avatar.update(dt, distance);

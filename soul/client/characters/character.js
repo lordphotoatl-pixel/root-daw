@@ -53,6 +53,11 @@ export class Character {
     this.target = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 1, 8), new THREE.MeshBasicMaterial({ visible: false })); this.body.add(this.target);
     this.foot = footing(); this.group.add(this.foot); this.play('idle'); this.dress(look);
   }
+  /** Moves the mouth to the shape of a voice: [open, round, wide]. Without one, only as far as it is loud. */
+  speak(mouth, voice, dt) {
+    const f = this.expression, [open, round, wide] = mouth ?? [Math.min(1, voice * 5), Math.min(1, voice * 5) * (0.4 + 0.4 * Math.sin(this.time * 7.3)), 0], k = 1 - Math.exp(-dt * 40);
+    f.talk += (open - f.talk) * k; f.round = (f.round ?? 0) + (round - (f.round ?? 0)) * k; f.stretch = (f.stretch ?? 0) + (wide - (f.stretch ?? 0)) * k;
+  }
   bone(name) { return this.bones[BONE[name]]; }
   /** Changes how they look. Returns straight away; the first time, the parts may still be loading. */
   dress(look) { this.look = look; if (ready(look)) this.fit(); else { this.target.scale.y = 1.75; this.target.position.y = 0.875; fetchFor(look).then(() => { if (!this.gone && this.look === look) this.fit(); }); } }
@@ -118,7 +123,7 @@ export class Character {
     const eye = 1 - Math.exp(-dt * 26), head = 1 - Math.exp(-dt * 5), g = this.gaze, e = this.eyes, much = this.alive ? 1 : 0.35; g[0] += (across * 0.72 - g[0]) * head; g[1] += (up * 0.6 - g[1]) * head;
     e[0] += (Math.max(-0.42, Math.min(0.42, across - g[0] + this.darting[0])) - e[0]) * eye; e[1] += (Math.max(-0.26, Math.min(0.26, up - g[1] + this.darting[1])) - e[1]) * eye;
     p.turn('neck', -g[1] * 0.3 * much, g[0] * 0.35 * much); p.turn('head', -g[1] * 0.7 * much, g[0] * 0.65 * much);
-    faceOf({ blink: f.blink, talk: f.talk, lid: Math.max(0, (f.lid ?? 0) + face.lid * 0.5), smile: Math.max(-1, Math.min(1.3, face.smile + (f.smile ?? 0))), brows: face.brows + (f.brows ?? 0), worry: face.worry, open: face.open, side: face.side, round: f.round ?? 0, look: e }, p, this.shifts);
+    faceOf({ blink: f.blink, talk: f.talk, lid: Math.max(0, (f.lid ?? 0) + face.lid * 0.5), smile: Math.max(-1, Math.min(1.3, face.smile + (f.smile ?? 0))), brows: face.brows + (f.brows ?? 0), worry: face.worry, open: face.open, side: face.side, round: f.round ?? 0, stretch: f.stretch ?? 0, look: e }, p, this.shifts);
     // Standing about for a while, people shift, stretch and look round.
     if (this.alive && (this.fidgetAt -= dt) < 0) { this.fidgetAt = 7 + Math.random() * 12; if (this.playing.size === 1 && this.isPlaying('idle')) this.play(FIDGETS[Math.floor(Math.random() * FIDGETS.length)], { only: null, once: 4, over: true, fade: 0.35 }); }
   }

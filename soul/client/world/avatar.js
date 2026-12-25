@@ -24,7 +24,7 @@ export class Avatar {
   update(dt, distance) {
     const c = this.character, emote = emoteOf(this.pose), sitting = this.pose === 2 || this.pose === 5 || this.pose === 12 || this.pose === 14; if (distance > 26) return;
     { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null)) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); }
-    if (this.pose >= 6 && this.pose <= 10 && !emote) { work(this, dt, distance); if (this.double) { this.double.expression.talk = Math.min(1, this.voice * 5); this.double.tired = 0.7; this.double.feel('focus'); } return; }
+    if (this.pose >= 6 && this.pose <= 10 && !emote) { work(this, dt, distance); if (this.double) { this.double.speak(this.mouth, this.voice, dt); this.double.tired = 0.7; this.double.feel('focus'); } return; }
     if (this.double) letGo(this);
     // Steps are as long as the ground covered, so feet don't slide, and people run when they're quick.
     const g = this.group.position, went = this.from ? Math.hypot(g.x - this.from.x, g.z - this.from.z) / Math.max(0.001, dt) : 0; this.from = { x: g.x, z: g.z }; this.speed = (this.speed ?? 0) + (Math.min(6, went) - (this.speed ?? 0)) * (1 - Math.exp(-dt * 10));
@@ -41,7 +41,7 @@ export class Avatar {
     if (!emote) c.feel(grooving ? 'vibing' : 'calm');
     // Hands talk too.
     this.said = this.voice > 0.04 ? Math.min(1, (this.said ?? 0) + dt * 2) : Math.max(0, (this.said ?? 0) - dt * 0.8); if (this.said > 0.5 && !emote && !this.playing && this.pose !== 1) { if (!c.isPlaying('talking')) c.play('talking', { only: 'upper', fade: 0.4, much: sitting ? 0.5 : 0.8 }); } else if (c.isPlaying('talking') && this.said < 0.2) c.stop('talking', 0.45);
-    c.state.beat = this.beat; c.expression.talk += (Math.min(1, this.voice * 5) - c.expression.talk) * (1 - Math.exp(-dt * 18)); c.expression.round = c.expression.talk * (0.5 + 0.5 * Math.sin(c.time * 7.3)) * 0.8; c.update(dt, distance); this.playing?.after(); c.bone('head').scale.setScalar(this.eyes ? 0.0001 : 1); c.foot.visible = !sitting;
+    c.state.beat = this.beat; c.speak(this.mouth, this.voice, dt); c.update(dt, distance); this.playing?.after(); c.bone('head').scale.setScalar(this.eyes ? 0.0001 : 1); c.foot.visible = !sitting;
     // Tall or short, everyone sits on the chair and not in it.
     this.sit += ((sitting ? 1 : 0) - this.sit) * (1 - Math.exp(-dt * 12)); const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; this.body.position.y = this.sit * (HIPS - hips);
     this.tag.position.y = c.height + 0.2 - this.sit * 0.4;

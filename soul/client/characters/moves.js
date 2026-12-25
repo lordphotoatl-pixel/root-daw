@@ -90,12 +90,12 @@ export function settle(pose, hang, out, drop) {
   return out;
 }
 /** What the face does. blink, talk and open 0 to 1; smile -1 to 1.3; brows, worry and side -1 to 1; lid is how sleepy; look is where the eyes point (across, up) in radians. */
-export function faceOf({ blink = 0, talk = 0, smile = 0.25, brows = 0, lid = 0, worry = 0, open = 0, side = 0, round = 0, look }, pose, shifts) {
+export function faceOf({ blink = 0, talk = 0, smile = 0.25, brows = 0, lid = 0, worry = 0, open = 0, side = 0, round = 0, stretch = 0, look }, pose, shifts) {
   const mouth = Math.min(1, Math.max(talk, open)), up = look?.[1] ?? 0, over = look?.[0] ?? 0, shut = -0.46 + lid * 0.7 - up * 0.55;
   for (const [n, s] of [['L', 1], ['R', -1]]) { pose.turn('lid' + n, shut + Math.max(0, -side * s) * 0.16 + blink * (0.46 - shut)); pose.turn('eye' + n, -up, over); }
   pose.turn('jaw', mouth * 0.21);
   const wide = Math.max(0, smile), low = Math.max(0, -smile), v = shifts;
   v.jaw[1] = 0.003 * (1 - mouth) - mouth * 0.004; v.jaw[2] = -mouth * 0.001;
-  for (const [k, s] of [['lipL', 1], ['lipR', -1]]) { const q = 1 + side * s * 0.75, l = v[k]; l[0] = (wide * 0.0044 - low * 0.0004) * q - mouth * 0.0016 - round * 0.004; l[1] = (wide * 0.005 - low * 0.0105) * q - 0.0006 - mouth * 0.0008 * (1 - wide * 0.6); l[2] = -wide * 0.0021 + round * 0.002; }
+  for (const [k, s] of [['lipL', 1], ['lipR', -1]]) { const q = 1 + side * s * 0.75, l = v[k]; l[0] = (wide * 0.0044 - low * 0.0004) * q - mouth * 0.0016 - round * 0.0052 + stretch * 0.0042; l[1] = (wide * 0.005 - low * 0.0105) * q - 0.0006 - mouth * 0.0008 * (1 - wide * 0.6); l[2] = -wide * 0.0021 + round * 0.0032 - stretch * 0.0012; }
   for (const [k, s] of [['browL', 1], ['browR', -1]]) { v[k][1] = brows * 0.0098 + talk * 0.0008 + side * s * 0.0075 - Math.max(0, -worry) * 0.0045; v[k][0] = Math.min(0, worry) * 0.0022; v[k][2] = Math.abs(v[k][1]) * 0.55 + Math.abs(worry * 0.4 + side * s * 0.1) * 0.012; pose.turn(k, 0, 0, s * (worry * -0.4 + brows * 0.07 + side * s * 0.1)); }
 }
