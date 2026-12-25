@@ -52,11 +52,11 @@ export class Band {
   keep() { localStorage.setItem(KEPT, JSON.stringify(this.set)); this.app.change(); }
 
   // Picking up and putting down ------------------------------------------------------------------------------------
-  async open(thing) {
+  async open(thing, sound) {
     const { app } = this; if (this.thing || !app.world) return;
     if (app.world.occupied(thing)) return app.toast('Somebody’s playing that just now.');
     this.thing = thing; app.ui.playing = thing.thing; app.ui.emoting = false; app.world.perform(thing); app.change();
-    if (await app.run('band', { kind: thing.thing }).then(() => !app.state.band)) { this.drop(); return; }
+    if (await app.run('band', { kind: thing.thing, sound }).then(() => !app.state.band)) { this.drop(); return; }
     app.core.do('midi', { on: true }).then(m => this.heardMidi(m ?? {})).catch(() => {}); this.pads = []; if (!this.polling) this.poll();
   }
   async close() { if (!this.thing) return; this.letGo(); if (this.now?.recording) await this.record(); this.drop(); this.app.run('band', { kind: null }); }

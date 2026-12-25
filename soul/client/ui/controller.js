@@ -50,13 +50,13 @@ export class Controller {
   /** What the controller is for just now. */
   get place() {
     const { app } = this, { ui, state } = app; if (!state || state.stage !== 'in' || ui.sheet) return 'menu';
-    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.editing) return 'menu';
+    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.pin) return 'pinball'; if (ui.editing) return 'menu';
     if (app.sport.active) return 'court'; const table = state.games?.table;
     if (ui.games) { if (table?.seated && app.live && ['on', 'ready', 'goal'].includes(table.view.phase) && ['football', 'pong'].includes(table.game)) return table.game; return app.tabletop ? 'table' : 'menu'; }
     return 'walk';
   }
   button(i, down) {
-    const { app } = this, { ui } = app, { place } = this; if (i === 5 && !down) app.hold(false); if (place === 'football' && i === 1 && !down) app.live?.letFly?.(); if (place === 'dj') { app.dj?.pad(i, down); return; } if (!down) return;
+    const { app } = this, { ui } = app, { place } = this; if (i === 5 && !down) app.hold(false); if (place === 'football' && i === 1 && !down) app.live?.letFly?.(); if (place === 'dj') { app.dj?.pad(i, down); return; } if (place === 'pinball') { app.pin.pad(i, down); return; } if (!down) return;
     if (place === 'band') { if (i === 8 && app.band.learning === null && app.band.buttons[8] === undefined) app.through(null); return; } if (place === 'court') return;
     if (place === 'football' && FOOT[i] !== undefined) { app.live.does(FOOT[i]); return; }
     if (i === 8 && ui.sheet?.name !== 'controller') { if (!ui.sheet) this.open(); return; }

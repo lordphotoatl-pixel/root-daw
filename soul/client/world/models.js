@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { surface, plain, glow, glass, picture, random } from './textures.js';
 import { arcadeModels } from './arcade.js';
+import { pinballMachine } from './pinball.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
 export function wrap(geometry, metres = 1) {
@@ -362,11 +363,7 @@ export const models = {
     const wall = (x, z, w, d) => [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
     return { w: s, d: s, h, zone: 'booth', walls: [wall(0, -s / 2, s, 0.2), wall(s / 2, 0, 0.2, s), wall(-s / 2, 0, 0.12, s), wall(0.42, s / 2 - 0.04, 1.5, 0.12)], light: { colour: '#ffdcb0', power: 7, y: 2.0, reach: 3.4 } };
   },
-  pinball(kit, { accent }) {
-    for (const x of [-0.27, 0.27]) for (const z of [-0.6, 0.6]) kit.box(0.045, z > 0 ? 0.72 : 0.8, 0.045, chrome(), x, 0, z, 0.005);
-    kit.box(0.66, 0.26, 1.4, plain(accent, 0.3, 0.2), 0, 0.7, 0, 0.02, 0.06); kit.face(0.58, 1.26, pictured(playfield(accent), 0.9), 0, 0.972, 0.02, -Math.PI / 2 + 0.06); kit.box(0.7, 0.72, 0.2, black(), 0, 1.02, -0.6, 0.015); kit.face(0.62, 0.6, pictured(playfield(accent), 1.2), 0, 1.39, -0.497);
-    return { w: 0.7, d: 1.45, h: 1.7 };
-  },
+  pinball: pinballMachine,
   whiteboard(kit) {
     const texture = picture('whiteboard', 1024, 640, (g, w, h) => {
       g.fillStyle = '#f5f6f8'; g.fillRect(0, 0, w, h); g.lineWidth = 4; g.font = '600 34px "Segoe Print", "Comic Sans MS", cursive';
@@ -394,7 +391,6 @@ export { mergeAll };
 
 const meterStrip = () => picture('strip', 1024, 64, (g, w, h) => { const r = random(2); g.fillStyle = '#07080c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 40; ++i) { const n = 4 + r() * 10; for (let k = 0; k < n; ++k) { g.fillStyle = k > 11 ? '#ff6b5b' : k > 9 ? '#ffd166' : '#4fd6a8'; g.fillRect(8 + i * 25.4 + (k % 2) * 0, h - 7 - k * 4.1, 17, 2.8); } } });
 const needle = () => picture('needle', 192, 128, (g, w, h) => { g.fillStyle = '#ffe9b8'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3a2a12'; g.lineWidth = 3; g.beginPath(); g.arc(w / 2, h * 1.05, 88, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); g.strokeStyle = '#c03a2b'; g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w * 0.62, 28); g.stroke(); });
-const playfield = accent => picture('pin ' + accent, 256, 512, (g, w, h) => { const r = random(6); g.fillStyle = '#0c0a18'; g.fillRect(0, 0, w, h); for (let i = 0; i < 60; ++i) { g.fillStyle = [accent, '#ffd166', '#58e6d0', '#ff5fa2'][i % 4]; g.globalAlpha = 0.4 + r() * 0.6; g.beginPath(); g.arc(r() * w, r() * h, 3 + r() * 14, 0, 7); g.fill(); } });
 export const idleScreen = () => picture('idle', 960, 540, (g, w, h) => {
   const wash = g.createLinearGradient(0, 0, w, h); wash.addColorStop(0, '#1a1440'); wash.addColorStop(0.5, '#3b1f63'); wash.addColorStop(1, '#0d3350'); g.fillStyle = wash; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3;

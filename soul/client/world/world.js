@@ -18,6 +18,8 @@ import { emoteOf } from '../characters/emotes.js';
 import { feelingOf } from '../characters/feelings.js';
 import { lightPeople } from '../characters/light.js';
 import { spotFor } from './playing.js';
+import { lit, Show, cup } from './props.js';
+import { drawMachine, pinView } from './pinball.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 
 export const QUALITY = {
@@ -91,7 +93,7 @@ export class World {
     this.scene.add(this.room.group);
     this.lightRoom();
     if (spawn) { this.at = { x: this.room.spawn.x + (Math.random() - 0.5) * 0.8, y: 0, z: this.room.spawn.z + (Math.random() - 0.5) * 0.5, a: this.room.spawn.a }; this.yaw = this.flat ? 0 : this.at.a - Math.PI; this.pose = 0; this.seat = this.path = null; this.free(this.at); this.report(true); }
-    if (videos) this.showVideo(videos);
+    this.props = null; this.setProps(this.wanted ?? { off: [], tv: {} }); if (videos) this.showVideo(videos);
   }
   lightRoom() {
     if (this.flat) return;
@@ -116,12 +118,19 @@ export class World {
     for (const g of hidden) g.visible = true;
     this.mark.visible = true;
   }
-  /** Shows a shared screen on the wall, or puts the usual picture back. */
+  /** Which lamps are off and what the televisions show. */
+  setProps(props) {
+    this.wanted = props; if (this.flat || !this.room) return; for (const one of this.room.items) if (one.item.k === 'lamp' || one.item.k === 'neon') lit(one, !props.off.includes(one.key));
+    const tv = JSON.stringify(props.tv); if (tv !== this.props) { this.props = tv; this.showVideo(this.video); }
+  }
+  /** Shows a shared screen on the wall, or puts back what the television was on. */
   showVideo(video) {
     this.video = video;
     if (this.flat) return;
-    for (const { mesh } of this.room?.screens ?? []) {
+    for (const s of this.shows ?? []) s.dispose(); this.shows = [];
+    for (const { mesh, item } of this.room?.screens ?? []) {
       mesh.material.userData.own && (mesh.material.emissiveMap.dispose(), mesh.material.dispose());
+      const show = !video && this.wanted?.tv[this.room.items.find(i => i.item === item)?.key]; if (show) { const s = new Show(show); this.shows.push(s); mesh.material = s.material; continue; }
       const map = video ? new THREE.VideoTexture(video) : null;
       if (map) map.colorSpace = THREE.SRGBColorSpace;
       mesh.material = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: map ?? idleScreen(), emissiveIntensity: map ? 0.95 : 0.8, roughness: 0.25 });
@@ -146,7 +155,7 @@ export class World {
       if (!this.flat) this.scene.add(one.avatar.group);
     } else if (one.dressed !== dressed) { one.avatar.dress(look); one.dressed = dressed; }
     if (one.badge !== badge) { one.badge = badge; one.avatar.rename(p.name, { talking: p.media?.mic, music: p.media?.daw }); }
-    one.zone = p.zone; one.look = look; one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
+    one.zone = p.zone; one.look = look; one.hold = p.hold ?? null; if (one.avatar.character) one.avatar.hold = one.hold; one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
   }
   removePerson(id) { const one = this.people.get(id); if (one) { one.avatar.dispose(); this.people.delete(id); } }
   movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; Object.assign(one, { tx: x, ty: y, tz: z, ta: a, pose, zone }); if (Math.hypot(x - one.x, z - one.z) > 4) Object.assign(one, { x, y, z, a }); }
@@ -260,7 +269,7 @@ export class World {
   /** The nearest thing to do: go through a door, sit, or get up. */
   use(seats = false) {
     if (this.performing) return this.calls.onDoor?.(null);
-    if (this.near && !seats) return this.calls.onDoor?.(this.near);
+    if (this.near && !seats && !(this.near.use && this.calls.may && !this.calls.may(this.near))) return this.calls.onDoor?.(this.near);
     if (this.seat) { this.stand(); return this.report(true); }
     const seat = this.room.seats.filter(s => !this.taken(s)).map(s => [Math.hypot(s.x - this.at.x, s.z - this.at.z), s]).sort((a, b) => a[0] - b[0])[0];
     if (seat && seat[0] < 1.3) this.sitDown(seat[1]);
@@ -318,7 +327,7 @@ export class World {
     this.zone = this.room.zoneAt(this.at.x, this.at.z);
     // Whatever is closest, for its size: a door, a game, or an instrument within arm's reach.
     let near = null, best = 1; for (const q of this.room.doors) { const d = Math.hypot(q.x - this.at.x, q.z - this.at.z) / (q.reach ?? 0.95); if (d < best) { best = d; near = q; } }
-    if (!this.seat) for (const q of this.room.things) { const [x0, z0, x1, z1] = q.box, d = Math.hypot(Math.max(x0 - this.at.x, 0, this.at.x - x1), Math.max(z0 - this.at.z, 0, this.at.z - z1)) / (q.reach ?? 0.8); if (d < best) { best = d; near = q; } }
+    for (const q of this.room.things) { if (this.seat && q.thing !== 'bar') continue; const [x0, z0, x1, z1] = q.box, d = Math.hypot(Math.max(x0 - this.at.x, 0, this.at.x - x1), Math.max(z0 - this.at.z, 0, this.at.z - z1)) / (q.reach ?? 0.8); if (d < best) { best = d; near = q; } }
     if (near !== this.near) { this.near = near; this.calls.onNear?.(near); }
     const place = this.placeNow(); if (place !== this.place) { this.place = place; this.calls.onPlace?.(place); }
     this.report(!moving);
@@ -368,7 +377,8 @@ export class World {
     if (this.editing) { c.position.set(s * Math.cos(this.pitch) * this.zoom, Math.sin(this.pitch) * this.zoom, k * Math.cos(this.pitch) * this.zoom); c.lookAt(0, 0.4, 0); return; }
     const eye = new THREE.Vector3(this.at.x, this.at.y + EYE - (this.seat ? 0.02 : this.performing && (this.pose === 12 || this.pose === 14) ? 0.4 : 0), this.at.z), forward = new THREE.Vector3(-s * Math.cos(this.pitch), -Math.sin(this.pitch), -k * Math.cos(this.pitch));
     // The panel covers the bottom of the view, so whoever's playing is drawn higher up.
-    if (this.performing || this.raised) { this.raised = (this.raised ?? 0) + ((this.performing ? this.first ? this.pose === 15 ? 0.33 : 0.2 : 0.27 : 0) - (this.raised ?? 0)) * ease; if (this.raised < 0.002) { this.raised = 0; c.clearViewOffset(); } else { const { clientWidth: W, clientHeight: H } = this.canvas; c.setViewOffset(W, H, 0, H * this.raised, W, H); } }
+    if (this.performing || this.raised) { this.raised = (this.raised ?? 0) + ((this.performing ? this.first ? this.pose === 16 ? 0.05 : this.pose === 15 ? 0.33 : 0.2 : this.pose === 16 ? 0.07 : 0.27 : 0) - (this.raised ?? 0)) * ease; if (this.raised < 0.002) { this.raised = 0; c.clearViewOffset(); } else { const { clientWidth: W, clientHeight: H } = this.canvas; c.setViewOffset(W, H, 0, H * this.raised, W, H); } }
+    if (this.performing?.thing.thing === 'pinball') { const view = pinView(this.performing.thing.item, this.first), q = 1 - Math.exp(-dt * 7); this.pinLook ??= forward.clone().add(c.position); c.position.lerp(view.from, q); this.pinLook.lerp(view.to, q); c.lookAt(this.pinLook); if (Math.abs(c.fov - view.fov) > 0.05) { c.fov += (view.fov - c.fov) * q; c.updateProjectionMatrix(); } this.far = 2; this.wasFirst = false; return; } this.pinLook = null;
     const own = this.first && this.performing && this.people.get(this.me)?.avatar.character; if (own) { own.bone('head').getWorldPosition(eye); eye.y += 0.1; eye.x += Math.sin(this.at.a) * 0.07; eye.z += Math.cos(this.at.a) * 0.07; }
     const fov = own ? this.pose === 15 ? 86 : 76 : 58; if (Math.abs(c.fov - fov) > 0.05) { c.fov += (fov - c.fov) * ease; c.updateProjectionMatrix(); }
     if (this.first) { c.position.lerp(eye, this.wasFirst ? 1 : ease); c.lookAt(eye.clone().addScaledVector(forward, 2)); this.wasFirst = c.position.distanceTo(eye) < 0.05; return; }
@@ -394,6 +404,7 @@ export class World {
     else if (this.table) this.table.step(dt);
     else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); if (!this.flat) this.look(dt); }
     this.mark.material.opacity *= 0.94;
+    const pins = this.calls.pins?.(dt, key => { const one = this.room.items.find(i => i.key === key); return one ? Math.max(0, 0.55 - Math.hypot(one.item.x - this.at.x, one.item.z - this.at.z) * 0.09) : 0; });
     const t = now / 1000, decks = this.calls.decks?.(); this.pulse.hear(this.music, t); const beat = this.calls.beat?.() ?? (this.music > 0.004 ? this.pulse.now(t) : undefined);
     for (const [id, p] of this.people) {
       const self = id === this.me, g = p.avatar.group;
@@ -405,7 +416,7 @@ export class World {
       p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.mouth = this.mouths.get(id); p.avatar.music = this.music; p.avatar.beat = beat;
       if (p.avatar.character && (p.looked ?? 0) < t) { p.looked = t + 0.4 + Math.random() * 0.5; p.watching = this.watch(id, p); } if (p.avatar.character) p.avatar.lookAt(p.watching && this.people.has(p.watching.id) ? p.watching : null);
       const distance = this.camera.position.distanceTo(g.position);
-      p.avatar.eyes = self && this.first && !!this.performing; if (p.avatar.playing?.kind === 'dj') p.avatar.playing.decks = decks; p.avatar.update(dt, distance);
+      p.avatar.eyes = self && this.first && !!this.performing; if (p.avatar.playing?.kind === 'dj') p.avatar.playing.decks = decks; if (p.avatar.playing?.kind === 'pinball') p.avatar.playing.pressed = [...pins?.games.values() ?? []].find(q => q.by === id)?.game.held; p.avatar.update(dt, distance);
       p.avatar.tag.material.opacity = Math.max(0, Math.min(1, (18 - distance) / 6));
     }
     this.frames = (this.frames ?? 0) + 1;
@@ -420,6 +431,7 @@ export class World {
     // An instrument in somebody's hands isn't on its stand.
     for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item); q.group.visible = ![...this.people.values()].some(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); }
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
+    this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
@@ -429,6 +441,13 @@ export class World {
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
     this.judged ??= now;
+  }
+  /** The pinball machines, played or not. */
+  drawPins(pins, t) { for (const one of this.room.items) if (one.info.pin && this.camera.position.distanceTo(one.group.position) < 14) drawMachine(one.info.pin, pins?.games.get(one.key), pins?.top, t); }
+  /** Your own cup, when you look out of your own eyes. */
+  holdUp(dt) {
+    const mine = this.people.get(this.me), what = this.first && !this.performing && !this.table && !this.sport?.busy && !this.editing && (this.pose < 3) && mine?.hold || null; if ((this.cup?.what ?? null) !== what) { this.cup?.mesh.removeFromParent(); this.cup = what && { what, mesh: cup(what), t: 0 }; if (what) this.scene.add(this.cup.mesh); } if (!this.cup) return;
+    const c = this.camera, { mesh } = this.cup, up = mine.avatar.drink?.up ?? 0, step = this.pose === 1 ? Math.sin((this.cup.t += dt) * 9) * 0.006 : 0; mesh.position.set(0.2 - 0.15 * up, -0.19 + 0.09 * up + step, -0.46 + 0.16 * up).applyQuaternion(c.quaternion).add(c.position); mesh.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.95 * up, 0, 0.06)));
   }
   /** Sitting down at a table: it has the keys, the mouse and the camera until it's given null. */
   seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera) { this.camera.fov = 58; this.camera.updateProjectionMatrix(); } this.far = 3; this.wasFirst = false; }

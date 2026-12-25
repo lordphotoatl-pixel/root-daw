@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node build.mjs && node server/main.mjs",
-    "test": "node --test tests/server.test.mjs tests/sound.test.mjs tests/music.test.mjs tests/characters.test.mjs tests/games.rules.test.mjs tests/games.server.test.mjs tests/games.tables.test.mjs tests/sports.rules.test.mjs tests/sports.server.test.mjs tests/sports.duel.test.mjs tests/sports.crowd.test.mjs",
+    "test": "node --test tests/server.test.mjs tests/sound.test.mjs tests/music.test.mjs tests/props.test.mjs tests/characters.test.mjs tests/games.rules.test.mjs tests/games.server.test.mjs tests/games.tables.test.mjs tests/sports.rules.test.mjs tests/sports.server.test.mjs tests/sports.duel.test.mjs tests/sports.crowd.test.mjs",
     "test:page": "node --test tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs",
     "test:load": "node --test tests/sports.load.test.mjs",
     "sports": "node tools/sports.mjs"

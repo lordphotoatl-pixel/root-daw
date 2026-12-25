@@ -20,7 +20,7 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
     this.mixer = new Mixer(worklet);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
@@ -98,6 +98,7 @@ export class Core {
       for (const p of m.people) { this.mixer.place(p.id, p.x, p.z, p.zone); this.hearBand(p); }
       if (same && this.state.band) this.say({ t: 'band', kind: this.state.band.kind, sound: this.state.band.sound });
       this.tellMedia(); this.chooseLines(); this.tellApp();
+      if (same && this.drink) this.say({ t: 'prop', do: 'hold', what: this.drink });
       if (same && this.onDecks) this.say({ t: 'booth', do: 'take' });
       if (same && this.lastMove) this.say({ t: 'move', ...this.lastMove });
       if (m.studio.role !== 'visitor') await this.loadDesk();
@@ -146,7 +147,8 @@ export class Core {
       if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
       return this.set({ games });
     },
-    booth(m) { this.booth.heard(m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
+    props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
+    booth(m) { this.booth.heard(m); }, pin(m) { this.emit('pin', m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
     error(m) { if (m.of === 'enter') { this.wants = null; if (!this.state.room) this.emit('entered', null); } this.tell(m.error, 'bad'); },
   };
   withPeople(change) { if (this.state.room) { this.set({ room: { ...this.state.room, people: change(this.state.room.people) } }); this.tellApp(); } }
@@ -161,7 +163,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = null; this.onDecks = false; this.booth.stop(); this.set({ games: null, booth: FRESH });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.set({ games: null, booth: FRESH, props: { off: [], tv: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -298,6 +300,8 @@ export class Core {
     enter({ studio }) { this.wants = studio; this.mixer.wake().catch(() => {}); if (this.state.online) this.say({ t: 'enter', studio }); },
     leave() { this.say({ t: 'leave' }); this.leaveRoom(); this.refresh().catch(() => {}); },
     play(m) { this.say({ ...m, t: 'play' }); },
+    /** Lamps, the television, something to drink. */
+    prop(m) { if (m.do === 'hold') this.drink = m.what; this.say({ ...m, t: 'prop' }); },
     move(at) { this.lastMove = at; this.mixer.listener(at); this.say({ t: 'move', ...at }); },
     chat({ text, to }) { this.say({ t: 'chat', text, to }); },
     status({ status }) { this.set({ status }); this.say({ t: 'status', status }); const quiet = status === 'Do not disturb'; this.mixer.setQuiet(quiet); if (quiet) this.can.talk.call(this, { on: false }); },
@@ -416,6 +420,7 @@ export class Core {
       else if (what === 'seek') b.move(n, { pos: m.pos, jump: true }); else if (what === 'rate') b.move(n, { rate: Math.max(0.8, Math.min(1.2, m.rate)) });
       else if (what === 'match') { if (!b.match(n)) this.tell('These two are too far apart to match'); } else if (what === 'scratch') b.scratch(n, m.on); else if (what === 'hold') return void b.hold(n); else if (what === 'drag') b.drag(n, m.pos); else if (what === 'let') b.letGo(n, true);
     },
+    pin(m) { this.say({ t: 'pin', ...m }); },
     async crate({ copy, drop, close } = {}) { if (close) { this.set({ crate: null }); return; } if (copy) await this.api.post('/music/copy', copy); if (drop) await this.api.call('DELETE', `/music/tracks/${drop}`, {}); this.set({ crate: await this.api.get('/music/crate') }); },
     bandSet({ bpm, click }) { this.setBand({ ...(bpm && { bpm: Math.max(40, Math.min(220, Math.round(bpm))) }), ...(click !== undefined && { click }) }); if (bpm || click !== undefined) this.ticking(); },
     /** Records what you play, without the room and without the click, as sound and as MIDI. */

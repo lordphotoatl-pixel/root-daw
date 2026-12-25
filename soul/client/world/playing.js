@@ -10,13 +10,14 @@ export const PLAYABLE = {
   piano: { words: 'Play the piano', at: [0, 1.12, PI, 0.05, 12] }, synth: { words: 'Play the synth', at: [0, 0.6, PI, 0, 11] },
   guitar: { words: 'Play the guitar', at: [0, 0.72, 0, 0, 13] }, bass: { words: 'Play the bass', at: [0, 0.72, 0, 0, 13] }, drums: { words: 'Play the drums', at: [0, -0.84, 0, 0.1, 14] },
   turntable: { words: 'Step up to the decks', at: [0, -0.56, 0, 0, 15] } };
-export const PLAYPOSE = { 11: 'synth', 12: 'piano', 13: 'guitar', 14: 'drums', 15: 'dj' };
+export const PLAYPOSE = { 11: 'synth', 12: 'piano', 13: 'guitar', 14: 'drums', 15: 'dj', 16: 'pinball' };
+const STANDS = { pinball: [0, 0.98, PI, 0, 16] };
 /** Where somebody goes to play this item. */
-export function spotFor(item) { let [x, z, a, y, pose] = PLAYABLE[item.k].at; if (item.flip) { z = -z; a += PI; } y += item.y ?? 0; const c = cos(item.r), s = sin(item.r); return { x: item.x + x * c + z * s, z: item.z - x * s + z * c, a: item.r + a, y, pose }; }
+export function spotFor(item) { let [x, z, a, y, pose] = STANDS[item.k] ?? PLAYABLE[item.k].at; if (item.flip) { z = -z; a += PI; } y += item.y ?? 0; const c = cos(item.r), s = sin(item.r); return { x: item.x + x * c + z * s, z: item.z - x * s + z * c, a: item.r + a, y, pose }; }
 
 /** Where each piece of the kit is, seen from the stool: across (left is plus), up, ahead. */
 const PIECES = { [KIT.kick]: null, [KIT.foot]: null, [KIT.snare]: [0.5, 0.7, 0.42], [KIT.rim]: [0.6, 0.71, 0.42], [KIT.clap]: [0.44, 0.7, 0.5], [KIT.closed]: [0.8, 0.94, 0.55], [KIT.open]: [0.84, 0.95, 0.55], [KIT.high]: [0.22, 0.84, 0.8], [KIT.mid]: [-0.2, 0.84, 0.8], [KIT.low]: [-0.6, 0.62, 0.45], [KIT.crash]: [0.56, 1.22, 0.8], [KIT.ride]: [-0.6, 1.14, 0.68] };
-const REST = { piano: [0.26, 0.76, 0.42], synth: [0.2, 0.86, 0.42], drums: [0.24, 0.86, 0.36], dj: [0.16, 1, 0.42] };
+const REST = { piano: [0.26, 0.76, 0.42], synth: [0.2, 0.86, 0.42], drums: [0.24, 0.86, 0.36], dj: [0.16, 1, 0.42], pinball: [0.37, 0.86, 0.36] };
 
 export class Playing {
   constructor(avatar, kind) {
@@ -50,6 +51,8 @@ export class Playing {
       this.place(); this.strum *= exp(-dt * 9); const long = this.neck + 0.165, along = 0.345 + long * 2 ** (-max(1, this.fret) / 12); this.at ??= along; this.at += (along - this.at) * quick; group.updateMatrixWorld(true);
       c.reach('L', this.guitar.localToWorld(V(0.012, this.at, -0.035)), 1); c.reach('R', this.guitar.localToWorld(V(0.02 + this.way * 0.06 * this.strum, 0.47, 0.075)), 1); return;
     }
+    // Fingers on the two buttons, and a little push when they press.
+    if (this.kind === 'pinball') { const pressed = this.pressed ?? [0, 0]; ['L', 'R'].forEach((side, i) => { const h = this.hands[side], s = i ? -1 : 1, x = s * (pressed[i] ? 0.352 : 0.37); h.x += (x - h.x) * quick; c.reach(side, group.localToWorld(V(h.x, 0.865, 0.33)), 1); }); return; }
     // Two hands on neighbouring notes stay beside each other.
     if (!this.sticks) { const { L, R } = this.hands, gap = 0.17 - (L.tx - R.tx); if (gap > 0) { L.tx += gap / 2; R.tx -= gap / 2; } }
     for (const side of ['L', 'R']) {
