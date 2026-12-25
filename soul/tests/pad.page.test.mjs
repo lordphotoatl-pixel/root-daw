@@ -39,7 +39,7 @@ test('A controller nobody knows is shown its buttons once, and remembered', { sk
   const page = await person('Pad Teacher', null); await plug(page); await page.run('pad.id = "Odd Pad (Vendor: 1234 Product: 5678)"; pad.mapping = ""; pad.axes = [0, 0, 0, 0, 1.28]'); await page.until('/doesn’t know this controller/.test(document.getElementById("toasts").innerText)', 4000);
   await page.run('[...document.querySelectorAll("#toasts button")].at(-1).click()'); await page.until('!!soul.app.pads.setup', 3000); await picture(page, 'teach');
   // This one has its face buttons in another order and its D-pad on an axis.
-  for (const b of [2, 1, 3, 0, 4, 5, 6, 7, 8, 9, 10, 11]) await tap(page, b, 80);
+  let step = 0; for (const b of [2, 1, 3, 0, 4, 5, 6, 7, 8, 9, 10, 11]) { await page.run(n => { window.push(n, true); }, b); await page.until(n => soul.app.pads.setup?.step === n, 3000, ++step); await page.run(n => { window.push(n, false); }, b); await page.until('soul.app.pads.setup.free', 3000); }
   assert.equal(await page.run('soul.app.pads.setup.step'), 12); for (const v of [-1, 0.14, 0.71, -0.43]) { await page.run(x => { pad.axes[4] = x; }, v); await rest(80); await page.run('pad.axes[4] = 1.28'); await rest(80); }
   for (const a of [0, 1, 2, 3]) { await page.run(i => { pad.axes[i] = 1; }, a); await rest(80); await page.run(i => { pad.axes[i] = 0; }, a); await rest(80); }
   await page.until('!soul.app.pads.setup && /is connected\\. Try/.test(document.querySelector(".panel").innerText)', 3000); await page.run('push(2, true)'); await page.until('document.querySelector("[data-b=\\"0\\"]").classList.contains("on")', 3000); await page.run('push(2, false)');
