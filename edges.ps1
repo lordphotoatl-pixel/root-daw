@@ -41,11 +41,12 @@ Settings '<VALUE name="window" val="300 200 1100 700"/>'
 Copy-Item tests/check.root song.root
 Start-Process Root/Root.exe -ArgumentList "`"$pwd/song.root`""; Start-Sleep 8
 Write-Host "RESULT alone: $([U]::List((Pids)))"
-$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h); [U]::Click($r.l + 400, $r.t + 14)
-foreach ($way in 'esc','altf4','x','wm_close','sc_close','twice') {
-  [System.Windows.Forms.SendKeys]::SendWait('^p'); Start-Sleep 2
-  $d = [U]::Find('Settings', (Pids)); $o = [U]::Rect($d)
-  if ($way -eq 'esc') { Shot 'settings.png' }
+$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h)
+foreach ($way in 'x','sc_close','wm_close','esc','twice','altf4') {
+  $d = [U]::Find('Settings', (Pids)); if ($d -eq [IntPtr]::Zero) { [U]::Click($r.r - 28, $r.t + 27); Start-Sleep 1; $d = [U]::Find('Settings', (Pids)) }
+  if ($d -eq [IntPtr]::Zero) { Shot 'settings.png'; Write-Host 'RESULT Settings did not open'; break }
+  $o = [U]::Rect($d)
+  if ($way -eq 'x') { Shot 'settings.png' }
   $before = [U]::List((Pids))
   switch ($way) {
     'esc' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
