@@ -6,7 +6,7 @@
 namespace root
 {
 
-/** The four programs under Dark Tools. Each has its own logo and its own light. */
+/** The four Wordsmith programs in here. Each has its own logo and its own light. */
 enum class App { root, kiln, echo, stomp };
 
 /** What a program looks like: the colour of its light, and the dark glass its panels are made of. */

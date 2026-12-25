@@ -22,7 +22,12 @@ juce::Font font (float height, Weight weight = Weight::regular);
 void drawCounter (juce::Graphics&, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour);
 
 /** Makes the title bar Windows draws dark, whatever colours Windows itself is set to. */
-void darkenTitleBar (juce::Component& window);
+/** Asks Windows to round the window's corners. */
+void roundCorners (juce::Component& window);
+/** Root draws the top of its small windows itself too, and gives them their lights. Programs that restyle Windows' own title bars can't get in between then. */
+void drawOwnTitleBar (juce::DocumentWindow& window);
+/** For findControlAtPoint in such a window: its lights take plain clicks, and the system only moves and resizes it. */
+juce::Component::WindowControlKind withoutSystemButtons (juce::Component::WindowControlKind);
 
 /** The dark sheet that dialogs are made of, with the open program's light on it. */
 void paintSheet (juce::Graphics&, const juce::Component&);
@@ -135,6 +140,9 @@ public:
     void drawTextEditorOutline (juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
     void drawTooltip (juce::Graphics&, const juce::String&, int, int) override;
+    void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int width, int height, int titleX, int titleWidth, const juce::Image*, bool) override;
+    juce::Button* createDocumentWindowButton (int type) override;
+    void positionDocumentWindowButtons (juce::DocumentWindow&, int x, int y, int width, int height, juce::Button* minimise, juce::Button* maximise, juce::Button* close, bool) override;
 };
 
 /** Keeps the space bar working as Play: controls inside don't take the keyboard when clicked. */

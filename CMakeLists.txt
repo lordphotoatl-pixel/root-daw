@@ -4,7 +4,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(Root VERSION 0.8.0 LANGUAGES C CXX)
+project(Root VERSION 0.8.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -158,7 +158,7 @@ juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID "audio.root.daw"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-1024.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/root-128.png"
@@ -186,7 +186,7 @@ target_link_libraries(Root PRIVATE
 # The Root Bridge: goes into other DAWs, and carries sound between them and Root.
 juce_add_plugin(RootBridge
     PRODUCT_NAME "Root Bridge"
-    COMPANY_NAME "Dark Tools"
+    COMPANY_NAME "Shenaniganz"
     BUNDLE_ID audio.root.bridge
     PLUGIN_MANUFACTURER_CODE Root
     PLUGIN_CODE Rbrg
@@ -219,7 +219,7 @@ if(ROOT_BUILD_TESTS)
     # A small plugin to try the plugin hosting on, delays, crashes and all.
     juce_add_plugin(RootTestPlugin
         PRODUCT_NAME "Root Test Plugin"
-        COMPANY_NAME "Dark Tools"
+        COMPANY_NAME "Shenaniganz"
         BUNDLE_ID com.rootaudio.testplugin
         PLUGIN_MANUFACTURER_CODE Root
         PLUGIN_CODE Rtst

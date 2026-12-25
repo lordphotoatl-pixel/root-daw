@@ -1852,6 +1852,36 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
         static constexpr const char* kPages[] = { "Settings, audio", "Settings, recording", "Settings, plugins", "Settings, look", "Settings, about" };
         for (int page = 0; page < 5; ++page)
             walker.visit (kPages[page], [&, page] { UiProbe::settings (view, page); Hand::wait (150); });
+        // Every way out of it: its light, the button, and the keys.
+        for (const juce::String way : { "Close", "Done", "Escape", "Ctrl+W", "Alt+F4" })
+        {
+           #if JUCE_LINUX
+            if (way == "Alt+F4")
+                continue;    // the window manager keeps that one
+           #endif
+            walker.reset();
+            UiProbe::settings (view, 0);
+            Hand::wait (200);
+            juce::Component::SafePointer<juce::Component> window (juce::Component::getCurrentlyModalComponent());
+            if (way == "Escape")
+                rig.hand.key (juce::KeyPress::escapeKey);
+            else if (way == "Ctrl+W")
+                rig.hand.key ('w', juce::ModifierKeys::commandModifier);
+            else if (way == "Alt+F4")
+                rig.hand.key (juce::KeyPress::F4Key, juce::ModifierKeys::altModifier);
+            else if (window != nullptr)
+            {
+                juce::Point<int> at;
+                forEach (*window, [&] (juce::Component& c)
+                {
+                    if (auto* button = dynamic_cast<juce::Button*> (&c); button != nullptr && button->getName() == way && button->isShowing())
+                        at = button->getScreenBounds().getCentre();
+                });
+                rig.hand.click (at);
+            }
+            Hand::wait (200);
+            rig.expect (window == nullptr || ! window->isCurrentlyModal(), "Settings closes with " + way);
+        }
         walker.visit ("Export", [&] { UiProbe::exportDialog (view); Hand::wait (150); });
         walker.visit ("The keys", [&] { showShortcuts (view); Hand::wait (150); });
         walker.visit ("The launcher", [&] { UiProbe::close (view); Hand::wait (150); });
