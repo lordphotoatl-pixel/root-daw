@@ -5,6 +5,7 @@ import { newest, face, RANK } from './app.js';
 import { onMac } from '../bridge.js';
 import { gamesPanel } from './games.js';
 import { bandPanel } from './instrument.js';
+import { djPanels } from './dj.js';
 import { programPanels } from './programs.js';
 import { sportsPage } from '../sports/pages.js';
 
@@ -33,17 +34,18 @@ export function worldPage(app) {
   h('div', { class: `world ${app.sport.busy ? 'busy' : ''}`, key: 'world' }, h('canvas', { key: ui.canvas, tabindex: 0, 'aria-label': 'The studio. Walk with W, A, S and D or by clicking the floor.', ready: c => queueMicrotask(() => c.isConnected && app.mount(c)) }),
     app.sport.here && !app.sport.remote && h('div', { node: app.sport.hud, key: 'hud' }), app.sport.here && app.sport.board(),
     sharing.length > 0 && h('div', { class: 'over sharing', key: 'sharing' }, sharing.map(p => h('span', { key: p.id }, h('i', { class: 'dot on' }), `${p.id === state.me.id ? 'You' : p.name} ${p.id === state.me.id ? 'are' : 'is'} sharing ${[p.media.daw && (p.media.dawName || 'music'), p.media.screen && 'a screen'].filter(Boolean).join(' and ')}`)), room.transport && h('b', { 'data-song': 1 }, app.songText())),
+    state.booth.dj && !ui.dj && state.booth.decks.some(d => d.playing) && h('div', { class: 'over spinning', key: 'spinning' }, icon('sound', 14), h('span', { class: 'cut' }, h('b', null, state.booth.dj.name), ` is on the decks: ${state.booth.decks.filter(d => d.playing && d.track).map(d => d.track.name).join(' and ')}`)),
     screen && ui.watch !== false && h('div', { class: `over viewer ${ui.big ? 'big' : ''}`, key: 'screen' }, h('video', { muted: true, autoplay: true, playsinline: '', key: app.shown?.id, ready: v => { v.srcObject = new MediaStream([app.shown]); v.play().catch(() => {}); }, onClick: () => { ui.big = !ui.big; app.change(); } }), h('button', { class: 'button small', onClick: () => { ui.watch = false; ui.big = false; app.change(); } }, 'Hide')),
     screen && ui.watch === false && h('button', { class: 'button small over', style: 'top:12px;right:12px', key: 'watch', onClick: () => { ui.watch = true; app.change(); } }, icon('screen', 15), `Watch ${screen.name}’s screen`),
     record.on && record.counting > 0 && h('div', { class: 'counting', key: 'count' }, record.counting),
     app.said.length > 0 && h('div', { class: 'over said', key: 'said' }, app.said.map(m => h('p', { key: m.at + m.from }, h('b', null, m.name, m.to ? ' (to you): ' : ': '), m.text))),
-    ui.near && !ui.playing && !ui.editing && !ui.games && !app.sport.busy && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.game ? `Play ${ui.near.words}` : ui.near.station || ui.near.thing ? ui.near.words : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', `  (${app.pads.using ? app.pads.name(0) : 'E'})`),
-    ui.emoting && !ui.playing && !ui.editing && !ui.games && !app.sport.busy && !app.tabletop && emotesPanel(app),
-    programPanels(app), bandPanel(app),
+    ui.near && !ui.playing && !ui.dj && !ui.editing && !ui.games && !app.sport.busy && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.game ? `Play ${ui.near.words}` : ui.near.station || ui.near.thing ? ui.near.words : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', `  (${app.pads.using ? app.pads.name(0) : 'E'})`),
+    ui.emoting && !ui.playing && !ui.dj && !ui.editing && !ui.games && !app.sport.busy && !app.tabletop && emotesPanel(app),
+    programPanels(app), bandPanel(app), djPanels(app),
     !ui.editing && !ui.games && h('div', { class: 'over dock', key: 'dock' },
       h('button', { class: mic.on ? 'ready' : '', 'aria-pressed': mic.on ? 'true' : 'false', onClick: () => app.run('mic', { on: !mic.on }) }, icon(mic.on ? 'mic' : 'micoff'), mic.on ? 'Mic is on' : 'Mic is off'),
       open ? h('button', { key: 'open', class: mic.talking ? 'on' : '', disabled: !mic.on, onClick: () => app.run('talk', { on: !mic.talking }) }, icon('wave'), mic.talking ? 'Live' : 'Muted') : h('button', { key: 'hold', class: mic.talking ? 'on' : '', disabled: !mic.on, ...hold }, icon('wave'), mic.talking ? 'Talking' : 'Hold to talk'),
-      app.sport.busy ? h('button', { key: 'quit', onClick: () => app.sport.game?.watching ? app.sport.quit() : app.sheet('leaveGame') }, icon('door'), app.sport.workout ? 'Stop' : 'Leave game') : [h('button', { key: 'sit', onClick: () => { w?.use(); app.change(); } }, icon('couch'), ui.playing ? 'Put it down' : seated ? 'Stand up' : 'Sit'), h('button', { key: 'emotes', class: ui.emoting ? 'ready' : '', 'aria-expanded': ui.emoting ? 'true' : 'false', title: 'Dances, gestures and moods (Q)', onClick: () => { ui.emoting = !ui.emoting; app.change(); } }, icon('dance'), 'Emotes')],
+      app.sport.busy ? h('button', { key: 'quit', onClick: () => app.sport.game?.watching ? app.sport.quit() : app.sheet('leaveGame') }, icon('door'), app.sport.workout ? 'Stop' : 'Leave game') : [h('button', { key: 'sit', onClick: () => { w?.use(); app.change(); } }, icon('couch'), ui.playing ? 'Put it down' : ui.dj ? 'Step down' : seated ? 'Stand up' : 'Sit'), h('button', { key: 'emotes', class: ui.emoting ? 'ready' : '', 'aria-expanded': ui.emoting ? 'true' : 'false', title: 'Dances, gestures and moods (Q)', onClick: () => { ui.emoting = !ui.emoting; app.change(); } }, icon('dance'), 'Emotes')],
       !app.sport.busy && h('button', { key: 'games', class: state.games?.table ? 'ready' : '', onClick: () => app.openGames() }, icon('star'), state.games?.table ? 'Your game' : 'Games'),
       h('button', { class: ui.tab === 'chat' && ui.right ? 'ready' : '', onClick: () => { ui.tab = 'chat'; ui.right = true; if (innerWidth <= 760) ui.panel = true; app.change(); } }, icon('chat'), 'Chat')),
     ui.games && !ui.editing && gamesPanel(app))];

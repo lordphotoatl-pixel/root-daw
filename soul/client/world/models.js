@@ -330,14 +330,17 @@ export const models = {
     return { w: 0.7, d: 0.05, h: 0, wall: true };
   },
   turntable(kit, { accent }) {
-    kit.box(1.7, 0.86, 0.62, surface('panelBlack'), 0, 0, 0, 0.02); kit.box(1.64, 0.6, 0.012, plain('#16171d', 0.35, 0.4), 0, 0.12, 0.31, 0); kit.box(1.64, 0.012, 0.012, glow(accent, 4), 0, 0.09, 0.315, 0);
-    for (const x of [-0.56, 0.56]) {
-      kit.box(0.46, 0.09, 0.38, steel(), x, 0.86, 0, 0.012); kit.tube(0.165, 0.012, plain('#101013', 0.5, 0.4), x - 0.03, 0.952, 0, 0.165, 48); kit.add(lathe([[0, 0], [0.15, 0], [0.15, 0.004], [0, 0.004]], 48), plain('#0a0a0b', 0.25), x - 0.03, 0.965, 0); kit.tube(0.05, 0.002, plain(accent, 0.6), x - 0.03, 0.9695, 0, 0.05, 32);
-      kit.rod([x + 0.18, 0.99, -0.13], [x + 0.1, 0.982, 0.07], 0.006, chrome()); kit.tube(0.022, 0.05, chrome(), x + 0.18, 0.95, -0.13);
-    }
-    kit.box(0.32, 0.09, 0.38, black(), 0, 0.86, 0, 0.01); for (let i = 0; i < 4; ++i) for (let k = 0; k < 4; ++k) kit.add(new THREE.CylinderGeometry(0.011, 0.013, 0.02, 14), k ? plain('#d9dbe0', 0.35) : plain(accent, 0.4), -0.105 + i * 0.07, 0.96, -0.14 + k * 0.05);
-    for (const x of [-0.09, 0.09]) kit.box(0.025, 0.02, 0.02, plain('#eee', 0.4), x, 0.952, 0.12, 0.003);
-    return { w: 1.7, d: 0.65, h: 0.95 };
+    // A DJ's desk: two turntables with records on them, and the mixer between.
+    const label = c => printed(picture(`record ${c}`, 256, 256, (g, w) => { g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, w, w); g.translate(w / 2, w / 2); g.strokeStyle = 'rgba(255,255,255,.075)'; for (let r = 46; r < 122; r += 3) { g.lineWidth = r % 5 ? 0.8 : 1.6; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } const shine = g.createConicGradient(0.4, 0, 0); for (const [at, v] of [[0, 0], [0.1, 0.16], [0.2, 0], [0.5, 0], [0.6, 0.16], [0.7, 0], [1, 0]]) shine.addColorStop(at, `rgba(255,255,255,${v})`); g.fillStyle = shine; g.beginPath(); g.arc(0, 0, 124, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-3, -38, 6, 24); g.fillStyle = '#e9edf0'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(-2.5, -122, 5, 30); }));
+    kit.box(1.72, 0.05, 0.66, surface('walnut'), 0, 0.84, 0, 0.012); kit.box(1.62, 0.84, 0.52, surface('panelBlack'), 0, 0, 0.03, 0.02); kit.box(1.56, 0.6, 0.012, plain('#16171d', 0.35, 0.4), 0, 0.12, 0.292, 0); for (const y of [0.09, 0.75]) kit.box(1.56, 0.012, 0.012, glow(accent, 4), 0, y, 0.297, 0);
+    const platters = [0.5, -0.5].map((x, n) => {
+      kit.box(0.5, 0.075, 0.42, steel(), x, 0.89, 0, 0.014); kit.tube(0.17, 0.014, plain('#23252b', 0.3, 0.8), x + 0.045, 0.965, 0, 0.17, 48);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.006, 56), [plain('#0a0a0b', 0.3), label(n ? '#f2606c' : '#5aa7e8'), plain('#0a0a0b', 0.3)]); disc.position.set(x + 0.045, 0.984, 0); disc.receiveShadow = true; disc.userData.apart = true; kit.group.add(disc); kit.tube(0.004, 0.02, chrome(), x + 0.045, 0.984, 0);
+      kit.tube(0.028, 0.035, plain('#1a1b20', 0.4, 0.5), x - 0.19, 0.965, 0.14); kit.tube(0.016, 0.03, chrome(), x - 0.19, 1.0, 0.14); kit.rod([x - 0.19, 1.018, 0.17], [x - 0.175, 1.015, -0.02], 0.0055, chrome()); kit.rod([x - 0.175, 1.015, -0.02], [x - 0.095, 0.995, -0.085], 0.0055, chrome()); kit.box(0.02, 0.014, 0.036, plain('#111', 0.4), x - 0.09, 0.985, -0.092, 0.003, 0, 0.9, 0);
+      kit.tube(0.02, 0.012, chrome(), x + 0.2, 0.965, -0.17); kit.box(0.012, 0.006, 0.1, plain('#0d0d10', 0.6), x - 0.21, 0.965, -0.13, 0); kit.box(0.02, 0.012, 0.012, plain('#e8eaed', 0.4), x - 0.21, 0.967, -0.13, 0.003); return disc; });
+    kit.box(0.34, 0.09, 0.42, black(), 0, 0.89, 0, 0.01); for (const [x, c] of [[0.115, '#5aa7e8'], [-0.115, '#f2606c']]) { for (let k = 0; k < 3; ++k) { kit.add(new THREE.CylinderGeometry(0.012, 0.014, 0.02, 16), k === 2 ? plain(c, 0.4) : plain('#d9dbe0', 0.35), x, 0.99, 0.15 - k * 0.055); kit.box(0.0025, 0.003, 0.012, plain('#16171b', 0.4), x, 1, 0.144 - k * 0.055, 0); } }
+    for (const x of [0.05, -0.05]) { kit.box(0.006, 0.002, 0.11, plain('#050506', 0.7), x, 0.98, -0.05, 0); kit.box(0.026, 0.018, 0.014, plain('#eee', 0.4), x, 0.98, -0.02, 0.003); for (let i = 0; i < 6; ++i) kit.box(0.012, 0.003, 0.007, glow(i > 4 ? '#ff5a48' : i > 3 ? '#e7c65a' : '#63d6a2', 3), x, 0.98, 0.1 + i * 0.012, 0); } kit.box(0.13, 0.002, 0.006, plain('#050506', 0.7), 0, 0.98, -0.16, 0); kit.box(0.014, 0.02, 0.026, plain('#eee', 0.4), 0, 0.98, -0.16, 0.003);
+    return { w: 1.72, d: 0.66, h: 1.02, platters };
   },
   coffee(kit) {
     kit.box(1.1, 0.86, 0.5, surface('walnut'), 0, 0, 0, 0.015); kit.box(1.14, 0.03, 0.54, plain('#d6d2ca', 0.25), 0, 0.86, 0, 0.008);

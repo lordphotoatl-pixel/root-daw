@@ -50,7 +50,7 @@ export class Controller {
   /** What the controller is for just now. */
   get place() {
     const { app } = this, { ui, state } = app; if (!state || state.stage !== 'in' || ui.sheet) return 'menu';
-    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return 'dj'; if (ui.editing) return 'menu';
+    if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.editing) return 'menu';
     if (app.sport.active) return 'court'; const table = state.games?.table;
     if (ui.games) { if (table?.seated && app.live && ['on', 'ready', 'goal'].includes(table.view.phase) && ['football', 'pong'].includes(table.game)) return table.game; return app.tabletop ? 'table' : 'menu'; }
     return 'walk';

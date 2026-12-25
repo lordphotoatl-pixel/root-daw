@@ -10,6 +10,7 @@ import { SOUNDS, HUSH, midiFile } from './sound/instruments.js';
 import { SongClock } from './sound/take.js';
 import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
+import { BoothSound, FRESH } from './sound/booth.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8;
 const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
@@ -19,7 +20,8 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null };
+    this.booth = new BoothSound(this);
     this.mixer = new Mixer(worklet);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
@@ -96,6 +98,7 @@ export class Core {
       for (const p of m.people) { this.mixer.place(p.id, p.x, p.z, p.zone); this.hearBand(p); }
       if (same && this.state.band) this.say({ t: 'band', kind: this.state.band.kind, sound: this.state.band.sound });
       this.tellMedia(); this.chooseLines(); this.tellApp();
+      if (same && this.onDecks) this.say({ t: 'booth', do: 'take' });
       if (same && this.lastMove) this.say({ t: 'move', ...this.lastMove });
       if (m.studio.role !== 'visitor') await this.loadDesk();
       this.emit('entered', { id: m.studio.id, same });
@@ -143,7 +146,7 @@ export class Core {
       if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
       return this.set({ games });
     },
-    gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
+    booth(m) { this.booth.heard(m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
     error(m) { if (m.of === 'enter') { this.wants = null; if (!this.state.room) this.emit('entered', null); } this.tell(m.error, 'bad'); },
   };
   withPeople(change) { if (this.state.room) { this.set({ room: { ...this.state.room, people: change(this.state.room.people) } }); this.tellApp(); } }
@@ -158,7 +161,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = null; this.set({ games: null });
+    this.lastMove = null; this.onDecks = false; this.booth.stop(); this.set({ games: null, booth: FRESH });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -197,6 +200,7 @@ export class Core {
     const levels = this.mixer.levels();
     if (this.state.me) levels[this.state.me.id] = { voice: this.ownVoice(), music: Math.max(this.state.music.kind ? this.sender.level : 0, (levels[this.state.me.id]?.band ?? 0) * 0.5), band: levels[this.state.me.id]?.band ?? 0 };
     if (this.state.band?.recording) { const seconds = Math.floor(this.bandRecorder.seconds); if (seconds !== this.state.band.seconds) this.setBand({ seconds }); }
+    this.booth.tick(); if (this.booth.parts) { const loud = Math.max(...this.booth.look().map(l => l[2])); if (loud > 0.001) levels.booth = { voice: 0, music: loud, band: 0 }; }
     this.emit('levels', levels);
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
@@ -206,6 +210,7 @@ export class Core {
   lips() {
     if (!this.state.room || !this.mixer.context) return; const me = this.state.me?.id, talking = this.micLevel && this.state.mic.talking, shapes = this.mixer.mouths(talking ? this.micLevel : null, me);
     if (!talking && this.wasTalking) shapes[me] = [0, 0, 0]; this.wasTalking = talking; if (Object.keys(shapes).length) this.emit('mouths', shapes);
+    if (this.state.booth.decks.some(d => d.track)) this.emit('decks', this.booth.look());
   }
   ownVoice() { return this.micLevel && this.state.mic.talking ? loudest(this.micLevel) : 0; }
 
@@ -400,6 +405,18 @@ export class Core {
       const now = this.mixer.context?.currentTime ?? 0; (this.outgoing ??= []).push(...e.map(([note, vel, string, late = 0]) => [Math.round(at + late), note, vel, ...(string === undefined || string === null ? [] : [string])])); if (this.state.band.recording) for (const [note, vel, , late = 0] of e) this.played.push([now + late / 1000, note, vel]);
       this.sendingNotes ??= setTimeout(() => this.sendNotes(), 25);
     },
+    /** Everything a hand does at the DJ booth. Only whoever's on the decks can; the server sees to that. */
+    async dj({ do: what, deck: n = 0, ...m }) {
+      const b = this.booth, d = b.state.decks[n], here = () => b.placed(n); if (what === 'take' || what === 'ask') { this.onDecks = true; await this.mixer.wake(); b.build(); b.turn(); this.say({ t: 'booth', do: what }); return; }
+      if (what === 'leave') { this.onDecks = false; for (const i of [0, 1]) b.letGo(i); b.settle(); this.say({ t: 'booth', do: 'leave' }); return; } if (what === 'give') { this.say({ t: 'booth', do: 'give', to: m.to }); return; }
+      if (!b.mine) return; if (what === 'load') { this.say({ t: 'booth', do: 'load', deck: n, track: m.track }); return; } if (what === 'eject') { this.say({ t: 'booth', do: 'eject', deck: n }); return; }
+      if (what === 'mix') { b.mix(m); return; } if (!d.track) return;
+      if (what === 'play') { if (this.previewing === n) { this.previewing = null; return; } const on = m.on ?? !d.playing, end = d.track.seconds && here() >= d.track.seconds - 0.05; b.move(n, { playing: on, ...(on && end ? { pos: 0, jump: true } : {}) }); }
+      else if (what === 'cue') { if (!m.on) { if (this.previewing === n) { this.previewing = null; b.move(n, { playing: false, pos: d.cue, jump: true }); } } else if (d.playing) b.move(n, { playing: false, pos: d.cue, jump: true }); else if (Math.abs(here() - d.cue) < 0.03) { this.previewing = n; b.move(n, { playing: true }); } else b.move(n, { cue: here() }); }
+      else if (what === 'seek') b.move(n, { pos: m.pos, jump: true }); else if (what === 'rate') b.move(n, { rate: Math.max(0.8, Math.min(1.2, m.rate)) });
+      else if (what === 'match') { if (!b.match(n)) this.tell('These two are too far apart to match'); } else if (what === 'scratch') b.scratch(n, m.on); else if (what === 'hold') return void b.hold(n); else if (what === 'drag') b.drag(n, m.pos); else if (what === 'let') b.letGo(n, true);
+    },
+    async crate({ copy, drop, close } = {}) { if (close) { this.set({ crate: null }); return; } if (copy) await this.api.post('/music/copy', copy); if (drop) await this.api.call('DELETE', `/music/tracks/${drop}`, {}); this.set({ crate: await this.api.get('/music/crate') }); },
     bandSet({ bpm, click }) { this.setBand({ ...(bpm && { bpm: Math.max(40, Math.min(220, Math.round(bpm))) }), ...(click !== undefined && { click }) }); if (bpm || click !== undefined) this.ticking(); },
     /** Records what you play, without the room and without the click, as sound and as MIDI. */
     async bandRecord({ on }) {
@@ -538,6 +555,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

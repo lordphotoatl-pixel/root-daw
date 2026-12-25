@@ -14,6 +14,7 @@ import { FIRST as FIRST_EMOTE, LAST as LAST_EMOTE } from '../client/characters/e
 import { SOUNDS } from '../client/sound/instruments.js';
 import { createGames, GAMES_SPACES } from './games/index.mjs';
 import { createSports, SPORTS_SPACES } from './sports/index.mjs';
+import { createMusic } from './music/index.mjs';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -30,7 +31,7 @@ const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
   { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
-const LAST_PLAYING = 14;     // poses 11 to 14 are people at an instrument
+const LAST_PLAYING = 15;     // poses 11 to 15 are people at an instrument or the turntables
 const COLUMNS = ['ideas', 'doing', 'review', 'done'];
 
 // What a shared file may be, and how its first bytes must look where the kind has a signature.
@@ -150,6 +151,7 @@ export async function createSoul(options = {}) {
     if (!room.here.size && !room.knocks.size) rooms.delete(studioId);
     games.left(studioId, connection.user.id, gone);
     sports.left(studioId, connection.user.id, gone);
+    music.left(studioId, connection.user.id);
     if (!quietly) tellFriends(connection.user.id);
   }
   function roomOf(studioId) {
@@ -167,7 +169,7 @@ export async function createSoul(options = {}) {
       now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
     // Asking twice isn't leaving and coming back: that would hang up everyone's lines to them.
     const already = room.here.get(user.id);
-    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); return; }
+    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); music.entered(s, user); return; }
     leave(connection, true, connection.room === s.id); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
@@ -177,6 +179,7 @@ export async function createSoul(options = {}) {
     tellThem();
     games.entered(s, user);
     sports.entered(s, user);
+    music.entered(s, user);
     tellFriends(user.id);
   }
   /** Someone's role changed or was taken away: what they're doing there has to follow. */
@@ -305,19 +308,19 @@ export async function createSoul(options = {}) {
   const storedBytes = studioId => store.get('SELECT (SELECT COALESCE(SUM(size), 0) FROM files WHERE studio = ?1) + (SELECT COALESCE(SUM(r.size), 0) FROM revisions r JOIN projects p ON p.id = r.project WHERE p.studio = ?1) AS n', studioId).n;
   const incoming = new Map();     // studio -> bytes on their way in
   /** Takes in a file while checking what it is, and gives back its fingerprint and size. */
-  async function receive(req, studioId, name) {
+  async function receive(req, studioId, name, { most = settings.maxStudio, used = () => storedBytes(studioId), largest = settings.maxFile, full = 'This studio’s storage is full. Delete something first.' } = {}) {
     const kind = name.split('.').pop().toLowerCase(), looksRight = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!looksRight || !name.includes('.')) refuse(415, 'Soul takes sound, MIDI, zip, PDF, text and picture files.');
     const said = Number(req.headers['content-length'] ?? 0), soFar = incoming.get(studioId) ?? 0;
-    if (said > settings.maxFile) refuse(413, 'That file is too big.');
-    if (storedBytes(studioId) + soFar + said > settings.maxStudio) refuse(413, 'This studio’s storage is full. Delete something first.');
+    if (said > largest) refuse(413, 'That file is too big.');
+    if (used() + soFar + said > most) refuse(413, full);
     const temporary = path.join(uploads, id()), hash = createHash('sha256');
     let size = 0, head = Buffer.alloc(0), counted = 0;
     const check = new Transform({ transform(part, _, done) {
       size += part.length;
       incoming.set(studioId, (incoming.get(studioId) ?? 0) + part.length); counted += part.length;
-      if (size > settings.maxFile) return done(new Refused(413, 'That file is too big.'));
-      if (storedBytes(studioId) + incoming.get(studioId) > settings.maxStudio) return done(new Refused(413, 'This studio’s storage is full. Delete something first.'));
+      if (size > largest) return done(new Refused(413, 'That file is too big.'));
+      if (used() + incoming.get(studioId) > most) return done(new Refused(413, full));
       if (head.length < 16) { head = Buffer.concat([head, part.subarray(0, 512)]); if (head.length >= 16 && !looksRight(head)) return done(new Refused(415, `That isn’t really a .${kind} file.`)); }
       hash.update(part);
       done(null, part);
@@ -332,7 +335,7 @@ export async function createSoul(options = {}) {
     } catch (error) { rmSync(temporary, { force: true }); throw error; }
     finally { const now = (incoming.get(studioId) ?? 0) - counted; if (now > 0) incoming.set(studioId, now); else incoming.delete(studioId); }
   }
-  const forget = sha => { if (!store.get('SELECT 1 FROM files WHERE sha = ?1 UNION SELECT 1 FROM revisions WHERE sha = ?1', sha)) rmSync(store.blob(sha), { force: true }); };
+  const forget = sha => { if (!music.holds(sha) && !store.get('SELECT 1 FROM files WHERE sha = ?1 UNION SELECT 1 FROM revisions WHERE sha = ?1', sha)) rmSync(store.blob(sha), { force: true }); };
   /** Sends a stored file, in part if asked, and always as something to save rather than to open. */
   function give(req, res, sha, name) {
     const file = store.blob(sha), size = statSync(file).size;
@@ -431,6 +434,7 @@ export async function createSoul(options = {}) {
     }
     for (const s of store.all('SELECT id FROM studios WHERE owner = ?', user.id)) removeStudio(s.id);
     for (const c of [...online.get(user.id) ?? []]) c.socket.close(4001);
+    music.gone(user.id);
     store.run('DELETE FROM users WHERE id = ?', user.id);
     return {};
   });
@@ -702,6 +706,9 @@ export async function createSoul(options = {}) {
   // The gym and the court keep to themselves; this is all they get to touch.
   const sports = createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need });
   Object.assign(on, sports.on);
+  // What people do together with music keeps to itself too.
+  const music = createMusic({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, text, id, need, receive, forget, give, mayPlay, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  Object.assign(on, music.on);
 
   // The outside --------------------------------------------------------------------------------------------------
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
@@ -728,7 +735,7 @@ export async function createSoul(options = {}) {
         if (!found) continue;
         const token = (req.headers.authorization ?? '').replace(/^Bearer /, ''), user = r.open ? null : whoHas(token) ?? refuse(401, 'Sign in first.');
         if (user) limit('person ' + user.id, 120, 30);
-        const takesFile = req.method === 'POST' && /\/(files|projects)$/.test(where);
+        const takesFile = req.method === 'POST' && /\/(files|projects|tracks)$/.test(where);
         const body = !takesFile && req.method !== 'GET' ? await readJson(req) : {};
         const result = await r.run({ req, res, url, user, token, params: found.groups ?? {}, body });
         return result === undefined ? undefined : answer(200, result);
@@ -820,17 +827,19 @@ export async function createSoul(options = {}) {
       store.run('DELETE FROM invites WHERE expires < ?', now - 7 * DAY);
       store.run('DELETE FROM audit WHERE at < ?', now - 365 * DAY);
       store.run('DELETE FROM users WHERE guest = 1 AND created < ? AND id NOT IN (SELECT user FROM tokens)', now - 2 * DAY);
+      music.tidy();
     }, 3600000),
   ];
   for (const timer of timers) timer.unref();
   return {
-    server, store, settings, games, sports,
+    server, store, settings, games, sports, music,
     listen: (port, host) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, host, () => done(server.address().port)); }),
     async close() {
       closing = true;
       timers.forEach(clearInterval);
       games.close();
       sports.close();
+      music.close();
       for (const ws of sockets.clients) ws.terminate();
       await new Promise(done => { server.close(done); server.closeAllConnections(); });
       await new Promise(done => setTimeout(done, 20));

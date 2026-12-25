@@ -1,6 +1,7 @@
 // The parts that run on the sound thread. They pass blocks along and never wait for anything.
 import { PlayBuffer } from './playbuffer.js';
 import { Instrument } from './instruments.js';
+import { Deck } from './deck.js';
 
 /** Hands what comes in to the page, in pieces of 960 (20 ms), each with the moment it was captured. */
 class Capture extends AudioWorkletProcessor {
@@ -53,3 +54,17 @@ class Playing extends AudioWorkletProcessor {
   }
 }
 registerProcessor('soul-instrument', Playing);
+
+/** One turntable of the DJ booth. */
+class Turntable extends AudioWorkletProcessor {
+  constructor() {
+    super(); this.deck = new Deck(sampleRate); this.n = 0; this.spare = new Float32Array(128);
+    this.port.onmessage = ({ data }) => { if ('sound' in data) this.deck.load(data.sound); if (data.points) this.deck.points(data.points, data.fresh); if (data.end) this.ended = true; };
+  }
+  process(_, [output]) {
+    this.deck.render(output[0], output[1] ?? this.spare, currentFrame);
+    if (++this.n % 16 === 0) this.port.postMessage({ pos: this.deck.p / sampleRate, speed: this.deck.v, level: this.deck.level });
+    return !this.ended;
+  }
+}
+registerProcessor('soul-turntable', Turntable);
