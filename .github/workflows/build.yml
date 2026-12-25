@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac, soul-webkit, soul-clock]
+        options: [windows, mac, soul-mac, soul-webkit]
         default: windows
 
 permissions:
@@ -159,7 +159,9 @@ jobs:
         run: |
           mkdir -p "$SOUL_PICTURES"
           npx playwright install webkit
-          node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
+          node --test --test-concurrency=1 tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
+          # Taking a picture holds a page up for a second here, and these two listen for less than that.
+          SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
       - name: Two people working together, one of them in the real app's window
         if: ${{ !cancelled() }}
         timeout-minutes: 12
@@ -196,25 +198,6 @@ jobs:
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
           gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
-
-  soul-clock:
-    if: inputs.system == 'soul-clock'
-    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    defaults: { run: { working-directory: soul } }
-    env: { SOUL_WEBKIT: 1 }
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 24 }
-      - run: |
-          npm ci
-          node build.mjs
-          npm install --no-save playwright@1.63.0
-          npx playwright install --with-deps webkit
-          node tests/clock.mjs
-          node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:
