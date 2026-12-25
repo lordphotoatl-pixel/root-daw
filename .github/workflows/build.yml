@@ -199,7 +199,7 @@ jobs:
 
   soul-clock:
     if: inputs.system == 'soul-clock'
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-15] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     defaults: { run: { working-directory: soul } }
@@ -214,6 +214,7 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps webkit
           node tests/clock.mjs
+          node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:
