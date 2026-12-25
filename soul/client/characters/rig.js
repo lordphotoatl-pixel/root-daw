@@ -51,7 +51,7 @@ export function weigh(x, y, z, kind, out) {
     add('arm' + s, inArm * (1 - elbow)); add('forearm' + s, inArm * elbow * (1 - wrist));
     if (wrist > 0) {
       const a = along - UP - FORE, across = z - WR[2], palm = -over;
-      const thumb = step(0.024, 0.04, across - Math.max(0, a - 0.07) * 1.2 + (a < 0.075 ? 0 : -0.02)) * step(0.004, 0.03, a) * (a < 0.1 && across > 0.02 + a * 0.32 ? 1 : 0), f = step(0.079, 0.1, a) * (1 - thumb), tip = step(0.113, 0.13, a), index = step(0.0195, 0.0215, across), tTip = step(0.045, 0.068, a);
+      const edge = 0.024 + clamp((a - 0.03) / 0.04) * 0.021, thumb = step(edge, edge + 0.012, across) * step(0.004, 0.03, a), f = step(0.079, 0.1, a) * (1 - thumb), tip = step(0.113, 0.13, a), index = step(0.0195, 0.0215, across), tTip = step(0.045, 0.068, a);
       const w = inArm * wrist;
       add('thumb' + s, w * thumb * (1 - tTip)); add('thumbTip' + s, w * thumb * tTip);
       add('index' + s, w * f * index * (1 - tip)); add('indexTip' + s, w * f * index * tip); add('grip' + s, w * f * (1 - index) * (1 - tip)); add('gripTip' + s, w * f * (1 - index) * tip);

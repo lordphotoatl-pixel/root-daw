@@ -140,10 +140,10 @@ export class Character {
     this.bend(side, { point: head.localToWorld(w), much: 1, elbow: fore.getWorldPosition(new THREE.Vector3()) });
   }
   egg(size, palm, at) { const up = palm ? Math.min(1, Math.max(0, at.y / 0.12 + 0.5)) : 0, front = up * Math.min(1, Math.max(0, at.z / 0.1 + 0.5)); return [0.085 * size + 0.045 + 0.02 * up, 0.115 * size + 0.05 + 0.08 * up, 0.1 * size + 0.05 + 0.08 * front]; }
-  bend(side, { point, much, elbow: from }) {
+  bend(side, { point, much, elbow: from, out }) {
     const arm = this.bone('arm' + side), fore = this.bone('forearm' + side), hand = this.bone('hand' + side), g = side === 'L' ? 1 : -1; this.group.updateMatrixWorld(true);
     const a = arm.getWorldPosition(new THREE.Vector3()), size = this.group.getWorldScale(new THREE.Vector3()).x * this.scale, long = arm.scale.x, u = fore.position.length() * size * long, l = hand.position.length() * size * long, to = point.clone().sub(a), d = Math.min(u + l - 0.002, Math.max(0.08, to.length())); to.normalize();
-    const back = from ? from.sub(a) : new THREE.Vector3(g * 0.35, -0.8, -0.5).applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion())), across = back.addScaledVector(to, -back.dot(to)).normalize(), k = (u * u + d * d - l * l) / (2 * u * d), elbow = to.clone().multiplyScalar(k * u).addScaledVector(across, Math.sqrt(Math.max(0, 1 - k * k)) * u);
+    const back = from ? from.clone().sub(a) : out ? out.clone() : new THREE.Vector3(g * 0.35, -0.8, -0.5).applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion())), across = back.addScaledVector(to, -back.dot(to)).normalize(), k = (u * u + d * d - l * l) / (2 * u * d), elbow = to.clone().multiplyScalar(k * u).addScaledVector(across, Math.sqrt(Math.max(0, 1 - k * k)) * u);
     const aim = (bone, child, way) => { const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), want = new THREE.Quaternion().setFromUnitVectors(child.position.clone().normalize(), way.clone().normalize().applyQuaternion(parent)); bone.quaternion.slerp(want, much); bone.updateMatrixWorld(true); };
     aim(arm, fore, elbow); aim(fore, hand, to.multiplyScalar(d).sub(elbow));
   }

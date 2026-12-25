@@ -178,35 +178,36 @@ export const models = {
     return { w: 1.55, d: 2.0, h: 1.0 };
   },
   synth(kit, { accent }) {
-    for (const [y, w, z] of [[0.74, 1.25, 0.02], [1.02, 0.92, -0.1]]) {
+    for (const [y, w, z] of [[0.86, 1.25, 0.02], [1.1, 0.92, -0.12]]) {
       kit.box(w, 0.09, 0.34, plain('#1b1d24', 0.5, 0.2), 0, y, z, 0.014);
       for (const x of [-w / 2 - 0.012, w / 2 + 0.012]) kit.box(0.025, 0.1, 0.35, surface('walnut'), x, y - 0.004, z, 0.006);
       keys(kit, w - 0.1, 0, y + 0.092, z + 0.09, Math.round(w * 29));
       for (let i = 0; i < 16; ++i) kit.add(new THREE.CylinderGeometry(0.009, 0.011, 0.018, 12), i % 5 ? plain('#d8dbe2', 0.4) : plain(accent, 0.4), -w / 2 + 0.09 + i * (w - 0.18) / 15, y + 0.099, z - 0.11);
       kit.face(0.16, 0.035, pictured(meterStrip(), 1.5), 0, y + 0.0915, z - 0.055, -Math.PI / 2);
     }
-    for (const x of [-0.45, 0.45]) { kit.rod([x, 0, 0.24], [x, 1.0, -0.2], 0.016, dark()); kit.rod([x, 0, -0.26], [x, 0.74, 0.12], 0.016, dark()); }
+    for (const x of [-0.45, 0.45]) { kit.rod([x, 0, 0.24], [x, 1.08, -0.21], 0.016, dark()); kit.rod([x, 0, -0.26], [x, 0.86, 0.12], 0.016, dark()); }
     kit.rod([-0.45, 0.4, 0.03], [0.45, 0.4, 0.03], 0.014, dark());
-    return { w: 1.3, d: 0.6, h: 1.1 };
+    return { w: 1.3, d: 0.6, h: 1.2 };
   },
   drums(kit, { accent }) {
-    const shell = plain(accent, 0.22, 0.25), skin = plain('#e9e6df', 0.7);
+    const shell = plain(accent, 0.22, 0.25), skin = plain('#c9c5bc', 0.75);
     const drum = (x, y, z, radius, h, rx = 0, rz = 0) => {
       const sub = new Kit();
       sub.tube(radius, h, shell, 0, -h / 2, 0, radius, 40); sub.tube(radius * 1.03, 0.025, chrome(), 0, h / 2 - 0.02, 0, radius * 1.03, 40); sub.tube(radius * 1.03, 0.025, chrome(), 0, -h / 2, 0, radius * 1.03, 40);
-      sub.tube(radius * 0.985, 0.004, skin, 0, h / 2 + 0.001, 0, radius * 0.985, 40);
+      sub.tube(radius * 0.985, 0.004, skin, 0, h / 2 + 0.003, 0, radius * 0.985, 40);
       for (let i = 0; i < 8; ++i) sub.box(0.016, h * 0.5, 0.02, chrome(), Math.cos(i * Math.PI / 4) * radius * 1.03, -h * 0.25, Math.sin(i * Math.PI / 4) * radius * 1.03, 0.004);
       sub.group.position.set(x, y, z); sub.group.rotation.set(rx, 0, rz); kit.group.add(sub.group);
     };
     const cymbal = (x, y, z, radius, tilt) => { kit.rod([x * 1.08, 0, z], [x, y, z], 0.011, chrome()); kit.add(lathe([[0, 0.03], [radius * 0.16, 0.022], [radius * 0.2, 0.012], [radius, 0], [radius, -0.003], [0, 0.02]], 40), plain('#c9983a', 0.28, 1), x, y, z, tilt, 0, tilt * 0.6); };
-    drum(0, 0.29, 0, 0.28, 0.42, Math.PI / 2); drum(0.22, 0.72, -0.02, 0.15, 0.2, -0.35, 0.12); drum(-0.2, 0.72, -0.02, 0.165, 0.22, -0.35, -0.12); drum(-0.62, 0.42, -0.4, 0.2, 0.36); drum(0.5, 0.6, -0.42, 0.18, 0.13);
-    for (const [x, z] of [[-0.62, -0.4], [0.5, -0.42]]) for (let i = 0; i < 3; ++i) kit.rod([x, 0.35, z], [x + Math.cos(i * 2.1) * 0.22, 0, z + Math.sin(i * 2.1) * 0.22], 0.009, chrome());
-    cymbal(0.85, 0.92, -0.3, 0.19, 0.03); cymbal(0.62, 1.2, 0.02, 0.23, -0.3); cymbal(-0.7, 1.12, -0.1, 0.27, -0.25);
+    drum(0, 0.29, 0, 0.28, 0.42, Math.PI / 2); drum(0.22, 0.72, -0.02, 0.15, 0.2, -0.35, 0.12); drum(-0.2, 0.72, -0.02, 0.165, 0.22, -0.35, -0.12); drum(-0.58, 0.42, -0.4, 0.2, 0.36); drum(0.04, 0.6, -0.42, 0.18, 0.13);
+    for (const [x, z] of [[-0.58, -0.4], [0.04, -0.42]]) for (let i = 0; i < 3; ++i) kit.rod([x, 0.35, z], [x + Math.cos(i * 2.1) * 0.22, 0, z + Math.sin(i * 2.1) * 0.22], 0.009, chrome());
+    cymbal(0.45, 0.92, -0.24, 0.18, 0); cymbal(0.45, 0.905, -0.24, 0.18, 0); cymbal(0.5, 1.12, -0.05, 0.22, -0.3); cymbal(-0.64, 1.05, -0.13, 0.26, -0.25);
+    for (const [x, z] of [[-0.06, -0.34], [0.45, -0.38]]) { kit.box(0.1, 0.014, 0.26, chrome(), x, 0.02, z, 0.004, 0); kit.rod([x, 0.03, z + 0.12], [x, 0.2, z + 0.12], 0.008, chrome()); }
     kit.tube(0.02, 0.46, chrome(), 0, 0, -0.85); kit.tube(0.18, 0.09, surface('leather'), 0, 0.46, -0.85, 0.17);
     return { w: 1.9, d: 1.6, h: 1.0 };
   },
   guitar: (kit, { c }) => { guitarOnStand(kit, c ?? '#b3452c', false); return { w: 0.4, d: 0.36, h: 1.0 }; },
-  bass: (kit, { c }) => { guitarOnStand(kit, c ?? '#d8c7a0', true); return { w: 0.4, d: 0.36, h: 1.1 }; },
+  bass: (kit, { c }) => { guitarOnStand(kit, c ?? '#b3a077', true); return { w: 0.4, d: 0.36, h: 1.1 }; },
   amp(kit) {
     kit.box(0.66, 0.6, 0.3, surface('leather', '#8a8a90'), 0, 0.03, 0, 0.025);
     kit.box(0.6, 0.42, 0.01, surface('cloth', '#cfc4a8'), 0, 0.06, 0.148, 0);
@@ -411,7 +412,7 @@ function nearSpeaker(kit, x, y, z, ry, accent) {
 function keys(kit, w, x, y, z, count) {
   const size = w / count, white = [], blacks = [];
   for (let i = 0; i < count; ++i) { white.push(new THREE.BoxGeometry(size * 0.93, 0.012, 0.13).translate(x - w / 2 + (i + 0.5) * size, y, z)); if (![2, 6].includes(i % 7) && i < count - 1) blacks.push(new THREE.BoxGeometry(size * 0.52, 0.012, 0.08).translate(x - w / 2 + (i + 1) * size, y + 0.009, z - 0.025)); }
-  kit.add(mergeAll(white), plain('#ecebe6', 0.3), 0, 0, 0, 0, 0, 0, true); kit.add(mergeAll(blacks), plain('#0b0b0d', 0.35), 0, 0, 0, 0, 0, 0, true);
+  kit.add(mergeAll(white), plain('#d2d0c9', 0.35), 0, 0, 0, 0, 0, 0, true); kit.add(mergeAll(blacks), plain('#0b0b0d', 0.35), 0, 0, 0, 0, 0, 0, true);
 }
 function keyboard(kit, w, x, y, z, accent) { kit.box(w, 0.055, 0.24, plain('#1c1e25', 0.5), x, y, z, 0.012); keys(kit, w - 0.06, x, y + 0.057, z + 0.045, 29); for (let i = 0; i < 8; ++i) kit.add(new THREE.CylinderGeometry(0.01, 0.012, 0.018, 12), i % 3 ? plain('#d8dbe2', 0.4) : plain(accent, 0.4), x - w / 2 + 0.08 + i * 0.055, y + 0.063, z - 0.075); }
 function padBox(kit, x, y, z, accent) { kit.box(0.27, 0.045, 0.27, plain('#d6d3cb', 0.45), x, y, z, 0.012); for (let i = 0; i < 16; ++i) kit.box(0.049, 0.01, 0.049, i === 5 || i === 10 ? glow(accent, 1.8) : plain('#34363f', 0.8), x - 0.087 + (i % 4) * 0.058, y + 0.044, z - 0.06 + Math.floor(i / 4) * 0.055, 0.004); kit.face(0.12, 0.035, pictured(meterStrip(), 1.4), x - 0.04, y + 0.0456, z - 0.108, -Math.PI / 2); }

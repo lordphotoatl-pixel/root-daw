@@ -24,8 +24,8 @@ const chrome = () => plain('#c9ccd2', 0.18, 1), rubber = c => plain(c, 0.7);
 
 /** Builds the cabinet and its table. The moving parts are kept apart from the rest. */
 export function pinballMachine(kit, { accent }) {
-  const body = plain(accent, 0.32, 0.25), black = surface('panelBlack'), dark = plain('#101218', 0.5, 0.3); for (const x of [-0.29, 0.29]) for (const z of [-0.6, 0.62]) { kit.box(0.045, z > 0 ? 0.66 : 0.8, 0.045, chrome(), x, 0, z, 0.005); kit.tube(0.032, 0.014, dark, x, 0, z); }
-  const outer = kit.group, table = new THREE.Group(); table.position.set(...MID); table.rotation.x = TILT; kit.group = table;
+  const body = plain(accent, 0.32, 0.25), black = surface('panelBlack'), dark = plain('#101218', 0.5, 0.3); for (const x of [-0.29, 0.29]) for (const z of [-0.6, 0.62]) { kit.box(0.045, z > 0 ? 0.73 : 0.87, 0.045, chrome(), x, 0, z, 0.005); kit.tube(0.032, 0.014, dark, x, 0, z); }
+  const outer = kit.group, legs = [...outer.children], table = new THREE.Group(); table.position.set(...MID); table.rotation.x = TILT; kit.group = table;
   kit.box(0.64, 0.24, 1.3, body, 0, -0.275, 0, 0.015); for (const s of [-1, 1]) { kit.box(0.035, 0.125, 1.3, body, s * 0.3075, -0.07, 0, 0.006); kit.box(0.04, 0.012, 1.31, chrome(), s * 0.3075, 0.055, 0, 0.004); kit.box(0.012, 0.03, 0.03, plain('#f4f6f8', 0.35), s * 0.33, -0.075, 0.5, 0.005); kit.box(0.004, 0.1, 0.9, glow(accent, 1.6), s * 0.3275, -0.19, -0.05, 0); }
   kit.box(0.64, 0.125, 0.05, body, 0, -0.07, 0.625, 0.008); kit.box(0.65, 0.014, 0.085, chrome(), 0, 0.055, 0.61, 0.005); kit.box(0.09, 0.13, 0.012, dark, 0.02, -0.22, 0.655, 0.004); for (const x of [-0.005, 0.045]) kit.box(0.02, 0.035, 0.006, glow('#ffb35a', 1.6), x, -0.16, 0.664, 0.002); kit.tube(0.013, 0.02, glow('#5ce0ac', 1.4), -0.22, -0.13, 0.65).rotation.x = PI / 2;
   // The field and what stands on it.
@@ -47,7 +47,9 @@ export function pinballMachine(kit, { accent }) {
   // The head, with the score behind glass.
   kit.box(0.7, 0.7, 0.17, black, 0, 1.06, -0.63, 0.015); kit.box(0.715, 0.03, 0.18, body, 0, 1.745, -0.63, 0.01); kit.box(0.5, 0.12, 0.14, black, 0, 0.96, -0.63, 0.01); for (const s of [-1, 1]) kit.box(0.012, 0.66, 0.012, glow(accent, 2.2), s * 0.335, 1.075, -0.543, 0);
   const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 640 }), map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.64), new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.95, roughness: 0.2 })); screen.position.set(0, 1.405, -0.5425); screen.userData.apart = true; outer.add(screen); Object.assign(parts, { canvas, map, accent });
-  return { w: 0.7, d: 1.45, h: 1.75, pin: parts };
+  // As high as real ones, so the buttons are where hands hang.
+  for (const m of outer.children) if (!legs.includes(m)) m.position.y += 0.07;
+  return { w: 0.7, d: 1.45, h: 1.82, pin: parts };
 }
 const letter = c => { const t = picture('pinletter ' + c, 128, 96, (g, w, h) => { g.fillStyle = '#fbf4e6'; g.fillRect(0, 0, w, h); g.fillStyle = '#16181d'; g.font = '800 82px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c, w / 2, h / 2 + 5); }); return lit(t, 0.35); };
 const shine = (mesh, strength) => { const step = Math.round(strength * 4) / 4; if (mesh.userData.step !== step) { mesh.userData.step = step; mesh.material = glow(mesh.userData.colour, step); } };
@@ -83,4 +85,4 @@ let flat; export function drawFlat(canvas, one, accent = RED) {
   [0, 1].forEach(side => { const [px, py] = PIVOT[side], [x, y] = game.tip(side); line([px, py, px + x, py + y], '#f4f6f8', 2); }); if (!game.over) { const b = g.createRadialGradient(game.x - 0.4, game.y - 0.4, 0.1, game.x, game.y, R); b.addColorStop(0, '#fff'); b.addColorStop(1, '#7f8a94'); dot(game.x, game.y, R, b); } g.restore();
 }
 /** Where somebody's eyes are while they play: over the glass, or past their shoulder. */
-export function pinView(item, first) { const c = cos(item.r), s = sin(item.r), at = (x, y, z) => new THREE.Vector3(item.x + x * c + z * s, y, item.z - x * s + z * c); return first ? { from: at(0, 1.72, 0.64), to: at(0, 0.9, 0.14), fov: 66 } : { from: at(0.66, 2.0, 1.06), to: at(0.06, 0.9, 0.12), fov: 62 }; }
+export function pinView(item, first) { const c = cos(item.r), s = sin(item.r), at = (x, y, z) => new THREE.Vector3(item.x + x * c + z * s, y, item.z - x * s + z * c); return first ? { from: at(0, 1.79, 0.64), to: at(0, 0.97, 0.14), fov: 66 } : { from: at(0.66, 2.07, 1.06), to: at(0.06, 0.97, 0.12), fov: 62 }; }
