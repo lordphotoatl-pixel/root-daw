@@ -1,5 +1,4 @@
-cmd /c "gh api -H ""Accept: application/octet-stream"" repos/%GITHUB_REPOSITORY%/releases/assets/933473451 > Root-Windows.zip"
-Expand-Archive Root-Windows.zip Root
+foreach ($f in 'Root-Setup.exe','Root-0.8-Setup.exe') { gh release download draft-2 -p $f }
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch {}
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
@@ -15,7 +14,7 @@ public static class U {
   [DllImport("user32.dll")] static extern bool SetCursorPos (int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event (uint w, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout (IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr res);
-  public static IntPtr Find (string title, uint[] pids) { IntPtr f = IntPtr.Zero; EnumWindows ((h, p) => { uint pid; GetWindowThreadProcessId (h, out pid); var s = new StringBuilder (200); GetWindowText (h, s, 200); if (IsWindowVisible (h) && Array.IndexOf (pids, pid) >= 0 && s.ToString() == title) { f = h; return false; } return true; }, IntPtr.Zero); return f; }
+  public static IntPtr Find (string title, uint[] pids) { IntPtr f = IntPtr.Zero; EnumWindows ((h, p) => { uint pid; GetWindowThreadProcessId (h, out pid); var s = new StringBuilder (200); GetWindowText (h, s, 200); if (IsWindowVisible (h) && pids != null && Array.IndexOf (pids, pid) >= 0 && s.ToString() == title) { f = h; return false; } return true; }, IntPtr.Zero); return f; }
   public static string List (uint[] pids) { var o = new List<string>(); EnumWindows ((h, p) => { uint pid; GetWindowThreadProcessId (h, out pid); if (IsWindowVisible (h) && Array.IndexOf (pids, pid) >= 0) { var s = new StringBuilder (200); GetWindowText (h, s, 200); o.Add (s + " " + Where (h)); } return true; }, IntPtr.Zero); return string.Join (" | ", o); }
   public static R Rect (IntPtr h) { R r; GetWindowRect (h, out r); return r; }
   public static string Where (IntPtr h) { var r = Rect (h); return r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t); }
@@ -37,25 +36,44 @@ function Try-Edges($title) {
     Write-Host "RESULT $title, $($d[0]) by $($d[3]),$($d[4]): $was -> $([U]::Where($h)) answers=$([U]::Answers($h))"
   }
 }
-Settings '<VALUE name="window" val="300 200 1100 700"/>'
-Copy-Item tests/check.root song.root
-Start-Process Root/Root.exe -ArgumentList "`"$pwd/song.root`""; Start-Sleep 8
-Write-Host "RESULT alone: $([U]::List((Pids)))"
-$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h)
-foreach ($way in 'x','sc_close','wm_close','esc','twice','altf4') {
-  $d = [U]::Find('Settings', (Pids)); if ($d -eq [IntPtr]::Zero) { [U]::Click($r.r - 28, $r.t + 27); Start-Sleep 1; $d = [U]::Find('Settings', (Pids)) }
-  if ($d -eq [IntPtr]::Zero) { Shot 'settings.png'; Write-Host 'RESULT Settings did not open'; break }
-  $o = [U]::Rect($d)
-  if ($way -eq 'x') { Shot 'settings.png' }
-  $before = [U]::List((Pids))
-  switch ($way) {
-    'esc' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
-    'altf4' { [System.Windows.Forms.SendKeys]::SendWait('%{F4}') }
-    'x' { [U]::Click($o.r - 24, $o.t + 14) }
-    'wm_close' { [U]::Post($d, 0x10, 0) }
-    'sc_close' { [U]::Post($d, 0x112, 0xf060) }
-    'twice' { [U]::Click($o.l + 250, $o.t + 14); [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
-  }
-  Start-Sleep 1; Write-Host "RESULT $way : $before => $([U]::List((Pids)))"
+function Install($file) { $p = Start-Process "./$file" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait -PassThru; Write-Host "RESULT $file installed with code $($p.ExitCode)" }
+function Entry { Get-ChildItem 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Root*' } | ForEach-Object { Write-Host "RESULT listed as: $($_.DisplayName) by $($_.Publisher)" } }
+$exe = "$env:LOCALAPPDATA/Programs/Root/Root.exe"
+Install 'Root-0.8-Setup.exe'; Entry
+Settings '<VALUE name="window" val="100 60 1480 880"/><VALUE name="lastFolderTest" val="kept"/>'
+New-Item -ItemType Directory song | Out-Null; Copy-Item tests/check.root song/song.root
+Start-Process $exe -ArgumentList "`"$pwd/song/song.root`""; Start-Sleep 12
+$h = [U]::Find('Root', (Pids)); [U]::Drag(500, 88, 40, 30); Start-Sleep 2; Write-Host "RESULT 0.8 moved to $([U]::Where($h))"
+[U]::Post($h, 0x10, 0); Start-Sleep 4; Write-Host "RESULT 0.8 still running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
+Install 'Root-Setup.exe'; Entry
+Write-Host "RESULT settings kept: $((Get-Content "$env:APPDATA/Root/Root.settings" -Raw) -match 'lastFolderTest')"
+Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 14
+$h = [U]::Find('Root', (Pids)); Write-Host "RESULT new one opens where 0.8 was: $([U]::Where($h)), version $((Get-Item $exe).VersionInfo.FileVersion), company $((Get-Item $exe).VersionInfo.CompanyName)"
+$r = [U]::Rect($h)
+[U]::Click($r.l + 335, $r.t + 138); [System.Windows.Forms.SendKeys]::SendWait('Root Bridge'); Start-Sleep 2
+[U]::Click($r.l + 320, $r.t + 215); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
+Shot 'plugin-1.png'
+if ([U]::Find('Root Bridge on Bells', (Pids)) -eq [IntPtr]::Zero) { [U]::Click($r.l + 1074, $r.t + 630); Start-Sleep 4 }
+$w = [U]::Find('Root Bridge on Bells', (Pids)); Shot 'plugin-2.png'
+Write-Host "RESULT plugin: $([U]::List((Pids)))"
+if ($w -ne [IntPtr]::Zero) {
+  $o = [U]::Rect($w); [U]::Drag($o.l + 200, $o.t + 20, 60, 40); Write-Host "RESULT plugin window dragged from $($o.l),$($o.t) to $([U]::Where($w))"
+  $o = [U]::Rect($w); [U]::Click($o.l + 24, $o.t + 24); Start-Sleep 1; Write-Host "RESULT plugin window after its red button: $([U]::List((Pids)))"
 }
-gh release upload draft-2 settings.png --clobber
+foreach ($way in 'light','done','esc','ctrlw','altf4','wm_close','moved') {
+  $r = [U]::Rect($h); [U]::Click($r.r - 37, $r.t + 29); Start-Sleep 1
+  $d = [U]::Find('Settings', (Pids)); if ($d -eq [IntPtr]::Zero) { Write-Host "RESULT $way : Settings did not open"; Shot "no-$way.png"; continue }
+  $o = [U]::Rect($d)
+  if ($way -eq 'light') { Shot 'settings-new.png' }
+  switch ($way) {
+    'light' { [U]::Click($o.l + 20, $o.t + 21) }
+    'done' { [U]::Click($o.r - 62, $o.b - 25) }
+    'esc' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+    'ctrlw' { [System.Windows.Forms.SendKeys]::SendWait('^w') }
+    'altf4' { [System.Windows.Forms.SendKeys]::SendWait('%{F4}') }
+    'wm_close' { [U]::Post($d, 0x10, 0) }
+    'moved' { [U]::Drag($o.l + 200, $o.t + 20, 80, 60); Write-Host "RESULT Settings dragged from $($o.l),$($o.t) to $([U]::Where($d))"; $o = [U]::Rect($d); [U]::Click($o.l + 20, $o.t + 21) }
+  }
+  Start-Sleep 1; Write-Host "RESULT $way closes it: $([U]::Find('Settings', (Pids)) -eq [IntPtr]::Zero); running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
+}
+Get-ChildItem *.png | ForEach-Object { gh release upload draft-2 $_.Name --clobber }
