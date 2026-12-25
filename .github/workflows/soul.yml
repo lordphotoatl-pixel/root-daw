@@ -27,14 +27,18 @@ jobs:
       # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
-        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+      # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
+      - if: '!cancelled()'
+        env: { SOUL_CHROME: /usr/bin/google-chrome }
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
 
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
     runs-on: windows-latest
-    timeout-minutes: 80
+    timeout-minutes: 120
     defaults: { run: { working-directory: soul } }
     env: { SOUL_PATIENCE: 3, SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_BROWSER: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
     steps:
@@ -48,7 +52,7 @@ jobs:
         env: { SOUL_PICTURES: '${{ runner.temp }}/pictures' }
         run: |
           New-Item -ItemType Directory $env:SOUL_PICTURES | Out-Null
-          node --test tests/screens.page.test.mjs
+          node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs
       - name: The character creator
         if: '!cancelled()'
         run: node --test tests/characters.page.test.mjs
@@ -61,6 +65,12 @@ jobs:
       - name: Basketball and the gym
         if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+      - name: Every thing in every room, and music together
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
+      - name: Instruments, hands, a controller and the other programs
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
       - name: DAW sound beside a game
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs

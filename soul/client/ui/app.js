@@ -48,7 +48,7 @@ export class App {
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
   get state() { return this.core.state; }
-  get room() { return this.state.room; }
+  get room() { return this.state?.room ?? null; }
   /** Whether somebody may change things in this room: anybody in the big places, artists and up in a studio. */
   get mayTouch() { return !!this.room && (this.room.studio.kind !== 'studio' || this.rank >= 2); }
   get rank() { return RANK[this.room?.studio.role] ?? 0; }

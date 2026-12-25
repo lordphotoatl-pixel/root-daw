@@ -8,7 +8,7 @@ export class Singer {
   constructor(avatar, pole) { this.avatar = avatar; this.pole = pole; this.fit = new Hands(avatar); }
   update(dt) {
     const { avatar: { group, character: c } } = this; group.updateMatrixWorld(true); const at = group.worldToLocal(V(this.pole.x, this.pole.y + HIGH, this.pole.z)), chest = group.worldToLocal(c.bone('chest').getWorldPosition(V())); at.y = Math.min(at.y, chest.y + 0.1);
-    this.fit.put('R', { at, fingers: V(0.42, 0.06, 1), palm: V(1, 0, -0.42), part: [0.088, 0.012, 0.025], index: [1.0, 1.2], grip: [1.15, 1.3], thumb: [0.75, 0.5, 1.15, 1.0], elbow: V(-0.75, -1, -0.1) }, dt, 9);
+    this.fit.put('R', { at, fingers: V(0.42, 0.06, 1), palm: V(1, 0, -0.42), part: [0.088, 0.012, 0.025], index: [1.3, 1.45], grip: [1.2, 1.35], thumb: [0.9, 0.12, 0.46, 0.55], elbow: V(-0.75, -1, -0.1) }, dt, 9);
   }
   after() { this.fit.after(); }
   dispose() { this.avatar.character.reach('R', null, 0); }

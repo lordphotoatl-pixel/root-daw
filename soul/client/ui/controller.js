@@ -39,7 +39,7 @@ export class Controller {
   loop(now) {
     if (!rawPad()) { this.running = null; this.input.poll(); this.rest(); this.app.change(); return; }
     this.running = requestAnimationFrame(this.loop); const dt = Math.min(0.1, (now - (this.then ?? now)) / 1000); this.then = now;
-    if (document.hidden) { this.rest(); return; }
+    if (document.hidden || !this.app.state) { this.rest(); return; }
     if (this.setup) this.teach(); else this.input.poll();
     if (this.used !== this.using) { this.used = this.using; this.app.change(); }
     this.show(); this.steer(now, dt);
