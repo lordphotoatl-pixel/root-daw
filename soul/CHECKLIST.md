@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.1.1
+# Release checklist for Soul 0.2.0
 
 As of 2026-12-25. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, microphone and second computer passes. What needs those is marked NOT TESTED.
 
@@ -13,8 +13,8 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Install and uninstall on Windows | PASS | the Soul workflow |
 | Soul's own window on Windows | PASS | the Soul workflow, with a picture of it |
 | The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
-| From 0.1.0, which had another maker's name: settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
-| Songs saved with 0.1.0 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
+| From 0.1.0, which had another maker's name (0.1.1 already has the new one): settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
+| Songs saved with 0.1 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
 | A signed installer | FAIL | there's no certificate, so Windows will warn about an unknown publisher |
 | Mac | see the Mac beta | built and tested apart, on GitHub's Macs only |
 
@@ -75,7 +75,9 @@ Everything here was run in one or more real pages on one computer, on Linux and 
 
 | What | Result | How |
 |---|---|---|
-| Every page, tab, room, game and small window opens, at three window sizes: nothing cut off, covered, nameless or out of reach | PASS | `screens.page.test.mjs`: 85 things, and the six 3D tables |
+| Every page, tab, room, game and small window opens, at three window sizes: nothing cut off, covered, nameless or out of reach | PASS | `screens.page.test.mjs`: 86 things, and the six 3D tables |
+| Everything that opens when somebody walks up to something, at the same three sizes | PASS | `walkup.page.test.mjs`: 74 things. In small windows the instruments, the decks and the jam used to grow over the bars above; now they take the dock's place and scroll |
+| Every thing in all seven rooms, and everything a studio can have, says what it does and does it | PASS | `rooms.page.test.mjs` |
 | Pressing things in any order breaks nothing | PASS | `screens.page.test.mjs`, 400 presses, and thousands more with other seeds |
 | Every choice in the character creator works, is kept, and is what others see | PASS | `characters.page.test.mjs`: 178 choices, 22 sliders |
 | Rules and server of every game, the gym and the court | PASS | `npm test` |
@@ -89,10 +91,28 @@ Everything here was run in one or more real pages on one computer, on Linux and 
 | Basketball between two pages to the final score, HORSE, watching, tournaments, a dropped line | PASS | `npm run test:page` |
 | Workouts, and that machines and mashing don't earn anything | PASS | `npm run test:page` |
 | A whole match each of football and 3 on 3 basketball in 3D with clay characters | PASS | played through once and looked at |
+| Dunks, fakes, football's height, lobs, headers and slides | PASS | `sports.*.test.mjs` |
+| Mouths that move with the voice, for everyone who sees them | PASS, simulated voices | `mouth.test.mjs`; a real microphone is NOT TESTED |
 | Controllers | PASS, simulated | a real Xbox or PlayStation controller is NOT TESTED |
 | DAW sound while people play football | PASS | no gaps while playing. Without a graphics card it's the pitch from above while sound is running; a computer that is only too slow goes there by itself |
 | Every room, every game, the creator and a 3D table in Soul's own window, with DAW sound running | PASS | `native.test.mjs` |
 | How smooth the 3D is on a real graphics card | NOT TESTED | |
+
+## Making music together
+
+All between two or three real pages on one computer.
+
+| What | Result | How |
+|---|---|---|
+| Piano, synth, guitar, bass and drums: in tune, played with keys, mouse, a simulated controller and simulated MIDI, heard by everybody in the room, recorded into the studio's files | PASS | `instruments.test.mjs`, `band.page.test.mjs` |
+| Hands reach the keys, strings, sticks, decks and flippers on four different bodies | PASS | `hands.page.test.mjs`. It can't tell whether hands look right; that was looked at, close up |
+| The DJ booth: own tracks, scratching with two keys, cue, tempo, the mixer, a controller, handing over | PASS | `dj.page.test.mjs` |
+| Jams at the desks of the Beat Room, heard at the same moment, kept as WAV and MIDI, handed on and picked up | PASS | `jam.test.mjs`, `jam.page.test.mjs` |
+| Premieres: together, with reactions and comments, now or planned, and heard again | PASS | `premieres.test.mjs`, `premieres.page.test.mjs` |
+| Open mic and beat battles: the list, five minutes, a track underneath, votes without names, a draw | PASS | `club.test.mjs`, `club.page.test.mjs` |
+| 13 pieces of gear and decor that only come with making music; nobody can take one without | PASS | `rewards.test.mjs`, `rewards.page.test.mjs` |
+| The small panels for Root, Kiln, Echo and Stomp: there only while the program is open, and only the person at that computer can work them | PASS | `programs.page.test.mjs` with a stand-in for Root. Tried once by hand against Root 0.8.3, without a sound card |
+| A real MIDI keyboard, and how the instruments and the scratching feel through a real sound card | NOT TESTED | |
 
 ## Known gaps
 

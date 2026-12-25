@@ -4,7 +4,7 @@ import { Character } from '../characters/character.js'; import { pace, stridesAt
 import { PARTS } from '../characters/look.js';
 export { lookFor } from '../characters/look.js';
 import { emoteOf } from '../characters/emotes.js';
-import { work, letGo } from '../sports/moves.js'; import { Playing, PLAYPOSE } from './playing.js'; import { Drink } from './props.js';
+import { work, letGo } from '../sports/moves.js'; import { Playing, PLAYPOSE } from './playing.js'; import { Drink } from './props.js'; import { Singer } from './singer.js';
 /** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk, 6 to 10 on a machine in the gym, 11 to 14 at an instrument, and from 20 on an emote. */
 const POSES = ['idle', 'walk', 'sit', 'wave', 'dance', 'desk'], HIPS = 0.5;
 
@@ -23,7 +23,7 @@ export class Avatar {
   dress(look) { letGo(this); this.character.dress(look); }
   update(dt, distance) {
     const c = this.character, emote = emoteOf(this.pose), sitting = this.pose === 2 || this.pose === 5 || this.pose === 12 || this.pose === 14; if (distance > 26) return;
-    { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null) || this.pose === 13 && this.playing && this.playing.paint !== this.paint) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); if ((this.drink?.what ?? null) !== (this.hold ?? null)) { this.drink?.dispose(); this.drink = this.hold ? new Drink(this, this.hold) : null; } this.drink?.update(dt); }
+    { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null) || this.pose === 13 && this.playing && this.playing.paint !== this.paint) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); if ((this.drink?.what ?? null) !== (this.hold ?? null)) { this.drink?.dispose(); this.drink = this.hold ? new Drink(this, this.hold) : null; } this.drink?.update(dt); const pole = this.pole && this.pose === 0 && !this.drink ? this.pole : null; if ((this.singer?.pole ?? null) !== pole) { this.singer?.dispose(); this.singer = pole ? new Singer(this, pole) : null; } this.singer?.update(dt); }
     if (this.pose >= 6 && this.pose <= 10 && !emote) { work(this, dt, distance); if (this.double) { this.double.speak(this.mouth, this.voice, dt); this.double.tired = 0.7; this.double.feel('focus'); } return; }
     if (this.double) letGo(this);
     // Steps are as long as the ground covered, so feet don't slide, and people run when they're quick.
@@ -41,7 +41,7 @@ export class Avatar {
     if (!emote) c.feel(grooving ? 'vibing' : 'calm');
     // Hands talk too.
     this.said = this.voice > 0.04 ? Math.min(1, (this.said ?? 0) + dt * 2) : Math.max(0, (this.said ?? 0) - dt * 0.8); if (this.said > 0.5 && !emote && !this.playing && this.pose !== 1) { if (!c.isPlaying('talking')) c.play('talking', { only: this.drink ? 'armL' : 'upper', fade: 0.4, much: sitting ? 0.5 : 0.8 }); } else if (c.isPlaying('talking') && this.said < 0.2) c.stop('talking', 0.45);
-    c.state.beat = this.beat; c.speak(this.mouth, this.voice, dt); c.update(dt, distance); this.playing?.after(); this.drink?.after(); c.bone('head').scale.setScalar(this.eyes ? 0.0001 : 1); c.foot.visible = !sitting;
+    c.state.beat = this.beat; c.speak(this.mouth, this.voice, dt); c.update(dt, distance); this.playing?.after(); this.drink?.after(); this.singer?.after(); c.bone('head').scale.setScalar(this.eyes ? 0.0001 : 1); c.foot.visible = !sitting;
     // Tall or short, everyone sits on the chair and not in it.
     this.sit += ((sitting ? 1 : 0) - this.sit) * (1 - Math.exp(-dt * 12)); const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; this.body.position.y = this.sit * (HIPS - hips);
     this.tag.position.y = c.height + 0.2 - this.sit * 0.4;

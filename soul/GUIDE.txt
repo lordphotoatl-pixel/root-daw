@@ -6,8 +6,8 @@ START
    No server yet? Click "Set one up" at the bottom of the first screen, then "Start it" and "Use it", to run one on this
    computer. People on your own network can then use the address it shows. People on the internet can't, unless you set up a server for that.
 2. Make an account. You get a studio of your own.
-3. Make your character: on Home, click "Your look". Everything fits everyone, and you can
-   change it whenever you like.
+3. Make your character: on Home, click "Your look". Body shape, hair, clothes, shoes, chains and piercings all go together,
+   everything fits everyone, and you can change it whenever you like. Your mouth moves when you talk.
 4. Invite people from your studio: Invite, then copy the link or the code.
 
 IN YOUR DAW (ROOT TOO)
@@ -18,12 +18,41 @@ IN YOUR DAW (ROOT TOO)
    track out of what you send, or they'll hear themselves.
 8. "Show the studio" opens the whole studio inside the plugin.
 
+MAKING MUSIC TOGETHER
+- Instruments: walk up to a piano, synth, guitar, bass or drum kit and press E. Its own keys come up on a slim panel. Play with
+  the keyboard, the mouse, a controller, or a MIDI keyboard or pads. Everyone in the room hears it, and what you record goes
+  into the studio's files.
+- Beat Room: sit down at a desk. Everyone at the desks hears the same beat at the same moment, and each adds their own parts.
+  Keep it under Beats, save it as WAV and MIDI, or leave it on the shelf for somebody else to finish. Everyone who worked on
+  it stays named.
+- Listening Lounge: put on a track of yours, now or at a time you choose. Everybody there hears it together, and reacts and
+  comments at the moment it happens. Afterwards it stays on the shelf.
+- Soul Club: put your name down for the open mic. When you're called, you have five minutes at the mic, with a track
+  underneath if you like, and the whole club hears you. In a beat battle two beats play, nobody knows whose is whose, and
+  the room votes.
+- Rewards, on the left, shows 13 pieces of gear and decor you can only get by making music, and what each one takes.
+  They're for looks and fun, and can't be bought.
+
+THE DJ BOOTH
+- Walk up to a pair of turntables, in the Soul Club or your own studio, and press E. Bring your own tracks: WAV, MP3, FLAC, OGG, M4A or AIFF.
+- Left deck: Q plays, A is the cue, S scratches, W matches the tempo. Right deck: P, L, K and O do the same. Left and right arrows move the
+  crossfader. Everyone in the room hears it all.
+
+SMALL PANELS FOR ROOT, KILN, ECHO AND STOMP
+- In your studio, Echo's recorder comes up in the vocal booth, Root and Kiln at the producer's desk, and Stomp by the
+  instruments. A panel is only there while its program is open on your own computer. Nobody else can work it.
+
+A CONTROLLER
+- Plug it in, or pair it over Bluetooth, and press any button. Soul shows a picture of it and what every button does. It
+  walks, looks round, goes through every screen, and plays the instruments, the decks and the games. One Soul doesn't know is shown its buttons
+  once, and remembered.
+
 GYM AND BASKETBALL
 - Walk into Soul Gym or Soul Court, or open "Gym & court" on the left. The gym is free.
 - Gym: walk up to a machine and press E. Hold J through each block on weights; A and D for your feet on the treadmill and bike.
 - Court: W A S D to move, Left Shift to sprint. Hold J to shoot and let go when the meter reaches the green. K passes, L lobs,
-  U I O M N dribble. Without the ball: J jumps, K steals, L guards. Esc leaves.
-- Xbox and PlayStation controllers work too. Every button can be changed under Gym & court, Controls.
+  U I O M N dribble. Tap J for a fake. Sprint at the rim and shoot to dunk. Without the ball: J jumps, K steals, L guards. Esc leaves.
+- Every key and button can be changed under Gym & court, Controls. Court sounds can be turned off there too.
 
 GOOD TO KNOW
 - Wear headphones when your microphone is on.
@@ -41,7 +70,9 @@ GAMES
   "Games" works in your own studio too, at tables only the people there can see.
 - Poker (2 to 6), blackjack (up to 5), football (up to 6, four a side), Pong, Codebreaker, Minefield, spades (2 to 4),
   dominoes (2 to 4), Mixdown (2 to 6) and Tonk (2 to 4). Computer players can fill empty places in most of them.
-- Football: WASD or the arrows run, Shift sprints, J shoots, K passes or tackles. Space is still push to talk.
+- Football: WASD or the arrows run, Shift sprints, J shoots (hold it for power), K passes, L lobs, I turns past somebody. Without the
+  ball J slides in or heads it, and K tackles. Space is still push to talk.
+- Pinball stands in the arcade too, and in your own studio if you put a machine there.
   With 3D on you see the match with everyone's characters. "Plan", above the studio, shows the pitch from above instead.
 - Spades, dominoes, Mixdown and Tonk: pick the rules on the table, then everyone presses "Deal". Spades has partners
   with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get

@@ -196,7 +196,7 @@ export function buildClub() {
   for (const z of [-3.6, -1.2, 1.2]) { k.tube(0.006, 1.6, plain('#111', 0.5), w - 2.55, h - 1.6, z); k.add(new THREE.SphereGeometry(0.13, 24, 18), glow('#ffcb8a', 5), w - 2.55, h - 1.72, z); }
   room.light(gold, 14, w - 2.0, 2.5, -2.6, 7); room.light(gold, 14, w - 2.0, 2.5, 0.4, 7);
   // From over the stage onto whoever faces it, so the DJ sees faces.
-  room.spot('#ffdcc4', 85, 0, h - 0.3, -d + 4.2, 0, 1.2, 1.0);
+  room.spot('#ffdcc4', 85, 0, h - 0.3, -d + 4.2, 0, 1.2, 1.0); room.spot('#ffeedd', 120, -1.3, h - 0.3, -d + 6.2, -2.3, -d + 2.5, 0.3);
   // Rings of light over the middle.
   [[2.3, violet, 0], [1.65, pink, 0.22], [1.0, gold, 0.42]].forEach(([radius, c, up], i) => { const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 8, 96), glow(c, 7)); ring.position.set(0, 3.5 + up, 1); ring.userData.apart = true; room.group.add(ring); room.moving.push(t => ring.rotation.set(Math.PI / 2 + Math.sin(t * 0.3 + i) * 0.16, Math.cos(t * 0.24 + i) * 0.16, 0)); });
   room.light(violet, 40, 0, 3.2, 1, 14); room.spot('#ffd8b0', 90, 0, h - 0.1, 2.2, 0, 1.6, 1.05, true); room.spot('#ffcaa0', 70, -8, h - 0.1, 3, -8.5, 2.5, 0.95, true);

@@ -432,6 +432,7 @@ export class World {
     }
     // An instrument in somebody's hands isn't on its stand.
     for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item), by = [...this.people.values()].find(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); q.group.visible = !by; if (by) by.avatar.paint = q.item.f ?? q.item.c; }
+    for (const q of this.room.items) if (q.item.stage) { const { x, z } = q.item, spot = q.spot ??= spotFor(q.item), pole = q.pole ??= { x, y: q.item.y ?? 0, z }; for (const p of this.people.values()) p.avatar.pole = Math.hypot(p.x - spot.x, p.z - spot.z) < 0.25 ? pole : null; }
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
     this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
@@ -449,7 +450,7 @@ export class World {
   /** Your own cup, when you look out of your own eyes. */
   holdUp(dt) {
     const mine = this.people.get(this.me), what = this.first && !this.performing && !this.table && !this.sport?.busy && !this.editing && (this.pose < 3) && mine?.hold || null; if ((this.cup?.what ?? null) !== what) { this.cup?.mesh.removeFromParent(); this.cup = what && { what, mesh: cup(what), t: 0 }; if (what) this.scene.add(this.cup.mesh); } if (!this.cup) return;
-    const c = this.camera, { mesh } = this.cup, up = mine.avatar.drink?.up ?? 0, step = this.pose === 1 ? Math.sin((this.cup.t += dt) * 9) * 0.006 : 0; mesh.position.set(0.2 - 0.15 * up, -0.19 + 0.09 * up + step, -0.46 + 0.16 * up).applyQuaternion(c.quaternion).add(c.position); mesh.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.95 * up, 0, 0.06)));
+    const c = this.camera, { mesh } = this.cup, up = mine.avatar.drink?.up ?? 0, step = this.pose === 1 ? Math.sin((this.cup.t += dt) * 9) * 0.006 : 0; mesh.position.set(0.25 - 0.2 * up, -0.19 + 0.09 * up + step, -0.46 + 0.16 * up).applyQuaternion(c.quaternion).add(c.position); mesh.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.95 * up, 0, 0.06)));
   }
   /** Sitting down at a table: it has the keys, the mouse and the camera until it's given null. */
   seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera) { this.camera.fov = 58; this.camera.updateProjectionMatrix(); } this.far = 3; this.wasFirst = false; }
