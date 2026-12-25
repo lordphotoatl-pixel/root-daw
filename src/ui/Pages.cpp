@@ -156,6 +156,20 @@ void KilnPage::resized()
 }
 
 //==============================================================================
+int findPlaceInVoice (const std::vector<DeviceState>& chain, const juce::String& type)
+{
+    int at = type == "echo.tune" ? 0 : 1000;
+    if (at == 0)
+        for (const auto& device : chain)
+            if (const auto* other = findDevice (device.type); other != nullptr && other->kind != DeviceKind::effect)
+                ++at;
+    if (type != "echo.space")
+        for (int i = 0; i < (int) chain.size(); ++i)
+            if (chain[(size_t) i].type == "echo.space")
+                at = juce::jmin (at, i);
+    return at;
+}
+
 VoicePanel::VoicePanel (Context context) : c (context)
 {
     const auto add = [this] (const char* name, const char* type, const char* param, bool always = false)
@@ -182,16 +196,7 @@ VoicePanel::VoicePanel (Context context) : c (context)
                 const auto* chain = c.session.getProject().findChain (c.view.selectedTrack);
                 if (chain == nullptr || (int) chain->size() >= Project::kMaxDevices)
                     return c.session.onMessage (chain == nullptr ? juce::String ("Pick a track first.") : "That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
-                // Tuning comes first and the room last, wherever the others are.
-                int at = r->type == "echo.tune" ? 0 : 1000;
-                if (at == 0)
-                    for (const auto& device : *chain)
-                        if (const auto* other = findDevice (device.type); other != nullptr && other->kind != DeviceKind::effect)
-                            ++at;
-                if (r->type != "echo.space")
-                    for (int i = 0; i < (int) chain->size(); ++i)
-                        if ((*chain)[(size_t) i].type == "echo.space")
-                            at = juce::jmin (at, i);
+                const int at = findPlaceInVoice (*chain, r->type);
                 c.session.edit ([&] (Project& p) { r->device = p.addDevice (c.view.selectedTrack, r->type, at); });
             }
             c.session.beginControl (c.view.selectedTrack, Control::device (r->device, index), ! fresh);    // adding it and turning it are one step to undo

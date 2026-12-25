@@ -4,6 +4,7 @@
 #include "Pages.h"
 #include "PluginWindows.h"
 #include "Programs.h"
+#include "RemoteDesk.h"
 #include "Sidebar.h"
 #include "TransportBar.h"
 #include "Typing.h"
@@ -32,6 +33,8 @@ public:
     void attachTo (GlassWindow&);
     TitleBar& getTitleBar()    { return titleBar; }
     bool isProjectOpen() const    { return open; }
+    /** Lets Soul, on this computer, see and press what's open here. */
+    void letOthersIn (const juce::File& file);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -79,6 +82,9 @@ private:
     GlassView& getActiveView();
     void togglePlay();
     void toggleRecord();
+    /** These say what's in the way, or nothing if it worked. */
+    juce::String startPlaying();
+    juce::String startRecording();
     bool save();
     void chooseExport();
     void startExport (const struct ExportPlan& plan, const juce::File& file);
@@ -115,6 +121,8 @@ private:
     std::unique_ptr<ExportPanel> exportPanel;
     bool asking = false;                         // about unsaved work: one question at a time
     std::unique_ptr<juce::FileChooser> chooser;
+
+    std::unique_ptr<RemoteDesk> remote;
 
     juce::Label message;
     int messageTicks = 0;

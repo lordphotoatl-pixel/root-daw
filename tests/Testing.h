@@ -117,6 +117,7 @@ void testShells (const juce::File& folder);
 void setBridgeName (const juce::String& name);
 void testBridge (const juce::File& folder);
 void testBridgePlugin();
+void testRemote (const juce::File& folder);
 int scanPretendShell (const juce::StringArray& arguments);
 void testGraph();
 void testSidechain (const juce::File& folder);

@@ -136,6 +136,9 @@ private:
     std::unique_ptr<juce::Component> keys;
 };
 
+/** Where one of Echo's machines goes on a track: tuning comes first and the room last, wherever the others are. */
+int findPlaceInVoice (const std::vector<DeviceState>& chain, const juce::String& type);
+
 /** The sliders a singer reaches for first, whichever machine they belong to. */
 class VoicePanel : public juce::Component, private juce::ChangeListener, private juce::Timer
 {

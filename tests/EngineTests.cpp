@@ -393,6 +393,7 @@ int main (int argc, char** argv)
         { "shells",              [&] { testShells (folder); } },
         { "bridge",              [&] { testBridge (folder); } },
         { "bridge plugin",       [&] { testBridgePlugin(); } },
+        { "remote",              [&] { testRemote (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)
