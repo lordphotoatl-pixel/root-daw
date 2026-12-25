@@ -2,10 +2,13 @@
 #include "EchoMachines.h"
 #include "Instruments.h"
 #include "KilnMachines.h"
+#include "Mastering.h"
 #include "NoteMachines.h"
 #include "Plugins.h"
 #include "RootMachines.h"
 #include "StompMachines.h"
+#include "../more/More.h"
+#include <unordered_map>
 
 namespace root
 {
@@ -23,6 +26,8 @@ const std::vector<DeviceInfo>& deviceCatalogue()
         addStompPedals (list);
         addStompInstruments (list);
         addRootMachines (list);
+        addMastering (list);
+        more::addMoreMachines (list);
         return list;
     }();
     return all;
@@ -32,10 +37,15 @@ const DeviceInfo* findDevice (const juce::String& id)
 {
     if (id.startsWith (PluginStore::kPrefix))
         return PluginStore::get().find (id);
-    for (const auto& info : deviceCatalogue())
-        if (info.id == id)
-            return &info;
-    return nullptr;
+    static const auto places = []
+    {
+        std::unordered_map<juce::String, const DeviceInfo*> map;
+        for (const auto& info : deviceCatalogue())
+            map.emplace (info.id, &info);
+        return map;
+    }();
+    const auto found = places.find (id);
+    return found != places.end() ? found->second : nullptr;
 }
 
 DeviceState makeDeviceState (const DeviceInfo& info)
@@ -71,6 +81,14 @@ void DeviceNode::apply (const DeviceState& state)
     for (size_t i = 0; i < state.steps.size() && i < steps.size(); ++i)
         steps[i] = state.steps[i];
     trim = juce::Decibels::decibelsToGain (state.trimDb);
+    gainIn = juce::Decibels::decibelsToGain (state.inDb);
+    width = juce::jlimit (0.0f, 2.0f, state.width);
+    blend = kind == DeviceKind::effect ? juce::jlimit (0.0f, 1.0f, state.blend) : 1.0f;
+    if (blend < 1.0f && dryOwner == nullptr)
+    {
+        dryOwner = std::make_unique<DryLine>();
+        dryLine.store (dryOwner.get(), std::memory_order_release);
+    }
     bypass = state.bypass;
     processor->settingsChanged (state.values);
     if (whole)
@@ -99,6 +117,9 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
         wasOn = wanted;
         active = wanted ? 1.0f : 0.0f;
         currentTrim = trim;
+        currentIn = gainIn;
+        currentBlend = blend;
+        currentWidth = width;
         for (int i = 0; i < numValues; ++i)
             values[(size_t) i] = isAutomated[(size_t) i] ? automated[(size_t) i] : targets[(size_t) i].load();
     }
@@ -162,10 +183,51 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
             std::fill_n (l, count, 0.0f);
             std::fill_n (r, count, 0.0f);
         }
+        const float step = dsp::smoothingFor (0.02, rate / count);
+        const auto follow = [step] (float& now, const std::atomic<float>& target)
+        {
+            const float to = target.load (std::memory_order_relaxed);
+            now = std::abs (to - now) < 1.0e-4f ? to : now + step * (to - now);
+        };
+        follow (currentIn, gainIn);
+        follow (currentBlend, blend);
+        follow (currentWidth, width);
+        if (kind == DeviceKind::effect && ! juce::exactlyEqual (currentIn, 1.0f))
+            for (int n = 0; n < count; ++n)
+            {
+                l[n] *= currentIn;
+                r[n] *= currentIn;
+            }
         if (whole)
             processor->processWhole (l, r, count, done == 0 ? notes : NoteBuffer(), context);
         else
             processor->process (l, r, count, values.data(), stepNow.data(), context);
+
+        if (kind == DeviceKind::instrument && ! juce::exactlyEqual (currentIn, 1.0f))    // nothing goes into one, so it's simply louder
+            for (int n = 0; n < count; ++n)
+            {
+                l[n] *= currentIn;
+                r[n] *= currentIn;
+            }
+        if (! juce::exactlyEqual (currentWidth, 1.0f))
+            for (int n = 0; n < count; ++n)
+            {
+                const float mid = 0.5f * (l[n] + r[n]), side = 0.5f * (l[n] - r[n]) * currentWidth;
+                l[n] = mid + side;
+                r[n] = mid - side;
+            }
+        if (auto* line = dryLine.load (std::memory_order_acquire))
+        {
+            constexpr size_t mask = DryLine::kSize - 1;
+            const auto late = (size_t) juce::jlimit (0, (int) mask, processor->latency());
+            for (int n = 0; n < count; ++n, ++line->at)
+            {
+                line->left[line->at & mask] = dryL[(size_t) n];
+                line->right[line->at & mask] = dryR[(size_t) n];
+                l[n] = line->left[(line->at - late) & mask] * (1.0f - currentBlend) + l[n] * currentBlend;
+                r[n] = line->right[(line->at - late) & mask] * (1.0f - currentBlend) + r[n] * currentBlend;
+            }
+        }
 
         currentTrim += dsp::smoothingFor (0.02, rate / count) * (trim.load (std::memory_order_relaxed) - currentTrim);
         bool broken = false;
@@ -188,6 +250,12 @@ void DeviceNode::process (float* left, float* right, int numSamples, PlayContext
             std::copy_n (dryR.data(), count, r);
             loudest = 0.0f;
         }
+        for (int n = 0; n < count; ++n)
+        {
+            dryL[(size_t) n] = 0.5f * (dryL[(size_t) n] + dryR[(size_t) n]);
+            dryR[(size_t) n] = 0.5f * (l[n] + r[n]);
+        }
+        scope.write (dryL.data(), dryR.data(), count);
         done += count;
     }
     isAutomated.reset();   // it's asked for again with every block

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "devices/Scope.h"
 #include "Bridge.h"
 #include "Loudness.h"
 #include "MixRenderer.h"
@@ -58,6 +59,7 @@ struct RenderState
     std::vector<RenderTrack> tracks;
     RenderMaster master;
     std::shared_ptr<RecordPass> recording;
+    AudioDataPtr reference;                          // a finished song to compare with
 };
 
 /** The real-time engine: transport, metronome, recording and playback.
@@ -110,10 +112,16 @@ public:
     std::atomic<int>    beatsPerBar { 4 }, beatUnit { 4 };
     std::atomic<bool>   metronome { false }, loopOn { false };
     std::atomic<juce::int64> loopStart { 0 }, loopEnd { 0 };
+    Scope mixScope;                                   // the finished mix, left and right
     std::atomic<float>  masterGain { 1.0f }, masterPeakL { 0.0f }, masterPeakR { 0.0f },
                         masterBeforeL { 0.0f }, masterBeforeR { 0.0f };    // after the Mix Bus's inserts, ahead of its fader
     RmsMeter masterRms;
     Loudness loudness;                               // of what's playing, since the last time it started
+
+    /** While this is on, the reference is heard in place of the mix, for as long as the song plays. Meters and recordings keep to the mix. */
+    std::atomic<bool>   hearReference { false };
+    std::atomic<float>  referenceGain { 1.0f };       // to bring it to the mix's level
+    std::atomic<juce::int64> referencePosition { 0 }; // in samples. Set it to go somewhere else
 
     static double samplesPerBeat (double rate, double tempo, int unit)
     {
@@ -137,6 +145,7 @@ private:
     void makeClicks (juce::int64 position, int numSamples) noexcept;
     void addClicks (int late, int numSamples) noexcept;
     void ping (int numSamples) noexcept;
+    void swapInReference (int numSamples, bool rolling) noexcept;
     void record (RecordPass&, int numSamples) noexcept;
     void recordMix (RecordPass&, int numSamples) noexcept;
 
@@ -165,11 +174,12 @@ private:
     // Audio thread only
     juce::int64 position = 0, fadeOffset = 0, countInLeft = 0, countInPosition = 0;
     bool  wasPlaying = false;
-    float ramp = 0.0f;
+    float ramp = 0.0f, referenceShare = 0.0f;
     double clickPhase = 0.0, clickStep = 0.0;
     float clickLevel = 0.0f, clickDecay = 0.999f;
     MixRenderer mixer;
     std::array<double, MixRenderer::kMaxBlock> mixL {}, mixR {};
+    std::array<float, MixRenderer::kMaxBlock> seenL {}, seenR {};
     Outside outside;
     std::array<const float*, Outside::kSlots> slotsIn {};
     std::unique_ptr<Bridge> bridgeOwner;

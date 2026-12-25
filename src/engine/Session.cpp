@@ -362,6 +362,7 @@ juce::Result Session::saveTemplate (const juce::File& file)
     capturePlugins();
     auto bare = project;
     bare.markers.clear();
+    bare.reference = juce::File();
     bare.masterAutomation.clear();
     bare.loopOn = false;
     for (auto& track : bare.tracks)
@@ -416,6 +417,14 @@ juce::Result Session::openProject (const juce::File& file, bool recover)
         return result;
     if (recover)
         addInterruptedTakes (loaded, juce::JSON::parse (text)["interrupted"], folder);
+    else if (const auto declined = getRecoveryFile (file); declined.existsAsFile())
+    {
+        // Not wanted, so it's not asked about again. It stays among the earlier versions in case that was a mistake.
+        const auto when = declined.getLastModificationTime();
+        const auto aside = declined.getSiblingFile (file.getFileNameWithoutExtension() + " " + when.formatted ("%Y-%m-%d %H.%M.%S") + ".root").getNonexistentSibling (false);
+        if (declined.moveFileTo (aside))
+            aside.setLastModificationTime (when);
+    }
 
     resetFor (std::move (loaded), file);
     if (recover)
@@ -484,6 +493,13 @@ juce::Result Session::saveCopy (const juce::File& parentFolder, const juce::Stri
                 }
                 clip.file = target;
             }
+    if (copy.reference.existsAsFile())
+    {
+        const auto target = audio.getNonexistentChildFile (copy.reference.getFileNameWithoutExtension(), copy.reference.getFileExtension(), false);
+        if (! copy.reference.copyFileTo (target))
+            return juce::Result::fail (copy.reference.getFileName() + " couldn't be copied. The disk may be full.");
+        copy.reference = target;
+    }
     return writeSafely (folder.getChildFile (safeName + ".root"), copy.toJson (folder)) ? juce::Result::ok()
                                                                                          : juce::Result::fail ("The copy couldn't be saved. The disk may be full.");
 }
@@ -648,6 +664,7 @@ void Session::rebuild()
     devices = std::move (keptDevices);
     suspendSlowDevices();
     state->recording = activePass;
+    state->reference = getReference();
     engine.setState (std::move (state));
 }
 
@@ -874,9 +891,10 @@ void Session::restore (Project older)
 }
 
 //==============================================================================
-void Session::beginControl (int trackId, const Control& control)
+void Session::beginControl (int trackId, const Control& control, bool newStep)
 {
-    pushUndo();
+    if (newStep)
+        pushUndo();
     touch = { true, false, trackId, control, 0.0f, 0.0, 0.0, {} };
 }
 
@@ -1172,6 +1190,8 @@ void Session::loadProjectAudio()
             for (const auto& clip : *list)
                 if (! clip.isNotes && pool.get (clip.file) == nullptr && missing.count (clip.file.getFullPathName()) == 0)
                     wanted.insert (clip.file.getFullPathName());
+    if (project.reference != juce::File() && pool.get (project.reference) == nullptr && missing.count (project.reference.getFullPathName()) == 0)
+        wanted.insert (project.reference.getFullPathName());
 
     if (wanted.empty())
         return;
@@ -1216,6 +1236,34 @@ void Session::loadProjectAudio()
     });
 }
 
+/** Decodes a file and puts a copy in the project's folder, so the folder holds everything the song needs. A damaged file goes in repaired. */
+static AudioDataPtr bringIn (const AudioPool& pool, const juce::File& source, const juce::File& folder, double rate, juce::StringArray& said)
+{
+    juce::String error;
+    AudioPool::Repair repair;
+    auto data = pool.loadFile (source, rate, error, &repair);
+    if (data == nullptr)
+    {
+        said.add (error);
+        return {};
+    }
+    const bool repaired = repair.what.isNotEmpty();
+    if (! repaired && source.isAChildOf (folder))
+        return data;
+    const auto copy = repaired ? folder.getNonexistentChildFile (source.getFileNameWithoutExtension() + " (repaired)", ".wav")
+                               : folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
+    if (! folder.createDirectory() || ! (repaired ? repair.save (copy) : source.copyFileTo (copy)))
+    {
+        said.add (source.getFileName() + " couldn't be copied into the project. The disk may be full.");
+        return {};
+    }
+    if (repaired)
+        said.add (source.getFileName() + " was damaged, so Root repaired a copy. " + repair.what);
+    auto moved = std::make_shared<AudioData> (*data);
+    moved->file = copy;
+    return moved;
+}
+
 void Session::importFiles (const juce::Array<juce::File>& files, int trackId, double time)
 {
     if (files.isEmpty() || ! isOpen())
@@ -1236,26 +1284,9 @@ void Session::importFiles (const juce::Array<juce::File>& files, int trackId, do
 
         for (const auto& source : files)
         {
-            juce::String error;
-            auto data = pool.loadFile (source, rate, error);
+            const auto data = bringIn (pool, source, folder, rate, errors);
             if (data == nullptr)
-            {
-                errors.add (error);
                 continue;
-            }
-            if (! source.isAChildOf (folder))
-            {
-                // Copy it in, so the project folder holds everything the song needs.
-                const auto copy = folder.getNonexistentChildFile (source.getFileNameWithoutExtension(), source.getFileExtension());
-                if (! folder.createDirectory() || ! source.copyFileTo (copy))
-                {
-                    errors.add (source.getFileName() + " couldn't be copied into the project. The disk may be full.");
-                    continue;
-                }
-                auto moved = std::make_shared<AudioData> (*data);
-                moved->file = copy;
-                data = moved;
-            }
             imported.push_back ({ source.getFileNameWithoutExtension(), data });
         }
 
@@ -1296,6 +1327,49 @@ void Session::importFiles (const juce::Array<juce::File>& files, int trackId, do
             }
             if (! errors.isEmpty())
                 self->say (errors.joinIntoString ("\n"));
+            self->sendChangeMessage();
+        });
+    });
+}
+
+void Session::setReference (const juce::File& source)
+{
+    if (! isOpen())
+        return;
+    const auto put = [this] (const juce::File& file)
+    {
+        project.reference = file;
+        for (auto* stack : { &undoStack, &redoStack })      // so undoing something else doesn't take it away
+            for (auto& earlier : *stack)
+                earlier.reference = file;
+        dirty = true;
+        ++revision;
+        rebuild();
+        sendChangeMessage();
+    };
+    if (source == juce::File())
+        return put ({});
+    ++jobsInFlight;
+    sendChangeMessage();
+    loader.addJob ([this, weak = juce::WeakReference<Session> (this), asked = generation, rate = engine.getSampleRate(), folder = getAudioFolder(), source, put]
+    {
+        juce::StringArray said;
+        const auto data = bringIn (pool, source, folder, rate, said);
+        juce::MessageManager::callAsync ([weak, asked, rate, data, said, put]
+        {
+            auto* self = weak.get();
+            if (self == nullptr)
+                return;
+            --self->jobsInFlight;
+            if (asked == self->generation && data != nullptr)
+            {
+                if (std::abs (rate - self->engine.getSampleRate()) < 0.01)
+                    self->pool.put (data);
+                put (data->file);
+                self->loadProjectAudio();
+            }
+            if (! said.isEmpty())
+                self->say (said.joinIntoString ("\n"));
             self->sendChangeMessage();
         });
     });

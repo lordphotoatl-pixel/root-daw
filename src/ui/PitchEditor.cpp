@@ -12,7 +12,7 @@ static constexpr int kBar = 34, kNames = 46;
 class PitchEditor::Sheet : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Sheet (PitchEditor& e) : owner (e), c (e.c)    { setOpaque (true); }
+    explicit Sheet (PitchEditor& e) : owner (e), c (e.c)    {}
 
     double pixelsPerSecond = 120.0, scroll = 0.0;     // scroll: seconds from the start of the song to the left edge
     double top = 72.0;                                // the note number at the top edge
@@ -296,14 +296,15 @@ public:
     {
         const auto& p = c.session.getProject();
         const auto accent = Colours::echo;
-        g.fillAll (juce::Colour (0xff080d12));
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillRect (kNames, 0, getWidth() - kNames, getHeight());
 
         for (int note = (int) std::floor (top - rows()); note <= (int) std::ceil (top) + 1; ++note)
         {
             const float y = yFor ((float) note);
             if (inScale (note, p.key, p.scale))
             {
-                g.setColour (juce::Colour (0xff101a22));
+                g.setColour (juce::Colours::white.withAlpha (0.045f));
                 g.fillRect ((float) kNames, y - (float) row * 0.5f, (float) getWidth(), (float) row - 1.0f);
             }
             if (((note - p.key) % 12 + 12) % 12 == 0)
@@ -313,7 +314,7 @@ public:
             }
         }
         const double beat = p.secondsPerBeat(), bar = p.secondsPerBar();
-        for (const auto& [spacing, colour] : { std::pair (beat, juce::Colour (0xff18222b)), std::pair (bar, juce::Colour (0xff304250)) })
+        for (const auto& [spacing, colour] : { std::pair (beat, juce::Colours::white.withAlpha (0.05f)), std::pair (bar, juce::Colours::white.withAlpha (0.17f)) })
             if (spacing * pixelsPerSecond >= 6.0)
             {
                 g.setColour (colour);
@@ -344,7 +345,7 @@ public:
             if (! any)
                 hint = "Root can't hear a clear single voice in this clip.";
             // Outside the clip nothing plays.
-            g.setColour (juce::Colour (0xff080d12).withAlpha (0.6f));
+            g.setColour (juce::Colours::black.withAlpha (0.42f));
             if (const float left = xFor (clip->start); left > (float) kNames)
                 g.fillRect ((float) kNames, 0.0f, left - (float) kNames, (float) getHeight());
             if (const float right = xFor (clip->end()); right < (float) getWidth())
@@ -359,8 +360,6 @@ public:
             g.drawRect (marquee, 1);
         }
 
-        g.setColour (Colours::panel);
-        g.fillRect (0, 0, kNames, getHeight());
         g.setFont (font (12.0f, Weight::medium));
         for (int note = (int) std::floor (top - rows()); note <= (int) std::ceil (top) + 1; ++note)
         {
@@ -615,6 +614,14 @@ PitchEditor::~PitchEditor()
 const Clip* PitchEditor::getClip() const
 {
     const auto* clip = c.session.getProject().findClip (c.view.selectedClip);
+    if (clip != nullptr && ! clip->isNotes)
+        return clip;
+    // Nothing chosen: the first recording on the track.
+    if (const auto* track = c.session.getProject().findTrack (c.view.selectedTrack))
+        for (const auto& candidate : track->clips)
+            if (! candidate.isNotes)
+                if (clip == nullptr || clip->isNotes || candidate.start < clip->start)
+                    clip = &candidate;
     return clip != nullptr && ! clip->isNotes ? clip : nullptr;
 }
 
@@ -699,10 +706,7 @@ void PitchEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     sheet->repaint();
 }
 
-void PitchEditor::paint (juce::Graphics& g)
-{
-    g.fillAll (Colours::panel);
-}
+void PitchEditor::paint (juce::Graphics&) {}
 
 void PitchEditor::updateScrollBars()
 {
@@ -733,7 +737,10 @@ void PitchEditor::resized()
 
     vertical.setBounds (area.removeFromRight (11).withTrimmedBottom (11));
     horizontal.setBounds (area.removeFromBottom (11).withTrimmedLeft (kNames));
+    const bool first = sheet->getHeight() == 0;
     sheet->setBounds (area);
+    if (first)
+        sheet->show (getClip());
     sheet->setTop (sheet->top);
     updateScrollBars();
 }

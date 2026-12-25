@@ -13,8 +13,9 @@ Browser::Browser (Context context)
     addAndMakeVisible (places);
 
     tree.setDragAndDropDescription (kDragId);
+    tree.onUse = [this] (const juce::File& file) { fileDoubleClicked (file); };
     tree.setMultiSelectEnabled (true);
-    tree.setItemHeight (24);
+    tree.setItemHeight (22);
     tree.setIndentSize (14);
     tree.addListener (this);
     addAndMakeVisible (tree);
@@ -94,24 +95,24 @@ void Browser::fileDoubleClicked (const juce::File& file)
 
 void Browser::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
     g.setColour (Colours::text);
     g.setFont (font (16.0f, Weight::semibold));
-    g.drawText ("Files", 12, 8, 100, 24, juce::Justification::centredLeft);
+    g.drawText ("Files", 6, 2, 100, 24, juce::Justification::centredLeft);
     g.setColour (Colours::faint);
     g.setFont (font (13.0f));
-    g.drawFittedText ("Drag audio onto a track, or double-click to add it at the playhead.",
-                      getLocalBounds().removeFromBottom (44).reduced (12, 4), juce::Justification::centredLeft, 2);
+    if (getHeight() > 220)
+        g.drawFittedText ("Drag onto a track, or double-click to add at the playhead.",
+                      getLocalBounds().removeFromBottom (44).reduced (6, 2), juce::Justification::centredLeft, 2, 1.0f);
 }
 
 void Browser::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromTop (36);
-    places.setBounds (area.removeFromTop (26).reduced (10, 0));
+    area.removeFromTop (28);
+    places.setBounds (area.removeFromTop (26).reduced (2, 0));
     area.removeFromTop (6);
-    area.removeFromBottom (44);
-    tree.setBounds (area.reduced (4, 0));
+    area.removeFromBottom (getHeight() > 220 ? 44 : 0);
+    tree.setBounds (area);
 }
 
 } // namespace root

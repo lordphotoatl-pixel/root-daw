@@ -43,7 +43,7 @@ int addNoteClipAt (Context& c, int trackId, double time)
 class NoteEditor::Roll : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Roll (NoteEditor& e) : owner (e), c (e.c)    { setOpaque (true); }
+    explicit Roll (NoteEditor& e) : owner (e), c (e.c)    {}
 
     double pixelsPerBeat = 90.0, scroll = 0.0;    // scroll: quarter notes from the start of the song to the left edge
     double gridBeats = 0.25;
@@ -381,14 +381,13 @@ public:
         const auto* track = p.findTrack (c.view.selectedTrack);
         const auto colour = track != nullptr ? juce::Colour (track->colour) : Colours::muted;
         const int laneTop = getHeight() - kVelocity;
-        g.fillAll (Colours::ground);
 
         for (int row = 0; row <= rows(); ++row)
         {
             const int pitch = topPitch - row;
             if (pitch < 0)
                 break;
-            g.setColour (isBlackKey (pitch) ? juce::Colour (0xff101317) : juce::Colour (0xff171b20));
+            g.setColour (juce::Colours::black.withAlpha (isBlackKey (pitch) ? 0.38f : 0.2f));
             g.fillRect (kKeys, row * kRow, getWidth() - kKeys, kRow - 1);
             if (pitch % 12 == 0)
             {
@@ -407,11 +406,11 @@ public:
             for (auto i = (juce::int64) std::ceil (scroll / spacing); (double) i * spacing < scroll + visibleBeats(); ++i)
                 g.fillRect (std::floor (xFor ((double) i * spacing)), 0.0f, 1.0f, (float) getHeight());
         };
-        lines (gridBeats, juce::Colour (0xff22272d));
-        lines (beat, juce::Colour (0xff3a424b));
-        lines (bar, juce::Colour (0xff66707c));
+        lines (gridBeats, juce::Colours::white.withAlpha (0.045f));
+        lines (beat, juce::Colours::white.withAlpha (0.10f));
+        lines (bar, juce::Colours::white.withAlpha (0.24f));
 
-        g.setColour (Colours::panel);
+        g.setColour (Colours::line);
         g.fillRect (kKeys, laneTop, getWidth() - kKeys, 1);
 
         if (clip != nullptr)
@@ -431,8 +430,9 @@ public:
                 {
                     juce::Graphics::ScopedSaveState state (g);
                     g.reduceClipRegion (kKeys, 0, getWidth() - kKeys, laneTop);
-                    g.setColour (fill);
-                    g.fillRoundedRectangle (box, 2.0f);
+                    g.setColour (fill.withAlpha (0.9f));
+                    g.fillRoundedRectangle (box, 4.0f);
+                    glass::draw (g, box, 4.0f, glass::Piece::clip, juce::Colours::white, 0.04f);
                     if (width > 30.0f)
                     {
                         g.setColour (juce::Colours::black.withAlpha (0.75f));
@@ -442,7 +442,7 @@ public:
                     if (on)
                     {
                         g.setColour (Colours::text);
-                        g.drawRoundedRectangle (box.reduced (0.5f), 2.0f, 1.4f);
+                        g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.4f);
                     }
                 }
                 const float height = note.velocity * (kVelocity - 10.0f);
@@ -454,7 +454,7 @@ public:
                 }
             }
             // Outside the clip nothing plays.
-            g.setColour (Colours::ground.withAlpha (0.62f));
+            g.setColour (juce::Colours::black.withAlpha (0.42f));
             if (const float left = xFor (start); left > (float) kKeys)
                 g.fillRect ((float) kKeys, 0.0f, left - (float) kKeys, (float) getHeight());
             if (const float right = xFor (end); right < (float) getWidth())
@@ -640,17 +640,17 @@ private:
 
     void paintKeys (juce::Graphics& g, int bottom) const
     {
-        g.setColour (Colours::panel);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.fillRect (0, 0, kKeys, getHeight());
         for (int row = 0; row * kRow < bottom && topPitch - row >= 0; ++row)
         {
             const int pitch = topPitch - row, y = row * kRow;
             const bool black = isBlackKey (pitch), lit = pitch == sounding;
-            g.setColour (lit ? Colours::kiln : black ? juce::Colour (0xff1a1d21) : juce::Colour (0xffc9ccd1).withMultipliedBrightness (pitch == hoveredPitch ? 1.1f : 1.0f));
+            g.setColour (lit ? accent() : black ? juce::Colour (0xff1a1d21) : juce::Colour (0xffd6dedb).withMultipliedBrightness (pitch == hoveredPitch ? 1.1f : 1.0f));
             g.fillRect (0, y, black ? kKeys * 5 / 8 : kKeys - 1, juce::jmin (kRow - (black ? 0 : 1), bottom - y));
             if (black && ! lit)
             {
-                g.setColour (juce::Colour (0xffc9ccd1));   // the white keys carry on behind it
+                g.setColour (juce::Colour (0xffd6dedb));   // the white keys carry on behind it
                 g.fillRect (kKeys * 5 / 8, y, kKeys - 1 - kKeys * 5 / 8, juce::jmin (kRow, bottom - y));
                 g.setColour (juce::Colour (0xff8a8f96));
                 g.fillRect (kKeys * 5 / 8, y + kRow / 2, kKeys - 1 - kKeys * 5 / 8, 1);
@@ -690,7 +690,7 @@ NoteEditor::NoteEditor (Context context) : c (context), roll (std::make_unique<R
 
     quantise.setTooltip ("Pull the selected notes, or all of them, onto the grid (Q)");
     quantise.onClick = [this] { roll->quantise(); };
-    typing.setTooltip ("Play from your computer keyboard: A to P are the keys, Z and X change octave");
+    typing.setTooltip ("Play from your computer keyboard (F2). F1 shows which key does what");
     typing.onClick = [this] { c.view.typeToPlay = typing.getToggleState(); c.view.sendChangeMessage(); };
     addButton.onClick = [this] { addClip(); };
     findInstrument.onClick = [this] { c.view.openDock (ViewState::kInstruments); };
@@ -804,7 +804,6 @@ void NoteEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 
 void NoteEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     const auto* clip = getClip();
     auto heading = getLocalBounds().removeFromTop (kBar).withTrimmedLeft (12);
@@ -823,7 +822,7 @@ void NoteEditor::paint (juce::Graphics& g)
     g.drawText (clip != nullptr ? clip->name : track->name, heading.removeFromLeft (150), juce::Justification::centredLeft, true);
     if (! track->hasInstrument())
     {
-        g.setColour (Colours::kiln);
+        g.setColour (accent());
         g.setFont (font (14.5f));
         g.drawText ("Nothing on this track plays notes yet.", messageArea, juce::Justification::centredRight, true);
     }

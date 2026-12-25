@@ -1,4 +1,5 @@
 #include "Controls.h"
+#include "Routing.h"
 
 namespace root
 {
@@ -100,7 +101,7 @@ int addGroup (Context& c, const std::function<void (Project&, int)>& then)
 juce::String getOutputName (const Project& project, const Track& track)
 {
     const auto* group = project.findTrack (track.output);
-    return group != nullptr ? group->name : juce::String ("Master");
+    return group != nullptr ? group->name : DirectOut::is (track.output) ? getPairName (DirectOut::channelOf (track.output), false) : juce::String ("Mix Bus");
 }
 
 juce::PopupMenu makeOutputMenu (Context& c, int trackId)
@@ -114,11 +115,12 @@ juce::PopupMenu makeOutputMenu (Context& c, int trackId)
     {
         return [&c, trackId, output] { c.session.edit ([=] (Project& project) { if (auto* t = project.findTrack (trackId)) t->output = output; }); };
     };
-    menu.addItem ("Master", true, track->output == 0, choose (0));
+    menu.addItem ("Mix Bus", true, track->output == 0, choose (0));
     for (const auto& group : p.tracks)
         if (group.isGroup && group.id != trackId)
             menu.addItem (group.name, p.canRoute (trackId, group.id), track->output == group.id, choose (group.id));
     menu.addSeparator();
+    menu.addSubMenu ("Straight out, past the Mix Bus", makePairMenu (c, false, DirectOut::is (track->output) ? DirectOut::channelOf (track->output) : -1, [choose] (int channel) { choose (DirectOut::to (channel))(); }));
     menu.addItem ("New group", ! c.session.isRecording(), false, [&c, trackId]
     {
         addGroup (c, [trackId] (Project& project, int group) { if (auto* t = project.findTrack (trackId)) t->output = group; });
@@ -140,6 +142,10 @@ void askForText (juce::Component* parent, const juce::String& title, const juce:
         if (result == 1 && typed.isNotEmpty())
             then (typed);
     }), true);
+    // The name can be typed over straight away: nothing else in it asks for the keyboard. Enter and Escape work all the same.
+    for (int i = 0; i < window->getNumButtons(); ++i)
+        if (auto* its = window->getButton (i))
+            its->setWantsKeyboardFocus (false);
     if (auto* editor = window->getTextEditor ("text"))
     {
         editor->selectAll();
@@ -164,6 +170,68 @@ void connectSlider (Context& c, juce::Slider& slider, std::function<int()> track
             menu.addItem ("Reset    double-click", [own] { own->setValue (own->getDoubleClickReturnValue(), juce::sendNotificationSync); });
             menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*own));
         };
+}
+
+//==============================================================================
+TrackPicker::TrackPicker (Context context, bool withMaster) : Button ("Track"), c (context), master (withMaster)
+{
+    setTooltip ("Pick a track. The up and down arrow keys do it too");
+    onClick = [this] { showTracks(); };
+    c.session.addChangeListener (this);
+    c.view.addChangeListener (this);
+}
+
+TrackPicker::~TrackPicker()
+{
+    c.view.removeChangeListener (this);
+    c.session.removeChangeListener (this);
+}
+
+void TrackPicker::showTracks()
+{
+    juce::PopupMenu menu;
+    const auto add = [&] (const juce::String& name, juce::Colour colour, int id)
+    {
+        juce::PopupMenu::Item item (name);
+        item.colour = colour;
+        item.isTicked = c.view.selectedTrack == id;
+        item.action = [&view = c.view, id] { view.select (id, 0); };
+        menu.addItem (std::move (item));
+    };
+    for (const auto& track : c.session.getProject().tracks)
+        add (track.name, juce::Colour (track.colour).brighter (0.2f), track.id);
+    if (master)
+        add ("Mix Bus", Colours::text, Project::kMaster);
+    menu.addSeparator();
+    menu.addItem ("New track", ! c.session.isRecording(), false, [this]
+    {
+        int id = 0;
+        c.session.edit ([&] (Project& p) { id = p.addTrack ({}).id; });
+        c.view.select (id, 0);
+    });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withDeletionCheck (*this));
+}
+
+void TrackPicker::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
+    const bool isMaster = c.view.selectedTrack == Project::kMaster;
+    const auto label = track != nullptr ? track->name : isMaster ? juce::String ("Mix Bus") : juce::String ("Pick a track");
+    const auto type = font (16.0f, Weight::semibold);
+    const float height = (float) getHeight(), room = (float) getWidth() - 50.0f, width = juce::jmin (room, juce::GlyphArrangement::getStringWidth (type, label) + 2.0f);
+    if (over || down)
+        glass::draw (g, { 0.0f, 1.0f, width + 48.0f, height - 2.0f }, (height - 2.0f) * 0.5f, glass::Piece::card, juce::Colours::white, down ? 0.05f : 0.12f);
+    glass::drawLight (g, { 13.0f, height * 0.5f }, 10.0f, track != nullptr ? juce::Colour (track->colour) : isMaster ? Colours::text : Colours::muted, 1.0f);
+    g.setColour (Colours::text);
+    g.setFont (type);
+    g.drawText (label, juce::Rectangle<float> (26.0f, 0.0f, width, height), juce::Justification::centredLeft, true);
+    juce::Path arrow;
+    const float x = 26.0f + width + 10.0f;
+    arrow.startNewSubPath (x - 4.0f, height * 0.5f - 2.0f);
+    arrow.lineTo (x, height * 0.5f + 2.0f);
+    arrow.lineTo (x + 4.0f, height * 0.5f - 2.0f);
+    g.setColour (Colours::muted);
+    g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 } // namespace root

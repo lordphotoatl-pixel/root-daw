@@ -244,6 +244,37 @@ void Engine::ping (int numSamples) noexcept
     }
 }
 
+/** Trades the mix for the reference, or back, in a fortieth of a second. */
+void Engine::swapInReference (int numSamples, bool rolling) noexcept
+{
+    const auto* data = current->reference.get();
+    const bool wanted = hearReference && data != nullptr && data->buffer.getNumSamples() > 0 && std::abs (data->sampleRate - sampleRate) < 0.01;
+    if (! wanted && referenceShare <= 0.0f)
+        return;
+    if (data == nullptr || data->buffer.getNumSamples() == 0)
+    {
+        referenceShare = 0.0f;
+        return;
+    }
+    const auto length = (juce::int64) data->buffer.getNumSamples();
+    const float *left = data->buffer.getReadPointer (0), *right = data->buffer.getReadPointer (data->buffer.getNumChannels() - 1);
+    const float step = (float) (40.0 / sampleRate), gain = referenceGain;
+    auto from = referencePosition.load();
+    const auto started = from;
+    from = juce::jlimit ((juce::int64) 0, length - 1, from);
+    for (int n = 0; n < numSamples; ++n)
+    {
+        referenceShare = juce::jlimit (0.0f, 1.0f, referenceShare + (wanted ? step : -step));
+        const float l = rolling ? left[from] * gain : 0.0f, r = rolling ? right[from] * gain : 0.0f;
+        if (rolling && ++from >= length)
+            from = 0;
+        mixL[(size_t) n] += referenceShare * (l - mixL[(size_t) n]);
+        mixR[(size_t) n] += referenceShare * (r - mixR[(size_t) n]);
+    }
+    auto expected = started;
+    referencePosition.compare_exchange_strong (expected, from);    // unless someone has just moved it
+}
+
 //==============================================================================
 void Engine::openBridge()
 {
@@ -482,6 +513,8 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         {
             peakL = juce::jmax (peakL, (float) std::abs (mixL[(size_t) n]));
             peakR = juce::jmax (peakR, (float) std::abs (mixR[(size_t) n]));
+            seenL[(size_t) n] = (float) mixL[(size_t) n];
+            seenR[(size_t) n] = (float) mixR[(size_t) n];
         }
 
         if (bridging != nullptr)
@@ -491,6 +524,9 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
                     std::copy_n (outside.out (slot), count, bridgeOut.data() + ch * kLongestBridged + done);
                     bridgeHold[(size_t) ch / 2] = (int) sampleRate;
                 }
+
+        mixScope.write (seenL.data(), seenR.data(), count);
+        swapInReference (count, rolling);
 
         // Out of the computer: the mix on its pair, and whatever goes straight out on its own.
         if (numOutputs == 1)

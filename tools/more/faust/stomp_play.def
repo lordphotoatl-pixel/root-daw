@@ -1,0 +1,74 @@
+@module stomp
+@by Root
+@plays 1
+@surface strings
+@section guitar
+# i_elec | Six Wires | Electric guitar | Steel strings, one pickup you can slide, one hand to damp them.
+process = ks(freq,{Ring 3.5 0.3 12 s},{Bright 0.8 0 1},no.noise*perc(0.0009)*2) <: _,dl({Pickup 0.0009 0.0001 0.004 s}) : - : fi.resonlp(4200,1.8,1) : *(vol(0.0003,0.1,1,{Damp 0.1 0.02 1.5 s})*1.3);
+# i_mute | Palm Down | Muted guitar | The side of your hand on the bridge.
+process = ks(freq,{Ring 0.25 0.05 1.2 s},{Bright 0.35 0 1},no.noise*perc(0.0012)*2.4) : bump({Thump 7 0 15 dB},140,110) : *(1+{Dirt 1.5 0 20}) : ma.tanh : fi.lowpass(2,4500) : *(vol(0.0003,0.1,1,0.05));
+# i_twelve | Dozen | Twelve-string | Two strings for every note. The thin one's an octave up.
+process = (ks(freq,{Ring 4 0.3 12 s},0.9,no.noise*perc(0.0009)*1.6)+{Octave string 0.6 0 1}*ks(freq*2.004,{Ring}*0.8,0.95,no.noise*perc(0.0006)*1.6)+0.6*ks(freq*(1+{Spread 0.0025 0 0.01}),{Ring},0.88,no.noise*perc(0.0008))) : fi.highpass(1,90) : *(vol(0.0003,0.1,1,0.25)*0.9);
+# i_steelstr | Dust Road | Steel-string acoustic | A big flat-top box and a plastic pick.
+process = ks(freq,{Ring 3 0.3 10 s},{Bright 0.75 0 1},no.noise*perc(0.0011)*1.8) <: _,(par(i,4,fi.resonbp(ba.take(i+1,(98,196,370,520)),7,ba.take(i+1,(0.5,0.4,0.2,0.15)))):>*({Box 1 0 3})),(hp1(4000)*{Air 0.5 0 2}) :> *(vol(0.0003,0.1,1,0.2)*1.1);
+# i_slide | Glass Finger | Slide guitar | Never sits on a fret. Glides to each note and shakes.
+process = ks((freq:si.smooth(ba.tau2pole({Glide 0.07 0.002 0.6 s})))*(1+{Shake 0.007 0 0.03}*sn(5.8)*en.asr(0.4,1,0.1,gate)),{Ring 5 0.4 12 s},0.75,no.noise*perc(0.002)*1.5) <: _,dl(0.0011) : - : *(1+{Dirt 2 0 25}) : ma.tanh : *(vol(0.0005,0.1,1,0.2)*0.9);
+# i_ebow | Magnet Bow | Sustained guitar | A magnet that keeps the string moving for ever.
+process = (no.noise*0.004+os.osc(freq)*0.02*{Drive 1 0.2 4})*en.asr({Swell 0.6 0.03 4 s},1,0.3,gate) : (+~(de.fdelay4(8192,ma.SR/freq-1.5):fi.lowpass(1,6000):ma.tanh:*(0.985))) : dc : *(1+{Dirt 2 0 20}) : ma.tanh : *(vol(0.02,0.1,1,{Release 0.6 0.05 5 s})*0.8);
+# i_fback | Leaning on the Amp | Feedback guitar | Hold a note until it turns into a howl.
+process = (no.noise*perc(0.001)*1.5) : (+~(\(x).(ks2(x)+(ks2(x):*(6):ma.tanh:fi.resonbp(min(9000,freq*{Harmonic 3 1 8 #}),30,1))*{Howl 0.06 0 0.2}*en.asr(0.8,1,0.1,gate)))) : dc : *(5) : ma.tanh : fi.lowpass(2,5000) : *(vol(0.0005,0.1,1,0.15)*0.7) with { ks2(x)=x:de.fdelay4(8192,ma.SR/freq-2):fi.lowpass(1,5000):*(pow(0.001,1/(freq*{Ring 5 0.5 12 s}))):ma.tanh; };
+# i_reso | Hubcap | Resonator guitar | A metal cone where the hole should be.
+process = ks(freq,{Ring 1.8 0.2 7 s},0.92,no.noise*perc(0.0008)*2) <: _*0.5,(par(i,4,fi.resonbp(ba.take(i+1,(340,820,1650,2900)),9,0.5)):>*({Cone 1.2 0 3})) :> fi.highpass(1,130) : *(vol(0.0003,0.1,1,0.15)*1.3);
+# i_lapsteel | Island Evening | Lap steel | Slow slides over a warm little amp.
+process = ks((freq:si.smooth(ba.tau2pole({Slide 0.14 0.002 1 s})))*(1+{Vibrato 0.005 0 0.03}*sn(4.9)),{Ring 6 0.5 14 s},0.6,no.pink_noise*perc(0.003)*2.5) : fi.lowpass(2,{Tone 3000 700 8000 Hz}) : tb(0.2) : dc : *(vol(0.004,0.1,1,0.3)*1.2);
+# i_harmonics | Twelfth Fret | Harmonics | Touch the string lightly and only the bells come out.
+process = ks(freq*2,{Ring 4 0.3 12 s},0.9,(no.noise*perc(0.0008)*2<:_,dl(1/(freq*{Touch 2 2 5 #})):>*(0.5))) : fi.highpass(1,freq) : *(vol(0.0003,0.1,1,0.5)*1.5);
+# i_tremolopick | Mandolin Hands | Tremolo-picked guitar | Picks as fast as you like for as long as you hold.
+process = ks(freq,{Ring 1.4 0.1 6 s},0.85,no.noise*((os.lf_imptrain({Picks 11 3 24 Hz})*gate+hit):min(1):si.onePoleSwitching(0,0.001))*(0.8+0.2*no.lfnoise0(9))*1.6) <: _,dl(0.0008) : - : *(vol(0.001,0.1,1,0.12)*1.1);
+# i_nashville | High Strung | Acoustic guitar | Only the thin strings of a twelve-string. Glitter for choruses.
+process = ks(freq*2,{Ring 2.4 0.2 8 s},0.95,no.noise*perc(0.0006)*2) <: _,(hp1(3500)*{Glitter 1 0 3}) :> fi.highpass(1,{Thin 260 80 1200 Hz}) : *(vol(0.0003,0.1,1,0.2)*1.2);
+@section bass
+# j_finger | Two Fingers Down | Bass guitar | Round, plain, always right.
+process = ks(freq*0.5,{Ring 3 0.3 10 s},{Bright 0.45 0 1},no.pink_noise*perc(0.003)*3) <: _,dl({Pickup 0.0024 0.0003 0.006 s}) : (\(a,b).(a-0.6*b)) : fi.lowpass(2,{Tone 2600 400 8000 Hz}) : *(vol(0.0005,0.1,1,0.08)*1.5);
+# j_pick | Plastic Bass | Bass guitar | A pick, roundwounds and a point to prove.
+process = ks(freq*0.5,{Ring 3.5 0.3 10 s},0.92,no.noise*perc(0.0009)*2) <: _,dl(0.0015) : - : *(1+{Growl 2 0 20}) : ma.tanh : bump({Clank 6 0 15 dB},2200,1400) : fi.lowpass(2,6000) : *(vol(0.0003,0.1,1,0.06));
+# j_slap | Thumb Down | Slap bass | Hits the frets. You know the song.
+process = ks(freq*0.5,{Ring 2.4 0.2 8 s},0.96,no.noise*perc(0.0006)*(1+gain*{Slap 1.5 0 4})) : (\(x).(x+max(0,abs(x)-0.35)*no.noise*{Frets 1.5 0 5})) : bump(-6,600,500) : bump(6,90,70) : fi.highshelf(1,{Zing 6 0 15 dB},3000) : *(vol(0.0003,0.1,1,0.05)*0.9);
+# j_fretless | Smooth Neck | Fretless bass | Slides, sings and says mwah.
+process = ks((freq*0.5:si.smooth(ba.tau2pole({Slide 0.05 0.002 0.5 s})))*(1+0.004*sn(5)*en.asr(0.5,1,0.1,gate)),{Ring 4 0.4 12 s},0.5,no.pink_noise*perc(0.004)*3) <: _,(fi.resonbp(500+900*en.ar(0.05,{Mwah time 0.5 0.05 2 s},gate),4,{Mwah 0.8 0 3})) :> *(vol(0.004,0.1,1,0.1)*1.3);
+# j_mutebass | Foam Under Strings | Muted bass | Sixties soul: a bit of foam by the bridge.
+process = ks(freq*0.5,{Ring 0.35 0.06 1.5 s},{Bright 0.25 0 1},no.pink_noise*perc(0.004)*3.5) : fi.lowpass(1,{Tone 1800 300 6000 Hz}) : tb({Valve 0.2 0 0.8}) : dc : *(vol(0.0005,0.1,1,0.06)*2);
+# j_synthbass | Pedalboard Floor | Bass pedals | Play it with your feet, if you've got the shoes.
+process = (os.sawtooth(freq*0.5)+os.square(freq*0.25)*{Under 0.7 0 1})*0.5 : fi.resonlp({Tone 500 80 4000 Hz},1.5,1) : *(vol(0.015,0.2,0.95,{Release 0.5 0.03 4 s}));
+@section strings
+# e_mandolin | Teardrop | Mandolin | Pairs of steel strings on a small sharp box.
+process = (ks(freq,{Ring 1 0.1 4 s},0.95,no.noise*perc(0.0007)*1.4)+ks(freq*(1+{Pair 0.003 0 0.012}),{Ring},0.94,no.noise*perc(0.0008)*1.3)) <: _,fi.resonbp(410,5,{Box 0.6 0 2}) :> fi.highpass(1,190) : *(vol(0.0003,0.1,1,0.12)*1);
+# e_uke | Four Strings Smiling | Ukulele | Nylon, short and cheerful.
+process = ks(freq,{Ring 0.7 0.08 3 s},{Bright 0.5 0 1},no.pink_noise*perc(0.002)*2.5) <: _,fi.resonbp(320,5,{Box 0.7 0 2}),fi.resonbp(690,6,0.3) :> fi.highpass(1,170) : *(vol(0.0003,0.1,1,0.12)*1.5);
+# e_oud | Bowl of Walnut | Oud | No frets, a round back and a quill.
+process = ks((freq:si.smooth(ba.tau2pole({Slide 0.02 0.001 0.4 s}))),{Ring 0.9 0.1 4 s},0.6,no.noise*perc(0.0018)*1.8) <: _,fi.resonbp(160,5,{Bowl 0.8 0 2}),fi.resonbp(480,6,0.4) :> *(vol(0.0003,0.1,1,0.15)*1.5);
+# e_pipa | Rolling Fingers | Pipa | Five fingernails, one after another.
+process = ks(freq,{Ring 0.9 0.1 4 s},0.93,no.noise*(sum(i,5,(hit@int(i*{Roll 0.028 0 0.09 s}*ma.SR))*(0.6+0.1*i)):si.onePoleSwitching(0,0.0008))*1.5) : fi.highpass(1,170) : bump({Wood 5 0 12 dB},620,400) : *(vol(0.0003,0.1,1,0.15)*1.2);
+# e_violin | Rosin and Nerve | Bowed string | Bow pressure on one knob, nerves on another.
+process = bow(freq*(1+{Vibrato 0.006 0 0.02}*sn(5.9)*en.asr(0.35,1,0.1,gate)),{Pressure 0.5 0.1 1},vol({Attack 0.08 0.01 1.5 s},0.1,1,{Release 0.15 0.03 2 s})) <: _*0.4,par(i,4,fi.resonbp(ba.take(i+1,(285,460,700,2600)),6,0.4)) :> *(1.4);
+# e_cello | Dark Varnish | Bowed string | The same bow on a much bigger box.
+process = bow(freq*0.5*(1+{Vibrato 0.005 0 0.02}*sn(5.1)*en.asr(0.4,1,0.1,gate)),{Pressure 0.55 0.1 1},vol({Attack 0.13 0.01 2 s},0.1,1,{Release 0.25 0.03 2.5 s})) <: _*0.5,par(i,4,fi.resonbp(ba.take(i+1,(98,190,350,1500)),5,0.45)) :> *(1.4);
+# e_hurdy | Turning Wheel | Hurdy-gurdy | A wheel, a drone and a bridge that buzzes when you crank.
+process = (bow(freq,0.7,en.asr(0.05,1,0.1,gate)*gain)+{Drone 0.4 0 1}*bow(freq*0.5,0.7,en.asr(0.05,1,0.1,gate)*gain)+(no.noise*(os.lf_sawpos(freq)<0.06)*(os.lf_sawpos({Crank 3 0.5 9 Hz})<0.3):fi.resonbp(2400,2,1))*{Buzz 0.6 0 2}*gain*en.asr(0.05,1,0.1,gate)) : bump(5,900,500);
+@section winds
+# h_flute | Cold Morning | Flute | More breath at the start, more tone after.
+process = (op(freq*v,0)+op(freq*2*v,0)*0.25*gain+op(freq*3*v,0)*0.08)*en.asr({Attack 0.06 0.01 0.6 s},1,0.08,gate)*gain+(no.noise:fi.resonbp(freq*2,3,1))*{Breath 0.4 0 2}*(0.25+perc(0.05))*en.asr(0.02,1,0.08,gate)*gain with { v=1+{Vibrato 0.004 0 0.02}*sn(5)*en.asr(0.5,1,0.1,gate); };
+# h_sax | Second Set | Saxophone | Reed, brass and a bit of throat.
+process = os.sawtooth(freq*(1+0.005*sn(5.3)*en.asr(0.4,1,0.1,gate)-0.02*perc(0.04)))+os.pulsetrain(freq,0.3)*0.3 : *(1+{Growl 0.25 0 1}*sn(31)) : bump(8,620,300) : bump(7,1450,500) : fi.lowpass(2,900+{Reed 3500 500 9000 Hz}*gain) : tb(0.2) : dc : *(vol({Attack 0.04 0.005 0.5 s},0.1,0.9,0.08)*0.6);
+# h_clar | Black Wood | Clarinet | Only the odd harmonics turn up.
+process = (sum(i,6,op(freq*(2*i+1),0)/pow(2*i+1,{Mellow 1.3 0.6 3})))*0.7+(no.noise:fi.resonbp(freq*3,4,1))*{Air 0.1 0 1} : *(vol({Attack 0.05 0.01 0.6 s},0.1,1,0.07));
+# h_harmonica | Campfire Reed | Harmonica | Bends into every note and wah-wahs with cupped hands.
+process = (os.pulsetrain(freq*(1-{Bend 0.03 0 0.12}*perc(0.09)),0.25)+os.pulsetrain(freq*1.004,0.3)*0.6) : dc : fi.resonbp(900+900*u(sn({Hands 5 0.5 9 Hz}))*{Cup 0.7 0 1},1.4,1) : *(1.6) : tb(0.2) : dc : *(vol(0.03,0.1,1,0.07)*0.8);
+# h_horn | Long Valley | Horn | Far away, round and noble.
+process = op(freq*(1-0.02*perc(0.05)),op(freq,0)*{Brass 0.5 0 1.5}*en.adsr({Attack 0.09 0.01 1 s},0.2,0.7,0.15,gate)*gain) : fi.lowpass(2,freq*3+{Open 900 100 6000 Hz}) : *(vol({Attack},0.2,0.9,0.18));
+# h_pan | Mountain Pipes | Pan flute | Blow across the top. Chiff first, note after.
+process = op(freq,0)*en.asr(0.05,1,0.09,gate)*gain*0.8+(no.noise:fi.resonbp(freq,{Tube 14 3 50},1))*({Breath 0.8 0 3}+2*{Chiff 0.8 0 3}*perc(0.04))*en.asr(0.01,1,0.09,gate)*gain;
+# h_bagpipe | Rain on Tartan | Bagpipes | A chanter, three drones, no volume knob in real life.
+process = (os.pulsetrain(freq,0.12)+{Drones 0.35 0 1}*(os.pulsetrain(freq*0.5,0.2)+os.pulsetrain(freq*0.501,0.2)+os.pulsetrain(freq*0.25,0.2))) : dc : bump(8,1100,700) : bump(6,{Nose 2700 1500 5000 Hz},900) : fi.highpass(1,140) : *(en.asr(0.04,1,0.06,gate)*0.3);
+# h_didge | Red Earth | Didgeridoo | One low note and a whole mouth.
+process = os.pulsetrain(freq*0.25,0.15) : dc <: fi.resonbp(350+650*m,6,1),fi.resonbp(1300-400*m,8,0.6),fi.lowpass(2,220)*1.2 :> +(op(freq*0.75,0)*{Voice 0.2 0 1}) : *(vol(0.08,0.1,1,0.2)) with { m=u(sn({Mouth 2.2 0.1 9 Hz}))*{Vowels 0.8 0 1}; };

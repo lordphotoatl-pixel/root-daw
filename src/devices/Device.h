@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Dsp.h"
+#include "Scope.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
 #include <bitset>
@@ -120,6 +121,7 @@ struct DeviceInfo
     juce::String look;                             // "pedal" or "amp", or empty for a rack plate
     std::uint32_t colour = 0;                      // of a pedal or amp
     juce::String surface;                          // what an instrument is played on in Stomp: "keys", "strings", "bass" or "pads"
+    juce::String origin;                           // the open-source project it comes from, or "Made for Root". Empty for the ones Root started with
     juce::String display;                          // which picture the panel shows above its knobs, if any
     std::function<std::unique_ptr<DeviceProcessor> (double rate)> create;
     bool plugin = false, missing = false;          // someone else's, and not on this computer
@@ -148,6 +150,9 @@ struct DeviceState
     std::vector<float> values;
     std::vector<int> steps;
     float trimDb = 0.0f;
+    float inDb = 0.0f;                             // turned up on the way in, to push it harder
+    float blend = 1.0f;                            // how much of an effect is heard: at 0 only what went in
+    float width = 1.0f;                            // of what comes out: 0 is mono, 2 twice as wide
     bool bypass = false;
     juce::String plugin, pluginState;              // for someone else's plugin: its name, and all it remembers
     int sidechain = 0;                             // the track it listens to, or 0 for none
@@ -196,6 +201,7 @@ public:
     const bool missing, goesOutside, separate;
     const double rate;
     std::atomic<float> peak { 0.0f };
+    Scope scope;                                   // what goes in, and what comes out
 
 private:
     std::unique_ptr<DeviceProcessor> processor;
@@ -204,7 +210,17 @@ private:
     std::array<bool, kMaxValues> isChoice {};
     std::array<std::atomic<float>, kMaxValues> targets {};
     std::array<std::atomic<int>, DeviceProcessor::kSteps> steps {};
-    std::atomic<float> trim { 1.0f };
+    std::atomic<float> trim { 1.0f }, gainIn { 1.0f }, blend { 1.0f }, width { 1.0f };
+
+    /** What went in, kept until the effect has caught up, so blending the two doesn't sound hollow. Made when it's first needed. */
+    struct DryLine
+    {
+        static constexpr size_t kSize = 65536;
+        std::array<float, kSize> left {}, right {};
+        size_t at = 0;
+    };
+    std::unique_ptr<DryLine> dryOwner;
+    std::atomic<DryLine*> dryLine { nullptr };
     std::atomic<bool> bypass { false };
 
     void smoothValues (int numSamples) noexcept;
@@ -212,7 +228,7 @@ private:
     // Audio thread only
     std::array<float, kMaxValues> values {}, automated {};
     std::bitset<kMaxValues> isAutomated;
-    float active = -1.0f, currentTrim = 1.0f;
+    float active = -1.0f, currentTrim = 1.0f, currentIn = 1.0f, currentBlend = 1.0f, currentWidth = 1.0f;
     bool started = false, wasOn = true;
 };
 

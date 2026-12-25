@@ -7,6 +7,7 @@ namespace root
 {
 
 static constexpr int kBar = 36, kChordWidth = 168;
+static void setUpTouch (juce::Slider& touch, LetterButton& ring);
 
 /** Something to play on. Notes it starts keep sounding until it lets them go. */
 class PlayView::Surface : public juce::Component,
@@ -15,6 +16,14 @@ class PlayView::Surface : public juce::Component,
 public:
     explicit Surface (Context context) : c (context)    {}
     ~Surface() override    { releaseAll(); }
+
+    /** How hard the keys are hit, from 0 to 1, and whether notes ring on after they're let go. */
+    void setTouch (float newStrength, bool ringOn)
+    {
+        strength = newStrength;
+        if (std::exchange (sustain, ringOn) && ! ringOn)
+            releaseAll();
+    }
 
     /** A chord button was pressed, or let go of. */
     virtual void chord (const Chord& chord, bool down) = 0;
@@ -37,7 +46,7 @@ public:
     /** Lights the notes the song is playing on this track right now. */
     void update()
     {
-        std::bitset<128> next;
+        auto next = c.view.typed;
         const auto& p = c.session.getProject();
         if (const auto* track = p.findTrack (c.view.selectedTrack); track != nullptr && c.engine.isPlaying())
         {
@@ -67,11 +76,13 @@ protected:
         if (held[(size_t) pitch])
             c.engine.playKey (pitch, 0.0f);
         held.set ((size_t) pitch);
-        c.engine.playKey (pitch, juce::jlimit (0.05f, 1.0f, velocity));
+        c.engine.playKey (pitch, juce::jlimit (0.05f, 1.0f, velocity * 2.0f * strength));
         repaint();
     }
     void release (int pitch)
     {
+        if (sustain)
+            return;
         if (juce::isPositiveAndBelow (pitch, 128) && held[(size_t) pitch])
         {
             held.reset ((size_t) pitch);
@@ -80,17 +91,37 @@ protected:
         }
     }
     bool isLit (int pitch) const    { return juce::isPositiveAndBelow (pitch, 128) && (held[(size_t) pitch] || song[(size_t) pitch]); }
+    /** The key that plays something here, while the computer's keyboard does. */
+    void drawLetter (juce::Graphics& g, char letter, juce::Rectangle<float> area, juce::Colour ink) const
+    {
+        if (letter == 0)
+            return;
+        const float size = juce::jmin (20.0f, area.getWidth() - 3.0f);
+        const auto cap = area.withSizeKeepingCentre (size, juce::jmin (20.0f, size + 4.0f));
+        if (size > 15.0f)
+        {
+            g.setColour (ink.withAlpha (0.16f));
+            g.fillRoundedRectangle (cap, 5.0f);
+            g.setColour (ink);
+            g.drawRoundedRectangle (cap, 5.0f, 1.0f);
+        }
+        g.setColour (ink);
+        g.setFont (font (juce::jlimit (9.0f, 13.0f, size), Weight::semibold));
+        g.drawText (juce::String::charToString ((juce::juce_wchar) letter).toUpperCase(), cap.expanded (4.0f), juce::Justification::centred, false);
+    }
     bool inKey (int pitch) const    { const auto& p = c.session.getProject(); return inScale (pitch, p.key, p.scale); }
     bool isKeyNote (int pitch) const    { return ((pitch - c.session.getProject().key) % 12 + 12) % 12 == 0; }
 
     Context c;
     std::bitset<128> held, song;
+    float strength = 0.5f;
+    bool sustain = false;
 };
 
 namespace
 {
 
-const juce::Colour kAccent = Colours::stomp.brighter (0.35f);
+const juce::Colour kAccent { 0xffffc46b };    // the warm light behind the notes
 
 //==============================================================================
 /** The neck of a guitar or a bass, and the body end of it to strum on. */
@@ -217,63 +248,52 @@ public:
     {
         const auto area = getLocalBounds().toFloat();
         const float neckEnd = (float) bodyLeft();
-        // The body
+        // The body: dark glass, with the wood of the instrument glowing up through it
         const auto body = area.withLeft (neckEnd);
-        g.setGradientFill (hollow ? juce::ColourGradient (juce::Colour (0xffb98246), body.getX(), 0.0f, juce::Colour (0xff80511f), body.getRight(), body.getBottom(), false)
-                                  : juce::ColourGradient (bass ? juce::Colour (0xff4b2c18) : juce::Colour (0xff6e2418), body.getX(), 0.0f, juce::Colour (0xff1d0f0a), body.getRight(), body.getBottom(), false));
-        g.fillRect (body);
+        const auto wood = hollow ? juce::Colour (0xffd08a3c) : bass ? juce::Colour (0xff9a5a2c) : juce::Colour (0xffc8402a);
+        juce::Path outline;
+        outline.addRoundedRectangle (body.getX(), body.getY(), body.getWidth(), body.getHeight(), 16.0f, 16.0f, false, true, false, true);
+        g.setGradientFill (juce::ColourGradient (wood.withAlpha (0.55f), body.getCentreX(), body.getBottom(), wood.withMultipliedBrightness (0.25f).withAlpha (0.55f), body.getCentreX(), body.getY(), false));
+        g.fillPath (outline);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), 0.0f, body.getY(), juce::Colours::white.withAlpha (0.0f), 0.0f, body.getY() + body.getHeight() * 0.45f, false));
+        g.fillPath (outline);
         if (hollow)
         {
-            const auto hole = juce::Rectangle<float> (body.getHeight() * 0.86f, body.getHeight() * 0.86f).withCentre ({ body.getX() + body.getWidth() * 0.46f, body.getCentreY() });
-            for (const int ring : { 9, 6, 3 })
-            {
-                g.setColour (juce::Colour (ring == 6 ? 0xff2a1a0c : 0xffd9b98a).withAlpha (0.7f));
-                g.drawEllipse (hole.expanded ((float) ring), 1.5f);
-            }
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff120a05), hole.getCentreX(), hole.getCentreY(), juce::Colour (0xff2c1a0c), hole.getX(), hole.getY(), true));
-            g.fillEllipse (hole);
+            const auto hole = juce::Rectangle<float> (body.getHeight() * 0.84f, body.getHeight() * 0.84f).withCentre ({ body.getX() + body.getWidth() * 0.46f, body.getCentreY() });
+            glass::draw (g, hole, hole.getWidth() * 0.5f, glass::Piece::well, juce::Colours::white, 0.8f);
+            g.setColour (juce::Colours::white.withAlpha (0.25f));
+            g.drawEllipse (hole.expanded (5.0f), 1.2f);
         }
         else
             for (const float x : { 0.26f, 0.66f })
             {
-                const auto pickup = juce::Rectangle<float> (juce::jmin (30.0f, body.getWidth() * 0.18f), body.getHeight() * 0.9f).withCentre ({ body.getX() + body.getWidth() * x, body.getCentreY() });
-                g.setColour (juce::Colour (0xff0d0d0e));
-                g.fillRoundedRectangle (pickup, 4.0f);
-                g.setColour (juce::Colour (0xff3b3d40));
-                g.drawRoundedRectangle (pickup, 4.0f, 1.0f);
+                const auto pickup = juce::Rectangle<float> (juce::jmin (34.0f, body.getWidth() * 0.2f), body.getHeight() * 0.88f).withCentre ({ body.getX() + body.getWidth() * x, body.getCentreY() });
+                glass::draw (g, pickup, 12.0f, glass::Piece::card, juce::Colours::black, 0.55f);
                 for (int s = 0; s < count(); ++s)
-                {
-                    g.setColour (juce::Colour (0xff9a9da1));
-                    g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ pickup.getCentreX(), yOf (s) }));
-                }
+                    glass::drawLight (g, { pickup.getCentreX(), yOf (s) }, 7.0f, juce::Colours::white, 0.15f + 0.85f * juce::jmin (1.0f, swing[(size_t) s] * 1.6f));
             }
 
-        // The neck: rosewood, frets and inlays
+        // The neck: a long piece of dark glass, with bright frets and inlays
         const auto neck = area.withRight (neckEnd);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a251a), 0.0f, 0.0f, juce::Colour (0xff24160f), 0.0f, neck.getBottom(), false));
-        g.fillRect (neck);
-        juce::Random grain (3);
-        for (int i = 0; i < 46; ++i)
-        {
-            g.setColour (juce::Colours::black.withAlpha (0.05f + 0.1f * grain.nextFloat()));
-            g.fillRect (neckEnd * grain.nextFloat(), neck.getHeight() * grain.nextFloat(), 60.0f + 260.0f * grain.nextFloat(), 1.0f);
-        }
-        g.setColour (juce::Colour (0xff17100c));
-        g.fillRect (0.0f, 0.0f, (float) kNut, area.getHeight());
-        g.setColour (juce::Colour (0xffe3dcc8));
-        g.fillRect ((float) kNut - 4.0f, 0.0f, 5.0f, area.getHeight());
+        juce::Path board;
+        board.addRoundedRectangle (neck.getX(), neck.getY(), neck.getWidth(), neck.getHeight(), 16.0f, 16.0f, true, false, true, false);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.62f), 0.0f, 0.0f, juce::Colours::black.withAlpha (0.34f), 0.0f, neck.getBottom(), false));
+        g.fillPath (board);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.10f), 0.0f, 0.0f, juce::Colours::white.withAlpha (0.0f), 0.0f, neck.getHeight() * 0.4f, false));
+        g.fillPath (board);
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
+        g.fillRoundedRectangle ((float) kNut - 4.0f, 0.0f, 5.0f, area.getHeight(), 2.0f);
         for (int fret = 1; fret <= kFrets; ++fret)
         {
             const float x = xOfFret (fret);
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff6f6a60), x - 1.5f, 0.0f, juce::Colour (0xffd9d4c6), x + 0.5f, 0.0f, false));
-            g.fillRect (x - 1.5f, 0.0f, 3.0f, area.getHeight());
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.10f), x - 1.5f, 0.0f, juce::Colours::white.withAlpha (0.55f), x + 0.5f, 0.0f, false));
+            g.fillRect (x - 1.5f, 0.0f, 2.5f, area.getHeight());
             const float middle = 0.5f * (x + xOfFret (fret - 1));
-            g.setColour (juce::Colour (0xffd8d2c2).withAlpha (0.55f));
             if (fret == 12)
                 for (const float y : { 0.25f, 0.75f })
-                    g.fillEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ middle, area.getHeight() * y }));
+                    glass::drawLight (g, { middle, area.getHeight() * y }, 9.0f, juce::Colours::white, 0.35f);
             else if (fret == 3 || fret == 5 || fret == 7 || fret == 9 || fret == 15)
-                g.fillEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ middle, area.getHeight() * 0.5f }));
+                glass::drawLight (g, { middle, area.getHeight() * 0.5f }, 9.0f, juce::Colours::white, 0.35f);
         }
 
         const double time = juce::Time::getMillisecondCounterHiRes() * 0.001;
@@ -285,7 +305,7 @@ public:
             const bool wound = bass || s < 3;
             g.setColour (juce::Colours::black.withAlpha (0.45f));
             g.fillRect (0.0f, y + thickness * 0.5f + 1.0f, area.getWidth(), 2.0f);
-            const auto metal = wound ? juce::Colour (0xffb79b6c) : juce::Colour (0xffd5d8dc);
+            const auto metal = wound ? juce::Colour (0xffd9c39a) : juce::Colour (0xffe9edf0);
             if (wobble > 0.15f)
             {
                 g.setColour (metal.withAlpha (0.28f));
@@ -375,7 +395,7 @@ private:
         g.setColour (colour.withAlpha (alpha));
         if (fret == 0)
         {
-            g.setColour (juce::Colour (0xff17100c).withAlpha (alpha));
+            g.setColour (juce::Colours::black.withAlpha (0.75f * alpha));
             g.fillEllipse (dot);
             g.setColour (colour.withAlpha (alpha));
             g.drawEllipse (dot.reduced (1.0f), 1.8f);
@@ -435,7 +455,14 @@ public:
     using Surface::Surface;
     juce::String getHint() const override    { return "Click nearer the front of a key to play harder. Drag to slide along."; }
     bool usesOctave() const override         { return true; }
-    void setOctave (int o) override          { first = juce::jlimit (0, 108 - 12 * kOctaves + 12, 12 * (o + 1) - 12); releaseAll(); repaint(); }
+    void setOctave (int o) override
+    {
+        if (const int now = juce::jlimit (0, 108 - 12 * kOctaves + 12, 12 * (o + 1) - 12); std::exchange (first, now) != now)
+        {
+            releaseAll();
+            repaint();
+        }
+    }
 
     void chord (const Chord& chord, bool down) override
     {
@@ -456,37 +483,35 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (juce::Colour (0xff15110d));
-        for (int pitch = first; pitch <= last(); ++pitch)
-            if (! isBlack (pitch))
-            {
-                auto key = keyArea (pitch).reduced (0.75f, 0.0f);
-                const bool lit = isLit (pitch);
-                g.setGradientFill (juce::ColourGradient (lit ? kAccent : juce::Colour (0xffc7c1b4), 0.0f, 0.0f, lit ? kAccent.brighter (0.4f) : juce::Colour (0xffeee9dd), 0.0f, key.getBottom(), false));
-                g.fillRoundedRectangle (key.withTrimmedTop (-6.0f), 4.0f);
-                g.setColour (juce::Colours::black.withAlpha (0.18f));
-                g.fillRect (key.removeFromBottom (5.0f).reduced (2.0f, 0.0f));
-                mark (g, pitch, keyArea (pitch), juce::Colour (0xff4c6330));
-                if (pitch % 12 == 0)
+        const auto light = accent() == lookOf (App::stomp).accent ? kAccent : accent();
+        for (const bool black : { false, true })
+            for (int pitch = first; pitch <= last(); ++pitch)
+                if (isBlack (pitch) == black)
                 {
-                    g.setColour (juce::Colours::black.withAlpha (0.6f));
-                    g.setFont (font (12.5f, Weight::medium));
-                    g.drawText (noteName (pitch), keyArea (pitch).withTrimmedBottom (8.0f).removeFromBottom (16.0f), juce::Justification::centred, false);
+                    const auto key = keyArea (pitch).reduced (1.0f, 0.0f).withTrimmedTop (-8.0f).withTrimmedBottom (2.0f);
+                    const bool lit = isLit (pitch);
+                    const float round = black ? 6.0f : 9.0f;
+                    const auto shade = black ? juce::Colour (0xff0a0c0d) : juce::Colour (0xffe9f0ee);
+                    const auto top = lit ? shade.interpolatedWith (light, 0.55f) : shade.withAlpha (black ? 0.86f : 0.42f), bottom = lit ? light : shade.withAlpha (black ? 0.70f : 0.86f);
+                    if (black)
+                    {
+                        g.setColour (juce::Colours::black.withAlpha (0.4f));
+                        g.fillRoundedRectangle (key.translated (2.0f, 3.0f), round);
+                    }
+                    g.setGradientFill (juce::ColourGradient (top, 0.0f, 0.0f, bottom, 0.0f, key.getBottom(), false));
+                    g.fillRoundedRectangle (key, round);
+                    glass::draw (g, key, round, glass::Piece::key, juce::Colours::white, 0.0f);
+                    mark (g, pitch, keyArea (pitch), black ? light : light.withMultipliedBrightness (0.7f));
+                    const auto letter = Typist::keyOfPitch (c, pitch);
+                    const bool low = getHeight() < 110;    // then there's only room for one line at the front of the keys
+                    drawLetter (g, letter, keyArea (pitch).withTrimmedBottom (black ? (low ? 4.0f : 26.0f) : low ? 6.0f : 48.0f).removeFromBottom (low ? 18.0f : 24.0f), black ? juce::Colours::white : juce::Colours::black.withAlpha (0.75f));
+                    if (! black && pitch % 12 == 0 && ! (low && letter != 0))
+                    {
+                        g.setColour (juce::Colours::black.withAlpha (0.6f));
+                        g.setFont (font (12.5f, Weight::medium));
+                        g.drawText (noteName (pitch), keyArea (pitch).withTrimmedBottom (8.0f).removeFromBottom (16.0f), juce::Justification::centred, false);
+                    }
                 }
-            }
-        for (int pitch = first; pitch <= last(); ++pitch)
-            if (isBlack (pitch))
-            {
-                const auto key = keyArea (pitch);
-                const bool lit = isLit (pitch);
-                g.setColour (juce::Colours::black.withAlpha (0.5f));
-                g.fillRoundedRectangle (key.translated (2.0f, 3.0f), 3.0f);
-                g.setGradientFill (juce::ColourGradient (lit ? kAccent.darker (0.2f) : juce::Colour (0xff3a342e), 0.0f, 0.0f, lit ? kAccent : juce::Colour (0xff17130f), 0.0f, key.getBottom(), false));
-                g.fillRoundedRectangle (key.withTrimmedTop (-4.0f), 3.0f);
-                mark (g, pitch, key, kAccent);
-            }
-        g.setColour (juce::Colour (0xff5a2a20));   // the strip of felt behind the keys
-        g.fillRect (0, 0, getWidth(), 3);
     }
 
 private:
@@ -536,7 +561,14 @@ public:
     Pads (Context context, bool isKit) : Surface (context), kit (isKit)    {}
     juce::String getHint() const override    { return "Click nearer the middle of a pad to hit it harder."; }
     bool usesOctave() const override         { return ! kit; }
-    void setOctave (int o) override          { octave = o; releaseAll(); repaint(); }
+    void setOctave (int o) override
+    {
+        if (std::exchange (octave, o) != o)
+        {
+            releaseAll();
+            repaint();
+        }
+    }
 
     void chord (const Chord& chord, bool down) override
     {
@@ -570,41 +602,30 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (juce::Colour (0xff1a1510));
         for (int i = 0; i < 16; ++i)
         {
             const auto pad = padArea (i).reduced (4.0f);
             const int pitch = pitchOf (i);
             const float level = juce::jmax (glow[(size_t) i], isLit (pitch) && ! kit ? 0.7f : 0.0f);
-            const auto family = kit ? juce::Colour (std::array { 0xff9c4a34u, 0xffb58a3cu, 0xff6f8a48u, 0xff8c7a5cu }[(size_t) (i / 4)]) : isKeyNote (pitch) ? kAccent : Colours::stomp;
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.fillRoundedRectangle (pad.translated (0.0f, 2.5f), 7.0f);
-            const auto rubber = juce::Colour (0xff37312a).interpolatedWith (family, 0.22f + 0.7f * level);
-            g.setGradientFill (juce::ColourGradient (rubber.brighter (0.18f), 0.0f, pad.getY(), rubber.darker (0.25f), 0.0f, pad.getBottom(), false));
-            g.fillRoundedRectangle (pad, 7.0f);
+            const auto family = kit ? juce::Colour (std::array { 0xffff6a4du, 0xffffb340u, 0xff8fd44au, 0xff6fb7ffu }[(size_t) (i / 4)]) : isKeyNote (pitch) ? kAccent : Colours::stomp;
+            const float round = juce::jmin (18.0f, pad.getHeight() * 0.3f);
+            g.setGradientFill (juce::ColourGradient (family.withAlpha (0.07f + 0.35f * level), 0.0f, pad.getY(), family.withAlpha (0.24f + 0.7f * level), 0.0f, pad.getBottom(), false));
+            g.fillRoundedRectangle (pad, round);
             if (level > 0.02f)
             {
-                g.setColour (family.brighter (0.6f).withAlpha (0.55f * level));
-                g.drawRoundedRectangle (pad.expanded (1.5f), 8.0f, 3.0f);
+                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.7f * level), pad.getCentre(), family.withAlpha (0.0f), pad.getCentre().translated (pad.getWidth() * 0.5f, 0.0f), true));
+                g.fillRoundedRectangle (pad, round);
             }
-            g.setColour (family.withAlpha (0.75f));
-            g.drawRoundedRectangle (pad.reduced (0.5f), 7.0f, 1.2f);
-            g.setColour (Colours::text.withAlpha (0.92f));
+            glass::draw (g, pad, round, glass::Piece::button, juce::Colours::white, 0.05f);
+            g.setColour (Colours::text);
             g.setFont (font (14.0f, Weight::medium));
-            g.drawText (kit ? juce::String (kKit[(size_t) i].second) : noteName (pitch), pad.reduced (8.0f, 4.0f), juce::Justification::centredLeft, true);
+            g.drawText (kit ? juce::String (kKitPads[(size_t) i].second) : noteName (pitch), pad.reduced (14.0f, 4.0f).withTrimmedRight (c.view.typeToPlay ? 18.0f : 0.0f), juce::Justification::centredLeft, true);
+            drawLetter (g, Typist::keyOfPad (c, i), pad.withTrimmedRight (8.0f).removeFromRight (24.0f), Colours::text);
         }
     }
 
 private:
-    static constexpr std::array<std::pair<int, const char*>, 16> kKit {{ { 36, "Kick" }, { 38, "Snare" }, { 37, "Rim" }, { 39, "Clap" }, { 42, "Hat" }, { 44, "Hat foot" }, { 46, "Open hat" }, { 54, "Tambourine" },
-                                                                         { 41, "Low tom" }, { 45, "Mid tom" }, { 48, "High tom" }, { 50, "Top tom" }, { 49, "Crash" }, { 51, "Ride" }, { 53, "Ride bell" }, { 56, "Cowbell" } }};
-    int pitchOf (int i) const
-    {
-        if (kit)
-            return kKit[(size_t) i].first;
-        const auto& p = c.session.getProject();
-        return stepInScale (12 * (octave + 1) + p.key, i, p.key, p.scale);
-    }
+    int pitchOf (int i) const    { return pitchOfPad (c, i, kit); }
     /** The first pad is at the bottom left, as on every pad controller. */
     juce::Rectangle<float> padArea (int i) const
     {
@@ -638,11 +659,11 @@ PlayView::PlayView (Context context) : c (context)
     kind.addItemList ({ "Best fit", "Guitar", "Bass", "Keys", "Pads" }, 1);
     kind.setSelectedId (1, juce::dontSendNotification);
     kind.setTooltip ("What to play on. Best fit goes by the instrument on the track");
-    kind.onChange = [this] { chooseSurface(); };
+    kind.onChange = [this] { c.view.playOn = kind.getSelectedItemIndex(); chooseSurface(); c.view.sendChangeMessage(); };
     style.addItemList ({ "Chords", "Sevenths", "Power chords" }, 1);
     style.setSelectedId (1, juce::dontSendNotification);
     style.setTooltip ("Which chords the buttons play");
-    style.onChange = [this] { updateChords(); };
+    style.onChange = [this] { c.view.chordStyle = juce::jmax (0, style.getSelectedItemIndex()); updateChords(); };
     key.addItemList (juce::StringArray::fromTokens (kKeyNames, "|", {}), 1);
     key.setTooltip ("The key of the song. The chords and the marked notes follow it");
     key.onChange = [this] { c.session.edit ([this] (Project& p) { p.key = key.getSelectedItemIndex(); }); };
@@ -651,10 +672,12 @@ PlayView::PlayView (Context context) : c (context)
     scale.onChange = [this] { c.session.edit ([this] (Project& p) { p.scale = scale.getSelectedItemIndex(); }); };
     lower.setTooltip ("An octave lower");
     higher.setTooltip ("An octave higher");
-    lower.onClick = [this] { octave = juce::jmax (1, octave - 1); surface->setOctave (octave); repaint(); };
-    higher.onClick = [this] { octave = juce::jmin (6, octave + 1); surface->setOctave (octave); repaint(); };
+    lower.onClick = [this] { c.view.setPlaying (c.view.playOctave - 1, c.view.touch, c.view.ring); };
+    higher.onClick = [this] { c.view.setPlaying (c.view.playOctave + 1, c.view.touch, c.view.ring); };
     find.onClick = [this] { onFindInstrument(); };
-    for (auto* child : std::initializer_list<juce::Component*> { &kind, &style, &key, &scale, &lower, &higher })
+    setUpTouch (touch, ring);
+    touch.onValueChange = ring.onClick = [this] { c.view.setPlaying (c.view.playOctave, (float) touch.getValue(), ring.getToggleState()); surface->setTouch (c.view.touch, c.view.ring); };
+    for (auto* child : std::initializer_list<juce::Component*> { &picker, &kind, &style, &key, &scale, &lower, &higher, &touch, &ring })
         addAndMakeVisible (child);
     addChildComponent (find);
     for (int i = 0; i < 8; ++i)
@@ -670,7 +693,7 @@ PlayView::PlayView (Context context) : c (context)
             }
         };
         auto button = std::make_unique<ChordButton>();
-        button->setColour (juce::TextButton::buttonOnColourId, Colours::stomp.withMultipliedBrightness (0.55f));
+        button->setColour (juce::TextButton::buttonOnColourId, kAccent.withAlpha (0.55f));
         button->setColour (juce::TextButton::textColourOnId, Colours::text);
         button->onHold = [this, i] (bool down)
         {
@@ -719,41 +742,40 @@ void PlayView::changeListenerCallback (juce::ChangeBroadcaster*)
     if (! isVisible())
         return;
     chooseSurface();
+    surface->setOctave (c.view.playOctave);
+    surface->setTouch (c.view.touch, c.view.ring);
+    touch.setValue (c.view.touch, juce::dontSendNotification);
+    ring.setToggleState (c.view.ring, juce::dontSendNotification);
     updateChords();
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
     find.setVisible (track != nullptr && ! track->hasInstrument());
+    resized();
     repaint();
     surface->repaint();
 }
 
 void PlayView::chooseSurface()
 {
-    const DeviceInfo* instrument = nullptr;
-    if (const auto* track = c.session.getProject().findTrack (c.view.selectedTrack))
-        for (const auto& device : track->devices)
-            if (const auto* info = findDevice (device.type); info != nullptr && info->kind == DeviceKind::instrument && instrument == nullptr)
-                instrument = info;
+    const auto* instrument = getChosenInstrument (c);
     const auto device = instrument != nullptr ? instrument->id : juce::String();
-    auto wanted = std::array { "", "strings", "bass", "keys", "pads" }[(size_t) juce::jlimit (0, 4, kind.getSelectedItemIndex())] + juce::String();
-    if (wanted.isEmpty())
-        wanted = instrument != nullptr && instrument->surface.isNotEmpty() ? instrument->surface : juce::String ("keys");
+    const auto on = getPlayedOn (c);
+    const juce::String wanted = on == PlayedOn::strings ? "strings" : on == PlayedOn::bass ? "bass" : on == PlayedOn::keys ? "keys" : "pads";
     const bool sameTrack = std::exchange (shownTrack, c.view.selectedTrack) == shownTrack;
     if (surface != nullptr && ! sameTrack)
         surface->releaseAll();
     if (surface != nullptr && wanted == shownKind && device == shownDevice)
         return;
-    if (device != shownDevice && instrument != nullptr)
-        octave = instrument->octave;
     shownKind = wanted;
     shownDevice = device;
     surface.reset();   // lets go of its notes first
     if (wanted == "strings" || wanted == "bass")
         surface = std::make_unique<Strings> (c, wanted == "bass", device);
     else if (wanted == "pads")
-        surface = std::make_unique<Pads> (c, device == "stomp.drums");
+        surface = std::make_unique<Pads> (c, on == PlayedOn::kit);
     else
         surface = std::make_unique<Keys> (c);
-    surface->setOctave (octave);
+    surface->setOctave (c.view.playOctave);
+    surface->setTouch (c.view.touch, c.view.ring);
     addAndMakeVisible (*surface);
     keepKeyboardFree (*surface);
     chosenChord = -1;
@@ -799,91 +821,154 @@ void PlayView::timerCallback()
 
 void PlayView::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
     const auto* track = c.session.getProject().findTrack (c.view.selectedTrack);
-    auto heading = getLocalBounds().removeFromTop (kBar).withTrimmedLeft (12);
+    auto heading = getLocalBounds().removeFromTop (kBar).withLeft (picker.getRight() + 8).withRight (find.isVisible() ? find.getX() - 10 : touch.isVisible() ? touch.getX() - 52 : getWidth() - 6);
     if (track == nullptr)
     {
         g.setColour (Colours::muted);
         g.setFont (font (15.0f));
-        g.drawText ("Pick a track to play.", heading.withTrimmedLeft (4), juce::Justification::centredLeft, true);
+        g.drawText ("Pick a track to play.", heading, juce::Justification::centredRight, true);
         return;
     }
-    g.setColour (juce::Colour (track->colour));
-    g.fillRect (heading.removeFromLeft (8).withSizeKeepingCentre (8, 8));
-    heading.removeFromLeft (8);
-    g.setColour (Colours::text);
-    g.setFont (font (15.0f, Weight::semibold));
-    g.drawText (track->name, heading.removeFromLeft (150), juce::Justification::centredLeft, true);
-    if (surface->usesOctave())
+    if (surface->usesOctave() && octaveArea.getWidth() > 60)
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
-        g.drawText ("Octave " + juce::String (octave), octaveArea, juce::Justification::centred, false);
+        g.drawText ("Octave " + juce::String (c.view.playOctave), octaveArea, juce::Justification::centred, false);
     }
-    auto hint = heading.withLeft (octaveArea.getRight() + 40).withRight (getWidth() - (find.isVisible() ? 176 : 12));
+    if (touch.isVisible())
+    {
+        g.setFont (font (13.5f));
+        g.setColour (Colours::muted);
+        g.drawText ("Touch", touch.getBounds().withX (touch.getX() - 46).withWidth (44), juce::Justification::centredLeft, false);
+    }
+    if (heading.getWidth() < 130)
+        return;    // a word or two of it helps nobody
     g.setFont (font (14.0f));
-    g.setColour (find.isVisible() ? Colours::stomp.brighter (0.4f) : Colours::muted);
-    g.drawText (find.isVisible() ? juce::String ("Nothing on this track plays notes yet.") : surface->getHint(), hint, juce::Justification::centredRight, true);
+    g.setColour (find.isVisible() ? kAccent : Colours::muted);
+    g.drawText (find.isVisible() ? juce::String ("Nothing here plays notes yet") : surface->getHint(), heading, juce::Justification::centredRight, true);
 }
 
 void PlayView::resized()
 {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop (kBar).reduced (8, 4).withTrimmedLeft (174);
-    kind.setBounds (bar.removeFromLeft (100));
-    bar.removeFromLeft (14);
+    auto top = area.removeFromTop (kBar).reduced (0, 3);
+    picker.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 2)));
+    find.setBounds (top.withLeft (top.getRight() - 160));
+    const bool room = ! find.isVisible() && top.getWidth() >= 200;
+    touch.setVisible (room);
+    ring.setVisible (room);
+    ring.setBounds (top.removeFromRight (58).withSizeKeepingCentre (58, 26));
+    top.removeFromRight (6);
+    touch.setBounds (top.removeFromRight (86));
+    auto bar = area.removeFromTop (kBar).reduced (0, 4);
+    const int spare = juce::jmax (0, bar.getWidth() - 460);
+    kind.setBounds (bar.removeFromLeft (100 + juce::jmin (30, spare / 3)));
+    bar.removeFromLeft (8);
     key.setBounds (bar.removeFromLeft (62));
     bar.removeFromLeft (4);
     scale.setBounds (bar.removeFromLeft (112));
-    bar.removeFromLeft (14);
-    lower.setBounds (bar.removeFromLeft (28));
-    octaveArea = bar.removeFromLeft (76);
-    higher.setBounds (bar.removeFromLeft (28));
-    find.setBounds (bar.removeFromRight (160));
+    higher.setBounds (bar.removeFromRight (28));
+    octaveArea = bar.removeFromRight (bar.getWidth() >= 110 ? 76 : bar.getWidth() >= 32 ? 4 : 0);
+    lower.setBounds (bar.removeFromRight (28));
 
-    area.reduce (8, 0);
-    area.removeFromBottom (8);
     if (! (shownDevice == "stomp.drums" && shownKind == "pads"))
     {
-        auto left = area.removeFromLeft (kChordWidth);
-        left.removeFromRight (8);
-        style.setBounds (left.removeFromTop (28));
-        left.removeFromTop (4);
-        const int height = left.getHeight() / 4;
+        // In a row when it's wide enough to read them.
+        auto row = area.removeFromTop (juce::jlimit (32, 44, area.getHeight() / 6)).reduced (0, 2);
+        style.setBounds (row.getWidth() < 470 ? juce::Rectangle<int>() : row.removeFromLeft (112).withSizeKeepingCentre (112, 28));
+        if (style.getWidth() > 0)
+            row.removeFromLeft (6);
+        const int count = surface != nullptr && surface->keepsChord() ? 8 : 7;
         for (int i = 0; i < 8; ++i)
-            chords[(size_t) i]->setBounds (juce::Rectangle<int> (left.getX() + (i % 2) * left.getWidth() / 2, left.getY() + i / 2 * height, left.getWidth() / 2, height).reduced (2));
+            chords[(size_t) i]->setBounds (juce::Rectangle<int>::leftTopRightBottom (row.getX() + row.getWidth() * juce::jmin (i, count - 1) / count, row.getY(), row.getX() + row.getWidth() * juce::jmin (i + 1, count) / count, row.getBottom()).reduced (2, 0));
     }
+    area.removeFromTop (4);
     if (surface != nullptr)
         surface->setBounds (area);
 }
 
 //==============================================================================
-Stomp::Stomp (Context context) : board (context, "stomp"), play (context),
-    buttons ({ { "Board", "The pedals, amps and instruments on this track" }, { "Play", "Strings, keys and pads to play with the mouse" } }, Colours::stomp)
+/** The two controls for how keys are hit. */
+static void setUpTouch (juce::Slider& touch, LetterButton& ring)
 {
-    addChildComponent (board);
-    addChildComponent (play);
-    buttons.onChosen = [this] (int view) { showView (view); };
-    play.onFindInstrument = [this]
+    touch.setSliderStyle (juce::Slider::LinearHorizontal);
+    touch.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    touch.setRange (0.1, 1.0);
+    touch.setValue (0.5, juce::dontSendNotification);
+    touch.setDoubleClickReturnValue (true, 0.5);
+    touch.setTitle ("Touch");
+    touch.textFromValueFunction = [] (double value) { return juce::String (juce::roundToInt (value * 100.0)) + "%"; };
+    touch.setTooltip ("How hard the notes are played, here and from the computer's keyboard");
+    ring.setClickingTogglesState (true);
+}
+
+/** Keys all along the bottom of a page, playing the selected track. */
+class KeyStrip : public juce::Component, private juce::Timer, private juce::ChangeListener
+{
+public:
+    explicit KeyStrip (Context context) : keys (context), c (context)
     {
-        board.showInstruments();
-        showView (0);
-    };
-    showView (0);
-}
+        for (auto* button : { &lower, &higher })
+            addAndMakeVisible (button);
+        lower.onClick = [this] { c.view.setPlaying (c.view.playOctave - 1, c.view.touch, c.view.ring); };
+        higher.onClick = [this] { c.view.setPlaying (c.view.playOctave + 1, c.view.touch, c.view.ring); };
+        addAndMakeVisible (keys);
+        setUpTouch (touch, ring);
+        touch.onValueChange = ring.onClick = [this] { c.view.setPlaying (c.view.playOctave, (float) touch.getValue(), ring.getToggleState()); keys.setTouch (c.view.touch, c.view.ring); };
+        addAndMakeVisible (touch);
+        addAndMakeVisible (ring);
+        keepKeyboardFree (*this);
+        c.view.addChangeListener (this);
+        changeListenerCallback (nullptr);
+        startTimerHz (40);
+    }
+    ~KeyStrip() override    { c.view.removeChangeListener (this); }
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        auto side = area.removeFromLeft (128);
+        auto top = side.removeFromTop (side.getHeight() / 2);
+        lower.setBounds (top.removeFromLeft (32).withSizeKeepingCentre (30, 30));
+        higher.setBounds (top.removeFromLeft (32).withSizeKeepingCentre (30, 30));
+        ring.setBounds (top.withTrimmedLeft (4).withSizeKeepingCentre (54, 26));
+        side.removeFromLeft (2);
+        caption = side.removeFromLeft (42);
+        touch.setBounds (side);
+        keys.setBounds (area.withTrimmedLeft (4));
+    }
 
-void Stomp::showView (int view)
-{
-    board.setVisible (view == 0);
-    play.setVisible (view == 1);
-    buttons.show (view);
-}
+    void paint (juce::Graphics& g) override
+    {
+        g.setFont (font (13.5f));
+        g.setColour (Colours::muted);
+        g.drawText ("Touch", caption, juce::Justification::centredLeft, false);
+    }
 
-void Stomp::resized()
-{
-    board.setBounds (getLocalBounds());
-    play.setBounds (getLocalBounds());
-}
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override
+    {
+        keys.setOctave (c.view.playOctave);
+        keys.setTouch (c.view.touch, c.view.ring);
+        touch.setValue (c.view.touch, juce::dontSendNotification);
+        ring.setToggleState (c.view.ring, juce::dontSendNotification);
+        keys.repaint();
+    }
+    void timerCallback() override
+    {
+        if (isShowing())
+            keys.update();
+        else
+            keys.releaseAll();
+    }
+    Keys keys;
+    Context c;
+    IconButton lower { Icon::back, "An octave lower" }, higher { Icon::forward, "An octave higher" };
+    juce::Slider touch;
+    LetterButton ring { "Hold", "Notes ring on until they're played again, or this is off", Colours::text };
+    juce::Rectangle<int> caption;
+};
+
+std::unique_ptr<juce::Component> makeKeyStrip (Context context)    { return std::make_unique<KeyStrip> (context); }
 
 } // namespace root

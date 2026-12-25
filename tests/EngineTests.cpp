@@ -339,6 +339,16 @@ int main (int argc, char** argv)
     const auto folder = juce::File::createTempFile ("root-tests");
     folder.createDirectory();
 
+    if (argc > 1 && arguments[1] == "ui")
+    {
+        auto parts = arguments;
+        parts.removeRange (0, 2);
+        testUi (folder, parts);
+        folder.deleteRecursively();
+        std::cout << checks - failures << " of " << checks << " checks passed" << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
+
     const std::pair<const char*, std::function<void()>> tests[] = {
         { "resampler",           [&] { testResampler(); } },
         { "project editing",     [&] { testProjectEditing(); } },
@@ -363,6 +373,8 @@ int main (int argc, char** argv)
         { "writing automation",  [&] { testWritingAutomation (folder); } },
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
+        { "mastering",           [&] { testMastering (folder); } },
+        { "recovery",            [&] { testRecovery (folder); } },
         { "presets",             [&] { testPresets (folder); } },
         { "graph",               [&] { testGraph(); } },
         { "sidechain",           [&] { testSidechain (folder); } },
@@ -373,6 +385,7 @@ int main (int argc, char** argv)
         { "hardware insert",     [&] { testHardwareInsert (folder); } },
         { "printing",            [&] { testPrinting (folder); } },
         { "meters",              [&] { testMeters (folder); } },
+        { "magnets",             [&] { testMagnets(); } },
         { "real time",           [&] { testRealTime (folder); } },
         { "plugins",             [&] { testPlugins (folder); } },
         { "separate plugins",    [&] { testSeparatePlugins (folder); } },
@@ -380,6 +393,7 @@ int main (int argc, char** argv)
         { "shells",              [&] { testShells (folder); } },
         { "bridge",              [&] { testBridge (folder); } },
         { "bridge plugin",       [&] { testBridgePlugin(); } },
+        { "remote",              [&] { testRemote (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)

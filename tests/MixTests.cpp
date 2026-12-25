@@ -359,7 +359,15 @@ void testBackups (const juce::File& folder)
     Engine engine;
     engine.prepare (kRate, 100);
     Session session (engine);
+    // Not wanted: it isn't asked about again, but it's kept among the earlier versions.
+    const auto unsaved = Session::getRecoveryFile (file).loadFileAsString();
     CHECK (session.openProject (file).wasOk() && session.getProject().tracks.size() == 2 && ! session.hasUnsavedChanges());
+    CHECK (! Session::getRecoveryFile (file).existsAsFile() && session.getBackups().size() == 2);
+    for (const auto& backup : session.getBackups())
+        if (backup.loadFileAsString() == unsaved)
+            CHECK (backup.moveFileTo (Session::getRecoveryFile (file)));
+    // Wanted: it's all back.
+    CHECK (Session::getRecoveryFile (file).existsAsFile() && session.getBackups().size() == 1);
     CHECK (session.openProject (file, true).wasOk() && session.getProject().tracks.size() == 3 && session.hasUnsavedChanges());
     session.discardRecovery();
     CHECK (! Session::getRecoveryFile (file).existsAsFile());
@@ -449,27 +457,67 @@ void testLoudness (const juce::File& folder)
     auto& p = song.project;
     const auto yes = [] (double) { return true; };
     juce::String error;
-    for (const auto& [format, bits, rate] : { std::tuple (ExportSettings::Format::wav, 24, 0.0), std::tuple (ExportSettings::Format::flac, 16, 44100.0),
-                                              std::tuple (ExportSettings::Format::ogg, 16, 48000.0), std::tuple (ExportSettings::Format::wav, 32, 96000.0) })
+    for (const auto& [format, quality, rate] : { std::tuple (FileKind::wav, 24, 0.0), std::tuple (FileKind::wav, 16, 0.0), std::tuple (FileKind::wav, 32, 96000.0), std::tuple (FileKind::flac, 16, 44100.0), std::tuple (FileKind::flac, 24, 0.0),
+                                                 std::tuple (FileKind::aiff, 24, 0.0), std::tuple (FileKind::aiff, 16, 44100.0), std::tuple (FileKind::alac, 24, 0.0), std::tuple (FileKind::alac, 16, 44100.0), std::tuple (FileKind::alac, 24, 96000.0),
+                                                 std::tuple (FileKind::ogg, 256, 48000.0), std::tuple (FileKind::ogg, 64, 44100.0), std::tuple (FileKind::mp3, 320, 0.0), std::tuple (FileKind::mp3, 128, 44100.0), std::tuple (FileKind::mp3, 64, 96000.0),
+                                                 std::tuple (FileKind::aac, 192, 0.0), std::tuple (FileKind::aac, 96, 44100.0), std::tuple (FileKind::opus, 160, 44100.0), std::tuple (FileKind::opus, 64, 0.0), std::tuple (FileKind::opus, 256, 0.0) })
     {
-        ExportSettings settings { folder.getChildFile ("loud" + getExtension (format)), 0.0, 12.0, bits };
-        settings.format = format;
+        const auto& kind = getFileKind (format);
+        const bool lossy = ! kind.qualities.empty();
+        const auto called = juce::String (kind.name) + " " + juce::String (quality) + " at " + juce::String (rate);
+        const auto want = [&] (bool good, const juce::String& what) { ++checks; if (! good) { ++failures; std::cout << "  FAILED: " << called << ": " << what << "\n"; } };
+        if (! canMake (format))
+        {
+            std::cout << "  " << kind.name << " isn't made on this computer\n";
+            continue;
+        }
+        ExportSettings settings { folder.getChildFile (called.replaceCharacter (' ', '_') + kind.extension), 0.0, 12.0, lossy ? 24 : quality };
+        settings.kind = format;
+        settings.kbps = lossy ? quality : 0;
         settings.sampleRate = rate;
         settings.loudness = -14.0f;
+        settings.title = juce::String::fromUTF8 ("Caf\xc3\xa9 song \xf0\x9f\x8e\xb5");
         const auto result = exportMix (buildMix (p, song.pool, kRate), kRate, settings, yes);
-        CHECK (result.result.wasOk() && near (result.loudness, -14.0, 0.2) && result.truePeakDb <= -0.95f);
-        const double fileRate = rate > 0.0 ? rate : kRate;
+        want (result.result.wasOk(), result.result.getErrorMessage());
+        want (near (result.loudness, -14.0, 0.2) && result.truePeakDb <= -0.95f, "loudness " + juce::String (result.loudness) + ", peak " + juce::String (result.truePeakDb));
+        const double fileRate = fitRate (format, rate > 0.0 ? rate : kRate);
+        const double guess = estimateFileSize (format, 12.0, fileRate, quality, quality), size = (double) settings.file.getSize();
+        want (size < guess * 1.5 && size > guess * 0.4, "it's " + juce::String (size) + " bytes, not about " + juce::String (guess));
         const auto file = song.pool.loadFile (settings.file, fileRate, error);
-        CHECK (file != nullptr && near (file->buffer.getNumSamples(), 12.0 * fileRate, format == ExportSettings::Format::ogg ? 2000 : 2));
-        if (file == nullptr)
+        want (file != nullptr && file->buffer.getNumChannels() == 2, "can't be opened again: " + error);
+        if (file == nullptr || file->buffer.getNumChannels() != 2)
             continue;
+        const int length = file->buffer.getNumSamples();
+        want (near (length, 12.0 * fileRate, lossy ? 3000 : 2), "is " + juce::String (length) + " samples long");
         meter.prepare (fileRate);
-        meter.process (file->buffer.getReadPointer (0), file->buffer.getReadPointer (1), file->buffer.getNumSamples());
-        CHECK (near (meter.getIntegrated(), -14.0, 0.3) && meter.getTruePeak() < (format == ExportSettings::Format::ogg ? 0.5f : -0.9f));
+        meter.process (file->buffer.getReadPointer (0), file->buffer.getReadPointer (1), length);
+        // Bursts of noise are the hardest thing there is to make small. The usual encoders lose as much of them, and Windows' own for AAC a little more.
+        want (near (meter.getIntegrated(), -14.0, ! lossy ? 0.3 : quality >= 160 ? (format == FileKind::aac ? 1.2 : 0.7) : 2.5) && meter.getTruePeak() < (lossy ? 3.0f : -0.9f), "opened again it's at " + juce::String (meter.getIntegrated()) + " LUFS, peak " + juce::String (meter.getTruePeak()));
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
-        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (settings.file));
-        CHECK (reader != nullptr && near (reader->sampleRate, fileRate, 0.1) && (format == ExportSettings::Format::ogg || (int) reader->bitsPerSample == bits));
+        if (! lossy && format != FileKind::alac)
+        {
+            const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (settings.file));
+            want (reader != nullptr && near (reader->sampleRate, fileRate, 0.1) && (int) reader->bitsPerSample == quality, "the sample rate or the bits");
+        }
+       #if JUCE_LINUX
+        // Another program should think so too.
+        juce::ChildProcess other;
+        if (juce::File ("/usr/bin/ffprobe").exists() && other.start (juce::StringArray { "ffprobe", "-v", "warning", "-show_entries", "stream=codec_name,sample_rate,channels,duration:format_tags=title:stream_tags=title", "-of", "default=nw=1", settings.file.getFullPathName() }))
+        {
+            const auto said = other.readAllProcessOutput();
+            static const std::map<FileKind, const char*> codecs { { FileKind::wav, "pcm_" }, { FileKind::flac, "flac" }, { FileKind::ogg, "vorbis" }, { FileKind::aiff, "pcm_s" }, { FileKind::alac, "alac" }, { FileKind::mp3, "mp3" }, { FileKind::opus, "opus" } };
+            want (said.contains (juce::String ("codec_name=") + codecs.at (format)) && said.contains ("sample_rate=" + juce::String (juce::roundToInt (fileRate))) && said.contains ("channels=2"), "ffprobe says " + said);
+            want (near (said.fromFirstOccurrenceOf ("duration=", false, false).getDoubleValue(), 12.0, 0.06), "ffprobe says " + said);
+            want (! (format == FileKind::mp3 || format == FileKind::opus || format == FileKind::alac) || said.contains (settings.title), "the title: " + said);
+            juce::ChildProcess whole;
+            whole.start (juce::StringArray { "ffmpeg", "-v", "warning", "-i", settings.file.getFullPathName(), "-f", "null", "-" });
+            auto complaints = juce::StringArray::fromLines (whole.readAllProcessOutput().trim()).joinIntoString ("\n");
+            if (complaints.contains ("Guessed Channel Layout") && ! complaints.containsChar ('\n'))
+                complaints.clear();
+            want (complaints.isEmpty(), "ffmpeg says " + complaints);
+        }
+       #endif
     }
 
     // Parts on their own add up to the whole, sends included, when the master does nothing.

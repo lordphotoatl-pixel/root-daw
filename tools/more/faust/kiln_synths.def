@@ -1,0 +1,72 @@
+@module kiln
+@by Root
+@plays 1
+@section bass
+# b_reese | Undertow | Bass synth | Two saws beating against each other through a slow filter.
+process = (os.sawtooth(freq*0.5*(1-d))+os.sawtooth(freq*0.5*(1+d))+os.osc(freq*0.5)*{Sub 0.6 0 1.5})*0.4 : fi.resonlp({Cutoff 700 80 6000 Hz}*(1+0.4*sn({Movement 0.3 0.03 6 Hz})),2,1) : *(vol(0.01,0.2,0.9,0.15)) with { d={Beating 0.007 0 0.04}; };
+# b_acid | Silver Squeak | Bass synth | One oscillator, a screaming filter and an accent.
+process = (ba.selectn(2,{Wave: Saw*|Square},os.sawtooth(freq),os.square(freq))) : ve.diodeLadder(min(0.95,ba.hz2midikey(1)*0+{Cutoff 0.25 0.02 0.8}+{Sweep 0.35 0 0.7}*gain*en.ar(0.003,{Decay 0.22 0.03 2 s},gate)),{Squeak 8 0.7 15}) : *(1+{Dirt 2 0 10}) : ma.tanh : *(vol(0.002,0.1,1,0.03)*0.8);
+# b_slapfm | Thumb and Pop | Bass synth | FM slap bass, eighties studio kind.
+process = op(freq*0.5,op(freq*0.5,op(freq*1.5,0)*{Pop 0.4 0 1.5}*perc(0.05))*{Growl 0.35 0 1.2}*(0.2+perc({Decay 0.4 0.05 3 s}))) : *(vol(0.001,1.2,0.3,0.08));
+# b_pluck808 | Cone Mover | Bass synth | A long sine with just enough dirt to hear on a phone.
+process = os.osc(freq*0.5*(1+{Knock 1.5 0 6}*perc(0.02))) : *(1+{Dirt 3 0 14}) : ma.tanh : fi.lowpass(1,{Tone 2400 200 9000 Hz}) : *(perc({Length 0.9 0.1 5 s})*vol(0.001,0.1,1,0.08));
+# b_rubber | Rubber Band | Bass synth | The wave narrows as the note fades. Boing.
+process = os.pulsetrain(freq*0.5,0.5-0.45*{Stretch 0.8 0 1}*(1-perc({Time 0.25 0.02 2 s}))) : dc : fi.resonlp({Cutoff 1200 150 8000 Hz},{Bounce 2.5 0.7 9},1) : *(vol(0.002,0.4,0.6,0.08)*0.8);
+# b_growl | Yawning Machine | Bass synth | Vowels at bass pitch, opened and closed by a slow wheel.
+process = (os.sawtooth(freq*0.5)+os.square(freq*0.5))*0.6 <: fi.resonbp(300+600*w,5,1),fi.resonbp(900+1500*w,6,0.8),fi.resonbp(2500-300*w,7,0.4) :> *(1+{Dirt 2 0 10}) : ma.tanh : *(vol(0.01,0.1,1,0.08)*0.8) with { w=u(sn({Yawns 3 0.1 12 Hz}))*{Mouth 0.8 0 1}; };
+# b_foldbass | Folded Steel | Bass synth | A sine folded over itself. The envelope unfolds it.
+process = os.osc(freq*0.5)*(0.3+{Folds 4 0 14}*(0.15+en.ar(0.003,{Decay 0.35 0.03 3 s},gate))) + {Offset 0.15 0 1} : fold : dc : fi.lowpass(1,5000) : *(vol(0.003,0.2,0.9,0.1));
+# b_sync | Locked Teeth | Bass synth | One oscillator is forced to start over by another. Rips.
+process = os.sawtooth(freq*0.5)*0 + os.hs_oscsin(freq*0.5*(1+{Rip 3 0 9}*en.ar(0.001,{Decay 0.3 0.03 3 s},gate)),os.lf_imptrain(freq*0.5)) + os.osc(freq*0.5)*{Sub 0.5 0 1} : ma.tanh : fi.lowpass(2,{Tone 3500 300 12000 Hz}) : *(vol(0.002,0.2,0.8,0.08)*0.8);
+# b_upright | Old Double | Bass | Gut strings on a big wooden box, played with the fingers.
+process = ks(freq*0.5,{Ring 1.6 0.2 6 s},{Bright 0.35 0 1},no.pink_noise*perc(0.006)*2) <: _,(pm.modeFilter(98,0.1,0.15),pm.modeFilter(196,0.08,0.1):>*({Wood 0.8 0 2})) :> *(vol(0.001,0.1,1,0.12)*1.6);
+# b_organ | Two Drawbars | Bass synth | Sine, octave and a click. House music lives here.
+process = os.osc(freq*0.5)+{Octave 0.5 0 1}*os.osc(freq)+{Fifth 0 0 1}*os.osc(freq*1.5)+perc(0.004)*no.noise*{Click 0.3 0 1} : *(0.6) : ma.tanh : *(vol(0.002,{Decay 0.5 0.05 4 s},0.5,0.05));
+# b_noisebass | Sub Station | Bass synth | A sub with a radio playing somewhere above it.
+process = os.osc(freq*0.5) + (no.noise : fi.resonbp(freq*{Station 6 1 24},{Focus 12 1 40},1))*{Static 0.6 0 2}*(0.7+0.3*sn(5)) : *(vol(0.01,0.2,0.9,0.12)*0.8);
+@section keys
+# k_epiano | Tine Room | Electric piano | A hammer, a tine and a pickup that barks if you dig in.
+process = (op(freq,0)+op(freq*{Tine 7 3 14 #},0)*0.25*perc(0.25)) : *(0.4+gain*{Bark 1.2 0 4}) : +(0.25) : ma.tanh : dc : *(vol(0.001,{Decay 2.2 0.2 8 s},0.0,0.2)*(1-{Tremolo 0.2 0 1}*u(sn(4.7))));
+# k_reed | Reed Box | Electric piano | Little steel reeds, and a growl when you lean on them.
+process = os.osc(freq) <: _*(1+gain*{Lean 2.5 0 8}) : (\(x).(x/(1+0.6*x+abs(x)*0.8+0.01*0))) : max(-3) : min(3) : dc : fi.lowpass(1,{Tone 4500 700 12000 Hz}) : *(vol(0.002,{Decay 1.4 0.2 6 s},0.1,0.1));
+# k_clav | Hook and Hammer | Clavinet | Strings hit from below, muted when you let go.
+process = ks(freq,{Ring 1.4 0.2 5 s},0.85,no.noise*perc(0.0012)*1.5) <: _,dl({Pickup 0.0011 0.0002 0.005 s}) : - : fi.resonhp({Thin 300 60 1500 Hz},1,1) : *(vol(0.0005,0.1,1,0.03)*2);
+# k_dx | Glass Tines | FM piano | Four sines, and every ballad from 1986.
+process = (op(freq,op(freq,0)*{Warmth 0.12 0 0.5}*perc(1.2)) + op(freq*1.002,op(freq*14,0)*{Glass 0.12 0 0.5}*gain*perc({Glass time 0.18 0.02 1 s})))*0.5 : *(vol(0.001,{Decay 2.5 0.3 9 s},0.0,0.25));
+# k_toy | Toy Piano | Toy piano | Metal rods in a small painted box.
+process = strike({Hardness 0.8 0 1}) : modes(5,\(i).(ba.take(i+1,(1,2.76,5.4,8.93,13.3))),\(i).(1/(1+i*{Mellow 0.7 0.1 3})),\(i).({Ring 0.7 0.1 4 s}/(1+i*0.7))) : +(no.noise*perc(0.003)*{Knock 0.2 0 1}) : *(gain*1.3);
+# k_harpsi | Quill | Harpsichord | Two sets of strings, plucked by a feather. No dynamics, on purpose.
+process = ks(freq,{Ring 2.5 0.3 9 s},0.95,no.noise*perc(0.0008)) + {Upper strings 0.7 0 1}*ks(freq*2.003,{Ring}*0.8,0.95,no.noise*perc(0.0006)) : fi.highpass(1,{Thin 200 40 900 Hz}) : *(en.asr(0.0005,1,{Damper 0.08 0.02 1 s},gate)*0.9);
+# k_organ3 | Nine Rails | Tonewheel organ | Nine sine wheels, key click and a slow or fast rotor.
+process = sum(i,9,os.osc(freq*ba.take(i+1,(0.5,1.5,1,2,3,4,5,6,8)))*ba.take(i+1,(a,a*0.8,1,b,b*0.8,b*0.7,c*0.6,c*0.6,c)))*0.18+no.noise*perc(0.002)*{Click 0.3 0 1}*0.4 : *(en.asr(0.003,1,0.03,gate)*gain) <: rot(0),rot(0.5) with { a={Low 0.7 0 1}; b={Middle 0.5 0 1}; c={Top 0.3 0 1}; rot(p)=*(1+0.25*snp({Rotor: Slow*|Fast}*5.9+0.7,p*2*ma.PI)); };
+# k_accordion | Bellows | Accordion | Three reeds, two of them deliberately sour.
+process = (os.pulsetrain(freq,0.18)+os.pulsetrain(freq*(1+d),0.18)+os.pulsetrain(freq*0.5,0.22)*{Bassoon 0.4 0 1}) : dc : fi.lowpass(2,{Tone 3800 800 9000 Hz}) : *(vol({Push 0.05 0.01 0.6 s},0.1,1,0.08)*0.5) with { d={Musette 0.006 0 0.02}; };
+# k_melody | Tape Keys | Tape keyboard | A flute choir on tape that runs out after eight seconds.
+process = (os.triangle(freq*w)+0.3*os.osc(freq*2*w)+(no.pink_noise:fi.resonbp(freq*2,4,1))*{Breath 0.6 0 2}) : fi.bandpass(1,180,{Tone 3000 900 7000 Hz}) : *(1.8) : ma.tanh : *(vol(0.03,0.1,1,0.12)*(perc(8)>0.3679:si.smooth(0.999))) with { w=1+{Wow 0.004 0 0.02}*(sn(0.7)+0.6*sn(5.9)+0.5*no.lfnoiseN(2,3)); };
+# k_prepared | Bolts and Felt | Prepared piano | Things have been put between the strings.
+process = ks(freq,{Ring 1.2 0.1 6 s},{Felt 0.6 0 1},no.noise*perc(0.002)*(1.2)) <: *(1-b),(_*op(freq*{Bolt 2.73 1.1 9},0)*b*1.5) :> +(strike(0.6) : modes(3,\(i).(2.3+i*1.9),\(i).(b),\(i).(0.2/(1+i)))) : *(vol(0.0005,0.1,1,0.15)*1.6) with { b={Bolts 0.5 0 1}; };
+# k_celesta | Night Cabinet | Celesta | Steel plates over wooden tubes. Snow, basically.
+process = strike({Hardness 0.35 0 1}) : modes(4,\(i).(ba.take(i+1,(1,2,4.02,10.4))),\(i).(ba.take(i+1,(1,{Tube 0.5 0 1.5},0.25,0.08))),\(i).({Ring 1.6 0.2 6 s}/(1+i*1.2))) : *(gain*1.4);
+@section lead
+# n_hyper | Seven Suns | Supersaw | Seven saws spread out wide. Hands up.
+process = (uni(7,{Spread 0.22 0 1}) <: fi.highpass(1,freq*0.8),(dl(0.007):fi.highpass(1,freq*0.8))) : two(fi.lowpass(2,{Bright 9000 500 18000 Hz}) : *(vol({Attack 0.005 0.001 2 s},0.1,1,{Release 0.25 0.02 4 s})*0.5));
+# n_soft | Whistle Wire | Lead synth | Nearly a sine, with breath and late vibrato.
+process = op(freq*(1+{Vibrato 0.006 0 0.03}*sn(5.6)*en.asr(0.6,1,0.1,gate)),0)+(no.noise:fi.resonbp(freq,{Air focus 12 2 40},1))*{Air 0.25 0 1.5} : *(vol(0.03,0.1,1,0.12)*0.8);
+# n_pwm | Breathing Square | Lead synth | The pulse width never stands still.
+process = os.pulsetrain(freq,0.5+0.45*{Depth 0.7 0 1}*sn({Speed 0.8 0.05 9 Hz})) : dc : fi.resonlp({Cutoff 3500 200 14000 Hz},{Edge 1.5 0.7 9},1) : *(vol(0.004,0.2,0.8,0.12)*0.7);
+# n_syncrip | Ripcord | Sync lead | The pitch stays, the tone climbs. Hold on.
+process = os.hs_oscsin(freq*(1+{Climb 4 0 12}*en.ar({Climb time 0.4 0.005 3 s},{Fall 0.6 0.02 4 s},gate)),os.lf_imptrain(freq)) : *(1+{Dirt 1 0 8}) : ma.tanh : *(vol(0.003,0.2,0.9,0.1)*0.8);
+# n_chip | Two Bit Hero | Chip lead | Pulse, triangle or noise, with an arpeggio in the wave itself.
+process = ba.selectn(4,{Wave: Thin|Quarter*|Square|Stairs},os.lf_pulsetrainpos(f,0.125),os.lf_pulsetrainpos(f,0.25),os.lf_pulsetrainpos(f,0.5),floor(os.lf_trianglepos(f)*15)/15) : dc : *(vol(0.001,{Decay 0.8 0.05 4 s},0.4,0.03)*0.9) with { f=freq*pow(2,ba.selectn(3,int(os.lf_sawpos({Arp speed 16 2 50 Hz})*3)*({Arp: Off*|On}),0,{Second 4 0 12 #},{Third 7 0 24 #})/12); };
+# n_laserharp | Bright Beam | Lead synth | FM that gets brighter the longer you hold it.
+process = op(freq,op(freq*{Ratio 2 0.5 8},op(freq*{Ratio},0)*0.2)*{Bright 0.9 0 3}*en.asr({Grow 0.8 0.01 5 s},1,0.1,gate)) : *(vol(0.005,0.1,1,0.15)*0.8);
+# n_ringlead | Alien Radio | Ring lead | Two waves multiplied. In tune, but only just.
+process = os.triangle(freq)*(1-m)+os.triangle(freq)*os.osc(freq*{Ratio 1.5 0.25 6}+{Drift 1 0 30 Hz})*m*2 : *(vol(0.008,0.1,1,0.15)) with { m={Ring 0.8 0 1}; };
+# n_feedback | Singing Stack | Feedback lead | A string that starts feeding back if you hold it.
+process = (ks(freq,3,0.8,no.noise*perc(0.002)*1.5)+op(freq*2,0)*en.asr({Bloom 1.2 0.1 6 s},{Feedback 0.4 0 1},0.2,gate)) : *(lin({Drive 24 0 48 dB})) : ma.tanh : fi.lowpass(2,{Speaker 4200 1200 9000 Hz}) : fi.highpass(1,120) : *(vol(0.001,0.1,1,0.12)*0.6);
+# n_trumpet | Paper Trumpet | Brass synth | The louder you play the more edge it gets.
+process = op(freq*v,op(freq*v,0)*{Edge 0.7 0 2}*gain*en.adsr({Lips 0.05 0.005 0.4 s},0.15,0.7,0.1,gate)) : *(vol({Lips},0.15,0.85,0.1)*0.8) with { v=1+{Vibrato 0.005 0 0.02}*sn(5.2)*en.asr(0.5,1,0.1,gate)-0.03*perc(0.03); };
+# n_theremin | Hands in Air | Theremin | Slides from wherever you were. Never quite lands.
+process = op(f*(1+{Shake 0.012 0 0.05}*sn({Speed 5.8 2 10 Hz})),0) <: _+_*_*0.25+_*0 : dc : *(vol(0.09,0.1,1,0.25)*0.9) with { f=freq:si.smooth(ba.tau2pole({Slide 0.09 0.005 1 s})); };
+# n_talk | Robot Tenor | Talking lead | Say aah, eeh, ooh. The envelope moves its mouth.
+process = os.sawtooth(freq*(1+0.004*sn(5.4))) <: par(i,3,fi.resonbp(fr(i),9,1/(1+i*0.7))) :> *(vol(0.02,0.1,1,0.12)*2.4) with { m={From 0 0 1}+({To 1 0 1}-{From})*en.asr({Time 0.25 0.02 3 s},1,0.2,gate); fr(0)=730-430*m; fr(1)=1090+1150*m; fr(2)=2440+560*m; };
