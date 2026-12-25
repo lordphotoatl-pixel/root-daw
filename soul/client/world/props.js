@@ -6,7 +6,10 @@ const { sin, min, max, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vecto
 /** What can be used in a room by walking up to it. In a studio some things are the way to that studio's own pages. */
 export const USES = {
   lamp: { reach: 0.5 }, neon: { reach: 0.8 }, tv: { reach: 1.15 }, coffee: { reach: 0.6 }, bar: { reach: 0.55 }, monitor: { reach: 0.5 }, amp: { reach: 0.55 }, shelf: { reach: 0.6 }, mic: { reach: 0.62 },
-  console: { reach: 0.55 }, desk: { reach: 0.55 }, rack: { reach: 0.5 }, whiteboard: { reach: 0.9 }, officedesk: { reach: 0.55 }, pinball: { reach: 0.5 }, poster: { reach: 0.8 } };
+  console: { reach: 0.55 }, desk: { reach: 0.55 }, rack: { reach: 0.5 }, whiteboard: { reach: 0.9 }, officedesk: { reach: 0.55 }, pinball: { reach: 0.5 }, poster: { reach: 0.8 },
+  lava: { reach: 0.5 }, halo: { reach: 0.8 }, disco: { reach: 0.9 }, boombox: { reach: 0.55 }, reel: { reach: 0.55 }, record: { reach: 0.8 }, trophy: { reach: 0.55 } };
+/** What has a switch. */
+export const SWITCHED = ['lamp', 'neon', 'lava', 'halo', 'disco'];
 export const DRINK = { coffee: 'Coffee', cola: 'Cola', tea: 'Iced tea', ginger: 'Ginger ale', juice: 'Orange juice', water: 'Water' };
 
 // On and off ------------------------------------------------------------------------------------------------------

@@ -29,6 +29,8 @@ export class Mesh {
     if (line.mic) line.mic.enabled = this.talking && (!this.whisper || this.whisper === line.id);
     if (line.screenFrom !== this.screen) { line.screenFrom = this.screen; await line.picture.replaceTrack(this.screen).catch(() => {}); }
   }
+  /** How long their voice is on its way, in seconds: over the line, and waiting here until it plays evenly. */
+  async lateness(id) { const line = this.lines.get(id); if (line?.pc.connectionState !== 'connected') return null; let way = null, held = 0; try { for (const s of (await line.pc.getStats()).values()) { if (s.type === 'candidate-pair' && s.nominated && s.currentRoundTripTime !== undefined) way = s.currentRoundTripTime / 2; if (s.type === 'inbound-rtp' && s.kind === 'audio' && s.jitterBufferEmittedCount) { const [d, n] = line.held ?? [0, 0]; held = s.jitterBufferEmittedCount > n ? (s.jitterBufferDelay - d) / (s.jitterBufferEmittedCount - n) : 0; line.held = [s.jitterBufferDelay, s.jitterBufferEmittedCount]; } } } catch { return null; } return way === null ? null : Math.min(0.8, way + held + 0.045); }
   /** Every message says which line it's from and which it's for, so one from before a reconnection can't confuse a new line. */
   tell(line, data) { if (this.lines.get(line.id) === line) this.say(line.id, { ...data, from: line.tag, to: line.theirs }); }
   async hear(id, me, data) {

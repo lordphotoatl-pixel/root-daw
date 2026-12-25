@@ -23,7 +23,7 @@ export class Avatar {
   dress(look) { letGo(this); this.character.dress(look); }
   update(dt, distance) {
     const c = this.character, emote = emoteOf(this.pose), sitting = this.pose === 2 || this.pose === 5 || this.pose === 12 || this.pose === 14; if (distance > 26) return;
-    { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null)) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); if ((this.drink?.what ?? null) !== (this.hold ?? null)) { this.drink?.dispose(); this.drink = this.hold ? new Drink(this, this.hold) : null; } this.drink?.update(dt); }
+    { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null) || this.pose === 13 && this.playing && this.playing.paint !== this.paint) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); if ((this.drink?.what ?? null) !== (this.hold ?? null)) { this.drink?.dispose(); this.drink = this.hold ? new Drink(this, this.hold) : null; } this.drink?.update(dt); }
     if (this.pose >= 6 && this.pose <= 10 && !emote) { work(this, dt, distance); if (this.double) { this.double.speak(this.mouth, this.voice, dt); this.double.tired = 0.7; this.double.feel('focus'); } return; }
     if (this.double) letGo(this);
     // Steps are as long as the ground covered, so feet don't slide, and people run when they're quick.

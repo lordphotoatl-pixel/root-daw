@@ -116,6 +116,8 @@ export class Mixer {
 
   place(id, x, z, zone) { const p = this.person(id); p.x = x; p.z = z; p.zone = zone; this.placeOne(p); }
   listener(at) { this.me = at; if (!this.context) return; for (const p of this.people.values()) this.placeOne(p); }
+  /** Whoever is on stage comes from the club's own speakers: near, wherever you are. */
+  star(id, on) { const p = this.person(id); p.star = on; this.placeOne(p); }
   placeOne(p) {
     if (!p.voice && !p.band) return;
     const { x, z, a, zone } = this.me, now = this.context.currentTime, apart = p.zone !== zone, dx = p.x - x, dz = p.z - z;
@@ -123,7 +125,7 @@ export class Mixer {
     if (p.band) { const far = Math.hypot(dx, dz), across = -dx * Math.cos(a) + dz * Math.sin(a); p.band.gain.gain.setTargetAtTime(p.muted ? 0 : (p.musicVolume ?? 1) * 0.9 * (p.band.own || !this.spatial ? 1 : (apart ? 0.35 : 1) / (1 + Math.max(0, far - 3) * 0.09)), now, 0.05); p.band.side.pan.setTargetAtTime(p.band.own || !this.spatial ? 0 : Math.max(-0.6, Math.min(0.6, across / 6)), now, 0.08); }
     if (!p.voice) return;
     // Turned so that ahead of you is ahead in the headphones.
-    const ahead = dx * Math.sin(a) + dz * Math.cos(a), right = -dx * Math.cos(a) + dz * Math.sin(a), at = this.spatial ? [right, 0, -ahead] : [0, 0, -1];
+    const ahead = dx * Math.sin(a) + dz * Math.cos(a), right = -dx * Math.cos(a) + dz * Math.sin(a), at = this.spatial && !p.star ? [right, 0, -ahead] : [0, 0, -1];
     [p.voice.place.positionX, p.voice.place.positionY, p.voice.place.positionZ].forEach((axis, i) => axis.setTargetAtTime(at[i], now, 0.05));
     // Through the glass of a booth you hear people dimly, as you would.
     p.voice.wall.frequency.setTargetAtTime(this.spatial && apart ? 900 : 20000, now, 0.08);

@@ -71,10 +71,12 @@ export class JamSound {
     await core.mixer.wake(); if (this.hearing !== id) return; other.off = undefined; other.set({ ...beat, parts: beat.parts.map((p, i) => ({ ...p, id: String(i) })), playing: true, epoch: performance.now() + 120 });
   }
   /** The beat as a sound file, sixteen bars of it, worked out away from everything that's playing. */
-  async file(beat, name, by) {
-    const steps = max(256, roundOf(beat)), step = 15 / beat.bpm, seconds = steps * step + 2.5, off = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE), all = off.createGain(); await off.audioWorklet.addModule(this.core.mixer.worklet); const safe = off.createDynamicsCompressor(); safe.threshold.value = -4; safe.ratio.value = 12; safe.attack.value = 0.002; safe.release.value = 0.1; all.connect(safe).connect(off.destination);
-    const played = beat.parts.map(p => ({ p, events: eventsOf(beat, p, 0, steps) })); for (const { p, events } of played) { const node = new AudioWorkletNode(off, 'soul-instrument', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { kind: p.kind, sound: p.sound, list: events.map(([at, note, vel]) => [round(at * step * RATE), note, vel]) } }), gain = off.createGain(); gain.gain.value = loud(p); node.connect(gain).connect(all); }
-    const sound = await off.startRendering(), l = sound.getChannelData(0), r = sound.getChannelData(1), both = new Float32Array(l.length * 2); for (let i = 0; i < l.length; ++i) { both[i * 2] = l[i]; both[i * 2 + 1] = r[i]; }
-    return { wav: wavFile([both], 2, { description: `${name}, ${beat.bpm} BPM`, by }), midi: midiSong(played.map(({ p, events }) => ({ name: p.kind, drums: p.kind === 'drums', events: events.map(([at, ...e]) => [at * step, ...e]) })), { bpm: beat.bpm, name }), seconds };
-  }
+  file(beat, name, by) { return beatFile(this.core.mixer.worklet, beat, name, by); }
+}
+/** Also for a page that has no sound of its own running. */
+export async function beatFile(worklet, beat, name, by) {
+  const steps = max(256, roundOf(beat)), step = 15 / beat.bpm, seconds = steps * step + 2.5, off = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE), all = off.createGain(); await off.audioWorklet.addModule(worklet); const safe = off.createDynamicsCompressor(); safe.threshold.value = -4; safe.ratio.value = 12; safe.attack.value = 0.002; safe.release.value = 0.1; all.connect(safe).connect(off.destination);
+  const played = beat.parts.map(p => ({ p, events: eventsOf(beat, p, 0, steps) })); for (const { p, events } of played) { const node = new AudioWorkletNode(off, 'soul-instrument', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { kind: p.kind, sound: p.sound, list: events.map(([at, note, vel]) => [round(at * step * RATE), note, vel]) } }), gain = off.createGain(); gain.gain.value = loud(p); node.connect(gain).connect(all); }
+  const sound = await off.startRendering(), l = sound.getChannelData(0), r = sound.getChannelData(1), both = new Float32Array(l.length * 2); for (let i = 0; i < l.length; ++i) { both[i * 2] = l[i]; both[i * 2 + 1] = r[i]; }
+  return { wav: wavFile([both], 2, { description: `${name}, ${beat.bpm} BPM`, by }), midi: midiSong(played.map(({ p, events }) => ({ name: p.kind, drums: p.kind === 'drums', events: events.map(([at, ...e]) => [at * step, ...e]) })), { bpm: beat.bpm, name }), seconds };
 }

@@ -505,14 +505,14 @@ export async function createSoul(options = {}) {
     if (store.get('SELECT COUNT(*) AS n FROM studios WHERE owner = ?', user.id).n >= settings.maxStudios) refuse(409, `You can have ${settings.maxStudios} studios.`);
     const name = text(body.name, 40) || refuse(400, 'Give it a name.'), studioId = id();
     store.run('INSERT INTO studios (id, owner, name, privacy, layout, created) VALUES (?, ?, ?, ?, ?, ?)', studioId, user.id, name, ['public', 'unlisted'].includes(body.privacy) ? body.privacy : 'private',
-      JSON.stringify(body.layout ? cleanLayout(body.layout) : startingLayout(String(body.style ?? ''))), Date.now());
+      JSON.stringify(body.layout ? music.rewards.check(user.id, cleanLayout(body.layout)) : startingLayout(String(body.style ?? ''))), Date.now());
     audit(studioId, user.id, 'made the studio', name);
     return brief(studio(studioId), user);
   });
   route('PATCH', '/studios/:id', ({ user, params, body }) => {
     const s = need(params.id, user, 'owner');
-    const name = 'name' in body ? text(body.name, 40) || s.name : s.name, privacy = ['public', 'unlisted', 'private'].includes(body.privacy) ? body.privacy : s.privacy;
-    store.run('UPDATE studios SET name = ?, privacy = ?, layout = ? WHERE id = ?', name, privacy, body.layout ? JSON.stringify(cleanLayout(body.layout)) : s.layout, s.id);
+    const name = 'name' in body ? text(body.name, 40) || s.name : s.name, privacy = ['public', 'unlisted', 'private'].includes(body.privacy) ? body.privacy : s.privacy, layout = body.layout ? JSON.stringify(music.rewards.check(s.owner, cleanLayout(body.layout), JSON.parse(s.layout))) : s.layout;
+    store.run('UPDATE studios SET name = ?, privacy = ?, layout = ? WHERE id = ?', name, privacy, layout, s.id);
     if (privacy !== s.privacy) { audit(s.id, user.id, 'changed who can visit', privacy); if (privacy !== 'public') for (const other of [...rooms.get(s.id)?.here.keys() ?? []]) refreshRole(s.id, other); }
     if (name !== s.name) audit(s.id, user.id, 'renamed the studio', name);
     if (body.layout) audit(s.id, user.id, 'rearranged the studio');
@@ -619,6 +619,7 @@ export async function createSoul(options = {}) {
     need(params.id, user, 'artist');      // they may have been taken out while it was coming in
     const version = (store.get('SELECT MAX(version) AS v FROM files WHERE studio = ? AND name = ?', s.id, name).v ?? 0) + 1;
     store.run('INSERT INTO files (id, studio, name, version, kind, size, sha, meta, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', fileId, s.id, name, version, meta.take ? 'take' : got.kind, got.size, got.sha, JSON.stringify(meta), user.id, Date.now());
+    if (meta.take && meta.seconds >= 5) music.rewards.did(user.id, 'takes', got.sha);
     if (meta.take && !user.guest) sports.progress.take(user.id, got.sha, meta.seconds, got.size);
     audit(s.id, user.id, meta.take ? 'sent a take' : 'shared a file', `${name}, version ${version}`);
     changed(s.id, 'files', { by: user.name, name, take: !!meta.take });

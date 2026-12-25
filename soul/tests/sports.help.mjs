@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createSoul } from '../server/app.mjs';
 
 export const folder = mkdtempSync(path.join(tmpdir(), 'soul-sports-')), wait = ms => new Promise(done => setTimeout(done, ms));
+const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 export let soul, port, visitor = 1;
-export const start = async () => { soul = await createSoul({ folder, admins: ['boss'], sports: { court: 'free', tick: 100 } }); port = await soul.listen(0, '127.0.0.1'); };
+export const start = async () => { soul = await createSoul({ folder, client: dist, admins: ['boss'], sports: { court: 'free', tick: 100 } }); port = await soul.listen(0, '127.0.0.1'); };
 before(start);
 after(async () => { await soul.close(); rmSync(folder, { recursive: true, force: true }); });
 export async function call(method, where, who, body, raw) {
@@ -17,7 +19,7 @@ export async function call(method, where, who, body, raw) {
   return { status: res.status, body: await res.json() };
 }
 export const ok = async (...a) => { const r = await call(...a); assert.equal(r.status, 200, `${a[0]} ${a[1]}: ${JSON.stringify(r.body)}`); return r.body; };
-export const denied = async (status, ...a) => { const r = await call(...a); assert.equal(r.status, status, `${a[0]} ${a[1]}: ${JSON.stringify(r.body)}`); };
+export const denied = async (status, ...a) => { const r = await call(...a); assert.equal(r.status, status, `${a[0]} ${a[1]}: ${JSON.stringify(r.body)}`); return r.body; };
 export async function join(name) {
   soul.settings.trustProxy = true;
   const res = await fetch(`http://127.0.0.1:${port}/api/signup`, { method: 'POST', headers: { 'x-forwarded-for': `10.0.1.${visitor++}` }, body: JSON.stringify({ name, password: 'correct horse' }) }), r = await res.json();

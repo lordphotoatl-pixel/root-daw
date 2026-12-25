@@ -11,7 +11,7 @@ export const PLAYABLE = {
   guitar: { words: 'Play the guitar', at: [0, 0.72, 0, 0, 13] }, bass: { words: 'Play the bass', at: [0, 0.72, 0, 0, 13] }, drums: { words: 'Play the drums', at: [0, -0.84, 0, 0.1, 14] },
   turntable: { words: 'Step up to the decks', at: [0, -0.5, 0, 0, 15] } };
 export const PLAYPOSE = { 11: 'synth', 12: 'piano', 13: 'guitar', 14: 'drums', 15: 'dj', 16: 'pinball' };
-const STANDS = { desk: [0, 0.98, PI, 0.08, 5], pinball: [0, 0.86, PI, 0, 16] };
+const STANDS = { desk: [0, 0.98, PI, 0.08, 5], pinball: [0, 0.86, PI, 0, 16], mic: [0, -0.4, 0, 0, 0] };
 /** Where somebody goes to play this item. */
 export function spotFor(item) { let [x, z, a, y, pose] = STANDS[item.k] ?? PLAYABLE[item.k].at; if (item.flip) { z = -z; a += PI; } y += item.y ?? 0; const c = cos(item.r), s = sin(item.r); return { x: item.x + x * c + z * s, z: item.z - x * s + z * c, a: item.r + a, y, pose }; }
 
@@ -30,9 +30,9 @@ const LOOKS = { piano: 0.42, synth: 0.34, guitar: 0.24, bass: 0.24, drums: 0.2, 
 
 export class Playing {
   constructor(avatar, kind) {
-    this.avatar = avatar; this.kind = kind; this.t = 0; this.held = new Map(); this.nod = 0; this.fret = 4; this.strum = 0; this.way = 1; this.hands = { L: this.rest('L'), R: this.rest('R') }; this.parts = []; this.fit = new Hands(avatar);
+    this.avatar = avatar; this.kind = kind; this.paint = avatar.paint; this.t = 0; this.held = new Map(); this.nod = 0; this.fret = 4; this.strum = 0; this.way = 1; this.hands = { L: this.rest('L'), R: this.rest('R') }; this.parts = []; this.fit = new Hands(avatar);
     this.work = avatar.character.state.work = { lean: 0, crouch: 0, side: 0, turn: 0, look: LOOKS[kind] ?? 0, aside: kind === 'guitar' || kind === 'bass' ? 0.3 : 0, nod: 0, apart: kind === 'drums' ? 0.5 : kind === 'piano' ? 0.1 : 0, footL: 0, footR: 0 }; avatar.character.play('at an instrument', { over: true, fade: 0.3 });
-    if (kind === 'guitar' || kind === 'bass') { const kit = new Kit(); this.neck = guitarBody(kit, kind === 'bass' ? '#b3a077' : '#b3452c', kind === 'bass'); this.guitar = kit.group; avatar.group.add(this.guitar); this.parts.push(this.guitar);
+    if (kind === 'guitar' || kind === 'bass') { const kit = new Kit(); this.neck = guitarBody(kit, avatar.paint ?? (kind === 'bass' ? '#b3a077' : '#b3452c'), kind === 'bass'); this.guitar = kit.group; avatar.group.add(this.guitar); this.parts.push(this.guitar);
       if (kind === 'guitar') { const m = this.plectrum = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.002, 0.026, 3), plain('#f0d9a0', 0.35)); m.scale.z = 0.12; avatar.group.add(m); this.parts.push(m); } }
     if (kind === 'drums') this.sticks = ['L', 'R'].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0085, 0.4, 10), plain('#d9b47c', 0.6)); m.castShadow = true; avatar.group.add(m); this.parts.push(m); return m; });
   }

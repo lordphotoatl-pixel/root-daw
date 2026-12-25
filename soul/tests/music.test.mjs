@@ -40,7 +40,7 @@ test('one person on the decks, and everybody in the room follows', async () => {
 test('an account that goes takes its music along', async () => {
   const ana = await join('GoneAna'), ben = await join('GoneBen'), track = await send(ana, 'Mine.wav', sound(75)), a = await new Client(ana).open('club'), b = await new Client(ben).open('club');
   booth(a, 'take'); booth(a, 'load', { deck: 1, track: track.id }); await b.next(m => m.decks?.[1].track); await ok('DELETE', '/me', ana, { password: 'correct horse' });
-  await b.next(m => m.what === 'all' && !m.decks[1].track); assert.equal(soul.store.get('SELECT COUNT(*) AS n FROM music_tracks WHERE by = ?', ana.id).n, 0); b.close();
+  await b.next(m => m.t === 'booth' && m.what === 'all' && !m.decks[1].track); assert.equal(soul.store.get('SELECT COUNT(*) AS n FROM music_tracks WHERE by = ?', ana.id).n, 0); b.close();
 });
 
 const played = (deck, frames, from = 0) => { const l = new Float32Array(frames), r = new Float32Array(frames); for (let i = 0; i + 128 <= frames; i += 128) deck.render(l.subarray(i, i + 128), r.subarray(i, i + 128), from + i); return l; };

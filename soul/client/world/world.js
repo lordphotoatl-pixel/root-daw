@@ -17,7 +17,7 @@ import { Beat } from './beat.js';
 import { emoteOf } from '../characters/emotes.js';
 import { feelingOf } from '../characters/feelings.js';
 import { lightPeople } from '../characters/light.js';
-import { spotFor } from './playing.js';
+import { spotFor } from './playing.js'; import { SWITCHED } from './props.js';
 import { lit, Show, cup } from './props.js';
 import { drawMachine, pinView } from './pinball.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
@@ -120,7 +120,7 @@ export class World {
   }
   /** Which lamps are off and what the televisions show. */
   setProps(props) {
-    this.wanted = props; if (this.flat || !this.room) return; for (const one of this.room.items) if (one.item.k === 'lamp' || one.item.k === 'neon') lit(one, !props.off.includes(one.key));
+    this.wanted = props; if (this.flat || !this.room) return; for (const one of this.room.items) if (SWITCHED.includes(one.item.k)) lit(one, !props.off.includes(one.key));
     const tv = JSON.stringify(props.tv); if (tv !== this.props) { this.props = tv; this.showVideo(this.video); }
   }
   /** Shows a shared screen on the wall, or puts back what the television was on. */
@@ -277,7 +277,7 @@ export class World {
   }
   /** Something done on purpose: a wave, a dance, or anything from the emote wheel. The same one again stops it. */
   emote(pose) {
-    if (this.performing || this.editing || this.sport?.busy || this.table) return; if (this.seat) this.stand(); this.path = null; clearTimeout(this.emoting);
+    if (this.performing && this.performing.thing.thing !== 'mic' || this.editing || this.sport?.busy || this.table) return; if (this.seat) this.stand(); this.path = null; clearTimeout(this.emoting);
     this.pose = this.pose === pose ? 0 : pose; this.report(true); const secs = pose === 3 ? 2.5 : emoteOf(pose)?.secs; if (secs && this.pose) this.emoting = setTimeout(() => { if (this.pose === pose) { this.pose = 0; this.report(true); } }, secs * 1000);
   }
   /** Somebody said this in the chat, and it shows on their face and on the faces near them. */
@@ -335,7 +335,7 @@ export class World {
   /** Where in a studio somebody is, for the panels that belong there: the booth, the producer's table, or the instruments. */
   placeNow() {
     if (this.zone === 'booth') return 'booth';
-    let best = null, near = 1.15; for (const { item, box } of this.room.items) { const place = PLACE_OF[item.k]; if (!place) continue; const d = Math.hypot(Math.max(box[0] - this.at.x, 0, this.at.x - box[2]), Math.max(box[1] - this.at.z, 0, this.at.z - box[3])) - (place === this.place ? 0.35 : 0); if (d < near) { near = d; best = place; } }
+    let best = null, near = 1.15; for (const { item, box } of this.room.items) { const place = PLACE_OF[item.k]; if (!place || item.stage) continue; const d = Math.hypot(Math.max(box[0] - this.at.x, 0, this.at.x - box[2]), Math.max(box[1] - this.at.z, 0, this.at.z - box[3])) - (place === this.place ? 0.35 : 0); if (d < near) { near = d; best = place; } }
     return best;
   }
 
@@ -431,7 +431,7 @@ export class World {
       return;
     }
     // An instrument in somebody's hands isn't on its stand.
-    for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item); q.group.visible = ![...this.people.values()].some(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); }
+    for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item), by = [...this.people.values()].find(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); q.group.visible = !by; if (by) by.avatar.paint = q.item.f ?? q.item.c; }
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
     this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
     for (const move of this.room.moving) move(t, this.music, dt, this.people);

@@ -1,4 +1,5 @@
 // Jams in the Beat Room, and the shelf where beats wait for whoever wants to go on with them. A jam is one beat that everybody at the desks builds together; each part belongs to who made it.
+import { createHash } from 'node:crypto';
 import { cleanBeat, cleanNote, cleanSet, cleanSound, change, stepAt, FRESH_BEAT, KINDS, BARS, MOST_PARTS, MOST_NOTES } from '../../client/play/beat.js';
 
 const DAY = 86400000, HELD = 7 * DAY, KEPT = 30 * 60000, SEATS = /^desk:\d{1,2}$/, START = 350, MOST_BEATS = 100, SHELF = 60;
@@ -61,8 +62,8 @@ export function createJams({ store, route, limit, refuse, tell, nameOf, isBlocke
     if (store.get('SELECT COUNT(*) AS n FROM beats WHERE by = ? AND place = ?', user.id, shelf ? 'shelf' : 'mine').n >= (shelf ? 20 : MOST_BEATS)) refuse(409, shelf ? 'You have 20 beats on the shelf. Take one back first.' : `You can keep ${MOST_BEATS} beats. Take one out first.`);
     const from = shelf && j.from ? store.get('SELECT * FROM beats WHERE id = ? AND holder = ?', j.from, user.id) : null, b = keep(user, shelf ? 'shelf' : 'mine', body.name || j.name, body.note, forWho, beat, credits, from ? from.passed + 1 : 0); if (typeof body.name === 'string' && body.name && j.name !== b.name) { j.name = b.name; show(String(body.room), j); }
     // What was picked up has been handed on, so the old one leaves the shelf and its maker hears of it.
-    if (from) { store.run('DELETE FROM beats WHERE id = ?', from.id); j.from = null; for (const who of new Set([from.by, ...JSON.parse(from.credits)])) if (who !== user.id) { tell(who, { t: 'beats', what: 'on', by: person(user.id), name: b.name }); } did(user.id, 'handed'); did(from.by, 'handoffs'); } else if (shelf) did(user.id, 'shelved');
-    if (forWho) tell(forWho, { t: 'beats', what: 'for', by: person(user.id), name: b.name }); if (!shelf) { did(user.id, 'beats'); if (credits.length > 1) for (const who of credits) if (j.seats.has(who)) did(who, 'jams', `${b.id}`); } everyone(String(body.room), { t: 'beats', what: 'shelf' }); return out(b, user.id);
+    if (from) { store.run('DELETE FROM beats WHERE id = ?', from.id); j.from = null; for (const who of new Set([from.by, ...JSON.parse(from.credits)])) if (who !== user.id) { tell(who, { t: 'beats', what: 'on', by: person(user.id), name: b.name }); } if (from.by !== user.id) { did(user.id, 'handed', from.id); did(from.by, 'handoffs', from.id); } } else if (shelf) did(user.id, 'shelved', b.id);
+    if (forWho) tell(forWho, { t: 'beats', what: 'for', by: person(user.id), name: b.name }); if (!shelf) { const ref = createHash('sha256').update(b.body).digest('hex').slice(0, 24); did(user.id, 'beats', ref); if (credits.length > 1) for (const who of credits) if (j.seats.has(who)) did(who, 'jams', ref); } everyone(String(body.room), { t: 'beats', what: 'shelf' }); return out(b, user.id);
   });
   route('POST', '/music/beats/:beat/take', ({ user, params }) => {
     account(user); limit('take ' + user.id, 10, 0.2); const b = get(params.beat), now = Date.now(); if (b.place !== 'shelf' || !sees(user, b)) refuse(404, 'That beat is gone.'); if (b.holder && b.holder !== user.id && b.until > now) refuse(409, `${nameOf(b.holder)} is working on it.`); if (store.get('SELECT COUNT(*) AS n FROM beats WHERE holder = ? AND until > ? AND id <> ?', user.id, now, b.id).n >= 5) refuse(409, 'You have five picked up already. Hand one on first.');

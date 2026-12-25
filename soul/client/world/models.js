@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { surface, plain, glow, glass, picture, random } from './textures.js';
 import { arcadeModels } from './arcade.js';
 import { pinballMachine } from './pinball.js';
+import { earnedModels, gold } from './earned.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
 export function wrap(geometry, metres = 1) {
@@ -161,11 +162,11 @@ export const models = {
     kit.box(0.035, 0.006, 0.004, glow(accent, 4), 0.18, 0.5, 0.235, 0);
     return { w: 0.56, d: 0.5, h: 1.3 };
   },
-  piano(kit) {
+  piano(kit, { f }) {
     const shape = new THREE.Shape();
     shape.moveTo(-0.75, 0.6); shape.lineTo(0.75, 0.6); shape.lineTo(0.75, 0.1); shape.bezierCurveTo(0.72, -0.35, 0.2, -0.3, 0.12, -0.75); shape.bezierCurveTo(0.05, -1.15, -0.75, -1.2, -0.75, -0.7); shape.closePath();
     const body = (depth, lift, material) => kit.add(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, curveSegments: 24 }), material, 0, lift, 0, Math.PI / 2);
-    const lacquer = plain('#08080a', 0.08, 0.1);
+    const lacquer = f === 'ivory' ? plain('#ece6d8', 0.1, 0.02) : plain('#08080a', 0.08, 0.1);
     body(0.3, 1.0, lacquer);
     const lid = body(0.012, 0, lacquer);
     lid.rotation.set(Math.PI / 2, 0, 0); lid.position.set(-0.75, 1.02, 0); lid.geometry.translate(0.75, 0, 0); lid.rotation.y = -0.6;
@@ -189,8 +190,8 @@ export const models = {
     kit.rod([-0.45, 0.4, 0.03], [0.45, 0.4, 0.03], 0.014, dark());
     return { w: 1.3, d: 0.6, h: 1.2 };
   },
-  drums(kit, { accent }) {
-    const shell = plain(accent, 0.22, 0.25), skin = plain('#c9c5bc', 0.75);
+  drums(kit, { accent, c, f }) {
+    const shell = f === 'gold' ? gold() : plain(c ?? accent, 0.22, 0.25), skin = plain('#c9c5bc', 0.75);
     const drum = (x, y, z, radius, h, rx = 0, rz = 0) => {
       const sub = new Kit();
       sub.tube(radius, h, shell, 0, -h / 2, 0, radius, 40); sub.tube(radius * 1.03, 0.025, chrome(), 0, h / 2 - 0.02, 0, radius * 1.03, 40); sub.tube(radius * 1.03, 0.025, chrome(), 0, -h / 2, 0, radius * 1.03, 40);
@@ -206,7 +207,7 @@ export const models = {
     kit.tube(0.02, 0.46, chrome(), 0, 0, -0.85); kit.tube(0.18, 0.09, surface('leather'), 0, 0.46, -0.85, 0.17);
     return { w: 1.9, d: 1.6, h: 1.0 };
   },
-  guitar: (kit, { c }) => { guitarOnStand(kit, c ?? '#b3452c', false); return { w: 0.4, d: 0.36, h: 1.0 }; },
+  guitar: (kit, { c, f }) => { guitarOnStand(kit, f ?? c ?? '#b3452c', false); return { w: 0.4, d: 0.36, h: 1.0 }; },
   bass: (kit, { c }) => { guitarOnStand(kit, c ?? '#b3a077', true); return { w: 0.4, d: 0.36, h: 1.1 }; },
   amp(kit) {
     kit.box(0.66, 0.6, 0.3, surface('leather', '#8a8a90'), 0, 0.03, 0, 0.025);
@@ -217,10 +218,14 @@ export const models = {
     kit.box(0.2, 0.02, 0.035, surface('leather'), 0, 0.645, 0, 0.009);
     return { w: 0.68, d: 0.34, h: 0.65 };
   },
-  mic(kit) {
+  mic(kit, { stage, f }) {
+    if (stage) { // A singer's microphone on a straight stand with a round foot.
+      kit.tube(0.15, 0.022, dark(), 0, 0); kit.tube(0.011, 1.4, chrome(), 0, 0.02); kit.rod([0, 1.41, 0.01], [0, 1.455, -0.02], 0.012, dark()); kit.rod([0, 1.42, 0.05], [0, 1.535, -0.09], 0.0145, plain('#17181c', 0.45, 0.6)); kit.rod([0, 1.527, -0.08], [0, 1.541, -0.097], 0.021, chrome()); kit.add(new THREE.SphereGeometry(0.027, 24, 18), plain('#8d9097', 0.45, 0.9), 0, 1.553, -0.111); kit.rod([0, 1.42, 0.05], [0.03, 0.9, 0.03], 0.0035, dark());
+      return { w: 0.32, d: 0.32, h: 1.56, thin: true };
+    }
     for (let i = 0; i < 3; ++i) kit.rod([0, 0.1, 0], [Math.cos(i * 2.094) * 0.3, 0.01, Math.sin(i * 2.094) * 0.3], 0.01, dark());
-    kit.tube(0.011, 1.45, chrome(), 0, 0.05); kit.rod([0, 1.48, 0], [0.02, 1.56, 0.12], 0.008, dark());
-    kit.add(new THREE.CapsuleGeometry(0.03, 0.12, 8, 20), plain('#c9a35c', 0.3, 0.9), 0.02, 1.52, 0.14); kit.add(new THREE.CapsuleGeometry(0.0305, 0.045, 8, 20), plain('#6d6f75', 0.35, 1, { wireframe: false }), 0.02, 1.575, 0.14);
+    kit.tube(0.011, 1.45, f ? gold() : chrome(), 0, 0.05); kit.rod([0, 1.48, 0], [0.02, 1.56, 0.12], 0.008, dark());
+    kit.add(new THREE.CapsuleGeometry(0.03, 0.12, 8, 20), f ? gold() : plain('#8f9299', 0.3, 0.9), 0.02, 1.52, 0.14); kit.add(new THREE.CapsuleGeometry(0.0305, 0.045, 8, 20), plain('#6d6f75', 0.35, 1, { wireframe: false }), 0.02, 1.575, 0.14);
     for (const y of [1.44, 1.58]) kit.add(new THREE.TorusGeometry(0.062, 0.004, 8, 32), dark(), 0.02, y, 0.14, Math.PI / 2);
     kit.add(new THREE.TorusGeometry(0.075, 0.005, 8, 32), dark(), 0.02, 1.56, 0.25); kit.add(new THREE.CircleGeometry(0.075, 32), plain('#0b0b0d', 0.95, 0, { transparent: true, opacity: 0.7, side: THREE.DoubleSide }), 0.02, 1.56, 0.25);
     kit.rod([0.02, 1.48, 0.25], [0.01, 1.3, 0.0], 0.004, dark());
@@ -331,7 +336,8 @@ export const models = {
     kit.box(0.66, 0.92, 0.025, dark(), 0, 1.25, 0, 0.004); kit.face(0.62, 0.88, printed(texture), 0, 1.71, 0.0135);
     return { w: 0.7, d: 0.05, h: 0, wall: true };
   },
-  turntable(kit, { accent }) {
+  turntable(kit, { accent, f }) {
+    const steel = () => f ? gold() : surface('metal');
     // A DJ's desk: two turntables with records on them, and the mixer between.
     const label = c => printed(picture(`record ${c}`, 256, 256, (g, w) => { g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, w, w); g.translate(w / 2, w / 2); g.strokeStyle = 'rgba(255,255,255,.075)'; for (let r = 46; r < 122; r += 3) { g.lineWidth = r % 5 ? 0.8 : 1.6; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } const shine = g.createConicGradient(0.4, 0, 0); for (const [at, v] of [[0, 0], [0.1, 0.16], [0.2, 0], [0.5, 0], [0.6, 0.16], [0.7, 0], [1, 0]]) shine.addColorStop(at, `rgba(255,255,255,${v})`); g.fillStyle = shine; g.beginPath(); g.arc(0, 0, 124, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-3, -38, 6, 24); g.fillStyle = '#e9edf0'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(-2.5, -122, 5, 30); }));
     kit.box(1.72, 0.05, 0.66, surface('walnut'), 0, 0.84, 0, 0.012); kit.box(1.62, 0.84, 0.52, surface('panelBlack'), 0, 0, 0.03, 0.02); kit.box(1.56, 0.6, 0.012, plain('#16171d', 0.35, 0.4), 0, 0.12, 0.292, 0); for (const y of [0.09, 0.75]) kit.box(1.56, 0.012, 0.012, glow(accent, 4), 0, y, 0.297, 0);
@@ -421,7 +427,7 @@ export function guitarBody(sub, colour, isBass) {
   const body = new THREE.Shape();
   body.moveTo(0, -0.2); body.bezierCurveTo(0.2, -0.22, 0.2, -0.02, 0.125, 0.03); body.bezierCurveTo(0.09, 0.08, 0.15, 0.13, 0.155, 0.23); body.bezierCurveTo(0.13, 0.25, 0.08, 0.17, 0.035, 0.17); body.lineTo(-0.035, 0.17); body.bezierCurveTo(-0.08, 0.18, -0.13, 0.27, -0.16, 0.22); body.bezierCurveTo(-0.16, 0.12, -0.09, 0.08, -0.125, 0.02); body.bezierCurveTo(-0.2, -0.04, -0.2, -0.22, 0, -0.2);
   const neck = isBass ? 0.78 : 0.62;
-  sub.add(new THREE.ExtrudeGeometry(body, { depth: 0.032, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.009, bevelSegments: 3, curveSegments: 20 }), plain(colour, 0.15, 0.05), 0, 0.42, -0.016);
+  sub.add(new THREE.ExtrudeGeometry(body, { depth: 0.032, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.009, bevelSegments: 3, curveSegments: 20 }), colour === 'gold' ? gold() : plain(colour, 0.15, 0.05), 0, 0.42, -0.016);
   sub.box(0.05, neck, 0.02, surface('oak'), 0, 0.52, 0.026, 0.006); sub.box(0.046, neck - 0.02, 0.006, surface('walnut'), 0, 0.53, 0.037, 0); sub.box(0.075, 0.16, 0.018, surface('oak'), 0.006, 0.51 + neck, 0.02, 0.006, -0.12);
   for (let i = 0; i < (isBass ? 4 : 6); ++i) sub.add(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), chrome(), -0.04, 0.54 + neck + i * (isBass ? 0.036 : 0.024), 0.02, 0, 0, Math.PI / 2);
   for (let i = 0; i < (isBass ? 4 : 6); ++i) sub.box(0.0012, neck + 0.18, 0.0012, chrome(), (i - (isBass ? 1.5 : 2.5)) * (isBass ? 0.01 : 0.007), 0.36, 0.045, 0);
@@ -436,7 +442,7 @@ function guitarOnStand(kit, colour, isBass) {
 
 /** Builds one thing. Gives its group and what the room needs to know about it. */
 export function build(item, accent) {
-  const kit = new Kit(), info = (models[item.k] ?? arcadeModels[item.k])(kit, { accent, c: item.c, t: item.t });
+  const kit = new Kit(), info = (models[item.k] ?? earnedModels[item.k] ?? arcadeModels[item.k])(kit, { accent, c: item.c, t: item.t, f: item.f, stage: item.stage });
   kit.group.position.set(item.x, 0, item.z);
   kit.group.rotation.y = item.r;
   return { group: kit.group, info };

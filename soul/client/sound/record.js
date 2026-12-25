@@ -26,7 +26,9 @@ export class Record {
     this.ready.catch(() => { if (this.id === id) this.id = null; }); return this.ready;
   }
   /** From moment `at` on the track is at `pos`, playing or standing still. */
-  line(at, pos, on, jump = true) { if (!this.node) return; const soon = max(at, this.now), frame = max(1, round((this.core.mixer.context.currentTime + (soon - this.now) / 1000) * RATE)); this.node.port.postMessage({ points: [[frame, on ? pos + (soon - at) / 1000 : pos, on ? 1 : 0, jump]], fresh: true }); }
+  line(at, pos, on, jump = true) { if (!this.node) return; const soon = max(at, this.now), frame = max(1, round((this.core.mixer.context.currentTime + (soon - this.now) / 1000) * RATE)); this.node.port.postMessage({ points: [[frame, on ? pos + (soon - at) / 1000 : pos, on ? 1 : 0, jump]], fresh: true }); this.gain.gain.cancelScheduledValues(0); this.gain.gain.setTargetAtTime(this.level, this.core.mixer.context.currentTime, 0.01); }
+  /** From moment `at` on it stands still, faded out just before. */
+  cut(at) { if (!this.node) return; const c = this.core.mixer.context, then = c.currentTime + (at - this.now) / 1000; if (then < c.currentTime) return; this.node.port.postMessage({ points: [[round(then * RATE), 0, 0, true]] }); this.gain.gain.setTargetAtTime(0, max(c.currentTime, then - 0.35), 0.09); }
   loud(level) { this.level = level; this.gain?.gain.setTargetAtTime(level, this.core.mixer.context.currentTime, 0.05); }
   stop() { this.id = null; this.has = false; const { node, gain } = this; this.node = null; if (!node) return; node.port.onmessage = null; gain.gain.setTargetAtTime(0, this.core.mixer.context.currentTime, 0.03); setTimeout(() => { node.port.postMessage({ sound: null, end: true }); node.disconnect(); gain.disconnect(); }, 200); this.at = { pos: 0, speed: 0, level: 0 }; }
 }

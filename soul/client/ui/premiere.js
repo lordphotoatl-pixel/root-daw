@@ -1,10 +1,10 @@
 // The Listening Lounge: what's on or coming up, on one small card; the shelf with everything that has been on; and putting on a track of your own.
 import { h, icon, clock, ago } from './dom.js';
 import { thing } from './props.js';
-import { measured } from '../sound/record.js';
+import { Tracks, cleaned } from './tracks.js';
 import { isOn, secondOf } from '../sound/premiere.js';
 
-const { min, max, floor, ceil, round } = Math, SOUNDS = '.wav,.aif,.aiff,.flac,.ogg,.opus,.mp3,.m4a', RED = '--a:#d93848', FEEL = [['fire', '🔥', 'Fire'], ['love', '❤️', 'Love it'], ['wow', '😮', 'Wow'], ['clap', '👏', 'Applause']], GLYPH = Object.fromEntries(FEEL), NEAR = 15 * 60000;
+const { min, max, floor, ceil, round } = Math, RED = '--a:#d93848', FEEL = [['fire', '🔥', 'Fire'], ['love', '❤️', 'Love it'], ['wow', '😮', 'Wow'], ['clap', '👏', 'Applause']], GLYPH = Object.fromEntries(FEEL), NEAR = 15 * 60000;
 const tap = run => e => { e.currentTarget.blur(); run(e); }, bars = shape => [...shape].map((c, i) => { const y = max(0.05, parseInt(c, 16) / 15) * 24; return `M${i * 3 + 1} ${(25 - y).toFixed(1)}v${(y * 2).toFixed(1)}`; }).join('');
 /** When something is, in the words of today: the time, or the day and the time. */
 export const when = at => { const d = new Date(at), now = new Date(), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()); return day === 0 ? `today at ${t}` : day === 86400000 ? `tomorrow at ${t}` : `${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })} at ${t}`; };
@@ -13,7 +13,7 @@ const local = at => { const d = new Date(at - new Date(at).getTimezoneOffset() *
 
 export class Premieres {
   constructor(app) {
-    this.app = app; this.open_ = null; this.tab = 'soon'; this.form = {}; const { core } = app; this.air = Object.assign(document.createElement('div'), { className: 'air' });
+    this.app = app; this.open_ = null; this.tab = 'soon'; this.form = {}; this.tracks = new Tracks(app, 'lounge', from => { this.form = { ...this.form, from, title: cleaned(from.name), wrong: '' }; app.change(); }, { beats: true }); const { core } = app; this.air = Object.assign(document.createElement('div'), { className: 'air' });
     core.on('stage', m => { if (m.bell) app.toast(m.bell, 'note', app.room?.studio.kind === 'lounge' ? undefined : [['Go there', () => app.enter('lounge')], ['Not now', () => {}]]); else if (m.feel) this.feel(m); });
     core.on('entered', where => { if (!where?.same) { this.open_ = null; this.said = ''; } }); setInterval(() => this.show(), 200); const lounge = a => a.room?.studio.kind === 'lounge', { words, run } = thing('shelf');
     thing('shelf', { words: a => lounge(a) ? 'Look through the premieres' : words(a), run: (a, q) => { if (lounge(a)) this.list(true); else run(a, q); } });
@@ -46,15 +46,13 @@ export class Premieres {
   mark() { const { place, again } = this, now = again.said.findLast(w => w.sec <= place + 0.2 && place - w.sec < 5)?.id ?? null; if (now === this.marked) return; this.marked = now; for (const el of this.app.root.querySelectorAll('.p-again [data-word]')) { const on = el.dataset.word === now; el.classList.toggle('on', on); if (on && again.playing && el.parentElement) el.parentElement.scrollTop = el.offsetTop - 60; } }
 
   // Putting something on ---------------------------------------------------------------------------------------------
-  async start() { this.open_ = 'form'; this.form = { when: '0', at: local(Date.now() + 3600000) }; this.app.change(); const api = await this.app.api(), crate = await api.get('/music/crate').catch(() => null), out = []; for (const s of this.app.state.studios.slice(0, 6)) { const all = await api.get(`/studios/${s.id}`).catch(() => null); for (const f of all?.files ?? []) if (f.kind === 'sound' || f.kind === 'take') out.push({ studio: s.id, file: f.id, name: f.name, where: s.name }); } this.mine = { crate: crate?.tracks ?? [], files: out }; this.app.change(); }
-  take(from) { this.form = { ...this.form, from, title: from.name.replace(/\.\w+$/, '').replace(/_+/g, ' '), wrong: '' }; this.app.change(); }
-  async pick() { const [file] = await this.app.pick(SOUNDS, false); if (file) this.take({ name: file.name, file }); }
+  start() { this.open_ = 'form'; this.form = { when: '0', at: local(Date.now() + 3600000) }; this.app.change(); return this.tracks.look(); }
   /** The track is opened here first, so the server knows how long it is; then it's sent, and then it has its moment. */
   async put(e) {
-    e?.preventDefault(); const { app, form } = this, { from } = form; if (!from || form.busy) return; const api = await app.api(), step = words => { form.busy = words; app.change(); }; form.wrong = ''; form.free = null;
+    e?.preventDefault(); const { app, form } = this, { from } = form; if (!from || form.busy) return; const step = words => { form.busy = words; app.change(); }; form.wrong = ''; form.free = null;
     try {
-      if (!form.track || form.of !== from) { step('Listening through it…'); const blob = from.file ?? (from.track ? await api.file(`/music/tracks/${from.track}`) : await api.file(`/studios/${from.studio}/files/${from.id}`)); form.about = await measured(blob, from.name); step('Sending it…'); form.track = from.track ?? (from.file ? await api.upload(`/music/tracks?place=lounge&name=${encodeURIComponent(from.name)}`, from.file, part => step(`Sending it, ${round(part * 100)}%`)) : await api.post('/music/copy', { studio: from.studio, file: from.id, place: 'lounge' })).id; form.of = from; }
-      const start = form.when === 'at' ? new Date(form.at).getTime() + (app.core.offset ?? 0) : form.when === '0' ? 0 : this.now + form.when * 60000; if (Number.isNaN(start)) throw new Error('Pick a day and a time.'); step('One moment…'); const p = await api.post('/music/premieres', { track: form.track, title: form.title, note: form.note, start, ...form.about });
+      const { name, ...about } = await this.tracks.bring(from, step);
+      const start = form.when === 'at' ? new Date(form.at).getTime() + (app.core.offset ?? 0) : form.when === '0' ? 0 : this.now + form.when * 60000; if (Number.isNaN(start)) throw new Error('Pick a day and a time.'); step('One moment…'); const p = await (await app.api()).post('/music/premieres', { ...about, title: form.title, note: form.note, start });
       app.toast(form.when === '0' ? `${p.title} starts in a moment` : `${p.title} is on ${when(p.start - (app.core.offset ?? 0))}`); this.form = {}; this.list(false);
     } catch (error) { form.wrong = error.message; form.free = error.more?.free ?? null; } form.busy = ''; app.change();
   }
@@ -88,9 +86,9 @@ function shelf(app) {
       all && !list.length && h('p', { class: 'hint' }, soon ? 'Nothing is planned. Put on a track of yours: everybody in the lounge hears it at the same moment.' : 'Once a premiere is over, it stays here to listen to again.'), !all && h('p', { class: 'hint' }, 'One moment…')));
 }
 function putOn(app) {
-  const { prem } = app, { form, mine } = prem, set = (key, draws) => e => { form[key] = e.target.value; if (draws) app.change(); }, back = () => { prem.open_ = 'list'; app.change(); };
+  const { prem } = app, { form } = prem, set = (key, draws) => e => { form[key] = e.target.value; if (draws) app.change(); }, back = () => { prem.open_ = 'list'; app.change(); };
   return h('section', { class: 'remote p-beats alone p-prems', key: 'form', style: RED, 'aria-label': 'Premiere a track' }, h('div', { class: 'line' }, h('b', { class: 'cut' }, form.from ? 'When should it start?' : 'Which track?'), h('button', { class: 'open', 'aria-label': 'Back', onClick: back }, icon('close', 15))),
-    !form.from ? [h('p', { class: 'hint', key: 'hint' }, 'Finished music of your own, up to 15 minutes.'), h('div', { class: 'list files', key: 'files' }, (mine?.crate ?? []).map(t => h('button', { class: 'track', key: t.id, onClick: () => prem.take({ name: t.name, track: t.id }) }, h('span', { class: 'cut' }, t.name), h('small', null, 'Your crate'))), (mine?.files ?? []).map(f => h('button', { class: 'track', key: f.file, onClick: () => prem.take({ name: f.name, studio: f.studio, id: f.file }) }, h('span', { class: 'cut' }, f.name), h('small', null, f.where)))), h('button', { class: 'from red', key: 'pick', onClick: () => prem.pick() }, icon('plus', 14), 'From this computer')]
+    !form.from ? [h('p', { class: 'hint', key: 'hint' }, 'Finished music of your own, up to 15 minutes.'), prem.tracks.list()]
       : h('form', { key: 'about', onSubmit: e => prem.put(e) }, h('input', { class: 'field', maxlength: 80, 'aria-label': 'Title', placeholder: 'Title', value: form.title ?? '', onInput: set('title') }), h('textarea', { class: 'field', rows: 2, maxlength: 280, 'aria-label': 'A word about it', placeholder: 'A word about it, if you like', value: form.note ?? '', onInput: set('note') }),
         h('div', { class: 'line' }, h('select', { class: 'pick', 'aria-label': 'When', value: form.when, onChange: set('when', true) }, [['0', 'Right away'], ['5', 'In 5 minutes'], ['30', 'In half an hour'], ['at', 'Pick a time']].map(([v, words]) => h('option', { value: v, key: v }, words))), form.when === 'at' && h('input', { key: 'at', class: 'field at', type: 'datetime-local', 'aria-label': 'Day and time', value: form.at, min: local(Date.now()), max: local(Date.now() + 14 * 86400000), onInput: set('at') }), h('button', { class: 'from red', type: 'submit', disabled: !!form.busy, style: 'margin-left:auto' }, form.busy || 'Put it on')),
         form.wrong && h('p', { class: 'wrong', key: 'wrong', role: 'alert' }, form.wrong, form.free && h('button', { class: 'from', type: 'button', onClick: () => { const at = ceil((form.free - (app.core.offset ?? 0)) / 60000) * 60000; form.when = 'at'; form.at = local(at); form.wrong = ''; form.free = null; app.change(); } }, `Take ${when(ceil((form.free - (app.core.offset ?? 0)) / 60000) * 60000)}`)), h('p', { class: 'hint' }, 'Your friends hear about it. While it plays, everybody in the lounge can react and comment, and afterwards it stays on the shelf.')));

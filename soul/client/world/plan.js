@@ -10,7 +10,7 @@ const widths = new Map(), wide = (g, words) => widths.get(words) ?? (widths.set(
 export function toFloor(world, e) { const box = world.canvas.getBoundingClientRect(), f = frameOf(world); return { x: (e.clientX - box.left - f.x) / f.s, z: (e.clientY - box.top - f.y) / f.s }; }
 export function insideItem(i, p) { const dx = p.x - i.group.position.x, dz = p.z - i.group.position.z, c = Math.cos(i.group.rotation.y), s = Math.sin(i.group.rotation.y); return Math.abs(dx * c - dz * s) < Math.max(0.15, i.info.w / 2) && Math.abs(dx * s + dz * c) < Math.max(0.15, i.info.d / 2); }
 export const nobody = () => ({ group: { userData: {}, visible: true }, dispose() {}, dress() {}, rename() {} });
-const NAMES = { console: 'Console', piano: 'Piano', drums: 'Drums', booth: 'Booth', couch: 'Couch', desk: 'Desk', synth: 'Synth', turntable: 'Decks', rack: '', officedesk: 'Desk', coffee: 'Coffee', pinball: 'Pinball', whiteboard: 'Board', poker: 'Poker', blackjack: 'Blackjack', football: 'Football' };
+const NAMES = { console: 'Console', piano: 'Piano', drums: 'Drums', booth: 'Booth', couch: 'Couch', desk: 'Desk', synth: 'Synth', turntable: 'Decks', rack: '', officedesk: 'Desk', coffee: 'Coffee', pinball: 'Pinball', whiteboard: 'Board', poker: 'Poker', blackjack: 'Blackjack', football: 'Football', lava: 'Lava', record: '', reel: 'Tape', trophy: 'Trophy', boombox: 'Boombox', halo: '', disco: 'Mirror ball' };
 
 export function drawPlan(world) {
   const { canvas, room, people, me, at, levels, editing, layout } = world, g = canvas.getContext('2d'), scale = Math.min(devicePixelRatio, 2), f = frameOf(world), { w, d } = room.size, accent = layout?.accent ?? '#d93848', X = x => f.x + x * f.s, Y = z => f.y + z * f.s;

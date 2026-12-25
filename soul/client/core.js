@@ -13,9 +13,10 @@ import { keep, kept, let_go } from './keep.js';
 import { BoothSound, FRESH } from './sound/booth.js';
 import { JamSound } from './sound/jam.js';
 import { PremiereSound } from './sound/premiere.js';
+import { StageSound } from './sound/stage.js';
 import { cleanBeat } from './play/beat.js';
 
-const NEAR = 9, FAR = 13, MOST_LINES = 8;
+const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
 const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
 
 export class Core {
@@ -23,9 +24,9 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, offset: 0, props: { off: [], tv: {} } };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
-    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this);
+    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
       changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); } });
@@ -152,7 +153,9 @@ export class Core {
       return this.set({ games });
     },
     props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
-    booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); },
+    booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); }, club(m) { this.stage.heard(m); },
+    /** Something they did with music was counted, and now and then it brings something. */
+    rewards({ counts, have, fresh }) { this.set({ rewards: { counts, have } }); if (fresh.length) this.emit('earned', fresh); },
     /** Something happened to a beat on the shelf. */
     beats({ what, by, name }) { if (what !== 'shelf') this.tell(what === 'on' ? `${by.name} went on with your beat: ${name}` : what === 'for' ? `${by.name} left you a beat: ${name}. It’s on the shelf in the Beat Room` : `${by.name} picked up your beat ${name}`); if (this.state.beats) this.can.beats.call(this).catch(() => {}); },
      pin(m) { this.emit('pin', m); }, gym(m) { this.emit('gym', m); }, game(m) { this.emit('game', m); }, sports(m) { this.emit('sports', m); },
@@ -170,7 +173,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.set({ games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -191,7 +194,8 @@ export class Core {
     let near = others;
     if (room.studio.kind !== 'studio') {
       const away = p => Math.hypot(p.x - here.x, p.z - here.z) - (this.mesh.lines.has(p.id) ? FAR - NEAR : 0);
-      near = others.filter(p => away(p) < NEAR || p.media.daw || p.media.screen || (this.state.music.kind && Math.hypot(p.x - here.x, p.z - here.z) < 30)).sort((a, b) => away(a) - away(b)).slice(0, MOST_LINES);
+      near = others.filter(p => away(p) < NEAR || p.media.daw || p.media.screen || (this.state.music.kind && Math.hypot(p.x - here.x, p.z - here.z) < 30)).sort((a, b) => away(a) - away(b)).slice(0, MOST_LINES); const star = this.state.club?.mic.on?.id; // Whoever is at the mic is heard in the whole club.
+      if (star === me.id) near = others.sort((a, b) => away(a) - away(b)).slice(0, AUDIENCE); else { const one = others.find(p => p.id === star); if (one && !near.includes(one)) near.push(one); }
     }
     const wanted = new Set(near.map(p => p.id));
     for (const id of this.mesh.ids) if (!wanted.has(id) && !(room.studio.kind !== 'studio' && performance.now() - this.mesh.lines.get(id).opened < 5000 && this.person(id))) this.mesh.close(id);
@@ -212,6 +216,7 @@ export class Core {
     this.booth.tick(); if (this.booth.parts) { const loud = Math.max(...this.booth.look().map(l => l[2])); if (loud > 0.001) levels.booth = { voice: 0, music: loud, band: 0 }; }
     if (this.state.jam?.playing) { const parts = this.jam.main.levels(), loud = Math.max(0, ...Object.values(parts)); if (loud > 0.001) levels.jam = { voice: 0, music: loud, band: 0, parts }; }
     this.premiere.tick(); if (this.premiere.level > 0.001) levels.premiere = { voice: 0, music: this.premiere.level, band: 0 };
+    this.stage.tick(); if (this.stage.level > 0.001) levels.stage = { voice: 0, music: this.stage.level, band: 0 };
     this.emit('levels', levels);
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
@@ -431,7 +436,7 @@ export class Core {
     },
     pin(m) { this.say({ t: 'pin', ...m }); },
     /** Everything at a desk in the Beat Room. */
-    jam(m) { return this.jam.do(m); }, premiere(m) { return this.premiere.do(m); },
+    jam(m) { return this.jam.do(m); }, premiere(m) { return this.premiere.do(m); }, club(m) { return this.stage.do(m); }, async rewards() { if (!this.rewarding) try { this.rewarding = true; this.set({ rewards: this.state.me.guest ? { counts: {}, have: [] } : await this.api.get('/music/rewards') }); } finally { this.rewarding = false; } },
     /** The beats that were kept and the ones on the shelf: { save, take, back, drop } does something with one first. */
     async beats({ save, take, back, drop, hear, close } = {}) {
       if (close) { this.jam.hear(null); this.set({ beats: null }); return; } if (hear !== undefined) { const b = [...this.state.beats?.mine ?? [], ...this.state.beats?.shelf ?? []].find(o => o.id === hear); await this.jam.hear(b?.body, b && this.state.hearing !== b.id ? b.id : null); return; }
