@@ -20,14 +20,6 @@ jobs:
         run: cmake -B build -A x64
       - name: Build
         run: cmake --build build --config Release --parallel
-      - name: Test the engine
-        # The last step fails the build if this did. The files are kept for looking into it.
-        id: engine
-        continue-on-error: true
-        run: |
-          $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
-          & $test.FullName
-          exit $LASTEXITCODE
       - name: Package
         run: |
           New-Item -ItemType Directory Root
@@ -113,6 +105,14 @@ jobs:
         run: |
           gh release delete $env:NAME --yes 2>$null
           gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          exit $LASTEXITCODE
+      - name: Test the engine
+        # The last step fails the build if this did. The files are kept for looking into it.
+        id: engine
+        continue-on-error: true
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
+          & $test.FullName
           exit $LASTEXITCODE
       - name: Use the windows with a mouse and keyboard
         # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.

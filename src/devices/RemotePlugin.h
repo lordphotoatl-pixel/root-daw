@@ -116,6 +116,8 @@ public:
 
     /** Dresses the plugin's window. */
     static inline std::function<void (juce::TopLevelWindow&)> onWindow;
+    /** The same, before anything is in it. */
+    static inline std::function<void (juce::DocumentWindow&)> onNewWindow;
 
 private:
     struct Host;

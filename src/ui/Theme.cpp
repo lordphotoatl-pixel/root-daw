@@ -28,13 +28,26 @@ juce::Font font (float height, Weight weight)
     return juce::Font (juce::FontOptions (loadedTypeface (weight)).withHeight (height * 0.94f));   // Inter is a wide face
 }
 
-void darkenTitleBar ([[maybe_unused]] juce::Component& window)
+void roundCorners ([[maybe_unused]] juce::Component& window)
 {
    #if JUCE_WINDOWS
-    const BOOL dark = TRUE;
+    const int round = 2;    // DWMWCP_ROUND: Windows 11 rounds the corners, and older ones ignore it
     if (auto* handle = window.getWindowHandle())
-        DwmSetWindowAttribute ((HWND) handle, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof (dark));   // older Windows ignores it
+        DwmSetWindowAttribute ((HWND) handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof (round));
    #endif
+}
+
+void drawOwnTitleBar (juce::DocumentWindow& window)
+{
+    window.setUsingNativeTitleBar (false);
+    window.setTitleBarHeight (40);
+    window.setTitleBarTextCentred (true);
+}
+
+juce::Component::WindowControlKind withoutSystemButtons (juce::Component::WindowControlKind kind)
+{
+    using Kind = juce::Component::WindowControlKind;
+    return kind == Kind::close || kind == Kind::minimise || kind == Kind::maximise ? Kind::client : kind;
 }
 
 void drawCounter (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour colour)
@@ -631,6 +644,58 @@ void Theme::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, boo
     g.setColour (Colours::text.withMultipliedAlpha (alpha));
     g.setFont (font (14.0f));
     g.drawText (button.getButtonText(), button.getLocalBounds().withTrimmedLeft (40), juce::Justification::centredLeft, true);
+}
+
+//==============================================================================
+void Theme::drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce::Graphics& g, int width, int height, int, int, const juce::Image*, bool)
+{
+    const auto look = lookOf (currentApp());
+    g.setGradientFill (juce::ColourGradient (look.darkest.brighter (0.14f), 0.0f, 0.0f, look.darkest, 0.0f, (float) height, false));
+    g.fillRect (0, 0, width, height);
+    g.setColour (window.isActiveWindow() ? Colours::text : Colours::muted);
+    g.setFont (font (16.5f, Weight::semibold));
+    g.drawText (window.getName(), juce::Rectangle<int> (width, height).reduced (66, 0), juce::Justification::centred, true);
+}
+
+/** A light with its sign always on it, so it's plain what it does. */
+class WindowLight : public juce::Button
+{
+public:
+    explicit WindowLight (int t) : Button (t == juce::DocumentWindow::closeButton ? "Close" : t == juce::DocumentWindow::minimiseButton ? "Put away" : "Fill the screen"), type (t)    { setPaintingIsUnclipped (true); }    // its glow reaches further than it does
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto centre = getLocalBounds().toFloat().getCentre();
+        const bool close = type == juce::DocumentWindow::closeButton;
+        const auto colour = juce::Colour (close ? 0xffff5a52 : type == juce::DocumentWindow::minimiseButton ? 0xffffbd3a : 0xff36cf55);
+        glass::drawLight (g, centre, over ? 19.0f : 17.0f, colour, down ? 0.6f : 0.9f);
+        g.setColour (juce::Colours::black.withAlpha (0.75f));
+        const float r = 3.4f;
+        if (close)
+        {
+            g.drawLine (centre.x - r, centre.y - r, centre.x + r, centre.y + r, 1.7f);
+            g.drawLine (centre.x + r, centre.y - r, centre.x - r, centre.y + r, 1.7f);
+            return;
+        }
+        g.drawLine (centre.x - r - 0.5f, centre.y, centre.x + r + 0.5f, centre.y, 1.7f);
+        if (type == juce::DocumentWindow::maximiseButton)
+            g.drawLine (centre.x, centre.y - r - 0.5f, centre.x, centre.y + r + 0.5f, 1.7f);
+    }
+
+private:
+    const int type;
+};
+
+juce::Button* Theme::createDocumentWindowButton (int type)    { return new WindowLight (type); }
+
+void Theme::positionDocumentWindowButtons (juce::DocumentWindow&, int x, int y, int, int height, juce::Button* minimise, juce::Button* maximise, juce::Button* close, bool)
+{
+    int at = x + 4;
+    for (auto* button : { close, minimise, maximise })
+        if (button != nullptr)
+        {
+            button->setBounds (at, y, 30, height);    // more to aim at than what's drawn
+            at += 30;
+        }
 }
 
 } // namespace root
