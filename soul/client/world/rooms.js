@@ -34,7 +34,7 @@ export class Room {
     const [w, d] = [info.w / 2, info.d / 2], corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(p => place(...p));
     const box = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
     const one = { item, group, info, box }; info.hung?.(this, item); if (info.move) this.moving.push((t, level, dt, people) => info.move(t, level, dt, people, one.isOn !== false)); if (item.y) group.position.y = item.y; if (PLAYABLE[item.k]) this.things.push({ thing: item.k, item, box, words: PLAYABLE[item.k].words, reach: item.reach, colour: '#d93848' });
-    if (USES[item.k]) { const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
+    if (USES[item.k] && !item.still) { const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
     for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool' }); }
     if (info.walls) for (const [x0, z0, x1, z1] of info.walls) { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => place(...p)); this.walls.push([Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]); }
     else if (!info.flat && !info.wall && !info.hang && item.k !== 'stool') this.walls.push(box);
@@ -205,7 +205,7 @@ export function buildClub() {
     ['neon', -12.95, 0.2, Math.PI / 2, { t: 'make noise', c: pink }], ['plant', 12.2, 4.0], ['poster', 8.8, 8.96, Math.PI, { t: 'OPEN DECKS' }], ['poster', 9.9, 8.96, Math.PI, { accent: pink, t: 'ALL NIGHT' }]], violet);
   room.put({ k: 'turntable', x: 0, y: 0.36, z: -d + 2.0, r: 0, reach: 1.9 }, violet); room.walls.pop();
   room.put({ k: 'mic', x: -2.3, y: 0.36, z: -d + 2.95, r: 0, stage: true, reach: 1.5 }, violet); room.walls.pop();
-  for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { room.put({ k: 'monitor', x, y: 0.36, z: -d + 1.2 + i * 0.9, r: 0 }, violet); room.walls.pop(); }
+  for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { room.put({ k: 'monitor', x, y: 0.36, z: -d + 1.2 + i * 0.9, r: 0, still: true }, violet); room.walls.pop(); }
   room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'),
     door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet));
   room.mood = { ambient: 0.2, sky: '#a9b6c8', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };

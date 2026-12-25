@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { surface, plain, glow, picture } from './textures.js';
 const { sin, cos, min, max, abs, PI } = Math;
 
-export const gold = () => plain('#e0ac3c', 0.2, 1), platinum = () => plain('#d3d8df', 0.16, 1);
+export const gold = () => plain('#e0ac3c', 0.24, 1, { emissive: '#6b4a10', emissiveIntensity: 0.5 }), platinum = () => plain('#d3d8df', 0.22, 1, { emissive: '#4a4e55', emissiveIntensity: 0.5 });
 const dark = () => plain('#121317', 0.45, 0.3), chrome = () => plain('#c9ccd2', 0.18, 1);
 const lathe = (points, sides = 48) => new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), sides), apart = m => { m.userData.apart = true; return m; };
 const plates = new Map(), plate = (key, words, back, ink, small) => {
