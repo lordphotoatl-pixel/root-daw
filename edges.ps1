@@ -1,4 +1,4 @@
-foreach ($f in 'Root-Setup.exe','Root-0.8-Setup.exe') { gh release download draft-2 -p $f }
+gh release download draft-2 -p Root-Setup.exe; gh release download v0.5.0 -p Root-Setup.exe -O Root-0.5-Setup.exe
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch {}
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
@@ -39,16 +39,16 @@ function Try-Edges($title) {
 function Install($file) { $p = Start-Process "./$file" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait -PassThru; Write-Host "RESULT $file installed with code $($p.ExitCode)" }
 function Entry { Get-ChildItem 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Root*' } | ForEach-Object { Write-Host "RESULT listed as: $($_.DisplayName) by $($_.Publisher)" } }
 $exe = "$env:LOCALAPPDATA/Programs/Root/Root.exe"
-Install 'Root-0.8-Setup.exe'; Entry
+Install 'Root-0.5-Setup.exe'; Entry
 Settings '<VALUE name="window" val="100 60 1480 880"/><VALUE name="lastFolderTest" val="kept"/>'
 New-Item -ItemType Directory song | Out-Null; Copy-Item tests/check.root song/song.root
 Start-Process $exe -ArgumentList "`"$pwd/song/song.root`""; Start-Sleep 12
-$h = [U]::Find('Root', (Pids)); [U]::Drag(500, 88, 40, 30); Start-Sleep 2; Write-Host "RESULT 0.8 moved to $([U]::Where($h))"
-[U]::Post($h, 0x10, 0); Start-Sleep 4; Write-Host "RESULT 0.8 still running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
+$h = [U]::Find('Root', (Pids)); [U]::Drag(500, 70, 40, 30); Start-Sleep 2; Write-Host "RESULT 0.5 moved to $([U]::Where($h))"
+[U]::Post($h, 0x10, 0); Start-Sleep 4; Write-Host "RESULT 0.5 still running: $((Get-Process Root -ErrorAction SilentlyContinue | Measure-Object).Count)"
 Install 'Root-Setup.exe'; Entry
 Write-Host "RESULT settings kept: $((Get-Content "$env:APPDATA/Root/Root.settings" -Raw) -match 'lastFolderTest')"
 Start-Process $exe -ArgumentList "--program=kiln `"$pwd/song/song.root`""; Start-Sleep 14
-$h = [U]::Find('Root', (Pids)); Write-Host "RESULT new one opens where 0.8 was: $([U]::Where($h)), version $((Get-Item $exe).VersionInfo.FileVersion), company $((Get-Item $exe).VersionInfo.CompanyName)"
+$h = [U]::Find('Root', (Pids)); Write-Host "RESULT new one opens where 0.5 was: $([U]::Where($h)), version $((Get-Item $exe).VersionInfo.FileVersion), company $((Get-Item $exe).VersionInfo.CompanyName)"
 $r = [U]::Rect($h)
 [U]::Click($r.l + 335, $r.t + 138); [System.Windows.Forms.SendKeys]::SendWait('Root Bridge'); Start-Sleep 2
 [U]::Click($r.l + 320, $r.t + 215); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
