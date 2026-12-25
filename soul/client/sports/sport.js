@@ -14,7 +14,6 @@ export class Sport {
   constructor(app) {
     this.app = app; this.page = null; this.game = null; this.lobby = null; this.looking = null; this.over = null; this.workout = null; this.done = null; this.pick = null; this.form = { size: 1, court: 'half', target: 11, minutes: 5, ranked: false, bots: true, kind: 'match', word: 'HORSE' }; this.sent = { at: 0 }; this.feed = [];
     this.input = new Input({ saved: kept(), press: (...a) => this.press(...a), ready: () => this.active && !app.ui.sheet && app.ui.page === 'world' && !document.hidden });
-    this.input.onPad = id => { if (id && this.told !== id) { this.told = id; app.toast('Controller ready'); } app.change(); }; this.input.onMenu = b => this.menu(b);
     this.hud = document.createElement('div'); this.hud.className = 'hud'; this.hud.key = 'hud'; this.top = document.createElement('div'); this.canvas = document.createElement('canvas'); this.canvas.className = 'gauge'; this.hud.append(this.top, this.canvas);
     const { core } = app; core.on('game', m => this.heard(m)); core.on('gym', m => this.trained(m)); core.on('sports', m => this.news(m));
     core.on('entered', () => { this.end(); this.lobby = this.looking = this.over = this.pick = this.done = null; if (this.here) this.load(); });
@@ -99,13 +98,6 @@ export class Sport {
   get camera() { return this.input.map.camera === 'side' || (this.info?.court === 'full' && this.input.map.camera !== 'always behind') ? 'side' : 'behind'; }
   want() { const { x, y } = this.input.way(), { up, right } = this.game.ways(this.camera); return { x: up.x * y + right.x * x, z: up.z * y + right.z * x, sprint: this.input.on('sprint'), guard: this.input.on('guard') && !this.game.hasBall }; }
   pointer(e, down) { const g = this.game; let info = {}; if (down && g && !g.watching && this.app.world) { const p = this.app.world.floorAt(e), m = g.mine; if (p && m) info = { x: p.x - m[1], z: p.z - m[3] }; } this.input.mouse(e, down, info); }
-  /** Going through what's on offer with a controller. */
-  menu(b) {
-    if (!this.here || this.app.ui.playing || this.app.ui.page !== 'world') return;
-    const list = [...this.app.root.querySelectorAll('.board button:not(:disabled), .board select')], at = list.indexOf(document.activeElement);
-    if (!list.length) { if (b === 0 && this.app.ui.near) this.app.through(this.app.ui.near); return; }
-    if (b === 12 || b === 14) list[(at - 1 + list.length) % list.length].focus(); if (b === 13 || b === 15) list[(at + 1) % list.length].focus(); if (b === 0) { if (at < 0) list[0].focus(); else document.activeElement.click(); }
-  }
 
   // The room's own frame -----------------------------------------------------------------------------------------
   /** The part of the hall a game is on, for the plan: it fills the view. */

@@ -1,5 +1,6 @@
 // Keyboard, mouse and controllers, all turned into the same few actions. Every button can be changed.
 // One button may mean two things: with the ball it's the first, without it the second.
+import { padNow, rumble } from '../ui/pads.js';
 export const ACTIONS = {
   shoot: ['Shoot, hold and let go', 'ball'], pass: ['Pass', 'ball'], lob: ['Lob for an alley-oop', 'ball'], crossover: ['Crossover', 'ball'], behind: ['Behind the back', 'ball'], spin: ['Spin', 'ball'], stepback: ['Stepback', 'ball'], hesitation: ['Hesitation', 'ball'],
   steal: ['Steal', 'free'], jump: ['Jump, block, rebound', 'free'], guard: ['Guard, hold', 'free'], sprint: ['Sprint, hold', 'both'],
@@ -20,7 +21,7 @@ const LETTERS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRigh
 export class Input {
   /** press(action, down, info): called once for each press and once for each letting go. ready(): whether anything should listen. */
   constructor({ press, ready, saved = {} }) {
-    this.press = press; this.ready = ready; this.set(saved); this.held = new Map(); this.stick = { x: 0, y: 0 }; this.buttons = []; this.flicked = false; this.padId = null; this.catching = null; this.with = 'keys';
+    this.press = press; this.ready = ready; this.set(saved); this.held = new Map(); this.stick = { x: 0, y: 0 }; this.look = { x: 0, y: 0 }; this.buttons = []; this.flicked = false; this.padId = null; this.catching = null; this.with = 'keys';
     this.off = new AbortController(); const on = (name, run) => addEventListener(name, run, { signal: this.off.signal, capture: true });
     on('keydown', e => {
       if (this.catching?.kind === 'keys') { e.preventDefault(); e.stopPropagation(); const done = this.catching.done; this.catching = null; done(e.code === 'Escape' ? undefined : e.code); return; }
@@ -41,19 +42,19 @@ export class Input {
   way() { let x = (this.on('right') ? 1 : 0) - (this.on('left') ? 1 : 0), y = (this.on('up') ? 1 : 0) - (this.on('down') ? 1 : 0); if (!x && !y) ({ x, y } = this.stick); const l = Math.hypot(x, y); return l > 1 ? { x: x / l, y: y / l } : { x, y }; }
   /** Controllers don't say when something happens, so they're looked at every frame. */
   poll() {
-    const pad = [...navigator.getGamepads?.() ?? []].find(p => p?.connected && p.buttons.length >= 10); if (!pad) return null;
+    const pad = padNow(); if (!pad || pad.buttons.length < 10) { if (this.buttons.length) { this.buttons.forEach((on, i) => { if (on) this.onFree?.(i, false); }); this.buttons = []; this.stick = { x: 0, y: 0 }; this.look = { x: 0, y: 0 }; for (const [code, actions] of [...this.held]) if (`${code}`.startsWith('pad ')) this.change(code, actions, false); } return null; }
     if (pad.id !== this.padId) { this.padId = pad.id; this.onPad?.(pad.id); }
     const { dead } = this.map, curve = (a, b) => { const l = Math.hypot(a, b); if (l < dead) return { x: 0, y: 0 }; const k = Math.min(1, (l - dead) / (0.95 - dead)) / l; return { x: a * k, y: -b * k }; };
-    this.stick = curve(pad.axes[0] ?? 0, pad.axes[1] ?? 0); if (this.stick.x || this.stick.y) this.with = 'pad';
-    if (!this.stick.x && !this.stick.y) this.stick = { x: (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0), y: (pad.buttons[12]?.pressed ? 1 : 0) - (pad.buttons[13]?.pressed ? 1 : 0) };
+    this.stick = curve(pad.axes[0] ?? 0, pad.axes[1] ?? 0); this.look = curve(pad.axes[2] ?? 0, pad.axes[3] ?? 0); if (this.stick.x || this.stick.y) this.with = 'pad';
+    if (!this.stick.x && !this.stick.y && this.ready()) this.stick = { x: (pad.buttons[15]?.pressed ? 1 : 0) - (pad.buttons[14]?.pressed ? 1 : 0), y: (pad.buttons[12]?.pressed ? 1 : 0) - (pad.buttons[13]?.pressed ? 1 : 0) };
     pad.buttons.forEach((b, i) => {
       const down = b.pressed || b.value > 0.45, was = this.buttons[i];
       if (down === !!was) return;
       this.buttons[i] = down; this.with = 'pad';
       if (down && this.catching?.kind === 'pad') { const { done } = this.catching; this.catching = null; done(i); return; }
       const code = `pad ${i}`, actions = down ? this.find('pad', i) : this.held.get(code) ?? [];
-      if (down && !this.ready()) { this.onMenu?.(i); return; }
-      if (down) { this.onButton?.(i); this.change(code, actions, true); } else if (this.held.has(code)) this.change(code, actions, false);
+      if (down && !this.ready()) { this.onFree?.(i, true); return; }
+      if (down) this.change(code, actions, true); else if (this.held.has(code)) this.change(code, actions, false); else this.onFree?.(i, false);
     });
     // The right stick dribbles: sideways, back, or a touch forwards.
     const rx = pad.axes[2] ?? 0, ry = pad.axes[3] ?? 0, far = Math.hypot(rx, ry);
@@ -61,7 +62,7 @@ export class Input {
     if (far < 0.35) this.flicked = false;
     return pad;
   }
-  shake(strong, weak, ms) { if (!this.map.vibration || this.with !== 'pad') return; const pad = [...navigator.getGamepads?.() ?? []].find(p => p?.connected); try { pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch { /* not every controller can */ } }
+  shake(strong, weak, ms) { if (this.map.vibration && this.with === 'pad') rumble(strong, weak, ms); }
   /** Waits for the next button of one kind, for changing the controls. */
   next(kind) { return new Promise(done => { this.catching = { kind, done }; }); }
   close() { this.off.abort(); }

@@ -2,6 +2,7 @@
 import { h, icon } from './dom.js';
 import { clock } from './dom.js';
 import { SOUNDS, KIT, STRINGS, PEDAL, BEND, HUSH } from '../sound/instruments.js';
+import { padNow } from './pads.js';
 import { padName } from '../sports/input.js';
 
 const { min, max, round, floor } = Math, clamp = (v, a, b) => min(b, max(a, v)), KEPT = 'soul instruments';
@@ -138,7 +139,7 @@ export class Band {
   get buttons() { const f = family(this.kind); return { ...PADMAP[f], ...this.set.buttons[f] }; }
   poll() {
     if (!this.thing) { this.polling = null; return; } this.polling = requestAnimationFrame(this.poll);
-    const pad = [...navigator.getGamepads?.() ?? []].find(p => p?.connected && p.buttons.length >= 4), id = pad?.id ?? null; if (id !== this.padId) { this.padId = id; this.pads = []; this.app.change(); } if (!pad || this.app.ui.sheet || document.hidden) return;
+    const pad = padNow(), id = pad?.id ?? null; if (id !== this.padId) { this.padId = id; this.pads = []; this.app.change(); } if (!pad || this.app.ui.sheet || document.hidden) return;
     const map = this.buttons; pad.buttons.forEach((b, i) => {
       const on = b.pressed || b.value > 0.3; if (on === !!this.pads[i]) return; this.pads[i] = on; const vel = i === 6 || i === 7 ? clamp(round(70 + 57 * b.value), 70, 127) : 102;
       if (on && this.learning !== null) { const f = family(this.kind); this.set.buttons[f] = { ...this.set.buttons[f], [i]: this.learning }; this.learning = null; this.keep(); return; }

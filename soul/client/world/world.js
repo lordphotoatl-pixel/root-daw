@@ -258,9 +258,9 @@ export class World {
   stand() { if (this.seat) { this.seat = null; this.at.y = 0; this.pose = 0; this.free(this.at); } }
   sitDown(seat) { this.seat = seat; Object.assign(this.at, { x: seat.x, z: seat.z, a: seat.a, y: seat.y - 0.44 }); this.pose = seat.desk ? 5 : 2; this.report(true); }
   /** The nearest thing to do: go through a door, sit, or get up. */
-  use() {
+  use(seats = false) {
     if (this.performing) return this.calls.onDoor?.(null);
-    if (this.near) return this.calls.onDoor?.(this.near);
+    if (this.near && !seats) return this.calls.onDoor?.(this.near);
     if (this.seat) { this.stand(); return this.report(true); }
     const seat = this.room.seats.filter(s => !this.taken(s)).map(s => [Math.hypot(s.x - this.at.x, s.z - this.at.z), s]).sort((a, b) => a[0] - b[0])[0];
     if (seat && seat[0] < 1.3) this.sitDown(seat[1]);
@@ -281,6 +281,8 @@ export class World {
     let best = null, score = 0; for (const [other, q] of this.people) { if (other === id || q.zone !== p.zone) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 7) continue; const s = ((this.levels.get(other) ?? 0) > 0.03 ? 3 : 0) + (q.pose >= 3 && q.pose !== 5 ? 0.8 : 0) + Math.max(0, 1 - d / 3.2); if (s > score) { score = s; best = q; } }
     return score > 0.12 && best?.avatar.character ? best : null;
   }
+  /** Looks round, by so much. */
+  turnBy(yaw, pitch) { this.yaw -= yaw; this.pitch = Math.max(-0.5, Math.min(0.95, this.pitch - pitch)); }
   goTo(zone) { const z = this.room.zones.find(one => one.name === zone), to = z ? { x: (z.box[0] + z.box[2]) / 2, z: (z.box[1] + z.box[3]) / 2 + 0.55 } : this.room.spawn; this.stand(); this.path = { points: this.route(this.at, to) }; }
   report(now) {
     const t = performance.now(), key = [this.at.x, this.at.y, this.at.z, this.at.a, this.pose, this.zone].map(v => typeof v === 'number' ? v.toFixed(2) : v).join();
@@ -292,6 +294,7 @@ export class World {
     if (this.performing) return this.report();
     const k = this.keys, has = (...names) => names.some(n => k.has(n));
     let fx = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), fz = (has('KeyS', 'ArrowDown') ? 1 : 0) - (has('KeyW', 'ArrowUp') ? 1 : 0), vx = 0, vz = 0, speed = has('ShiftLeft', 'ShiftRight') ? 3.6 : 2.1;
+    const { stick } = this, tilt = !fx && !fz && stick ? Math.min(1, Math.hypot(stick.x, stick.y)) : 0; if (tilt) { fx = stick.x; fz = -stick.y; speed = stick.run ? 3.6 * Math.max(0.5, tilt) : 0.7 + 1.5 * tilt; }
     if (fx || fz) { this.stand(); const l = Math.hypot(fx, fz), c = Math.cos(this.yaw), s = Math.sin(this.yaw); fx /= l; fz /= l; vx = fx * c + fz * s; vz = -fx * s + fz * c; }
     else if (this.path) {
       const next = this.path.points[0];

@@ -13,6 +13,7 @@ import { welcome } from './welcome.js';
 import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 import { Programs } from './programs.js';
+import { Controller } from './controller.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
 const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', files: 'folder' };
@@ -31,7 +32,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this); this.band = new Band(this); this.programs = new Programs(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.programs = new Programs(this); this.pads = new Controller(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -195,6 +196,7 @@ export class App {
       h('button', { class: 'quiet', title: 'Sidebar', onClick: () => { ui.left = !ui.left; this.change(); } }, icon('side')), h('button', { class: 'quiet', title: 'Back', disabled: !ui.past.length, onClick: () => this.step(-1) }, icon('back')), h('button', { class: 'quiet', title: 'Forward', disabled: !ui.ahead.length, onClick: () => this.step(1) }, icon('next')),
       h('div', { class: 'search' }, icon('search', 16), h('input', { placeholder: 'Search studios, people and files, or paste an invite', value: ui.found, 'aria-label': 'Search', onInput: e => { ui.found = e.target.value; this.change(); }, onKeyDown: e => { if (e.key === 'Escape') { ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } if (e.key === 'Enter') { const f = this.finds()[0]; if (f) { f[2](); ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } } } }), ui.found && this.found()),
       this.room && h('button', { class: 'quiet', title: 'Details', onClick: () => { if (innerWidth <= 760) ui.panel = !ui.panel; else ui.right = !ui.right; this.change(); } }, icon('side')),
+      h('button', { class: `quiet padbutton ${this.pads.on ? 'on' : ''}`, title: this.pads.on ? 'Your controller' : 'Add a controller', 'aria-label': this.pads.on ? 'Your controller' : 'Add a controller', onClick: () => this.pads.open() }, icon('pad', 20)),
       h('button', { class: 'quiet', title: 'Your account', onClick: () => this.sheet('me') }, h('span', { class: 'face', style: `width:28px;height:28px;${faceStyle(this.state.me)}` }, this.state.me.name[0].toUpperCase())),
       this.kind === 'view' && h('button', { class: 'quiet', title: 'Open in the Soul window', onClick: () => this.core.bridge.say({ t: 'show' }) }, icon('out')));
   }

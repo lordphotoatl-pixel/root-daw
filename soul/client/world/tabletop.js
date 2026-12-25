@@ -233,6 +233,7 @@ export class Tabletop {
   pointAt(tap) { this.point(tap ? [...this.list.values()].find(o => o.tap === tap) ?? null : null); }
   key(e) { if (e.code === 'KeyC') { this.over = !this.over; this.eye = null; this.ui.changed(); } }
   nearer(way) { this.zoom = clamp(this.zoom * (1 + way * 0.08), 0.42, 1.25); }
+  turnBy(yaw, pitch) { this.yaw = clamp(this.yaw - yaw, -2.6, 2.6); this.pitch = clamp(this.pitch - pitch, -0.7, 1.25); }
   straight() { this.yaw = 0; this.pitch = 0.36; this.zoom = 1; }
   dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
 }

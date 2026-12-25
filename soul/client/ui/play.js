@@ -110,7 +110,7 @@ export class PitchView3D extends PitchView {
 }
 
 export class PongView extends LiveView {
-  steer() { let y = (this.has('KeyS', 'ArrowDown') ? 1 : 0) - (this.has('KeyW', 'ArrowUp') ? 1 : 0); if (!y && this.finger && this.bat !== undefined) { const d = this.finger[1] - this.bat; y = Math.abs(d) < 10 ? 0 : Math.sign(d); } this.go({ y }); }
+  steer() { let y = (this.has('KeyS', 'ArrowDown') ? 1 : 0) - (this.has('KeyW', 'ArrowUp') ? 1 : 0); if (!y && this.finger && this.bat !== undefined) { const d = this.finger[1] - this.bat; y = Math.abs(d) < 10 ? 0 : Math.sign(d); } if (!y && this.stick && Math.abs(this.stick.y) > 0.3) y = -Math.sign(this.stick.y); this.go({ y }); }
   paint(g, w, h, a, b, t, v) {
     const s = Math.min(w / 3.3, h / 2.05), X = x => w / 2 + x * s, Y = y => h / 2 + y * s;
     g.fillStyle = '#121a20'; g.fillRect(X(-1.6), Y(-1), 3.2 * s, 2 * s); g.fillStyle = 'rgba(214,228,240,.25)'; for (let y = -0.95; y < 1; y += 0.13) g.fillRect(X(0) - 1.5, Y(y), 3, 0.07 * s);
