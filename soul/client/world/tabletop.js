@@ -36,7 +36,7 @@ class Track {
 
 class Sitter {
   constructor(table, i, look, chair) {
-    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { smooth: true }); this.ways = w; this.look = JSON.stringify(look);
+    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { alive: false }); c.foot.visible = false; c.feel('focus'); this.ways = w; this.look = JSON.stringify(look);
     c.group.position.copy(origin).addScaledVector(w.out, ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change('at a table'); table.group.parent.add(c.group);
     this.now = {}; this.track = {}; for (const side of ['L', 'R']) { const r = this.rest(side); this.now[side] = { p: r.p.clone(), q: r.q.clone() }; c.reach(side, V()); } this.busy = 0; this.lean = 0;
   }

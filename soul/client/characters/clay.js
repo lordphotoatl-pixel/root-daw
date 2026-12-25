@@ -84,3 +84,10 @@ void work( vec3 stuff, vec3 r, inout vec3 c, inout float h ) {
 /** Pressed by hand: shallow dents, and the lines of a fingertip when seen close. Then all of it tilts the light. */
 export const PRESS = `vec3 e = vRest; float near = 1.0 - smoothstep( 0.0004, 0.0016, fwidth( e.x ) + fwidth( e.y ) ), h = high + ( lump( e * 48.0 ) * 0.0034 + lump( e * 130.0 ) * 0.0011 + near * sin( length( e - ( floor( e * 26.0 ) + 0.5 ) / 26.0 ) * 4200.0 ) * 0.00009 * smoothstep( 0.5, 0.7, lump( floor( e * 26.0 ) + 7.0 ) ) ) * dents;
 vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx ); float det = dot( sx, r1 ) * faceDirection; normal = normalize( abs( det ) * normal - sign( det ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 ) );`;
+
+/** How each stuff takes the light: oily foreheads and wet lips, nylon that shines, denim and fleece that don't, hair with a band of light round it. */
+export const FINISH = `{ int k = int( vStuff.x + 0.5 ); vec3 r = vRest;
+  if ( k == 1 && r.y > 1.45 ) { float X = abs( r.x ); vec2 lip = vec2( X / 0.034, ( r.y - 1.5295 ) / 0.0125 ); float wet = r.z > 0.07 ? 1.0 - smoothstep( 0.75, 1.05, length( lip ) ) : 0.0, oil = r.z > 0.03 ? exp( - pow( ( r.y - 1.668 ) / 0.03, 2.0 ) - pow( X / 0.05, 2.0 ) ) + exp( - pow( ( r.y - 1.57 ) / 0.016, 2.0 ) - pow( X / 0.017, 2.0 ) ) + 0.7 * exp( - pow( ( r.y - 1.588 ) / 0.018, 2.0 ) - pow( ( X - 0.062 ) / 0.022, 2.0 ) ) : 0.0; roughnessFactor = mix( roughnessFactor - 0.17 * min( 1.0, oil ), 0.26, wet ); }
+  else if ( k == 2 ) roughnessFactor = 0.9; else if ( k == 4 || k == 14 ) roughnessFactor = 0.95; else if ( k == 6 ) roughnessFactor = 0.4; else if ( k == 7 ) roughnessFactor = 0.5; else if ( k == 12 ) roughnessFactor = 0.6; else if ( k == 10 ) roughnessFactor = 0.62; else if ( k == 11 ) roughnessFactor = 0.46; else if ( k == 19 ) roughnessFactor = 0.4; else if ( k == 8 ) { metalnessFactor = 0.5; roughnessFactor = 0.35; }
+  else if ( k == 15 ) roughnessFactor = 0.42 + 0.3 * lump( r * vec3( 240.0, 30.0, 240.0 ) ); else if ( k == 16 ) roughnessFactor = 0.8;
+  else if ( k == 18 ) { metalnessFactor = 0.86; roughnessFactor = 0.24; } }`;

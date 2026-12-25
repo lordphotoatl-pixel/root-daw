@@ -21,7 +21,7 @@ export class Room {
     const l = new THREE.SpotLight(colour, power, 14, angle, 0.75, 1.7);
     l.position.set(x, y, z); l.target.position.set(tx, 0, tz);
     l.userData.wantsShadow = shadow;
-    if (shadow) { l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.025; l.shadow.radius = 5; l.shadow.camera.near = 0.3; }
+    if (shadow) { l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.025; l.shadow.radius = 1.4; l.shadow.camera.near = 0.3; }
     this.group.add(l, l.target); this.lights.push(l);
     return l;
   }

@@ -4,7 +4,7 @@ Everyone in Soul, in rooms and in games, is one of these. Sculpted by the script
 
 The one exception is `people.js`, which can show ready-made models. The list of them in `look.js` is empty, so everyone is made here and the creator has no People page. Add only models that may be given away under AGPLv3.
 
-Everyone is clay (`ARTS.clay` in `rig.js`): big heads, short legs, moved twelve times a second. Stitches, ribs, zip teeth, strands and finger marks are drawn by `clay.js` on the graphics card and cost no triangles. They're left out far away and at low quality.
+Everyone is clay (`ARTS.clay` in `rig.js`): big heads, short legs, smooth movement. Stitches, ribs, zip teeth, strands and finger marks are drawn by `clay.js` on the graphics card and cost no triangles. They're left out far away and at low quality.
 
 Games rely on these names, so keep them: `levels`, `level(1).geometry` with material group 1 as cloth, `joints`, `bones`, `scale`, `body`, `skeleton`, `state`, `reach`, `palm`, `bone`, `addMove`, `lookFor`, `load`.
 
@@ -25,7 +25,7 @@ c.dispose();
 
 Moves are written for ordinary proportions. On a clay body, arms grow by up to about a third as they rise past the big head, so a ball held up high still clears it. A hand led by `reach` keeps its ordinary length.
 
-Clay people move twelve times a second. In a game, where a hand has to stay with a ball, make them with `new Character(look, { smooth: true })`, or set `c.smooth = true` at any time. They still look like clay, and nothing about it is saved in their look.
+People move on every frame. `new Character(look, { smooth: false })` gives the older stop-motion look, twelve times a second. People also breathe, blink, look about and fidget by themselves; a game that drives the whole body makes them with `{ alive: false }`.
 
 `c.height` is how tall they are in metres, hair and shoes included. `c.dress(look)` changes them. `c.target` is a plain cylinder to aim a Raycaster at; the body itself doesn't answer rays.
 
@@ -37,12 +37,17 @@ c.state.phase += dt * 9.2;              // walk and run take their stride from t
 c.play('wave', { only: 'upper', once: 2.5 });   // on top of it: upper, legs, head, armL or armR
 c.stop('wave');
 c.expression.talk = 0.6; c.expression.smile = 1;   // 0 to 1; blinking happens by itself
+c.feel('hyped', 4);                     // a face for so many seconds; the names are in feelings.js
+c.lookAt(point);                        // eyes and head follow a Vector3 in the world; null lets go
+c.beat = beats;                         // beats counted since some moment, so dances land on them
 c.reach('R', point, 1);                 // brings a hand to a Vector3 in the world, whatever is playing; much 0 lets go
 c.hold('R', ball);                      // hangs an object in the palm; c.palm('R') is the place itself
 c.bone('head')                          // any bone, a THREE.Bone
 ```
 
-Moves so far: idle, walk, run, sit, desk, wave, dance, crossed, hips, cheer, ready (knees bent, hands up: a start for sports).
+Moves so far: idle, walk, run, sit, desk, wave, dance, crossed, hips, cheer, ready (knees bent, hands up: a start for sports), and the emotes in `emotes.js`. The list `EMOTES` is what people send each other by number, so add new ones at its end only.
+
+`light.js` holds the lamps, the soft shadows and the dark spot under feet; a room calls `lightPeople()` once.
 
 A new move is a function that says how far each joint turns, `t` seconds after it began. Keep yours in your own files:
 

@@ -13,6 +13,10 @@ import { Character, DETAIL } from '../characters/character.js';
 import { idleScreen } from './models.js';
 
 import { skipPictures } from './textures.js';
+import { Beat } from './beat.js';
+import { emoteOf } from '../characters/emotes.js';
+import { feelingOf } from '../characters/feelings.js';
+import { lightPeople } from '../characters/light.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 
 export const QUALITY = {
@@ -24,7 +28,7 @@ export class World {
   constructor(canvas, calls, { flat = false } = {}) {
     this.flat = flat;
     skipPictures(flat);
-    this.canvas = canvas; this.calls = calls; this.people = new Map(); this.keys = new Set(); this.levels = new Map(); this.at = { x: 0, y: 0, z: 0, a: Math.PI }; this.pose = 0; this.zone = 'main'; this.path = null; this.seat = null; this.paused = false; this.sent = 0; this.music = 0;
+    this.canvas = canvas; this.calls = calls; this.people = new Map(); this.keys = new Set(); this.levels = new Map(); this.at = { x: 0, y: 0, z: 0, a: Math.PI }; this.pose = 0; this.zone = 'main'; this.path = null; this.seat = null; this.paused = false; this.sent = 0; this.music = 0; this.pulse = new Beat();
     this.yaw = 0; this.pitch = 0.16; this.zoom = 2.6; this.first = false;
     if (flat) { this.scene = new THREE.Scene(); this.mark = { position: new THREE.Vector3(), material: { opacity: 0 } }; this.listen(); this.quality = { rate: 20 }; this.frame = this.frame.bind(this); this.running = requestAnimationFrame(this.frame); return; }
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -89,7 +93,7 @@ export class World {
     if (this.flat) return;
     const { room, quality } = this, { mood } = room;
     this.fill.color.set(mood.sky); this.fill.intensity = mood.ambient * 3.2;
-    this.renderer.toneMappingExposure = mood.exposure;
+    this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
     // The strongest lights stay on; a weak computer gets fewer of them.
     const strongest = [...room.lights].sort((a, b) => (b.userData.wantsShadow ? 1000 : 0) + b.intensity * (b.distance || 10) - (a.userData.wantsShadow ? 1000 : 0) - a.intensity * (a.distance || 10));
     strongest.forEach((l, i) => { l.visible = i < quality.lights; if (l.isSpotLight) l.castShadow = quality.shadows && l.userData.wantsShadow; });
@@ -132,7 +136,7 @@ export class World {
     let one = this.people.get(p.id);
     const look = lookFor(p.avatar, p.id), dressed = JSON.stringify(look), badge = `${p.name}|${p.media?.mic}|${p.media?.daw}`;
     if (!one) {
-      one = { avatar: this.flat ? nobody() : new Avatar(look, p.name), x: p.x, y: p.y, z: p.z, a: p.a, tx: p.x, ty: p.y, tz: p.z, ta: p.a, pose: p.pose, dressed, name: p.name };
+      one = { id: p.id, avatar: this.flat ? nobody() : new Avatar(look, p.name), x: p.x, y: p.y, z: p.z, a: p.a, tx: p.x, ty: p.y, tz: p.z, ta: p.a, pose: p.pose, dressed, name: p.name };
       one.avatar.group.userData.person = p.id;
       this.people.set(p.id, one);
       if (!this.flat) this.scene.add(one.avatar.group);
@@ -244,7 +248,21 @@ export class World {
     if (seat && seat[0] < 1.3) this.sitDown(seat[1]);
     return undefined;
   }
-  emote(pose) { if (!this.seat) { this.pose = this.pose === pose ? 0 : pose; this.report(true); if (pose === 3) setTimeout(() => { if (this.pose === 3) { this.pose = 0; this.report(true); } }, 2500); } }
+  /** Something done on purpose: a wave, a dance, or anything from the emote wheel. The same one again stops it. */
+  emote(pose) {
+    if (this.editing || this.sport?.busy || this.table) return; if (this.seat) this.stand(); this.path = null; clearTimeout(this.emoting);
+    this.pose = this.pose === pose ? 0 : pose; this.report(true); const secs = pose === 3 ? 2.5 : emoteOf(pose)?.secs; if (secs && this.pose) this.emoting = setTimeout(() => { if (this.pose === pose) { this.pose = 0; this.report(true); } }, secs * 1000);
+  }
+  /** Somebody said this in the chat, and it shows on their face and on the faces near them. */
+  felt(id, text) {
+    const feeling = feelingOf(text), one = this.people.get(id); if (!one?.avatar.character) return; if (feeling) one.avatar.show(feeling, 3.4);
+    if (['laugh', 'hyped', 'love', 'wow', 'sad'].includes(feeling)) for (const [other, p] of this.people) if (other !== id && Math.hypot(p.x - one.x, p.z - one.z) < 4.5) setTimeout(() => { if (this.people.get(other) === p) p.avatar.show({ hyped: 'happy', love: 'happy' }[feeling] ?? feeling, 2.2); }, 350 + Math.random() * 700);
+  }
+  /** Who somebody is looking at: whoever is talking nearby, or else whoever stands closest. */
+  watch(id, p) {
+    let best = null, score = 0; for (const [other, q] of this.people) { if (other === id || q.zone !== p.zone) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 7) continue; const s = ((this.levels.get(other) ?? 0) > 0.03 ? 3 : 0) + (q.pose >= 3 && q.pose !== 5 ? 0.8 : 0) + Math.max(0, 1 - d / 3.2); if (s > score) { score = s; best = q; } }
+    return score > 0.12 && best?.avatar.character ? best : null;
+  }
   goTo(zone) { const z = this.room.zones.find(one => one.name === zone), to = z ? { x: (z.box[0] + z.box[2]) / 2, z: (z.box[1] + z.box[3]) / 2 + 0.55 } : this.room.spawn; this.stand(); this.path = { points: this.route(this.at, to) }; }
   report(now) {
     const t = performance.now(), key = [this.at.x, this.at.y, this.at.z, this.at.a, this.pose, this.zone].map(v => typeof v === 'number' ? v.toFixed(2) : v).join();
@@ -336,7 +354,7 @@ export class World {
     else if (this.table) this.table.step(dt);
     else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); if (!this.flat) this.look(dt); }
     this.mark.material.opacity *= 0.94;
-    const t = now / 1000;
+    const t = now / 1000; this.pulse.hear(this.music, t); const beat = this.calls.beat?.() ?? (this.music > 0.004 ? this.pulse.now(t) : undefined);
     for (const [id, p] of this.people) {
       const self = id === this.me, g = p.avatar.group;
       if (self) Object.assign(p, this.at, { pose: this.pose });
@@ -344,7 +362,8 @@ export class World {
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
       g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy) || this.far < 0.55))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
-      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0;
+      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.music = this.music; p.avatar.beat = beat;
+      if (p.avatar.character && (p.looked ?? 0) < t) { p.looked = t + 0.4 + Math.random() * 0.5; p.watching = this.watch(id, p); } if (p.avatar.character) p.avatar.lookAt(p.watching && this.people.has(p.watching.id) ? p.watching : null);
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.update(dt, distance);
       p.avatar.tag.material.opacity = Math.max(0, Math.min(1, (18 - distance) / 6));

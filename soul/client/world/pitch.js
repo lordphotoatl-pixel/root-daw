@@ -82,7 +82,7 @@ export class Pitch {
   drop(s) { if (!s) return; s.removeFromParent(); s.material.map.dispose(); s.material.dispose(); }
   make(now) {
     if (!this.loaded || now - (this.made ?? 0) < 120) return; const man = this.men.find(m => m.due); if (!man) { this.ready = this.men.length > 0; return; }
-    const t = performance.now(); man.due = false; if (man.c) man.c.dress(man.look); else { man.c = new Character(man.look, { smooth: true }); man.c.update(0, 100); this.scene.add(man.c.group); man.c.group.position.set(man.x, 0, man.z); } this.made = performance.now(); this.longest = max(this.longest ?? 0, this.made - t);
+    const t = performance.now(); man.due = false; if (man.c) man.c.dress(man.look); else { man.c = new Character(man.look, { alive: false }); man.c.update(0, 100); this.scene.add(man.c.group); man.c.group.position.set(man.x, 0, man.z); } this.made = performance.now(); this.longest = max(this.longest ?? 0, this.made - t);
   }
   sharp(ratio) { return ratio * (this.quality === 'low' ? 0.75 : 1); }
   fit(w, h, ratio) { const s = this.sharp(ratio), key = `${w} ${h} ${s}`; if (key === this.fitted) return; this.fitted = key; const W = Math.round(w * s), H = Math.round(h * s), c = this.renderer.domElement; if (c.width !== W || c.height !== H) this.renderer.setDrawingBufferSize(W, H, 1); this.camera.aspect = w / h; this.camera.fov = min(52, 34 * max(1, 1.5 / this.camera.aspect)); this.camera.updateProjectionMatrix(); }
@@ -100,7 +100,7 @@ export class Pitch {
       if (won) c.change(won.team === man.team ? 'cheer' : 'beaten');
       // A kick or a tackle has the whole body for its moment. Running on top would hide it.
       else if (now < man.acting) c.state.phase += dt * 6; else if (man.v > 3.4) { c.change('run'); c.state.phase += dt * (6 + man.v * 1.25); } else if (man.v > 0.5) { c.change('walk'); c.state.phase += dt * (3 + man.v * 3); } else c.change(man.keeper || on ? 'ready' : 'idle');
-      c.expression.smile = won ? won.team === man.team ? 1 : 0 : 0.35;
+      c.feel(won ? won.team === man.team ? 'hyped' : 'sad' : 'focus');
       // The lens is long, so people look nearer than they are.
       c.update(dt, this.camera.position.distanceTo(c.group.position) * 0.55);
     });

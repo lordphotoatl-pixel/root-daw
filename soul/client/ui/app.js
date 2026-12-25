@@ -1,4 +1,5 @@
 // The window: title bar, sidebar, workspace and inspector. It shows the core's state and asks the core to change it.
+import { emoteKey } from './emotes.js';
 import { h, draw, icon } from './dom.js';
 import { Api } from '../api.js';
 import { World } from '../world/world.js';
@@ -42,7 +43,8 @@ export class App {
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('toast', m => this.toast(m.text, m.kind));
-    core.on('said', m => { this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
+    core.on('spoke', m => this.world?.felt(m.from, m.text));
+    core.on('said', m => { this.world?.felt(m.from, m.text); this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
     core.on('knock', m => this.toast(`${m.name} is at the door`, 'note', [['Let in', () => this.run('answer', { id: m.id, open: true })], ['Not now', () => this.run('answer', { id: m.id, open: false })]]));
     core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`));
     core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
@@ -95,8 +97,9 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
+    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
+    if (down && !typing && !e.target.isContentEditable && this.room && emoteKey(this, e)) return;
     if (e.code !== (this.state?.settings.talkKey ?? 'Space') || !this.room || (typing && down) || this.ui.sheet) return;
     if (!typing) e.preventDefault();
     if (!e.repeat) this.hold(down);
@@ -112,7 +115,7 @@ export class App {
       this.world = new World(canvas, {
         onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
-        sounding: () => this.sounding, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
+        sounding: () => this.sounding, beat: () => this.beatNow(), onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
       this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
@@ -155,6 +158,8 @@ export class App {
     for (const el of this.root.querySelectorAll('[data-voice]')) el.style.boxShadow = (levels[el.dataset.voice]?.voice ?? 0) > 0.012 ? '0 0 0 2.5px var(--good)' : '';
     const at = this.root.querySelector('[data-song]'); if (at) at.textContent = this.songText();
   }
+  /** Where the beat is, when something here knows: a jam, or a DAW that's playing. Otherwise the world listens for it. */
+  beatNow() { const s = this.songNow(); return s?.playing && s.bpm > 30 ? s.beats : undefined; }
   songNow() { const t = this.room?.transport; if (!t) return null; const s = t.seconds + (t.playing ? Math.max(0, (Date.now() + (this.core.offset ?? 0) - t.at) / 1000) : 0); return { ...t, seconds: s, beats: t.beats + (s - t.seconds) * t.bpm / 60 }; }
   songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
 

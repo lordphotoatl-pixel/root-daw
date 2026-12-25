@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
 import { clean as cleanAvatar } from '../client/characters/look.js';
+import { FIRST as FIRST_EMOTE, LAST as LAST_EMOTE } from '../client/characters/emotes.js';
 import { createGames, GAMES_SPACES } from './games/index.mjs';
 import { createSports, SPORTS_SPACES } from './sports/index.mjs';
 
@@ -195,7 +196,7 @@ export async function createSoul(options = {}) {
     leave(c) { leave(c); },
     move(c, m, p) {
       p.x = number(m.x, -40, 40); p.y = number(m.y, 0, 6); p.z = number(m.z, -40, 40); p.a = number(m.a, -7, 7);
-      p.pose = number(m.pose, 0, 10); p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+      p.pose = Math.round(number(m.pose, 0, LAST_EMOTE)); if (p.pose > 10 && p.pose < FIRST_EMOTE) p.pose = 0; p.zone = text(m.zone, 16) || 'main'; p.moved = true;
     },
     status(c, m, p) { p.status = STATUSES.includes(m.status) ? m.status : STATUSES[0]; tellRoom(c.room, { t: 'person', person: presence(p) }); tellFriends(c.user.id); },
     chat(c, m, p) {

@@ -15,7 +15,7 @@ addMove('ballAndGym', (p, t, s) => {
     p.turn(`index${g}`, 0, 0, f * 1.35); p.turn(`indexTip${g}`, 0, 0, f * 1.2); p.turn(`grip${g}`, 0, 0, f * 1.45); p.turn(`gripTip${g}`, 0, 0, f * 1.25); p.turn(`thumb${g}`, -0.25 * n.grip, 0, f * 0.6); } });
 
 /** Somebody to play with. Their body is theirs; how well they play has nothing to do with it. */
-export function player(look, name = '') { const c = new Character(look, { smooth: true }); c.change('ballAndGym', { fade: 0.01 }); if (name) { c.tag = nameTag(name); c.group.add(c.tag); } return c; }
+export function player(look, name = '') { const c = new Character(look, { alive: false }); c.change('ballAndGym', { fade: 0.01 }); if (name) { c.tag = nameTag(name); c.group.add(c.tag); } return c; }
 /** How high somebody's hips are when they stand, in metres. */
 export const hipsOf = c => (c.joints?.[0]?.[1] ?? 0.9) * (c.scale ?? 1);
 export const handAt = (c, which, out = new THREE.Vector3()) => c.palm(which ? 'L' : 'R').getWorldPosition(out);

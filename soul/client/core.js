@@ -108,7 +108,7 @@ export class Core {
       this.linesChanged();
     },
     moves(m) { for (const [id, x, y, z, a, pose, zone] of m.moves) { const p = this.person(id); if (p) Object.assign(p, { x, y, z, a, pose, zone }); this.mixer.place(id, x, z, zone); } this.emit('moves', m.moves); },
-    chat(m) { this.set({ chat: [...this.state.chat.slice(-199), m] }); if (m.from !== this.state.me.id) this.emit('said', m); },
+    chat(m) { this.set({ chat: [...this.state.chat.slice(-199), m] }); if (m.from !== this.state.me.id) this.emit('said', m); else this.emit('spoke', m); },
     signal(m) { if (this.person(m.from)) this.mesh.hear(m.from, this.state.me.id, m.data); },
     transport(m) { if (this.state.room) this.set({ room: { ...this.state.room, transport: m.transport, leader: m.leader === undefined ? this.state.room.leader : m.leader } }); },
     ask(m) {
@@ -468,6 +468,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }
