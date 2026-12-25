@@ -197,6 +197,7 @@ bool Companion::start()
     doors[2] = link->askLeave;
     for (auto& slot : link->slots)
         slot.sending = 0;
+    programs.start();
     return startThread (juce::Thread::Priority::high);
 }
 
@@ -448,6 +449,13 @@ void Companion::heard (Line from, const juce::String& text)
         link->recording = m["record"] ? 1 : 0;
         link->music = m["music"] ? 1 : 0;
     }
+    else if (what == "programs")
+    {
+        programs.want (m["on"]);
+        programs.again();
+    }
+    else if (what == "program")
+        programs.send (m);
     else if (what == "key" && shell.talkKey)
         shell.talkKey (m["key"].toString());
     else if (what == "window" && shell.window)
@@ -486,6 +494,7 @@ void Companion::left (Line line)
             v->send (write (object ({ { "t", "main" }, { "here", false } })));
     }
     pageHere = false;
+    programs.want (false);
     if (link)
     {
         link->online = link->signedIn = link->people = link->mic = link->talking = link->recording = link->music = 0;

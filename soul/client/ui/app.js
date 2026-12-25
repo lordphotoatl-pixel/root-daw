@@ -11,6 +11,7 @@ import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
 import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
+import { Programs } from './programs.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
 const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', files: 'folder' };
@@ -29,7 +30,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this);
+    this.sport = new Sport(this); this.programs = new Programs(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -42,6 +43,7 @@ export class App {
     core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
+    core.on('programs', m => this.programs.heard(m));
     core.on('toast', m => this.toast(m.text, m.kind));
     core.on('spoke', m => this.world?.felt(m.from, m.text));
     core.on('said', m => { this.world?.felt(m.from, m.text); this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
@@ -113,7 +115,7 @@ export class App {
     if (flat && !hasGraphics() && !this.ui.insists) { this.ui.insists = true; this.toast('No graphics card here, so this is the plan view. You can still pick 3D.'); }
     try {
       this.world = new World(canvas, {
-        onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
+        onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
         sounding: () => this.sounding, beat: () => this.beatNow(), onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }

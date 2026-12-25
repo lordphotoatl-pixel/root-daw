@@ -1,6 +1,7 @@
 #pragma once
 // Everything the Soul app does apart from its window: the line between the DAW's plugins and the page, settings, Root projects, and a server on this computer.
 #include "LocalServer.h"
+#include "Programs.h"
 #include "Shared.h"
 #include <map>
 
@@ -83,6 +84,7 @@ private:
     juce::ThreadPool jobs { 2 };
     juce::CriticalSection hosting, savingLock;
     bool isStarted = false;
+    Programs programs { [this] (const juce::var& m) { say (m); } };      // Root and what's open in it
     LocalServer server;                    // last, so that it's the first to go: its threads use everything above
 };
 

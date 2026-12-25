@@ -1,7 +1,7 @@
 // Characters: what a look may hold, that old looks still work, and that every body and garment can be built.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PEOPLE, clean, lookFor, anyone, STARTS, CHOICES, COLOURS } from '../client/characters/look.js';
+import { SETS, PEOPLE, clean, lookFor, anyone, STARTS, CHOICES, COLOURS } from '../client/characters/look.js';
 import { load, build } from '../client/characters/build.js';
 import { BONES } from '../client/characters/rig.js';
 
@@ -24,6 +24,7 @@ const check = (look, level) => {
 test('every choice can be built, on both bodies, near and far', async () => {
   await load();
   for (const start of Object.values(STARTS)) for (const kind of Object.keys(CHOICES)) for (let i = 0; i < CHOICES[kind].length; ++i) check({ ...lookFor({}, 'x'), ...start, [kind]: i }, 1 + (i % 2));
+  const everything = { ...lookFor({}, 'x'), style: 24, wear: 0, over: 6, bottom: 13, shoe: 9, hat: 6, beard: 4, cans: 1, glasses: 2 }; for (const k in SETS) everything[k] = 2 ** SETS[k].length - 1; for (const level of [0, 1, 2]) check(everything, level);
   let n = 9; const random = () => (n = n * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 12; ++i) check(anyone(random), i % 3);
 });
 test('the ends of every slider can be built', async () => { await load(); for (const v of [0, 100]) check(Object.fromEntries(Object.entries(lookFor({}, 'x')).map(([k, now]) => [k, k in CHOICES || k in COLOURS ? now : v])), 1); });
@@ -47,9 +48,9 @@ test('clay moves on every frame, or twelve times a second when asked, without to
   assert.equal(JSON.stringify(look), before); assert.ok(!('smooth' in clean({ ...look, smooth: true }))); slow.dispose(); quick.dispose();
 });
 
-test('raised arms go past a big head smoothly, and are their own length again afterwards', async () => {
+test('raised arms go past the head smoothly, and stay their own length', async () => {
   await load(); const { Character, addMove } = await import('../client/characters/character.js'), THREE = await import('three'); let angle = 0; addMove('testRaise', p => { p.both('arm', -angle); p.both('forearm', -1.2); });
   const c = new Character(lookFor({ head: 50 }, 'ana'), { smooth: true }), at = () => { c.group.updateMatrixWorld(true); return c.palm('R').getWorldPosition(new THREE.Vector3()); }; c.change('testRaise', { fade: 0.001 }); for (let i = 0; i < 30; ++i) c.update(1 / 60, 1);
   let was = at(), most = 0; for (; angle < 3; angle += 0.02) { c.update(1 / 60, 1); const now = at(); most = Math.max(most, now.distanceTo(was)); was = now; } assert.ok(most < 0.05, `${most} m in one step`);
-  const head = c.bone('head').getWorldPosition(new THREE.Vector3()); assert.ok(was.y > head.y + 0.2); assert.ok(c.bone('armR').scale.x > 1.1); angle = 0; c.update(1 / 60, 1); assert.equal(c.bone('armR').scale.x, 1); assert.equal(c.bone('handR').scale.x, 1); c.dispose();
+  const head = c.bone('head').getWorldPosition(new THREE.Vector3()); assert.ok(was.y > head.y + 0.2); assert.equal(c.bone('armR').scale.x, 1); angle = 0; c.update(1 / 60, 1); assert.equal(c.bone('armR').scale.x, 1); assert.equal(c.bone('handR').scale.x, 1); c.dispose();
 });

@@ -4,6 +4,7 @@ import { h, icon, size, ago, clock } from './dom.js';
 import { newest, face, RANK } from './app.js';
 import { onMac } from '../bridge.js';
 import { gamesPanel } from './games.js';
+import { programPanels } from './programs.js';
 import { sportsPage } from '../sports/pages.js';
 
 const tile = (app, s) => h('button', { class: 'tile', key: s.id, style: `background-image:url(${s.kind === 'studio' ? `studio-${s.light ?? 'overcast'}` : s.kind}.jpg)`, onClick: () => s.role || s.privacy === 'public' ? app.enter(s.id) : app.run('knock', { studio: s.id }) }, s.here > 0 && h('i', null, h('u', { class: 'dot on' }), `${s.here} here`), h('span', null, h('b', { class: 'cut' }, s.name), h('small', null, s.kind === 'studio' ? s.role === 'owner' ? { private: 'Only people you invite', unlisted: 'People can knock', public: 'Open to everyone' }[s.privacy] : s.role === 'visitor' ? `Hosted by ${s.owner}` : `You’re ${s.role} here` : { club: 'Meet people, hear their music', beats: 'Play beats to whoever’s around', lounge: 'Sit down and listen together', arcade: 'Cards, football and small games', gym: 'Work out, get stronger, free for all', court: 'Basketball, from HORSE to 5 on 5' }[s.kind])));
@@ -37,6 +38,7 @@ export function worldPage(app) {
     app.said.length > 0 && h('div', { class: 'over said', key: 'said' }, app.said.map(m => h('p', { key: m.at + m.from }, h('b', null, m.name, m.to ? ' (to you): ' : ': '), m.text))),
     ui.near && !ui.editing && !ui.games && !app.sport.busy && h('button', { class: 'over near', key: 'near', onClick: () => app.through(ui.near) }, ui.near.game ? `Play ${ui.near.words}` : ui.near.station ? ui.near.words : ui.near.to ? `Go to ${ui.near.words}` : 'Leave the studio', '  (E)'),
     ui.emoting && !ui.editing && !ui.games && !app.sport.busy && !app.tabletop && emotesPanel(app),
+    programPanels(app),
     !ui.editing && !ui.games && h('div', { class: 'over dock', key: 'dock' },
       h('button', { class: mic.on ? 'ready' : '', 'aria-pressed': mic.on ? 'true' : 'false', onClick: () => app.run('mic', { on: !mic.on }) }, icon(mic.on ? 'mic' : 'micoff'), mic.on ? 'Mic is on' : 'Mic is off'),
       open ? h('button', { key: 'open', class: mic.talking ? 'on' : '', disabled: !mic.on, onClick: () => app.run('talk', { on: !mic.talking }) }, icon('wave'), mic.talking ? 'Live' : 'Muted') : h('button', { key: 'hold', class: mic.talking ? 'on' : '', disabled: !mic.on, ...hold }, icon('wave'), mic.talking ? 'Talking' : 'Hold to talk'),

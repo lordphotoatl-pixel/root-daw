@@ -3,29 +3,29 @@
 import { join, cut, meet, ball, egg, rod, box, ring, step, noise, clamp } from './sdf.mjs';
 import { form, torso, leg, foot } from './body.mjs';
 import { armAt } from '../../client/characters/rig.js';
-const TOP = [-0.6, 0.6, -0.2, 0.6, 1.5, 0.2], ARMY = [-0.56, 0.86, -0.17, 0.56, 1.5, 0.2], TRUNK = [-0.24, 0.8, -0.19, 0.24, 1.5, 0.2], LEGS = [-0.25, -0.03, -0.18, 0.25, 1.04, 0.2], NECK = [-0.16, 1.24, -0.19, 0.16, 1.52, 0.16];
-const LONG = 0.485;     // shoulder to wrist
+export const TOP = [-0.6, 0.6, -0.2, 0.6, 1.5, 0.2], ARMY = [-0.56, 0.86, -0.17, 0.56, 1.5, 0.2], TRUNK = [-0.24, 0.8, -0.19, 0.24, 1.5, 0.2], LEGS = [-0.25, -0.03, -0.18, 0.25, 1.04, 0.2], NECK = [-0.16, 1.24, -0.19, 0.16, 1.52, 0.16];
+export const LONG = 0.485;     // shoulder to wrist
 /** Above the neckline: lower in front, higher behind. */
-const neckline = (low = 0, open = 0) => (x, y, z) => -meet(Math.hypot(x, z + 0.02) - 0.069 - open - Math.max(0, z) * 0.35, 1.419 - low * (0.35 + 0.65 * step(-0.04, 0.04, z)) - (z + 0.06) * (0.36 + low) - y, 0.03);
-const sleeve = long => (x, y) => { const [a, o] = armAt(x, y); return a > 0.03 && o > -0.105 ? a - long : -1; };
-const armhole = (wide = 0) => (x, y) => { const X = Math.abs(x); return X - 0.135 + wide - Math.max(0, 1.3 - y) * 0.75 - Math.max(0, y - 1.4) * 0.2; };
-const most = (...list) => (x, y, z) => { let m = -1; for (const f of list) m = Math.max(m, f(x, y, z)); return m; };
-const hem = at => (x, y) => at - y;
-const folds = (x, y, z, much) => much * (noise(x * 9 + 3, y * 22, z * 9) * 0.6 + noise(x * 21, y * 38 + x * 14, z * 17) * 0.4);
+export const neckline = (low = 0, open = 0) => (x, y, z) => -meet(Math.hypot(x, z + 0.02) - 0.069 - open - Math.max(0, z) * 0.35, 1.419 - low * (0.35 + 0.65 * step(-0.04, 0.04, z)) - (z + 0.06) * (0.36 + low) - y, 0.03);
+export const sleeve = long => (x, y) => { const [a, o] = armAt(x, y); return a > 0.03 && o > -0.105 ? a - long : -1; };
+export const armhole = (wide = 0) => (x, y) => { const X = Math.abs(x); return X - 0.135 + wide - Math.max(0, 1.3 - y) * 0.75 - Math.max(0, y - 1.4) * 0.2; };
+export const most = (...list) => (x, y, z) => { let m = -1; for (const f of list) m = Math.max(m, f(x, y, z)); return m; };
+export const hem = at => (x, y) => at - y;
+export const folds = (x, y, z, much) => much * (noise(x * 9 + 3, y * 22, z * 9) * 0.6 + noise(x * 21, y * 38 + x * 14, z * 17) * 0.4);
 /** A cloth over f, `out` away from it, cut off where `clip` passes 0. */
-const cloth = (f, out, clip) => ({ f: (x, y, z) => f(x, y, z) - out(x, y, z), clip });
+export const cloth = (f, out, clip) => ({ f: (x, y, z) => f(x, y, z) - out(x, y, z), clip });
 /** A ribbed or plain edge that follows a clip line. */
-const band = (f, out, clip, wide, thick = 0.0035, off = 0) => (x, y, z) => { const a = Math.abs(f(x, y, z) - out(x, y, z) - 0.0005) - thick; if (a > 0.03) return a; const c = clip(x, y, z), e = 1e-3, g = Math.hypot(clip(x + e, y, z) - c, clip(x, y + e, z) - c, clip(x, y, z + e) - c) / e, b = Math.abs(c / Math.max(0.6, g) + wide / 2 + off) - wide / 2; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.0012; };
+export const band = (f, out, clip, wide, thick = 0.0035, off = 0) => (x, y, z) => { const a = Math.abs(f(x, y, z) - out(x, y, z) - 0.0005) - thick; if (a > 0.03) return a; const c = clip(x, y, z), e = 1e-3, g = Math.hypot(clip(x + e, y, z) - c, clip(x, y + e, z) - c, clip(x, y, z + e) - c) / e, b = Math.abs(c / Math.max(0.6, g) + wide / 2 + off) - wide / 2; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.0012; };
 /** The trunk without the hollows of a waist: how loose cloth hangs. */
-const hang = (loose, low = 0.93) => (x, y, z) => { const t = clamp((1.27 - y) / 0.4), rx = 0.128 + loose * t, rz = 0.088 + loose * t, k = Math.hypot(x / rx, (z + 0.004) / rz), tube = Math.max((k - 1) * rz, y - 1.27, low - 0.06 - y); return join(form(x, y, z), tube, 0.05); };
+export const hang = (loose, low = 0.93) => (x, y, z) => { const t = clamp((1.27 - y) / 0.4), rx = 0.128 + loose * t, rz = 0.088 + loose * t, k = Math.hypot(x / rx, (z + 0.004) / rz), tube = Math.max((k - 1) * rz, y - 1.27, low - 0.06 - y); return join(form(x, y, z), tube, 0.05); };
 const ribs = f => f;
 
-const tee = (long, { low = 0, at = 0.905, loose = 0.012, base = 0.008, sleeves = 0.01, tag = 0, trim = 1 } = {}) => {
+export const tee = (long, { low = 0, at = 0.905, loose = 0.012, base = 0.008, sleeves = 0.01, tag = 0, trim = 1 } = {}) => {
   const f = hang(loose, at), clip = most(hem(at), sleeve(long), neckline(low)), out = (x, y, z) => { const [a, o] = armAt(x, y), arm = o > -0.08 && a > 0; return base + step(1.25, 0.95, y) * 0.004 + (arm ? step(0, 0.15, a) * sleeves * (long > 0.3 ? step(0.5, 0.2, a) * 0.6 + 0.3 : 1) : 0) + folds(x, y, z, arm && long > 0.3 ? 0.0045 : 0.0028); };
   const wide = [-(long > 0.3 ? 0.56 : 0.38), at - 0.03, -0.17, long > 0.3 ? 0.56 : 0.38, 1.5, 0.2];
   return [{ ...cloth(f, out, clip), box: wide, cell: 0.005, tag, rims: [{ clip: neckline(low), wide: 0.015, thick: 0.0032, tag: trim }, { clip: hem(at), wide: 0.014, thick: 0.0024 }, long > 0.3 ? { clip: sleeve(long), wide: 0.03, thick: 0.0034, tag: trim, off: 0.006 } : { clip: sleeve(long), wide: 0.013, thick: 0.0024 }] }];
 };
-const tank = ({ low = 0.045, at = 0.9, loose = 0.012, base = 0.006, wide = 0, stripes = false } = {}) => {
+export const tank = ({ low = 0.045, at = 0.9, loose = 0.012, base = 0.006, wide = 0, stripes = false } = {}) => {
   const f = hang(loose, at), holes = armhole(wide), neck = neckline(low, 0.002), clip = most(hem(at), holes, neck), out = (x, y, z) => base + step(1.25, 0.95, y) * loose * 0.4 + folds(x, y, z, loose > 0.01 ? 0.0028 : 0.0008);
   const edge = { wide: stripes ? 0.015 : 0.01, thick: 0.003, tag: stripes ? 2 : 1 };
   return [{ ...cloth(f, out, clip), box: TRUNK, cell: 0.0045, tag: 0, rims: [{ ...edge, clip: neck }, { ...edge, clip: holes }, { clip: hem(at), wide: 0.012, thick: 0.0022 }] },
@@ -68,7 +68,7 @@ export const TOPS = {
   },
 };
 /** The tab that a zip is pulled by. */
-const pull = (f, out, x0, y0) => { let z = 0.25; while (f(x0, y0, z) > out(x0, y0, z) + 0.004 && z > 0) z -= 0.0005; return { f: (x, y, q) => Math.min(rod(x, y, q, x0, y0, z, x0, y0 - 0.008, z + 0.003, 0.0052), Math.max(rod(x, y, q, x0, y0 - 0.012, z + 0.003, x0, y0 - 0.034, z + 0.003, 0.0062), Math.abs(q - z - 0.003) - 0.0026)), box: [x0 - 0.02, y0 - 0.05, z - 0.015, x0 + 0.02, y0 + 0.015, z + 0.02], cell: 0.0018, tag: 5 }; };
+export const pull = (f, out, x0, y0) => { let z = 0.25; while (f(x0, y0, z) > out(x0, y0, z) + 0.004 && z > 0) z -= 0.0005; return { f: (x, y, q) => Math.min(rod(x, y, q, x0, y0, z, x0, y0 - 0.008, z + 0.003, 0.0052), Math.max(rod(x, y, q, x0, y0 - 0.012, z + 0.003, x0, y0 - 0.034, z + 0.003, 0.0062), Math.abs(q - z - 0.003) - 0.0026)), box: [x0 - 0.02, y0 - 0.05, z - 0.015, x0 + 0.02, y0 + 0.015, z + 0.02], cell: 0.0018, tag: 5 }; };
 Object.assign(TOPS, {
   /** Two sizes too big, sleeves to the elbow. */
   bigtee() { const t = tee(0.235, { at: 0.845, loose: 0.036, base: 0.015, sleeves: 0.026 })[0]; return [{ ...t, box: [-0.46, 0.81, -0.21, 0.46, 1.5, 0.23] }]; },
@@ -85,20 +85,20 @@ Object.assign(TOPS, {
     return [{ ...cloth(f, out, clip), box: ARMY, cell: 0.005, tag: 0, rims: [cuff, { clip: hem(0.92), wide: 0.036, thick: 0.0045, off: -0.012, tag: 1 }] }, { f: collar, box: [-0.12, 1.37, -0.12, 0.12, 1.5, 0.1], cell: 0.0032, tag: 0 }, { f: zip, box: [-0.02, 0.9, 0.02, 0.02, 1.42, 0.2], cell: 0.0024, tag: 5 }, pull(f, out, 0, 1.372), { f: line, box: [-0.56, 1.0, -0.06, 0.56, 1.47, 0.04], cell: 0.0034, tag: 2 }];
   },
 });
-const skirt = (at, flare, waist, wave) => (x, y, z) => {
-  const t = clamp((waist - y) / (waist - at)), a = Math.atan2(x, z), pleat = Math.sin(a * 18 + Math.sin(a * 3) * 0.7) * wave * t * 0.55, open = Math.pow(t, 0.8), rx = 0.117 + step(0, 0.32, t) * 0.036 + flare * open + pleat, rz = 0.086 + step(0, 0.32, t) * 0.03 + flare * open * 0.95 + pleat, k = Math.hypot(x / rx, (z + 0.006) / rz), d = (k - 1) * Math.min(rx, rz) * 0.93;
+export const skirt = (at, flare, waist, wave) => (x, y, z) => {
+  const t = clamp((waist - y) / (waist - at)), a = Math.atan2(x, z), pleat = Math.sin(a * 18 + Math.sin(a * 3) * 0.7) * wave * t * 0.55, open = Math.pow(t, 0.8), rx = 0.117 + step(0, 0.095, waist - y) * 0.041 + flare * open + pleat, rz = 0.086 + step(0, 0.095, waist - y) * 0.034 + flare * open * 0.95 + pleat, k = Math.hypot(x / rx, (z + 0.006) / rz), d = (k - 1) * Math.min(rx, rz) * 0.93;
   return Math.max(d, y - waist - 0.02, at - 0.02 - y);
 };
 /** Trousers and shorts, over the legs and hips. */
-const lower = (x, y, z) => { let d = join(torso(x, y, z, 0.06), leg(x, y, z), 0.045); return y < 0.16 ? join(d, rod(Math.abs(x), y, z, 0.103, 0.15, -0.012, 0.104, 0.0, -0.01, 0.034, 0.036), 0.03) : d; };
+export const lower = (x, y, z) => { let d = join(torso(x, y, z, 0.06), leg(x, y, z), 0.045); return y < 0.16 ? join(d, rod(Math.abs(x), y, z, 0.103, 0.15, -0.012, 0.104, 0.0, -0.01, 0.034, 0.036), 0.03) : d; };
 // Below the crotch the two legs of the cloth stay apart, however wide they are.
 // `gap` is measured before the cloth's own thickness is added, so thick cloth needs more of it.
-const straight = (r1, r2, gap = 0.0185) => (x, y, z) => meet(join(lower(x, y, z), Math.max(rod(Math.abs(x), y, z, 0.092, 0.84, -0.002, 0.108, 0.02, -0.004, r1, r2), 0 - y), 0.03), gap - Math.abs(x) - Math.max(0, y - (gap > 0.02 ? 0.735 : 0.79)) * 1.2, 0.02);
-const trousers = (f, out, low, { cell = 0.0055, waist = 0.99, crumple = 0.003, belt = true, hemTag = 0, trim = [] } = {}) => {
+export const straight = (r1, r2, gap = 0.0185) => (x, y, z) => meet(join(lower(x, y, z), Math.max(rod(Math.abs(x), y, z, 0.092, 0.84, -0.002, 0.108, 0.02, -0.004, r1, r2), 0 - y), 0.03), gap - Math.abs(x) - Math.max(0, y - (gap > 0.02 ? 0.735 : 0.79)) * 1.2, 0.02);
+export const trousers = (f, out, low, { cell = 0.0055, waist = 0.99, crumple = 0.003, belt = true, hemTag = 0, trim = [] } = {}) => {
   const o = (x, y, z) => { const knee = Math.exp(-(((y - 0.47) / 0.07) ** 2)), ankle = step(0.32, 0.12, y); return out(x, y, z) + folds(x, y, z, crumple * (0.6 + knee * 0.5)) + ankle * crumple * 0.75 * Math.sin(y * 150 + noise(x * 20, y * 9, z * 20) * 4); }, clip = most(hem(low), (x, y) => y - waist), wide = [-0.27, low - 0.03, -0.19, 0.27, waist + 0.03, 0.2];
   return [{ ...cloth(f, o, clip), box: wide, cell, tag: 0, rims: [{ clip: hem(low), wide: low < 0.03 ? 0.01 : 0.016, thick: 0.0024, tag: hemTag }, ...(belt ? [{ clip: (x, y) => y - waist, wide: 0.032, thick: 0.0036, tag: 1 }] : [])] }, ...trim.map(t => ({ box: wide, cell: 0.0042, tag: 1, ...t }))];
 };
-const stripe = (f, out, low, wide = 0.013) => ({ f: (x, y, z) => Math.max(Math.abs(f(x, y, z) - out(x, y, z)) - 0.0026, Math.abs(z + 0.004) - wide, low + 0.002 - y, y - 0.955, 0.07 - Math.abs(x) - Math.max(0, 0.5 - y) * 0.03), tag: 2 });
+export const stripe = (f, out, low, wide = 0.013) => ({ f: (x, y, z) => Math.max(Math.abs(f(x, y, z) - out(x, y, z)) - 0.0026, Math.abs(z + 0.004) - wide, low + 0.002 - y, y - 0.955, 0.07 - Math.abs(x) - Math.max(0, 0.5 - y) * 0.03), tag: 2 });
 export const BOTTOMS = {
   jeans: () => trousers(lower, (x, y) => 0.0085 + step(0.3, 0.1, y) * 0.004, 0.055, { hemTag: 1 }),
   joggers: () => { const f = straight(0.082, 0.05, 0.033), out = (x, y) => 0.011 + step(0.3, 0.16, y) * 0.006; return trousers(f, out, 0.115, { crumple: 0.0045, trim: [{ f: ribs(band(lower, () => 0.0085, hem(0.075), 0.05, 0.004)) }] }); },
@@ -112,23 +112,23 @@ export const BOTTOMS = {
 };
 
 // Shoes. The sole reaches below the floor of the sculpt; whoever wears them is lifted by LIFT.
-const outline = (x, z, r = 0) => { const X = Math.abs(x), seg = (ax, az, bx, bz, r1, r2) => { const dx = bx - ax, dz = bz - az, t = clamp(((X - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(X - ax - dx * t, z - az - dz * t) - r1 - (r2 - r1) * t; }; return join(seg(0.103, -0.045, 0.108, 0.03, 0.037, 0.038), seg(0.108, 0.03, 0.113, 0.108, 0.037, 0.0475), 0.02) - r; };
-const slab = (r, y0, y1, round, spring = 0.012) => (x, y, z) => { const up = Math.max(0, z - 0.085) ** 2 * spring * 200, a = outline(x, z, r) + round, b = Math.abs(y - up - (y0 + y1) / 2) - (y1 - y0) / 2 + round; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - round; };
-const upper = (x, y, z) => { const X = Math.abs(x); let d = rod(X, y, z, 0.103, 0.24, -0.014, 0.103, 0.05, -0.02, 0.036, 0.0385); d = join(d, egg(X, y, z, 0.104, 0.035, -0.03, 0.041, 0.047, 0.05), 0.02); d = join(d, rod(X, y, z, 0.104, 0.062, 0.01, 0.111, 0.03, 0.095, 0.042, 0.035), 0.03); d = join(d, egg(X, y, z, 0.113, 0.022, 0.108, 0.0465, 0.034, 0.046), 0.02); return Math.max(d, -0.004 - y); };
-const SHOE = [-0.19, -0.05, -0.12, 0.19, 0.27, 0.2];
-const laces = (list, r = 0.0032) => (x, y, z) => { const X = Math.abs(x) - 0.106; let d = 1; for (const [ly, lz, w] of list) { const bend = X * X * 7; d = Math.min(d, rod(X, y + bend, z + bend * 0.4, -w, ly - 0.004, lz, w, ly + 0.002, lz, r)); } return d; };
-const shoe = (top, tilt, { r = 0.003, thick = 0.028, out = 0.004, white = 2, lace, sole = 0 } = {}) => {
+export const outline = (x, z, r = 0) => { const X = Math.abs(x), seg = (ax, az, bx, bz, r1, r2) => { const dx = bx - ax, dz = bz - az, t = clamp(((X - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(X - ax - dx * t, z - az - dz * t) - r1 - (r2 - r1) * t; }; return join(seg(0.103, -0.045, 0.108, 0.03, 0.037, 0.038), seg(0.108, 0.03, 0.113, 0.108, 0.037, 0.0475), 0.02) - r; };
+export const slab = (r, y0, y1, round, spring = 0.012) => (x, y, z) => { const up = Math.max(0, z - 0.085) ** 2 * spring * 200, a = outline(x, z, r) + round, b = Math.abs(y - up - (y0 + y1) / 2) - (y1 - y0) / 2 + round; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - round; };
+export const upper = (x, y, z) => { const X = Math.abs(x); let d = rod(X, y, z, 0.103, 0.24, -0.014, 0.103, 0.05, -0.02, 0.036, 0.0385); d = join(d, egg(X, y, z, 0.104, 0.035, -0.03, 0.041, 0.047, 0.05), 0.02); d = join(d, rod(X, y, z, 0.104, 0.062, 0.01, 0.111, 0.03, 0.095, 0.042, 0.035), 0.03); d = join(d, egg(X, y, z, 0.113, 0.022, 0.108, 0.0465, 0.034, 0.046), 0.02); return Math.max(d, -0.004 - y); };
+export const SHOE = [-0.19, -0.05, -0.12, 0.19, 0.27, 0.2];
+export const laces = (list, r = 0.0032) => (x, y, z) => { const X = Math.abs(x) - 0.106; let d = 1; for (const [ly, lz, w] of list) { const bend = X * X * 7; d = Math.min(d, rod(X, y + bend, z + bend * 0.4, -w, ly - 0.004, lz, w, ly + 0.002, lz, r)); } return d; };
+export const shoe = (top, tilt, { r = 0.003, thick = 0.028, out = 0.004, white = 2, lace, sole = 0 } = {}) => {
   const clip = (x, y, z) => y - top - (z + 0.02) * tilt + Math.abs(z + 0.012) * 0.12, up = (x, y) => out + (top > 0.2 ? step(0.04, 0.09, y) * 0.0145 : top > 0.12 ? step(0.05, 0.1, y) * 0.009 : 0), body = (x, y, z) => upper(x, y, z) - up(x, y);
   return [{ f: body, clip, box: SHOE, cell: 0.0036, tag: 0, rims: [{ clip, wide: 0.012, thick: 0.004, tag: 1 }] }, { f: slab(r + sole, -thick, 0.014, 0.006), box: SHOE, cell: 0.0036, tag: white }, { f: laces(lace), box: SHOE, cell: 0.0022, tag: 2 },
     { f: (x, y, z) => { const a = Math.abs(upper(x, y, z) - out) - 0.0035, b = Math.max(outline(x, z) - 0.02, 0.092 + Math.abs(Math.abs(x) - 0.113) * 0.25 - z, y - 0.055); return Math.max(a, b); }, box: [-0.19, -0.01, 0.06, 0.19, 0.08, 0.2], cell: 0.0032, tag: 1 }];
 };
 /** What makes a sneaker one: a padded tongue, metal eyelets, a heel tab and a piece laid over the side. */
-const sneaker = (top, list, out) => [
+export const sneaker = (top, list, out) => [
   { f: (x, y, z) => { const X = Math.abs(x) - 0.106, [y1, z1] = list.at(-1); return join(rod(X, y, z, 0, y1 - 0.012, z1 - 0.004, 0, y1 + 0.019, z1 + 0.003, 0.0135) - 0.0025 + Math.abs(X) * 0.12, egg(X, y, z, 0, y1 + 0.016, z1 + 0.002, 0.021, 0.0125, 0.0085), 0.008); }, box: [-0.14, 0.05, -0.02, 0.14, 0.22, 0.12], cell: 0.003, tag: 0 },
   { f: (x, y, z) => { const X = Math.abs(x) - 0.106; let d = 1; for (const [ly, lz, w] of list) { const b = w * w * 7; d = Math.min(d, ball(Math.abs(X), y, z, w + 0.0006, ly - b, lz - b * 0.4 + 0.0008, 0.0046)); } return d; }, box: [-0.14, 0.05, 0.01, 0.14, 0.17, 0.09], cell: 0.0021, tag: 5 },
   { f: (x, y, z) => { const a = Math.abs(upper(x, y, z) - out) - 0.0042, b = Math.max(z + 0.052 + (y - 0.05) * 0.28, 0.012 - y, y - top * 0.92); return Math.max(a, b) - 0.001; }, box: SHOE, cell: 0.003, tag: 4 },
   { f: (x, y, z) => { const a = Math.abs(upper(x, y, z) - out) - 0.0038, X = Math.abs(Math.abs(x) - 0.108), t = (z + 0.035) / 0.11, b = Math.max(0.024 - X, -t, t - 1, Math.abs(y - 0.03 - (1 - t) * 0.026) - 0.0045 - (1 - t) * 0.005); return Math.max(a, b) - 0.001; }, box: SHOE, cell: 0.0028, tag: 4 }];
-const SIX = [[0.0805, 0.072, 0.017], [0.0905, 0.058, 0.0165], [0.1, 0.044, 0.016]];
+export const SIX = [[0.0805, 0.072, 0.017], [0.0905, 0.058, 0.0165], [0.1, 0.044, 0.016]];
 export const SHOES = {
   chunky: () => [...sneaker(0.108, SIX.map(([y, z, w]) => [y + 0.004, z + 0.005, w + 0.002]), 0.009), ...shoe(0.108, 0.33, { r: 0.007, thick: 0.04, out: 0.009, sole: 0.002, lace: SIX.map(([y, z, w]) => [y + 0.004, z + 0.005, w + 0.002]) }), { f: slab(0.0125, -0.03, -0.012, 0.005), box: SHOE, cell: 0.0036, tag: 1 }],
   low: () => [...shoe(0.098, 0.35, { lace: SIX }), ...sneaker(0.098, SIX, 0.004)],
@@ -136,5 +136,4 @@ export const SHOES = {
   boots: () => [...shoe(0.215, 0.04, { r: 0.006, thick: 0.03, out: 0.0075, white: 3, lace: [[0.092, 0.079, 0.017], [0.106, 0.062, 0.017], [0.122, 0.0515, 0.017], [0.14, 0.047, 0.017], [0.158, 0.0455, 0.017], [0.176, 0.0445, 0.017], [0.194, 0.044, 0.017]] }).map((p, i) => i === 2 ? { ...p, tag: 3 } : p), { f: slab(0.009, 0.006, 0.0155, 0.004), box: SHOE, cell: 0.0034, tag: 1 }],
   slides: () => [{ f: slab(0.004, -0.024, 0.003, 0.007, 0.006), box: SHOE, cell: 0.0036, tag: 0 }, { f: (x, y, z) => { const d = foot(x, y, z), a = Math.abs(d - 0.0045) - 0.0035, b = Math.max(Math.abs(z - 0.055) - 0.034, -0.01 - y, y - 0.07 + Math.abs(z - 0.055) * 0.2); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.0015; }, box: SHOE, cell: 0.0034, tag: 1 }],
 };
-export const LIFT = { low: 0.028, high: 0.028, boots: 0.03, slides: 0.024, chunky: 0.04 };
 void ball; void box; void TOP;

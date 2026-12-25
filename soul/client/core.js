@@ -18,7 +18,7 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {} };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null };
     this.mixer = new Mixer(worklet);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
@@ -198,8 +198,10 @@ export class Core {
   // The app on this computer -------------------------------------------------------------------------------------
   wireBridge() {
     const b = this.bridge;
-    b.on.open = () => { this.set({ app: true }); this.tellApp(); this.sendFrom(this.state.music.kind === 'daw' ? this.state.music.source : 0); };
-    b.on.closed = () => { this.set({ app: false }); if (this.state.music.kind === 'daw') this.can.stopMusic.call(this); };
+    b.on.open = () => { this.asking = null; this.set({ app: true }); this.tellApp(); this.sendFrom(this.state.music.kind === 'daw' ? this.state.music.source : 0); };
+    // Root and what's open in it. It moves too often to go round with the rest of the state.
+    b.on.programs = ({ t, ...m }) => { if (!m.levels && !m.error) this.state.programs = m; this.emit('programs', m); };
+    b.on.closed = () => { b.on.programs({ open: false }); this.set({ app: false }); if (this.state.music.kind === 'daw') this.can.stopMusic.call(this); };
     b.on.sources = ({ sources, returning, n }) => {
       const music = { ...this.state.music, sources };
       this.set({ music, returning });
@@ -219,7 +221,8 @@ export class Core {
   /** Numbered, so that news from before this was asked isn't taken for the answer. */
   sendFrom(source) { this.asks = (this.asks ?? 0) + 1; this.bridge?.say({ t: 'send', source, n: this.asks }); }
   tellApp() {
-    const { room, mic, music, record } = this.state;
+    const { room, mic, music, record } = this.state, on = !!room;
+    if (this.bridge?.open && on !== this.asking) { this.asking = on; this.bridge.say({ t: 'programs', on }); }
     this.bridge?.say({ t: 'now', room: room?.studio.name ?? '', people: room?.people.map(p => p.name) ?? [], online: this.state.online, mic: mic.on, talking: mic.talking, music: !!music.kind, record: record.on, signedIn: !!this.state.me });
   }
   /** While leading, everyone's told where the song is: at once when it changes, and now and then in between. */
@@ -408,6 +411,8 @@ export class Core {
     reports() { return this.api.get('/reports'); },
     closeReport({ id, ban }) { return this.api.post(`/reports/${id}`, { ban }); },
     /** Starts a server on this computer. */
+    /** Something for Root to do. Only the person at this computer asks: nothing that comes from the server ever gets here. */
+    program({ do: what, id, value }) { this.bridge?.say({ t: 'program', do: what, ...(id !== undefined && { id }), ...(value !== undefined && { value }) }); },
     host() { if (!this.bridge) throw new Error('This needs the Soul app.'); return this.bridge.ask('host'); },
     /** Saves a Root project as a new version. The app packs the folder; `again` sends the same one as a project of its own. */
     async shareProject({ project, name, message = '', again }) {
@@ -468,6 +473,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

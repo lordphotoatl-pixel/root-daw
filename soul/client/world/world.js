@@ -23,6 +23,8 @@ export const QUALITY = {
   low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, lights: 14 } };
 const RADIUS = 0.24, EYE = 1.62;
 
+const PLACE_OF = { mic: 'booth', console: 'desk', desk: 'desk', guitar: 'band', bass: 'band', amp: 'band' };
+
 export class World {
   /** Calls back: onMove(position), onDoor(door), onPerson(id), onItem(index), onPick(point). */
   constructor(canvas, calls, { flat = false } = {}) {
@@ -296,7 +298,14 @@ export class World {
     this.zone = this.room.zoneAt(this.at.x, this.at.z);
     const near = this.room.doors.filter(q => Math.hypot(q.x - this.at.x, q.z - this.at.z) < (q.reach ?? 0.95))[0] ?? null;
     if (near !== this.near) { this.near = near; this.calls.onNear?.(near); }
+    const place = this.placeNow(); if (place !== this.place) { this.place = place; this.calls.onPlace?.(place); }
     this.report(!moving);
+  }
+  /** Where in a studio somebody is, for the panels that belong there: the booth, the producer's table, or the instruments. */
+  placeNow() {
+    if (this.zone === 'booth') return 'booth';
+    let best = null, near = 1.15; for (const { item, box } of this.room.items) { const place = PLACE_OF[item.k]; if (!place) continue; const d = Math.hypot(Math.max(box[0] - this.at.x, 0, this.at.x - box[2]), Math.max(box[1] - this.at.z, 0, this.at.z - box[3])) - (place === this.place ? 0.35 : 0); if (d < near) { near = d; best = place; } }
+    return best;
   }
 
   // Rearranging a studio -----------------------------------------------------------------------------------------
