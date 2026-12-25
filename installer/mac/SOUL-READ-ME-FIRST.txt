@@ -14,7 +14,7 @@ INSTALLING
    "Open Anyway". Confirm. This is needed only once.
 4. When you turn your microphone on, macOS asks whether Soul may use it. Allow it, or nobody hears you.
    If it asks about devices on your local network, allow that too: it's how Soul reaches a server at home.
-Only do this with a copy that came from Dark Tools.
+Only do this with a copy that came from Wordsmith.
 
 THE PLUGIN
 Open the Soul app once first. Then drag "Soul.vst3" onto the VST3 folder in this window. For Logic,
