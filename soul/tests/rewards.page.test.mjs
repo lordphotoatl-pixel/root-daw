@@ -1,0 +1,33 @@
+// The rewards in the real page: the news that something is unlocked, the page of all of them, putting one in the studio, and what each does there.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { launch } from './browser.mjs';
+import { beat, wav } from './beats.mjs';
+import { REWARDS } from '../server/layout.mjs';
+import { soul, port, ok, join, Client } from './sports.help.mjs';
+
+const pictures = process.env.SOUL_PICTURES, did = (...a) => soul.music.rewards.did(...a);
+test('rewards', { timeout: 280000 }, async t => {
+  const browser = await launch(); t.after(() => browser.close()); const page = await browser.page(`http://127.0.0.1:${port}?test`, { width: 1360, height: 860, scale: pictures ? 2 : 1 }), picture = name => pictures && page.picture(path.join(pictures, `rewards-${name}.png`)); await page.until('the page', () => window.soul?.core.state?.stage && soul.core.state.stage !== 'start');
+  const me = await page.run(async () => { const { core, app } = soul; app.tooSlow = () => ''; const r = await core.do('signup', { name: 'tone', password: 'password1', role: 'Producer' }); await app.enter(r.home); return { home: r.home, id: core.state.me.id }; }); const token = await page.run(() => soul.core.api.token), mine = { token }, near = async (kind, words) => { await page.run(k => { const { app } = soul, q = app.world.room.things.find(o => o.thing === k), s = Math.sin(q.item.r), c = Math.cos(q.item.r), out = (Math.abs(s) > 0.7 ? q.box[2] - q.box[0] : q.box[3] - q.box[1]) / 2 + 0.36; Object.assign(app.world.at, { x: q.item.x + s * out, z: q.item.z + c * out }); }, kind); await page.until(`beside the ${kind}`, ([k, w]) => soul.app.ui.near?.thing === k && new RegExp(w).test(document.querySelector('.near')?.textContent), [kind, words]); }, use = () => page.run(() => soul.app.through(soul.app.ui.near));
+
+  await t.test('locked, and what each one takes', async () => {
+    await page.click('Rewards', '.nav'); await page.until('all of them', n => document.querySelectorAll('.earn').length === n && document.body.innerText.includes('0 of 13 unlocked'), REWARDS.length); await picture('locked'); assert.match(await page.run(() => document.querySelector('[data-reward="boombox"]').textContent), /Keep 3 beats you made together with others0 of 3/); assert.equal(await page.run(() => document.querySelectorAll('.earn button').length), 0); assert.equal(await page.run(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.deepEqual(await page.run(async () => (await Promise.all([...document.querySelectorAll('.shot')].map(async s => [s.parentElement.dataset.reward, (await fetch(s.style.backgroundImage.slice(5, -2))).status]))).filter(r => r[1] !== 200)), []);
+  });
+  await t.test('unlocked, and into the studio', async () => {
+    did(me.id, 'beats', 'one'); await page.until('the news', () => /Unlocked: Lava lamp/.test(document.querySelector('#toasts')?.textContent)); await picture('news'); await page.until('its card', () => document.querySelector('[data-reward="lava"].got')); await page.click('Put it in my studio', '[data-reward="lava"]'); await page.until('arranging', () => soul.app.ui.editing?.items.at(-1).k === 'lava'); await page.until('the list', () => document.querySelectorAll('[data-add]').length === 1); await page.run(() => { const i = soul.app.ui.editing.items.at(-1); i.x = 2.4; i.z = 2.2; soul.app.redraw({}); });
+    for (const [key, n] of [['jams', 3], ['voted', 10], ['handed', 3], ['openmic', 1], ['premieres', 1], ['handoffs', 1], ['battlewins', 3], ['listened', 5], ['takes', 10], ['beats', 10], ['premieres', 5]]) for (let i = 0; i < n; ++i) { soul.settings.now = () => Date.now() + i * 86400000; did(me.id, key, `${key} ${i}`); } soul.settings.now = undefined;
+    await page.until('all of them', n => document.querySelectorAll('[data-add]').length === n, REWARDS.length); const AT = { record: [-0.4, 9, 0], boombox: [3.5, 2.9, -1.2], reel: [2.6, -0.9, 1.2], trophy: [-2.4, 3.3, 2.6], halo: [9, -0.6, -1.57], disco: [0.6, 0.4, 0] }; for (const [k, [x, z, r]] of Object.entries(AT)) { await page.run(id => document.querySelector(`[data-add="${id}"]`).click(), k); await page.run(p => { const i = soul.app.ui.editing.items.at(-1); [i.x, i.z, i.r] = p; if (i.k === 'record') { i.z = -9; i.x = 2.9; } soul.app.redraw({}); }, [x, z, r]); }
+    await picture('arranging'); await page.click('Save studio'); await page.until('kept', () => !soul.app.ui.editing && soul.app.room.studio.layout.items.some(i => i.k === 'disco')); assert.equal(soul.store.get('SELECT layout FROM studios WHERE id = ?', me.home).layout.includes('"boombox"'), true);
+  });
+  await t.test('what they do', async () => {
+    for (const [k, off, on] of [['lava', 'Turn the lava lamp off', 'Turn the lava lamp on'], ['disco', 'Stop the mirror ball', 'Start the mirror ball'], ['halo', 'Turn the ring off', 'Turn the ring on']]) { await near(k, off); await use(); await near(k, on); await use(); await near(k, off); }
+    await near('trophy', 'Look at the trophy'); await use(); await page.until('whose it is', () => /tone3 beat battles won/.test(document.querySelector('.p-prop')?.textContent)); await picture('trophy');
+    await ok('POST', `/studios/${me.home}/files?name=Sunday.wav`, mine, undefined, wav(beat(90, 6))); await near('boombox', 'Play something'); await use(); await page.until('the files', () => /Sunday.wav/.test(document.querySelector('.p-prop')?.textContent)); await picture('boombox'); await page.click('Sunday.wav', '.p-prop'); await page.until('it plays', () => soul.core.state.music.kind === 'file' && /Playing Sunday.wav/.test(document.querySelector('.p-prop').textContent)); await page.click('Stop', '.p-prop'); await page.until('quiet', () => !soul.core.state.music.kind);
+    await page.run(() => { const c = new AudioContext(), o = c.createOscillator(), to = c.createMediaStreamDestination(); o.connect(to); o.start(); navigator.mediaDevices.getUserMedia = async () => to.stream; return soul.core.do('mic', { on: true }); }); await near('reel', 'Roll the tape'); await use(); await page.until('recording', () => soul.core.state.record.on, undefined, 20000); await near('reel', 'Stop the tape'); await use(); await page.until('stopped', () => !soul.core.state.record.on);
+    // A guest sees what stands there, and has no page of their own.
+    await ok('PATCH', `/studios/${me.home}`, mine, { privacy: 'public' }); const friend = await join('Reader'), c = await new Client(friend).open(me.home); assert.equal((await ok('GET', `/music/rewards/${me.home}`, friend)).premieres, 5); c.close(); assert.deepEqual(page.problems, []);
+  });
+});

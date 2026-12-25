@@ -211,7 +211,7 @@ public:
         if (clip == nullptr || voice == nullptr || c.session.isRecording())
             return;
         const int hit = findNote (e.getPosition());
-        const bool more = e.mods.isCtrlDown() || e.mods.isShiftDown();
+        const bool more = e.mods.isCommandDown() || e.mods.isShiftDown();
         if (hit >= 0 && more && ! e.mods.isPopupMenu())
         {
             if (! selected.erase (hit))
@@ -685,13 +685,13 @@ void PitchEditor::timerCallback()
 void PitchEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     const auto at = e.getEventRelativeTo (sheet.get()).getPosition();
-    if (e.mods.isCtrlDown() && e.mods.isShiftDown())
+    if (e.mods.isCommandDown() && e.mods.isShiftDown())
     {
         const double note = sheet->top - at.y / sheet->row;
         sheet->row = juce::jlimit (9.0, 60.0, sheet->row * std::pow (2.0, (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY) * 1.2));
         sheet->setTop (note + at.y / sheet->row);
     }
-    else if (e.mods.isCtrlDown())
+    else if (e.mods.isCommandDown())
     {
         const int x = juce::jmax (0, at.x - kNames);
         const double anchor = sheet->scroll + x / sheet->pixelsPerSecond;

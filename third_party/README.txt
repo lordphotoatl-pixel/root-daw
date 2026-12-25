@@ -12,4 +12,4 @@ faad2   FAAD2, https://github.com/knik0/faad2 at a335040. Reads AAC, for damaged
 minimp3 https://github.com/lieff/minimp3. Reads damaged MP3 files. Public domain (CC0), see minimp3/LICENSE. minimp3.c is Root's own.
 dr_libs dr_wav 0.14, https://github.com/mackron/dr_libs. Reads the rarer kinds of WAV. Public domain or MIT-0, see the end of dr_wav.h. dr_wav.c is Root's own.
 
-The licences go into the "Licences" folder next to Root.exe. AAC files are made by the encoder that's part of Windows.
+The licences go into the "Licences" folder next to Root.exe, and on the Mac download. AAC files are made by the encoder that's part of Windows or macOS.

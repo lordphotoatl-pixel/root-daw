@@ -1,0 +1,24 @@
+DARK TOOLS - SOUL FOR MAC (BETA)
+A studio that other people can walk into
+
+THIS IS A BETA
+This is the first Mac version. It can have bugs or stop working. Keep copies of anything that matters,
+and don't use it for a paid session yet.
+It needs macOS 13.5 or later, and runs on Macs with Apple chips and on Intel Macs.
+
+INSTALLING
+1. Drag Soul onto the Applications folder in this window.
+2. Open Soul from Applications. The first time, macOS stops it, because this beta isn't registered
+   with Apple yet. Press Done (not Move to Trash).
+3. Open System Settings, then Privacy & Security. Scroll down to the line about Soul and press
+   "Open Anyway". Confirm. This is needed only once.
+4. When you turn your microphone on, macOS asks whether Soul may use it. Allow it, or nobody hears you.
+   If it asks about devices on your local network, allow that too: it's how Soul reaches a server at home.
+Only do this with a copy that came from Wordsmith by Shenaniganz.
+
+THE PLUGIN
+Open the Soul app once first. Then drag "Soul.vst3" onto the VST3 folder in this window. For Logic,
+drag "Soul.component" onto the Components folder. macOS may stop these the first time too: allow them
+the same way. GarageBand keeps its plugins apart from other programs, so Soul can't work in it.
+
+GUIDE.txt explains everything else.

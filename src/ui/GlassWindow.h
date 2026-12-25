@@ -133,6 +133,7 @@ public:
     juce::BorderSize<int> getContentComponentBorder() const override    { return {}; }
     /** Tells Windows which part is which, so that snapping, tiling and resizing work as in any other window. */
     WindowControlKind findControlAtPoint (juce::Point<float>) const override;
+    int getDesktopWindowStyleFlags() const override;
     void moved() override;
     void resized() override;
     void activeWindowStatusChanged() override;

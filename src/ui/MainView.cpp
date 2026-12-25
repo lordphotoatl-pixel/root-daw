@@ -1,6 +1,9 @@
 #include "MainView.h"
 #include "Controls.h"
 #include "Dialogs.h"
+#if JUCE_MAC
+ #include "MacWindow.h"
+#endif
 
 namespace root
 {
@@ -149,6 +152,9 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     transport.onStop = [this] { session.stopTransport(); };
     transport.onRecord = [this] { toggleRecord(); };
     transport.onExport = song.onExport = [this] { chooseExport(); };
+   #if JUCE_MAC
+    mac::whenKeysChange ([safe = juce::Component::SafePointer<MainView> (this)] { if (safe != nullptr) safe->keyStateChanged (false); });
+   #endif
     transport.onTyping = [this] { setTyping (! view.typeToPlay); };
     transport.onLatencyLimit = [this] (int samples)
     {
@@ -381,6 +387,21 @@ void MainView::takeAllOut()
 {
     if (! open || window == nullptr || exportPanel != nullptr)
         return;
+   #if JUCE_MAC
+    // A window that fills the screen has a desktop of its own there, and takes a moment to leave it.
+    bool leaving = false;
+    for (auto* its : std::initializer_list<GlassWindow*> { window, apart[1].get(), apart[2].get(), apart[3].get() })
+        if (its != nullptr && its->isFullScreen())
+        {
+            its->setFullScreen (false);
+            leaving = true;
+        }
+    if (leaving)
+    {
+        juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainView> (this)] { if (safe != nullptr) safe->takeAllOut(); });
+        return;
+    }
+   #endif
     if (! window->isFullScreen() && ! settings.containsKey ("window.alone"))
         settings.setValue ("window.alone", window->getBounds().toString());
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds());
@@ -727,7 +748,7 @@ void MainView::showProjectMenu()
 {
     const bool canEdit = ! session.isRecording();
     juce::PopupMenu menu, versions;
-    menu.addItem ("Save    Ctrl+S", session.hasUnsavedChanges(), false, [this] { save(); });
+    menu.addItem (keys ("Save    Ctrl+S"), session.hasUnsavedChanges(), false, [this] { save(); });
     menu.addItem ("Save a copy...", canEdit, false, [this]
     {
         askForText (this, "Name the copy", session.getProject().name + " 2", "Save a copy", [safe = SafePointer<MainView> (this)] (const juce::String& name)
@@ -1055,7 +1076,7 @@ bool MainView::trackKey (const juce::KeyPress& key)
         const auto name = track->name;
         chooseTrack (track == &session.getProject().tracks.back() ? -1 : 1);
         session.edit ([id] (Project& p) { std::erase_if (p.tracks, [id] (const Track& t) { return t.id == id; }); });
-        showMessage ("Deleted " + name + ". Ctrl+Z brings it back.");
+        showMessage ("Deleted " + name + keys (". Ctrl+Z brings it back."));
         return true;
     }
     return false;
@@ -1103,7 +1124,7 @@ bool MainView::windowKey (const juce::KeyPress& key)
         return true;
     }
     if (is ('b', ctrl))        return titleBar.onToggleSide(), true;
-    if (is ('m', ctrl))        return getApp() == App::root ? (titleBar.onToggleDock(), true) : true;
+    if (is ('m', juce::ModifierKeys::ctrlModifier))        return getApp() == App::root ? (titleBar.onToggleDock(), true) : true;
     if (is ('p', ctrl) || is (',', ctrl))    return showSettings(), true;
     if (is ('f', ctrl))
     {
@@ -1131,6 +1152,14 @@ bool MainView::keyPressed (const juce::KeyPress& key)
             active.controls.choose (editor);
             active.grabKeyboardFocus();
         }
+   #if JUCE_MAC
+    if (auto* its = active.findParentComponentOfClass<GlassWindow>())
+    {
+        if (key == juce::KeyPress ('m', juce::ModifierKeys::commandModifier, 0))              return its->minimiseButtonPressed(), true;
+        if (key == juce::KeyPress ('f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::ctrlModifier, 0))    return its->maximiseButtonPressed(), true;
+        if (! open && key == juce::KeyPress ('w', juce::ModifierKeys::commandModifier, 0))    return its->closeButtonPressed(), true;
+    }
+   #endif
     if (! open || exportPanel != nullptr)
     {
         if (key == juce::KeyPress (juce::KeyPress::F1Key))
@@ -1138,7 +1167,7 @@ bool MainView::keyPressed (const juce::KeyPress& key)
         return active.controls.handleKey (key);
     }
     // What a text box, or something else that has the keyboard, had no use for isn't meant for the song.
-    if (dynamic_cast<juce::TextEditor*> (getCurrentlyFocusedComponent()) != nullptr && ! key.getModifiers().isCtrlDown() && key.getKeyCode() < 256)
+    if (dynamic_cast<juce::TextEditor*> (getCurrentlyFocusedComponent()) != nullptr && ! key.getModifiers().isCommandDown() && key.getKeyCode() < 256)
         return false;
 
     const auto is = [&key] (int code, int modifiers = 0) { return key == juce::KeyPress (code, modifiers, 0); };

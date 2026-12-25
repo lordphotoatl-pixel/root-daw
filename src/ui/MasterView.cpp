@@ -350,7 +350,7 @@ MasterView::MasterView (Context context) : c (context)
     measure.onClick = [this] { check.isRunning() ? (check.stop(), status = "Stopped", repaint(), changeListenerCallback (nullptr)) : listen ({}); };
     reach.setTooltip ("Turns the limiter's level until the whole song is as loud as you chose");
     reach.onClick = [this] { listen (getTarget()); };
-    exportNow.setTooltip ("Make a file of the finished song (Ctrl+E)");
+    exportNow.setTooltip (keys ("Make a file of the finished song (Ctrl+E)"));
     exportNow.onClick = [this] { if (onExport) onExport(); };
     for (auto* button : { &measure, &reach, &exportNow })
         addAndMakeVisible (button);

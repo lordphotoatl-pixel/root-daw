@@ -8,6 +8,8 @@
  #include <windows.h>
  #include <dwmapi.h>
  #pragma comment (lib, "dwmapi.lib")
+#elif JUCE_MAC
+ #include "MacWindow.h"
 #endif
 
 namespace root
@@ -34,6 +36,22 @@ void roundCorners ([[maybe_unused]] juce::Component& window)
     const int round = 2;    // DWMWCP_ROUND: Windows 11 rounds the corners, and older ones ignore it
     if (auto* handle = window.getWindowHandle())
         DwmSetWindowAttribute ((HWND) handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof (round));
+   #elif JUCE_MAC
+    mac::roundCorners (window, 10.0f);
+   #endif
+}
+
+juce::String keys (const juce::String& text)
+{
+   #if JUCE_MAC
+    // These two are Ctrl on a Mac as well, because Cmd+Tab and Cmd+M belong to the system.
+    if (text == "Ctrl+Tab" || text == "Ctrl+M")
+        return text;
+    if (text == "F11")
+        return "Ctrl+Cmd+F";
+    return text.replace ("Ctrl+Y", "Cmd+Shift+Z").replace ("Ctrl+", "Cmd+").replace ("with Ctrl ", "with Cmd ").replace ("Alt while", "Option while").replace ("Alt+", "Option+");
+   #else
+    return text;
    #endif
 }
 

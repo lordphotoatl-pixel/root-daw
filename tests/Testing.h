@@ -112,6 +112,7 @@ void waitForSession (root::Session& session);
 void testPlugins (const juce::File& folder);
 void testPresets (const juce::File& folder);
 void testSeparatePlugins (const juce::File& folder);
+void testAudioUnits (const juce::File& folder);
 void testMonoPlugins (const juce::File& folder);
 void testShells (const juce::File& folder);
 void setBridgeName (const juce::String& name);

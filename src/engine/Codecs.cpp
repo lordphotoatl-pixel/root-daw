@@ -21,6 +21,11 @@ namespace root
 
 const std::vector<FileKindInfo>& getFileKinds()
 {
+   #if JUCE_MAC
+    static const std::vector<int> kAac { 320, 256, 192, 160, 128, 96 };
+   #else
+    static const std::vector<int> kAac { 192, 160, 128, 96 };    // all that the encoder in Windows does
+   #endif
     static const std::vector<FileKindInfo> kinds {
         { FileKind::wav,  "WAV",  "exact, opens anywhere",               ".wav",  {}, { 24, 16, 32 }, {} },
         { FileKind::flac, "FLAC", "smaller, nothing lost",               ".flac", {}, { 24, 16 }, {} },
@@ -28,7 +33,7 @@ const std::vector<FileKindInfo>& getFileKinds()
         { FileKind::aiff, "AIFF", "exact, common on Macs",               ".aiff", {}, { 24, 16 }, {} },
         { FileKind::alac, "ALAC", "Apple's, smaller, nothing lost",      ".m4a",  {}, { 24, 16 }, {} },
         { FileKind::mp3,  "MP3",  "small, plays on everything",          ".mp3",  { 320, 256, 192, 128, 96, 64 }, {}, { 44100.0, 48000.0 } },
-        { FileKind::aac,  "AAC",  "small, for phones and video",         ".m4a",  { 192, 160, 128, 96 }, {}, { 44100.0, 48000.0 } },
+        { FileKind::aac,  "AAC",  "small, for phones and video",         ".m4a",  kAac, {}, { 44100.0, 48000.0 } },
         { FileKind::opus, "Opus", "smallest for how good it sounds",     ".opus", { 256, 192, 160, 128, 96, 64 }, {}, { 48000.0 } } };
     return kinds;
 }
@@ -623,6 +628,8 @@ bool canMake (FileKind kind)
         return count > 0;
     }();
     return found;
+   #elif JUCE_MAC
+    return true;
    #else
     return false;
    #endif
@@ -633,6 +640,9 @@ std::unique_ptr<FileEncoder> FileEncoder::create (const juce::File& file, const 
    #if JUCE_WINDOWS
     if (options.kind == FileKind::aac)
         return makeIfReady<AacEncoder> (file, options);
+   #elif JUCE_MAC
+    if (options.kind == FileKind::aac)
+        return createMacAacEncoder (file, options);
    #endif
     auto stream = std::make_unique<juce::FileOutputStream> (file);
     if (! stream->openedOk() || ! canMake (options.kind))
@@ -951,6 +961,9 @@ juce::AudioFormatReader* AlacFormat::createReaderFor (juce::InputStream* stream,
         // Windows plays what's damaged in Apple Lossless as noise, and says nothing. Turned away here, it gets repaired.
         if (! sound && ! known)
             sound = decodeWithWindows (all, "audio/mp4", false);
+       #elif JUCE_MAC
+        if (! sound)
+            sound = decodeWithMac (all);
        #endif
         if (sound)
             return new WholeReader (stream, getFormatName(), std::move (sound->first), sound->second);

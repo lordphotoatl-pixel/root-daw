@@ -679,7 +679,7 @@ public:
         const auto& tracks = owner.c.session.getProject().tracks;
         const int index = owner.trackIndexAt (e.y);
         const int trackId = juce::isPositiveAndBelow (index, (int) tracks.size()) ? tracks[(size_t) index].id : 0;
-        const bool adding = e.mods.isCtrlDown() || e.mods.isShiftDown();
+        const bool adding = e.mods.isCommandDown() || e.mods.isShiftDown();
 
         if (drag.clip != 0 && adding && ! e.mods.isPopupMenu())
         {
@@ -988,9 +988,9 @@ private:
                 menu.addItem ("Edit pitch", [this] { owner.c.view.openDock (ViewState::kPitch); });
             menu.addItem ("Split at the playhead    S", canEdit, false, [this] { owner.splitAtPlayhead(); });
             menu.addSeparator();
-            menu.addItem ("Cut    Ctrl+X", canEdit, false, [this] { owner.copySelection (true); });
-            menu.addItem ("Copy    Ctrl+C", [this] { owner.copySelection (false); });
-            menu.addItem ("Duplicate    Ctrl+D", canEdit, false, [this] { owner.duplicateSelection(); });
+            menu.addItem (keys ("Cut    Ctrl+X"), canEdit, false, [this] { owner.copySelection (true); });
+            menu.addItem (keys ("Copy    Ctrl+C"), [this] { owner.copySelection (false); });
+            menu.addItem (keys ("Duplicate    Ctrl+D"), canEdit, false, [this] { owner.duplicateSelection(); });
             menu.addItem ("Delete    Del", canEdit, false, [this] { owner.deleteSelection(); });
             menu.addSeparator();
             menu.addItem ("Rename", canEdit, false, [this, id = drag.clip]
@@ -1037,14 +1037,14 @@ private:
         {
             const double time = owner.timeAt (getMouseXYRelative().x);
             const auto* track = owner.c.session.getProject().findTrack (owner.c.view.selectedTrack);
-            menu.addItem ("Paste at the playhead    Ctrl+V", canEdit && ! owner.clipboard.empty(), false, [this] { owner.paste(); });
+            menu.addItem (keys ("Paste at the playhead    Ctrl+V"), canEdit && ! owner.clipboard.empty(), false, [this] { owner.paste(); });
             menu.addItem ("Add a note clip", canEdit && track != nullptr && ! track->isGroup, false, [this, time]
             {
                 if (addNoteClipAt (owner.c, owner.c.view.selectedTrack, time) != 0)
                     owner.c.view.openDock (ViewState::kNotes);
             });
             menu.addItem ("Add a marker here", [this, time] { owner.c.session.edit ([&] (Project& p) { p.addMarker (owner.c.view.snap (time, p)); }); });
-            menu.addItem ("Add track    Ctrl+T", canEdit, false, [this] { owner.addTrack(); });
+            menu.addItem (keys ("Add track    Ctrl+T"), canEdit, false, [this] { owner.addTrack(); });
         }
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
     }
@@ -1379,9 +1379,9 @@ Timeline::Timeline (Context context)
 
     c.view.wheelTimeline = [this] (int x, const juce::ModifierKeys& mods, const juce::MouseWheelDetails& wheel) { moveBy (x, mods, wheel); };
     addButton.onClick = [this] { addTrack(); };
-    addButton.setTooltip ("Add an empty track (Ctrl+T)");
+    addButton.setTooltip (keys ("Add an empty track (Ctrl+T)"));
     groupButton.onClick = [this] { addGroupTrack(); };
-    groupButton.setTooltip ("Add a group, for tracks to play into or share an effect on (Ctrl+G)");
+    groupButton.setTooltip (keys ("Add a group, for tracks to play into or share an effect on (Ctrl+G)"));
     for (auto* button : { &addButton, &groupButton })
         headerArea.addAndMakeVisible (button);
     horizontal.setAutoHide (false);
@@ -1619,7 +1619,7 @@ void Timeline::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 
 void Timeline::moveBy (int x, const juce::ModifierKeys& mods, const juce::MouseWheelDetails& wheel)
 {
-    if (mods.isCtrlDown())
+    if (mods.isCommandDown())
         zoom (std::pow (2.0, wheel.deltaY * 1.5), x);
     else if (mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
         scrollTo (c.view.scrollSeconds - (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY) * 400.0 / c.view.pixelsPerSecond);

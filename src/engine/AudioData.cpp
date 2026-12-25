@@ -176,7 +176,12 @@ AudioDataPtr AudioPool::loadFile (const juce::File& file, double targetRate, juc
     };
     const auto readAsUsual = [&]
     {
+       #if JUCE_MAC
+        // macOS plays what's damaged in an .m4a file as noise, so Root's own reader goes first and is the only one.
+        const std::unique_ptr<juce::AudioFormatReader> reader (file.hasFileExtension ("m4a") ? AlacFormat().createReaderFor (file.createInputStream().release(), true) : formats.createReaderFor (file));
+       #else
         const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+       #endif
         if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0 || reader->numChannels == 0 || ! fits (reader->lengthInSamples, reader->sampleRate))
             return false;
         original.setSize (juce::jlimit (1, 2, (int) reader->numChannels), (int) reader->lengthInSamples);

@@ -1,6 +1,6 @@
 # Root, one of the Wordsmith programs by Shenaniganz
 
-A desktop digital audio workstation for Windows, in C++20 and [JUCE](https://juce.com).
+A desktop digital audio workstation for Windows, with a beta for Mac, in C++20 and [JUCE](https://juce.com).
 
 Root is the recording stage: timeline, recording, mixer, projects and export. Three modules dock into it: **Kiln** (instruments and effects), **Echo** (vocals: tuning, takes, harmonies and space) and **Stomp** (pedals, amps and played instruments).
 
@@ -16,6 +16,10 @@ cmake --build build --config Release
 CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`. The **Build** workflow on GitHub Actions builds the Windows app, runs the tests and checks that the app starts. It also makes the installer from `installer/Root.iss`, installs it, opens a song with it and removes it again. It runs on pull requests. Run it by hand with a version such as `v0.1.0` to publish a release too.
 
 `Root.exe song.root` opens a song. `Root.exe --program=kiln` (or `root`, `echo`, `stomp`) goes to that program, also when Root is already running; without an open song it shows the first screen and goes there once one is opened. A song's path can come after it.
+
+### Mac (beta)
+
+On a Mac, `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"`, then `cmake --build build` and `installer/mac/package.sh build`, which makes `Root-Mac-Beta.dmg`. To do that on GitHub, run the **Build** workflow by hand with `mac` as the system. It also runs the tests, installs the download and tries it, and keeps the result in the draft release `draft-mac`. It doesn't run on pull requests, because Mac minutes cost six times what Windows ones do. The app isn't signed with an Apple developer account, so people have to allow it in System Settings once. With `soul-mac` as the system, the same workflow makes `Soul-Mac-Beta.dmg` (macOS 13.5 or later) and tries it, in the draft release `draft-soul-mac`.
 
 ## How it fits together
 
@@ -66,7 +70,7 @@ The Root Bridge reads and writes rings in shared memory. The two programs may us
 
 ## Limits to know about
 
-- Only VST3 plugins can be hosted. AAX is for Avid's own programs, and Audio Units only exist on a Mac.
+- Only VST3 plugins can be hosted, and Audio Units on a Mac. AAX is for Avid's own programs. Audio Units of version 3 (from the App Store) are left out.
 - The bridge carries sound between programs. It isn't an audio driver that Windows itself lists.
 - Audio is decoded into memory instead of streamed from disk. A stereo minute at 48 kHz takes about 23 MB.
 - With the loop on, recording goes round and keeps every round as a take.

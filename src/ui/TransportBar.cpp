@@ -154,7 +154,7 @@ TransportBar::TransportBar (Context context) : c (context), delay (context)
     automation.onClick = [this] { c.session.setWritingAutomation (! c.session.isWritingAutomation()); };
     typing.onClick = [this] { onTyping(); };
     exportMix.onClick = [this] { onExport(); };
-    exportMix.setTooltip ("Export the mix, or a file for each track (Ctrl+E)");
+    exportMix.setTooltip (keys ("Export the mix, or a file for each track (Ctrl+E)"));
     key.addItemList (juce::StringArray::fromTokens (kKeyNames, "|", {}), 1);
     key.setTooltip ("The key of the song. Tuning, harmonies and chords follow it");
     key.onChange = [this] { c.session.edit ([this] (Project& p) { p.key = key.getSelectedItemIndex(); }); };

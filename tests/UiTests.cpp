@@ -290,6 +290,9 @@ struct Rig
 
     void openWindow()
     {
+       #if JUCE_MAC
+        juce::Process::setDockIconVisible (true);    // a program without an icon in the Dock can't be in front, so it'd get no keys
+       #endif
         window = std::make_unique<RootWindow> (devices, settings, [this] { ++quits; });
         juce::Process::makeForegroundProcess();
         window->toFront (true);
@@ -329,6 +332,8 @@ struct Rig
                #if JUCE_WINDOWS
                 juce::ignoreUnused (std::system (("powershell -NoProfile -Command \"Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
                                                   "$i = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('" + shots + "/" + juce::String (failures) + ".png')\"").toRawUTF8()));
+               #elif JUCE_MAC
+                juce::ignoreUnused (std::system (("screencapture -x " + shots + "/" + juce::String (failures) + ".png").toRawUTF8()));
                #else
                 juce::ignoreUnused (std::system (("import -window root " + shots + "/" + juce::String (failures) + ".png").toRawUTF8()));
                #endif
@@ -875,7 +880,7 @@ private:
         else if (auto* editor = dynamic_cast<juce::TextEditor*> (&c))
         {
             rig.hand.click (*at);
-            rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
+            rig.hand.key ('a', juce::ModifierKeys::commandModifier);
             rig.hand.type ("a1");
             if (safe != nullptr && ! editor->isReadOnly())
                 rig.expect (editor->getText().containsIgnoreCase ("1"), screen + ": can't be typed in: " + what);
@@ -892,7 +897,7 @@ private:
                 Hand::wait (20);
             if (rig.expect (safe != nullptr && label->isBeingEdited(), screen + ": doesn't open for typing: " + what))
             {
-                rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
+                rig.hand.key ('a', juce::ModifierKeys::commandModifier);
                 rig.hand.type (dynamic_cast<NumberBox*> (label) != nullptr ? "93" : "3");
                 const auto typed = label->getCurrentTextEditor() != nullptr ? label->getCurrentTextEditor()->getText() : juce::String ("nothing");
                 rig.hand.key (juce::KeyPress::returnKey);
@@ -1186,17 +1191,17 @@ public:
         const auto& clip = [this] () -> const Clip& { return track ("Voice").clips[0]; };
         rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Voice", 5.0));
         want (near (clip().start, 2.0, 0.01), "a clip moves with the mouse, onto the grid (" + juce::String (clip().start) + ")");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         want (near (clip().start, 0.0, 0.001), "Ctrl+Z puts it back");
         rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Guitar", 9.5));
         want (track ("Voice").clips.empty() && track ("Guitar").clips.size() == 2, "a clip goes to another track");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         rig.hand.drag (placeOf ("Voice", 5.98), placeOf ("Voice", 4.0));
         want (near (clip().length, 4.0, 0.06), "its end can be dragged (" + juce::String (clip().length) + ")");
         rig.hand.drag (placeOf ("Voice", 0.02), placeOf ("Voice", 1.02));
         want (near (clip().start, 1.0, 0.06) && near (clip().offset, 1.0, 0.06), "its start can be dragged (" + juce::String (clip().start) + ")");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         const double fade = clip().fadeIn;
         rig.hand.drag (placeOf ("Voice", fade + 5.0 / 60.0, 0.16f), placeOf ("Voice", fade + 1.0, 0.16f));
         want (clip().fadeIn > fade + 0.4, "the fade can be dragged (" + juce::String (clip().fadeIn) + ")");
@@ -1211,19 +1216,19 @@ public:
         want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, 3.0, 0.01), "S cuts it at the playhead");
         rig.hand.key (juce::KeyPress::deleteKey);
         want (track ("Voice").clips.size() == 1, "Delete takes a clip out");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
-        rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+        rig.hand.key ('a', juce::ModifierKeys::commandModifier);
         want (rig.state().selectedClips.size() == 5, "Ctrl+A selects them all (" + juce::String ((int) rig.state().selectedClips.size()) + ")");
         walker.again();
         rig.hand.click (placeOf ("Voice", 3.0));
-        rig.hand.key ('c', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('c', juce::ModifierKeys::commandModifier);
         rig.engine().seek ((juce::int64) (8.0 * rig.engine().getSampleRate()));
         Hand::wait (60);
-        rig.hand.key ('v', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('v', juce::ModifierKeys::commandModifier);
         want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, 8.0, 0.02), "copying and pasting puts it at the playhead");
-        rig.hand.key ('d', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('d', juce::ModifierKeys::commandModifier);
         want (track ("Voice").clips.size() == 3, "Ctrl+D duplicates it");
-        rig.hand.key ('x', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('x', juce::ModifierKeys::commandModifier);
         want (track ("Voice").clips.size() == 2, "Ctrl+X cuts it");
         walker.again();
         rig.hand.doubleClick (placeOf ("Keys", 3.0));
@@ -1242,9 +1247,9 @@ public:
         want (rig.project().markers.size() == 3, "a double click adds a marker");
         const double zoom = rig.state().pixelsPerSecond;
         rig.hand.moveTo (placeOf ("Voice", 3.0));
-        rig.hand.hold (juce::ModifierKeys::ctrlModifier);
+        rig.hand.hold (juce::ModifierKeys::commandModifier);
         rig.hand.wheel (2);
-        rig.hand.letGoOf (juce::ModifierKeys::ctrlModifier);
+        rig.hand.letGoOf (juce::ModifierKeys::commandModifier);
         want (rig.state().pixelsPerSecond > zoom * 1.05, "Ctrl and the wheel zooms");
 
         begin ("Automation", [this] { root (0); rig.state().automationShown = { rig.trackId ("Voice") }; });
@@ -1255,7 +1260,7 @@ public:
         if (track ("Voice").automation[0].points.size() == points)
             rig.hand.doubleClick (laneAt (5.5, 0.6f));
         want (track ("Voice").automation[0].points.size() == points + 1, "the mouse adds a point");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         want (track ("Voice").automation[0].points.size() == points, "and Ctrl+Z takes it away");
 
         begin ("Dragging a sound in", [this] { root (0); });
@@ -1289,11 +1294,11 @@ public:
         want (clipNotes().back().start > drawn.start, "the arrows move it");
         rig.hand.key (juce::KeyPress::deleteKey);
         want (clipNotes().size() == count, "Delete takes it out");
-        rig.hand.key ('a', juce::ModifierKeys::ctrlModifier);
-        rig.hand.key ('c', juce::ModifierKeys::ctrlModifier);
-        rig.hand.key ('d', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('a', juce::ModifierKeys::commandModifier);
+        rig.hand.key ('c', juce::ModifierKeys::commandModifier);
+        rig.hand.key ('d', juce::ModifierKeys::commandModifier);
         want (clipNotes().size() > count, "Ctrl+D doubles them");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         rig.hand.key ('q');
         want (clipNotes().size() == count, "Q keeps every note");
     }
@@ -1308,7 +1313,7 @@ public:
         const auto before = rig.json();
         press ("Correct");
         want (rig.json() != before, "Correct changes it");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         want (rig.json() == before, "and Ctrl+Z puts it back");
         // Somewhere on one of the notes: they light up the pointer's row
         bool moved = false;
@@ -1324,7 +1329,7 @@ public:
     void record()
     {
         begin ("Recording", [this] { root (0); select ("Guitar"); });
-        rig.hand.key ('t', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('t', juce::ModifierKeys::commandModifier);
         const int id = rig.project().tracks.back().id;
         rig.state().select (id, 0);
         Hand::wait (50);
@@ -1347,10 +1352,10 @@ public:
         }
         want (! rig.engine().isPlaying(), "it's standing still");
         want (rig.session().save().wasOk(), "it can be saved");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         want (rig.project().findTrack (id) == nullptr || rig.project().findTrack (id)->clips.empty(), "Ctrl+Z takes the recording out of the song");
         for (int i = 0; i < 10 && rig.project().tracks.size() > 6; ++i)
-            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+            rig.hand.key ('z', juce::ModifierKeys::commandModifier);
     }
 
     void mastering()
@@ -1448,7 +1453,7 @@ public:
         rig.hand.doubleClick (rowAt);
         Hand::wait (80);
         want (track ("Guitar").devices.size() == count + 1, "a double click adds a machine");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         juce::Component* rack = named ("Rack::Content");
         if (want (rack != nullptr, "the chain is shown"))
         {
@@ -1504,11 +1509,20 @@ public:
     void keys()
     {
         using K = juce::KeyPress;
-        constexpr int ctrl = juce::ModifierKeys::ctrlModifier, shift = juce::ModifierKeys::shiftModifier;
+        constexpr int ctrl = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
         begin ("Keys", [this] { root (0); select ("Keys"); });
         const auto test = [&] (const juce::String& name, int code, int mods, std::function<bool()> came)
         {
             walker.again();
+           #if JUCE_MAC
+            Hand::wait (300);       // a program without a bundle, as this one is, loses the front a moment after one of its windows closes
+            if (! juce::Process::isForegroundProcess())
+            {
+                rig.say ("    another program came to the front");
+                juce::Process::makeForegroundProcess();
+                Hand::wait (500);
+            }
+           #endif
             rig.hand.key (code, mods);
             Hand::wait (50);
             want (until (came, 800), name);
@@ -1591,8 +1605,9 @@ public:
         test ("Ctrl+B hides the side bar", 'b', ctrl, [&] { return named ("Sidebar") == nullptr; });
         rig.hand.key ('b', ctrl);
         want (until ([&] { return named ("Sidebar") != nullptr; }), "and brings it back");
-        test ("Ctrl+M hides the mixer", 'm', ctrl, [&] { return named ("Mixer") == nullptr; });
-        rig.hand.key ('m', ctrl);
+        constexpr int realCtrl = juce::ModifierKeys::ctrlModifier;     // Cmd+M belongs to the system on a Mac
+        test ("Ctrl+M hides the mixer", 'm', realCtrl, [&] { return named ("Mixer") == nullptr; });
+        rig.hand.key ('m', realCtrl);
         want (until ([&] { return named ("Mixer") != nullptr; }), "and brings it back");
         test ("F1 shows the keys", K::F1Key, 0, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
         test ("Ctrl+P is Settings", 'p', ctrl, [&] { return juce::Component::getNumCurrentlyModalComponents() > 0; });
@@ -1600,9 +1615,20 @@ public:
         test ("F10 is the menu", K::F10Key, 0, [&] { return ! walker.menus().empty(); });
         test ("Ctrl+F finds a machine", 'f', ctrl, [&] { return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr; });
         const auto size = rig.window->getBounds();
-        test ("F11 fills the screen", K::F11Key, 0, [&] { return rig.window->getWidth() > size.getWidth(); });
-        rig.hand.key (K::F11Key);
+       #if JUCE_MAC
+        const int fill = 'f', fillWith = ctrl | realCtrl;           // F11 is the system's there
+       #else
+        const int fill = K::F11Key, fillWith = 0;
+       #endif
+        test ("F11 fills the screen", fill, fillWith, [&] { return rig.window->getWidth() > size.getWidth(); });
+       #if JUCE_MAC
+        Hand::wait (2500);      // it takes a moment, and listens to nothing until then
+       #endif
+        rig.hand.key (fill, fillWith);
         want (until ([&] { return rig.window->getBounds() == size; }), "and goes back");
+       #if JUCE_MAC
+        Hand::wait (2500);      // the same on the way back
+       #endif
         test ("+ zooms in", '=', 0, [&] { return state.pixelsPerSecond > 65.0; });
         test ("- zooms out", '-', 0, [&] { return state.pixelsPerSecond < 55.0; });
         test ("F shows the whole song", 'f', 0, [&] { return std::abs (state.pixelsPerSecond - 60.0) > 1.0; });
@@ -1656,6 +1682,17 @@ public:
                 want (until ([&] { return state.typed.none(); }, 300), juce::String (name) + ": " + juce::String::charToString (letter) + " lets go");
             }
             want (PretendDevice::loudest > 0.01f, juce::String (name) + " is heard");
+            const auto first = (int) letters[0];
+            rig.hand.keyDown (first);
+            want (until ([&] { return state.typed.any(); }, 300), juce::String (name) + ": a held key plays");
+            rig.hand.hold (shift);
+            Hand::wait (60);
+            want (state.typed.any(), juce::String (name) + ": and plays on when Shift comes in");
+            rig.hand.letGoOf (shift);
+            Hand::wait (60);
+            want (state.typed.any(), juce::String (name) + ": and when it goes");
+            rig.hand.keyUp (first);
+            want (until ([&] { return state.typed.none(); }, 300), juce::String (name) + ": and stops when it's let go");
             if (juce::String (name) == "Keys")
             {
                 const int octave = state.playOctave;
@@ -1855,9 +1892,9 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
         // Every way out of it: its light, the button, and the keys.
         for (const juce::String way : { "Close", "Done", "Escape", "Ctrl+W", "Alt+F4" })
         {
-           #if JUCE_LINUX
+           #if JUCE_LINUX || JUCE_MAC
             if (way == "Alt+F4")
-                continue;    // the window manager keeps that one
+                continue;    // the window manager keeps that one, and a Mac has Cmd+W instead
            #endif
             walker.reset();
             UiProbe::settings (view, 0);

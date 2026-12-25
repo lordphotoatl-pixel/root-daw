@@ -352,7 +352,7 @@ private:
         retry.setEnabled (! busy && ! failed.isEmpty());
         const int count = (int) store.getAll().size();
         status.setText (busy ? store.getProgress() + "\n\nEach plugin is tried in a separate copy of Root first, so one that crashes can't take your song with it."
-                             : (count == 0 ? juce::String ("No plugins yet. Root runs VST3 plugins, 64 bit.") : juce::String (count) + (count == 1 ? " plugin is" : " plugins are") + " ready to use, in Kiln under Your plugins.")
+                             : (count == 0 ? juce::String ("No plugins yet. Root runs " ROOT_PLUGIN_KINDS " plugins, 64 bit.") : juce::String (count) + (count == 1 ? " plugin is" : " plugins are") + " ready to use, in Kiln under Your plugins.")
                                  + (failed.isEmpty() ? juce::String() : "\n\nThese didn't work and are left alone: " + failed.joinIntoString (", ")),
                         juce::dontSendNotification);
     }
@@ -384,7 +384,7 @@ public:
         g.drawText ("Root", title.withTrimmedLeft (14), juce::Justification::centredLeft, false);
         g.setFont (font (16.0f));
         g.setColour (Colours::muted);
-        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ", Wordsmith by Shenaniganz", area.removeFromTop (26), juce::Justification::centredLeft, false);
+        g.drawText ("Version " JUCE_APPLICATION_VERSION_STRING ROOT_STAGE ", Wordsmith by Shenaniganz", area.removeFromTop (26), juce::Justification::centredLeft, false);
         area.removeFromTop (14);
         g.setColour (Colours::text);
         g.drawFittedText ("Free software for creators. What you make with it is yours.\n\n"
@@ -589,7 +589,7 @@ private:
         {
             g.setFont (font (14.0f, Weight::medium));
             g.setColour (Colours::text);
-            g.drawText (key, x, y, keyWidth, 21, juce::Justification::centredLeft, false);
+            g.drawText (keys (key), x, y, keyWidth, 21, juce::Justification::centredLeft, false);
             g.setFont (font (14.0f));
             g.setColour (Colours::muted);
             g.drawText (meaning, x + keyWidth, y, width - keyWidth, 21, juce::Justification::centredLeft, true);
@@ -619,6 +619,11 @@ private:
                 y = paintGroup (g, group, x, y, 122, 306);
             x += 326;
         }
+       #if JUCE_MAC
+        g.setColour (Colours::muted);
+        g.setFont (font (14.0f));
+        g.drawText ("On a MacBook, hold fn for the F keys, and fn with an arrow for Home, End, Page Up and Page Down.", 28, 596, 940, 22, juce::Justification::centredLeft, true);
+       #endif
     }
 
     /** One key as it is on the keyboard: its letter, and what it does. */
@@ -674,7 +679,7 @@ private:
         int y = paintGroup (g, how, 28, 326, 160, 930);
         g.setColour (Colours::muted);
         g.setFont (font (14.0f));
-        g.drawFittedText ("The letters also show on the keys and pads in Kiln and Stomp. The chords are the seven of the song's key: pick it at the top of Root. While the keyboard plays, Space, Tab, the arrows, Enter, the F keys and everything with Ctrl work as always, and typing in a box only types.",
+        g.drawFittedText (keys ("The letters also show on the keys and pads in Kiln and Stomp. The chords are the seven of the song's key: pick it at the top of Root. While the keyboard plays, Space, Tab, the arrows, Enter, the F keys and everything with Ctrl work as always, and typing in a box only types."),
                           28, y, 940, 44, juce::Justification::topLeft, 3, 1.0f);
     }
 

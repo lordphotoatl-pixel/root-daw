@@ -21,7 +21,7 @@ struct FileKindInfo
 };
 const std::vector<FileKindInfo>& getFileKinds();
 const FileKindInfo& getFileKind (FileKind);
-/** AAC needs the encoder that comes with Windows. A few editions of Windows leave it out. */
+/** AAC needs the encoder that comes with Windows or macOS. A few editions of Windows leave it out. */
 bool canMake (FileKind);
 /** The nearest rate that this kind can have. */
 double fitRate (FileKind, double rate);
@@ -50,6 +50,12 @@ public:
     static std::unique_ptr<FileEncoder> create (const juce::File& file, const Options& options);
 };
 
+#if JUCE_MAC
+// AAC, by the parts of macOS that make and read it. See CodecsMac.cpp.
+std::unique_ptr<FileEncoder> createMacAacEncoder (const juce::File&, const FileEncoder::Options&);
+std::optional<std::pair<juce::AudioBuffer<float>, double>> decodeWithMac (const juce::MemoryBlock& file);
+#endif
+
 /** Opus files, which JUCE can't read by itself. */
 class OpusFormat : public juce::AudioFormat
 {
@@ -64,7 +70,7 @@ public:
     std::unique_ptr<juce::AudioFormatWriter> createWriterFor (std::unique_ptr<juce::OutputStream>&, const juce::AudioFormatWriterOptions&) override    { return {}; }
 };
 
-/** ALAC in an .m4a file, and on Windows also AAC, with the decoder that Windows has. */
+/** ALAC in an .m4a file, and on Windows and Macs also AAC, with the decoder they come with. */
 class AlacFormat : public juce::AudioFormat
 {
 public:

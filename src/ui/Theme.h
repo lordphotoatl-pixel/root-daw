@@ -21,8 +21,18 @@ juce::Font font (float height, Weight weight = Weight::regular);
 /** Draws digits in equal-width cells, so a running counter doesn't wobble. */
 void drawCounter (juce::Graphics&, const juce::String& text, juce::Rectangle<float> area, float height, juce::Colour);
 
-/** Makes the title bar Windows draws dark, whatever colours Windows itself is set to. */
-/** Asks Windows to round the window's corners. */
+#if JUCE_MAC
+ #define ROOT_STAGE " beta for Mac"
+ #define ROOT_PLUGIN_KINDS "VST3 and Audio Unit"
+#else
+ #define ROOT_STAGE
+ #define ROOT_PLUGIN_KINDS "VST3"
+#endif
+
+/** Shortcuts in the words of this computer: what's Ctrl on Windows is Cmd on a Mac. */
+juce::String keys (const juce::String& text);
+
+/** Asks Windows or macOS to round the window's corners. */
 void roundCorners (juce::Component& window);
 /** Root draws the top of its small windows itself too, and gives them their lights. Programs that restyle Windows' own title bars can't get in between then. */
 void drawOwnTitleBar (juce::DocumentWindow& window);

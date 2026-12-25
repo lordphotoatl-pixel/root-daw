@@ -282,6 +282,57 @@ int scanPretendShell (const juce::StringArray& arguments)
     return 0;
 }
 
+#if JUCE_MAC
+/** Finds the Audio Units every Mac comes with, and plays through one in a process of its own. */
+void testAudioUnits (const juce::File& parent)
+{
+    const auto folder = parent.getChildFile ("Units");
+    folder.createDirectory();
+    auto& store = PluginStore::get();
+    const auto app = juce::SystemStats::getEnvironmentVariable ("ROOT_APP", {});    // to try it with the real program
+    store.open (folder.getChildFile ("plugins.xml"), app.isNotEmpty() ? juce::File (app) : juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    store.findAudioUnits = true;
+    const auto scan = [&]
+    {
+        const auto began = juce::Time::getMillisecondCounter();
+        store.scan (false);
+        while (store.isScanning() && juce::Time::getMillisecondCounter() - began < 240000)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        return (juce::Time::getMillisecondCounter() - began) / 1000.0;
+    };
+    const double first = scan(), second = scan();
+    std::cout << "  " << store.getAll().size() << " found in " << first << " s, then again in " << second << " s. Failed: "
+              << store.getFailed().joinIntoString (", ") << std::endl;
+    CHECK (second < juce::jmax (2.0, first * 0.5));    // it remembers them
+
+    const DeviceInfo* lowpass = nullptr;
+    for (const auto* one : store.getAll())
+        lowpass = one->name == "AULowpass" ? one : lowpass;
+    CHECK (lowpass != nullptr && lowpass->params.size() >= 2);
+    if (lowpass != nullptr)
+    {
+        const auto levelAt = [&] (double frequency)
+        {
+            const auto device = store.create (*lowpass, kRate, true, true);
+            auto sound = sine (frequency, kRate, 0.5, 0.5f, 2);
+            PlayContext context;
+            context.rate = kRate;
+            const NoteBuffer none {};
+            for (int at = 0; at + 512 <= sound.getNumSamples(); at += 512)
+                dynamic_cast<HostedPlugin&> (*device).processWhole (sound.getWritePointer (0, at), sound.getWritePointer (1, at), 512, none, context);
+            return sound.getRMSLevel (0, 12000, 8192);
+        };
+        const float low = levelAt (200.0), high = levelAt (18000.0);
+        std::cout << "  AULowpass: " << low << " at 200 Hz, " << high << " at 18 kHz" << std::endl;
+        CHECK (near (low, 0.3535, 0.03) && high < 0.12f);
+    }
+    store.findAudioUnits = false;
+    store.scan (false);
+    waitForScan();
+}
+#endif
+
 void testShells (const juce::File& parent)
 {
     const auto folder = parent.getChildFile ("Shell");

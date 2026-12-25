@@ -202,7 +202,7 @@ bool TakeList::pressKey (const juce::KeyPress& key)
 
 void TakeList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCtrlDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
+    if (e.mods.isCommandDown() || e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY))
     {
         c.view.scrollSeconds = scrolled();
         if (c.view.wheelTimeline)

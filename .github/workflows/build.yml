@@ -7,12 +7,225 @@ on:
       version:
         description: Release to publish, such as v0.1.0. Leave empty to only build and test.
         required: false
+      system:
+        description: What to build for
+        type: choice
+        options: [windows, mac, soul-mac, soul-webkit]
+        default: windows
 
 permissions:
   contents: write
 
 jobs:
+  # Only when asked for: a minute on a Mac costs as much as six on Windows.
+  mac:
+    if: inputs.system == 'mac'
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: mac-ccache-${{ github.run_id }}
+          restore-keys: mac-ccache-
+      - name: Configure
+        run: |
+          brew install --quiet ccache ninja
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+            $(for language in C CXX OBJC OBJCXX; do echo -DCMAKE_${language}_COMPILER_LAUNCHER=ccache; done)
+      - name: Build
+        run: |
+          mkdir -p out
+          ninja -C build -k 0 > out/build.log 2>&1 || { grep -E -A6 'error:|FAILED|Undefined symbols' out/build.log | head -150; exit 1; }
+          ccache --show-stats | head -5
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: mac-ccache-${{ github.run_id }}
+      - name: Test the engine
+        run: installer/mac/test.sh build out
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: |
+          installer/mac/package.sh build
+          mv Root-Mac-Beta.dmg out/
+      - name: Check the download
+        if: ${{ !cancelled() }}
+        run: installer/mac/check.sh out/Root-Mac-Beta.dmg build out
+      - name: Use the windows with a mouse and keyboard
+        # What it finds is in the draft. It doesn't stop the build, as a busy machine can lose a click.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots
+          export ROOT_UI_REPORT="$PWD/out/ui-report.txt" ROOT_UI_SHOTS="$PWD/shots"
+          "$(find build -name RootTests -type f -perm +111 -print -quit)" ui keys jobs dialogs 2>&1 | tee out/ui.log
+          exit "${PIPESTATUS[0]}"
+      - name: Keep the pictures of what went wrong
+        if: ${{ !cancelled() }}
+        run: "[ -z \"$(ls -A shots 2>/dev/null)\" ] || zip -qr out/ui-shots.zip shots"
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete draft-mac --yes 2>/dev/null || true
+          gh release create draft-mac $(find out -type f) --draft --title "Draft of the Mac beta" --notes "Not published. For looking over."
+
+  soul-mac:
+    if: inputs.system == 'soul-mac'
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      SOUL_BUILD: ${{ github.workspace }}/build-soul
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: soul-mac-ccache-${{ github.run_id }}
+          restore-keys: |
+            soul-mac-ccache-
+            mac-ccache-
+      - name: Build the pages
+        working-directory: soul
+        run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+          npx playwright install chromium
+      - name: Build
+        # Root's engine too, set up just as in the job above, so that what's already been built can be used again.
+        run: |
+          brew install --quiet ccache ninja
+          mkdir -p out
+          common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
+          for language in C CXX OBJC OBJCXX; do common+=(-DCMAKE_${language}_COMPILER_LAUNCHER=ccache); done
+          make() { local where=$1; shift; ninja -C $where -k 0 "$@" > out/$where.log 2>&1 || { grep -E -A6 'error:|FAILED|Undefined symbols' out/$where.log | head -150; return 1; }; }
+          cmake -S soul/native -B build-soul "${common[@]}"
+          make build-soul SoulApp SoulPlugin_VST3 SoulPlugin_AU SoulTests
+          cmake -B build "${common[@]}"
+          make build SoulInRoot
+          ccache --show-stats | head -5
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: soul-mac-ccache-${{ github.run_id }}
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: |
+          installer/mac/soul-package.sh build-soul
+          mv Soul-Mac-Beta.dmg out/
+      - name: Test the plugin and the app's insides
+        if: ${{ !cancelled() }}
+        # If it stops, this says where.
+        run: |
+          test=$(find build-soul -name SoulTests -type f -perm +111 -print -quit)
+          $test > out/soul-tests.log 2>&1 && tail -3 out/soul-tests.log || { tail -20 out/soul-tests.log; lldb --batch -o run -k 'thread backtrace' -k 'thread info' -k quit -- $test 2>&1 | tail -60; exit 1; }
+      - name: Test the plugin inside Root's own engine
+        if: ${{ !cancelled() }}
+        run: SOUL_PLUGIN="$(find "$PWD/build-soul" -type d -name Soul.vst3 -print -quit)" $(find build -name SoulInRoot -type f -perm +111 -print -quit)
+      - name: Check the download
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: installer/mac/soul-check.sh out/Soul-Mac-Beta.dmg out
+      - name: Test the plugin with pluginval
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          curl -fsSL https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip -o pluginval.zip
+          unzip -q pluginval.zip
+          for plugin in ~/Library/Audio/Plug-Ins/VST3/Soul.vst3 ~/Library/Audio/Plug-Ins/Components/Soul.component; do
+            pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --validate "$plugin" > out/pluginval.log 2>&1 || { tail -60 out/pluginval.log; exit 1; }
+            tail -2 out/pluginval.log
+          done
+      - name: Making music together, in WebKit
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        working-directory: soul
+        env: { SOUL_WEBKIT: 1, SOUL_PICTURES: '${{ github.workspace }}/out/pages' }
+        run: |
+          mkdir -p "$SOUL_PICTURES"
+          npx playwright install webkit
+          node --test --test-concurrency=1 tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
+          # Taking a picture holds a page up for a second here, and these two listen for less than that.
+          SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
+      - name: Two people working together, one of them in the real app's window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        working-directory: soul
+        env:
+          SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul
+          SOUL_WEBVIEW: 1
+          SOUL_PATIENCE: 3
+          SOUL_ROOT: /Applications/Root.app/Contents/MacOS/Root
+          SOUL_ROOT_SONG: ${{ github.workspace }}/tests/check.root
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest Root for Mac, so that Soul's panels are tried with the real program.
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.tag_name == "draft-mac")] | max_by(.id).assets[] | select(.name == "Root-Mac-Beta.dmg").id')
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > ../root.dmg
+          disk=$(hdiutil attach -nobrowse -readonly ../root.dmg | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
+          ditto "$disk/Root.app" /Applications/Root.app
+          hdiutil detach "$disk" -quiet
+          # Root asks for the microphone when it first starts.
+          (for i in $(seq 1 240); do sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>/dev/null; done) & allowing=$!
+          (for i in $(seq 1 60); do sleep 8; screencapture -x -t jpg ../out/together-$(printf %02d $i).jpg; done) & pictures=$!
+          node --test tests/native.test.mjs 2>&1 | tee ../out/two-people.txt; result=${PIPESTATUS[0]}
+          kill $pictures $allowing || true
+          exit $result
+      - name: Keep the build as a draft
+        # Only people who can change this repository see a draft. Nothing is published.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv Soul-window-missing.png out/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
+          (cd out && zip -qr pages.zip pages && rm -r pages) || true
+          (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
+          gh release delete draft-soul-mac --yes 2>/dev/null || true
+          gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+
+  # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
+  soul-webkit:
+    if: inputs.system == 'soul-webkit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: soul } }
+    env: { SOUL_WEBKIT: 1 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps webkit
+      - name: Every page
+        run: |
+          failed=
+          for page in rooms rewards jam premieres club dj band hands programs games games.tables; do
+            echo "== $page"
+            timeout 900 node --test --test-timeout=880000 tests/$page.page.test.mjs || failed="$failed $page"
+          done
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
+
   windows:
+    if: github.event_name == 'pull_request' || inputs.system == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
