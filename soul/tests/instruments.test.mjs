@@ -26,7 +26,7 @@ test('one note to a string, a closed hat stops the open one, and a wild player n
   for (const kind of Object.keys(SOUNDS)) for (const [sound] of SOUNDS[kind]) {
     const i = new Instrument(48000, kind, sound); let n = 1; const r = () => (n = n * 16807 % 2147483647) / 2147483647, started = performance.now(); let top = 0;
     for (let b = 0; b < 1500; ++b) { if (b % 4 === 0) i.note(kind === 'drums' ? Object.values(KIT)[Math.floor(r() * 12)] : 30 + Math.floor(r() * 60), 1 + Math.floor(r() * 126), kind === 'guitar' ? Math.floor(r() * 6) : undefined); i.render(L, R, b * 128); top = Math.max(top, peak(L), peak(R)); }
-    const took = performance.now() - started; assert.ok(top <= 1, `${kind} ${sound} ${top}`); assert.ok(took < (process.env.SOUL_PATIENCE ? 3600 : 2400), `${kind} ${sound}: four seconds took ${Math.round(took)} ms`);
+    const took = performance.now() - started; assert.ok(top <= 1, `${kind} ${sound} ${top}`); assert.ok(took < (process.env.SOUL_PATIENCE ? 3000 : 2000), `${kind} ${sound}: four seconds took ${Math.round(took)} ms`);
   }
   // Nonsense changes nothing.
   const i = new Instrument(48000, 'constructor', '__proto__'); i.note(0, 127); i.note(127, 127); i.render(L, R, 0); assert.ok(L.every(Number.isFinite));

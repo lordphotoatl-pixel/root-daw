@@ -68,6 +68,9 @@ class Plucked {
   }
 }
 
+/** One turn of the organ's six pipes together, worked out once: a full chord of them would keep a slow computer's sound thread busy otherwise. */
+const TURN = 8192, PIPES = Float32Array.from({ length: TURN + 1 }, (_, i) => [[1, 0.7], [2, 1], [3, 0.5], [4, 0.6], [6, 0.28], [8, 0.22]].reduce((sum, [m, a]) => sum + Math.sin(TAU * m * i / TURN) * a, 0));
+
 /** Keys, organ, pad, lead and bass: a few oscillators through a filter that opens and closes. */
 class Synth {
   constructor(rate, note, vel, sound) {
@@ -82,7 +85,7 @@ class Synth {
     for (let i = 0; i < n; ++i) {
       const t = this.t += 1 / rate; this.env = t < this.a ? t / this.a : this.sus + (1 - this.sus) * Math.exp(-(t - this.a) / this.d * 2.2); if (!this.held) this.off *= rel; const e = this.env * this.off; let l = 0, r = 0;
       if (sound === 'keys') { ph[0] += step; ph[1] += step * 14; ph[2] += step * 0.9995; const bell = Math.sin(TAU * ph[1]) * Math.exp(-t * 9) * v * v * 1.5, body = Math.sin(TAU * ph[2]) * Math.exp(-t * 1.6) * (0.35 + v * 1.7); l = r = Math.sin(TAU * ph[0] + body + bell * 0.32) * (0.1 + 0.9 * v) * 0.42; const w = Math.sin(TAU * 4.7 * t) * 0.22; l *= 1 + w; r *= 1 - w; }
-      else if (sound === 'organ') { let s = 0; for (const [k, m, a] of [[0, 0.5, 0.7], [1, 1, 1], [2, 1.5, 0.5], [3, 2, 0.6], [4, 3, 0.28], [5, 4, 0.22]]) { ph[k] += step * m; s += Math.sin(TAU * ph[k]) * a; } const w = Math.sin(TAU * 6.1 * t); l = s * 0.115 * (1 + w * 0.16); r = s * 0.115 * (1 - w * 0.16); }
+      else if (sound === 'organ') { let p = ph[0] += step * 0.5; if (p >= 1) p = ph[0] -= 1; const x = p * TURN, k = x | 0, s = PIPES[k] + (PIPES[k + 1] - PIPES[k]) * (x - k), w = Math.sin(TAU * 6.1 * t); l = s * 0.115 * (1 + w * 0.16); r = s * 0.115 * (1 - w * 0.16); }
       else {
         let sl, sr; if (sound === 'bass') { ph[4] += step * 0.5; sl = sr = saw(0, step) * 0.55 + Math.sin(TAU * ph[4] * 2) * 0.6; } else { const w = sound === 'lead' && t > 0.25 ? 1 + Math.sin(TAU * 5.4 * t) * 0.004 * Math.min(1, (t - 0.25) * 2) : 1, a = saw(0, step * w), b = saw(1, step * w * 1.0062), c = saw(2, step * w * 0.9942), d = sound === 'pad' ? saw(3, step * 0.5) : saw(3, step * 2.003); sl = a * 0.5 + b * 0.45 + d * 0.2; sr = a * 0.5 + c * 0.45 + d * 0.2; }
         const open = sound === 'pad' ? 500 + 1500 * Math.min(1, t / 1.6) * (0.4 + v) + 200 * Math.sin(t * 1.3) : sound === 'lead' ? 1300 + 5200 * v * (0.35 + Math.exp(-t * 3)) : 160 + f * 1.5 + 2600 * v * Math.exp(-t * 9), g = 1 - Math.exp(-TAU * Math.min(open, rate * 0.2) / rate), q = sound === 'bass' ? 0.5 : 0.25;

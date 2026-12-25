@@ -7,7 +7,7 @@ const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 export class Pong {
   static most = 2;
   static live = true;
-  constructor({ chips, refuse }) { this.chips = chips; this.refuse = refuse; this.seats = [null, null]; this.bats = [0, 0]; this.go = [0, 0]; this.score = [0, 0]; this.phase = 'waiting'; this.until = null; this.ball = { x: 0, y: 0, vx: 0, vy: 0 }; this.dirty = true; }
+  constructor({ chips, refuse }) { this.chips = chips; this.refuse = refuse; this.seats = [null, null]; this.bats = [0, 0]; this.go = [0, 0]; this.score = [0, 0]; this.phase = 'waiting'; this.until = null; this.ball = { x: 0, y: 0, vx: 0, vy: 0 }; this.aim = 0; this.dirty = true; }
   sit(user) { const at = this.seats.indexOf(null); if (at < 0) this.refuse(409, 'Two are playing already.'); this.seats[at] = { id: user }; if (this.phase !== 'waiting') this.reset(); this.dirty = true; }
   leave(user) { const at = this.seats.findIndex(s => s?.id === user); if (at >= 0) { this.seats[at] = null; this.reset(); } }
   reset() { this.phase = 'waiting'; this.until = null; this.score = [0, 0]; this.go = [0, 0]; this.bats = [0, 0]; this.dirty = true; }
@@ -24,7 +24,7 @@ export class Pong {
     const dt = Math.min(0.1, (now - (this.was ?? now)) / 1000);
     this.was = now;
     if (!['on', 'ready'].includes(this.phase)) return;
-    for (let i = 0; i < 2; ++i) { if (!this.seats[i]) { const d = this.ball.y - this.bats[i]; this.go[i] = this.ball.vx * (i ? 1 : -1) > 0 && Math.abs(d) > 0.05 ? Math.sign(d) * 0.62 : 0; } this.bats[i] = clamp(this.bats[i] + this.go[i] * 1.7 * dt, -0.82, 0.82); }
+    for (let i = 0; i < 2; ++i) { if (!this.seats[i]) { const d = this.ball.y + this.aim - this.bats[i]; this.go[i] = this.ball.vx * (i ? 1 : -1) > 0 && Math.abs(d) > 0.05 ? Math.sign(d) * 0.62 : 0; } this.bats[i] = clamp(this.bats[i] + this.go[i] * 1.7 * dt, -0.82, 0.82); }
     // Small steps, so a fast ball can't jump through a bat.
     for (let n = 0; n < 4 && this.phase === 'on'; ++n) this.step(dt / 4, now);
   }
@@ -36,6 +36,7 @@ export class Pong {
     if (Math.abs(ball.x) > 1.46 && Math.abs(ball.x) < 1.54 && Math.sign(ball.vx) === Math.sign(ball.x) && Math.abs(ball.y - this.bats[side]) < 0.22) {
       const speed = Math.min(2.6, Math.hypot(ball.vx, ball.vy) * 1.06), bend = (ball.y - this.bats[side]) / 0.22 * 0.9;
       ball.vx = (side ? -1 : 1) * speed * Math.cos(bend); ball.vy = speed * Math.sin(bend);
+      if (this.seats[side]) this.aim = (randomInt(100) / 100 - 0.5) * 0.32;   // the computer hits it off its middle, or a flat ball would go back and forth for good
     } else if (Math.abs(ball.x) > 1.65) {
       const won = side ? 0 : 1;
       if (++this.score[won] < 7) return this.serve(won ? -1 : 1, now);
