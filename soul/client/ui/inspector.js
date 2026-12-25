@@ -1,7 +1,8 @@
 // The right side: the session, the people, the chat, or whatever file is chosen.
 import { h, icon, size, clock, ago } from './dom.js';
 import { face } from './app.js';
-import { SIZES, LIGHTS, WALLS, FLOORS, ITEMS } from '../../server/layout.mjs';
+import { earnedAdds } from './rewards.js';
+import { SIZES, LIGHTS, WALLS, FLOORS, ITEMS, rewardFor } from '../../server/layout.mjs';
 
 const cap = w => w[0].toUpperCase() + w.slice(1), NAMES = { officedesk: 'Side desk', mic: 'Microphone', tv: 'Screen', turntable: 'Decks', drums: 'Drum kit', panel: 'Sound panel', amp: 'Guitar amp', coffee: 'Coffee bar', neon: 'Neon sign' };
 const facts = list => h('dl', { class: 'facts' }, list.filter(Boolean).map(([k, v]) => [h('dt', null, k), h('dd', null, v)])), meter = key => h('div', { class: 'meter' }, h('i', { 'data-level': key }));
@@ -66,7 +67,8 @@ function fileSide(app, f) {
 // Rearranging ----------------------------------------------------------------------------------------------------------
 function editor(app) {
   const l = app.ui.editing, chosen = app.world?.editing?.chosen ?? -1, item = l.items[chosen], select = (k, name, list) => h('label', { class: 'field', key: k }, h('span', null, name), h('select', { value: l[k], onChange: e => app.redraw({ [k]: e.target.value }) }, list.map(v => h('option', { value: v }, cap(v)))));
-  return h('div', { key: 'editor' }, item && h('section', { key: 'item' }, h('h3', null, NAMES[item.k] ?? cap(item.k)), h('div', { class: 'pair' }, h('button', { class: 'button small', onClick: () => app.world.turn(1) }, icon('turn', 15), 'Turn'), h('button', { class: 'button small', onClick: () => app.removeItem() }, icon('trash', 15), 'Remove')), ['rug', 'couch', 'armchair', 'guitar', 'bass', 'neon', 'lamp', 'poster', 'drums'].includes(item.k) && h('label', { class: 'row', key: 'c' }, h('span', { class: 'soft grow' }, 'Colour'), h('input', { type: 'color', value: item.c ?? l.accent, onChange: e => { item.c = e.target.value; app.redraw({}); } })), item.k === 'neon' && h('label', { class: 'field', key: 't' }, h('span', null, 'Words'), h('input', { value: item.t ?? '', maxlength: 24, onChange: e => { item.t = e.target.value; app.redraw({}); } }))),
+  return h('div', { key: 'editor' }, item && h('section', { key: 'item' }, h('h3', null, rewardFor(item)?.name ?? NAMES[item.k] ?? cap(item.k)), h('div', { class: 'pair' }, h('button', { class: 'button small', onClick: () => app.world.turn(1) }, icon('turn', 15), 'Turn'), h('button', { class: 'button small', onClick: () => app.removeItem() }, icon('trash', 15), 'Remove')), ['rug', 'couch', 'armchair', 'guitar', 'bass', 'neon', 'lamp', 'poster', 'drums', 'halo'].includes(item.k) && !item.f && h('label', { class: 'row', key: 'c' }, h('span', { class: 'soft grow' }, 'Colour'), h('input', { type: 'color', value: item.c ?? l.accent, onChange: e => { item.c = e.target.value; app.redraw({}); } })), item.k === 'neon' && h('label', { class: 'field', key: 't' }, h('span', null, 'Words'), h('input', { value: item.t ?? '', maxlength: 24, onChange: e => { item.t = e.target.value; app.redraw({}); } }))),
     h('section', { key: 'room' }, h('h3', null, 'Room'), select('size', 'Size', SIZES), select('light', 'Light', LIGHTS), select('wall', 'Walls', WALLS), select('floor', 'Floor', FLOORS), h('label', { class: 'row' }, h('span', { class: 'soft grow' }, 'Accent light'), h('input', { type: 'color', value: l.accent, onChange: e => app.redraw({ accent: e.target.value }) }))),
-    h('section', { key: 'add' }, h('h3', null, `Add (${l.items.length} of 120)`), h('div', { class: 'adds' }, ITEMS.map(k => h('button', { class: 'button small', key: k, onClick: () => app.addItem(k) }, NAMES[k] ?? cap(k))))));
+    h('section', { key: 'add' }, h('h3', null, `Add (${l.items.length} of 120)`), h('div', { class: 'adds' }, ITEMS.map(k => h('button', { class: 'button small', key: k, onClick: () => app.addItem(k) }, NAMES[k] ?? cap(k))))),
+    earnedAdds(app));
 }

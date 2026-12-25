@@ -41,6 +41,8 @@ public:
     static std::unique_ptr<PageView> create (const juce::String& address, const juce::String& folder);
     bool pageAboutToLoad (const juce::String&) override;
     void newWindowAttemptingToLoad (const juce::String&) override;
+    /** What's there until the page is: right after installing, Windows can need many seconds for the first one. */
+    void paint (juce::Graphics&) override;
 
 private:
     PageView (const juce::WebBrowserComponent::Options& options, const juce::String& address);

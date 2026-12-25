@@ -36,7 +36,7 @@ class Track {
 
 class Sitter {
   constructor(table, i, look, chair) {
-    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { smooth: true }); this.ways = w; this.look = JSON.stringify(look);
+    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { alive: false }); c.foot.visible = false; c.feel('focus'); this.ways = w; this.look = JSON.stringify(look);
     c.group.position.copy(origin).addScaledVector(w.out, ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change('at a table'); table.group.parent.add(c.group);
     this.now = {}; this.track = {}; for (const side of ['L', 'R']) { const r = this.rest(side); this.now[side] = { p: r.p.clone(), q: r.q.clone() }; c.reach(side, V()); } this.busy = 0; this.lean = 0;
   }
@@ -49,7 +49,7 @@ class Sitter {
   /** As far out as an arm comes, leaning over: the rest of the way, a card slides. */
   within(p) { const from = this.table.ring.at(this.i, this.table.ring.out - 0.1).setY(p.y), way = p.clone().sub(from), d = way.length(); return d > 0.62 ? from.addScaledVector(way, 0.62 / d) : p.clone(); }
   move(side, keys) { this.track[side] = new Track([{ t: this.table.time, p: this.now[side].p.clone(), q: this.now[side].q.clone(), curl: this.curl?.[side] }, ...keys]); }
-  step(dt, voice) {
+  step(dt, voice, mouth) {
     const { table } = this, { ring, origin, time } = table, c = this.character, s = c.state, w = this.ways, far = 1 - exp(-dt * 9); let lean = 0, turn = 0; this.curl ??= {};
     for (const side of ['L', 'R']) {
       const now = this.now[side], rest = this.rest(side), track = this.track[side]; let fingers = rest.curl;
@@ -62,7 +62,7 @@ class Sitter {
     // People look at whoever's turn it is, and at their own cards when it's theirs.
     let gaze = 0, nod = 0.06; const { turn: on } = table; if (on === this.i) nod = 0.3; else if (on !== null && on !== undefined && on >= 0) { const to = ring.at(on, ring.out).sub(ring.at(this.i, ring.out)); gaze = clamp(-Math.atan2(to.dot(w.right), to.dot(w.on)), -0.9, 0.9); } s.gaze = (s.gaze ?? 0) + (gaze - (s.gaze ?? 0)) * (1 - exp(-dt * 4)); s.nod = (s.nod ?? 0) + (nod - (s.nod ?? 0)) * (1 - exp(-dt * 4));
     if (c.joints) { const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; c.body.position.y = HIPS - hips; }
-    c.expression.talk += (min(1, voice * 5) - c.expression.talk) * (1 - exp(-dt * 18));
+    c.speak(mouth, voice, dt);
     // Seen from their own eyes, somebody sits a little further back, so they look past themselves and not into their shirt.
     c.group.position.copy(origin).addScaledVector(w.out, ring.out + (table.mine(this) && !table.over ? 0.09 : 0)).setY(this.chair); c.update(dt, table.distance(this)); if (!c.levels[c.shown ?? 1]) return;
     c.group.updateMatrixWorld(true); for (const side of ['L', 'R']) this.turnHand(side);
@@ -204,7 +204,7 @@ export class Tabletop {
       one.mesh.position.copy(one.p); one.mesh.quaternion.copy(one.q); one.size = (one.size ?? 1) + ((one.big ?? 1) - (one.size ?? 1)) * (1 - exp(-dt * 9)); if (!['stack', 'lamp'].includes(one.kind)) one.mesh.scale.setScalar(one.size); const lift = one === this.at && this.ui.may(one.tap) ? 1 : 0; one.lift = (one.lift ?? 0) + (lift - (one.lift ?? 0)) * (1 - exp(-dt * 18)); if (one.lift > 0.01) one.mesh.position.addScaledVector(one.grp.startsWith('hand') ? V(0, 1, 0).applyQuaternion(one.q) : UP, one.lift * 0.016);
       if (!one.track && !/^hand/.test(one.grp)) for (const b of this.bumps) { const s = (time - b.t) / 0.13; if (s < 1 && b.not !== one) one.mesh.position.y += sin(PI * s) * 0.013 * b.loud * exp(-one.p.distanceTo(b.at) * 2.6); }
     }
-    this.bumps = this.bumps.filter(b => time - b.t < 0.2); for (const s of this.sitters.values()) s.step(dt, this.ui.voice(this.people?.[s.i]?.id));
+    this.bumps = this.bumps.filter(b => time - b.t < 0.2); for (const s of this.sitters.values()) s.step(dt, this.ui.voice(this.people?.[s.i]?.id), this.world?.mouths?.get(this.people?.[s.i]?.id));
     this.shake *= exp(-dt * 11); this.look(camera, dt); this.showPlates(camera);
   }
   /** Looking ahead means looking between the middle and whoever is there: a dealer isn't opposite everybody, and two at a table for six sit side by side. */
@@ -233,6 +233,7 @@ export class Tabletop {
   pointAt(tap) { this.point(tap ? [...this.list.values()].find(o => o.tap === tap) ?? null : null); }
   key(e) { if (e.code === 'KeyC') { this.over = !this.over; this.eye = null; this.ui.changed(); } }
   nearer(way) { this.zoom = clamp(this.zoom * (1 + way * 0.08), 0.42, 1.25); }
+  turnBy(yaw, pitch) { this.yaw = clamp(this.yaw - yaw, -2.6, 2.6); this.pitch = clamp(this.pitch - pitch, -0.7, 1.25); }
   straight() { this.yaw = 0; this.pitch = 0.36; this.zoom = 1; }
   dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
 }

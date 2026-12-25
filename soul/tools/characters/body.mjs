@@ -1,6 +1,6 @@
 // The body and head, sculpted from scratch. One person of no particular sex or size; client/characters/rig.js makes everyone else from it.
 import { join, cut, ball, egg, rod, box, step, mix } from './sdf.mjs';
-import { ARM, onHand, FINGERS, EYE, EYE_R, REST, BONE } from '../../client/characters/rig.js';
+import { ARM, onHand, FINGERS, EYE, EYE_R, OPEN, opening, REST, BONE } from '../../client/characters/rig.js';
 const SH = REST[BONE.armL], EL = REST[BONE.forearmL], WR = REST[BONE.handL];
 
 export function torso(x, y, z, k = 0.05) {
@@ -54,47 +54,52 @@ export function foot(x, y, z) {
   return Math.max(d, 0.001 - y);
 }
 export const neck = (x, y, z) => join(rod(x, y, z, 0, 1.39, -0.022, 0, 1.54, -0.014, 0.049, 0.0415), rod(Math.abs(x), y, z, 0.018, 1.405, 0.018, 0.044, 1.53, -0.022, 0.01, 0.012), 0.03);
+/** The head is made after anatomy in its own space (eyes at 0, chin near -0.115) and is this much bigger here. */
+const H = 1.22, MID = EYE[1];
+const bone = (X, x, y, z) => {
+  let d = egg(x, y, z, 0, 0.037, -0.019, 0.0745, 0.0775, 0.0945);
+  d = join(d, egg(x, y, z, 0, -0.025, 0.014, 0.0585, 0.083, 0.066), 0.05);
+  d = join(d, egg(X, y, z, 0.0465, -0.0235, 0.045, 0.0195, 0.0165, 0.0235), 0.045);
+  d = join(d, rod(Math.sqrt(x * x + 0.0001), y, z, 0.0525, -0.057, -0.006, 0.0215, -0.0945, 0.0535, 0.0155, 0.0165), 0.04);
+  d = join(d, egg(x, y, z, 0, -0.0965, 0.0625, 0.0205, 0.0145, 0.0145), 0.032);
+  d = join(d, egg(X, y, z, 0.0375, -0.055, 0.03, 0.0275, 0.0335, 0.03), 0.04);
+  return join(d, egg(x, y, z, 0, -0.099, 0.018, 0.037, 0.024, 0.043), 0.035);
+};
 /** The head without nose, ears or openings: hair, hats and beards sit on this. */
-export function skull(x, y, z) {
-  const X = Math.abs(x);
-  let d = egg(x, y, z, 0, 1.637, -0.012, 0.0925, 0.104, 0.108);
-  d = join(d, egg(x, y, z, 0, 1.568, 0.02, 0.0695, 0.089, 0.077), 0.045);
-  d = join(d, ball(x, y, z, 0, 1.5, 0.064, 0.0225), 0.05);
-  d = join(d, ball(X, y, z, 0.036, 1.526, 0.014, 0.025), 0.05);
-  return join(d, ball(X, y, z, 0.044, 1.566, 0.056, 0.03), 0.035);
-}
-export function head(x, y, z) {
-  const X = Math.abs(x), [ex, ey, ez] = EYE;
-  let d = skull(x, y, z);
-  d = join(d, rod(X, y, z, 0.012, 1.64, 0.088, 0.055, 1.645, 0.072, 0.012, 0.01), 0.03);          // the bone under the brows
-  d = cut(d, egg(X, y, z, ex - 0.002, ey - 0.002, 0.112, 0.034, 0.024, 0.02), 0.022);            // sockets
-  // Nose.
-  let n = rod(x, y, z, 0, 1.622, 0.087, 0, 1.574, 0.108, 0.0072, 0.01);
-  n = join(n, ball(x, y, z, 0, 1.5675, 0.1115, 0.0128), 0.014);
-  n = join(n, egg(X, y, z, 0.0115, 1.5635, 0.1005, 0.0078, 0.0075, 0.0105), 0.009);
-  d = join(d, n, 0.017);
-  d = cut(d, egg(X, y, z, 0.0066, 1.5552, 0.1085, 0.0036, 0.0042, 0.0052), 0.003);
-  // Lids: a shell round the eyeball that melts into the face, then the opening.
-  d = join(d, ball(X, y, z, ex, ey, ez, EYE_R + 0.0052), 0.01);
-  const u = X - ex, c = u * 0.12, q = (y - ey - 0.0005 - c) / (y - ey - c > 0 ? 0.0163 - Math.max(0, -u) * 0.12 : 0.0142), p = u / 0.0236, open = Math.max((Math.sqrt(p * p + q * q) - 1) * 0.0135, ez + 0.004 - z);
-  d = cut(d, open, 0.0022);
-  d = Math.max(d, -(ball(X, y, z, ex, ey, ez, EYE_R + 0.0022)));
-  // Mouth: lips with a gap between them, which the jaw closes again.
-  const curve = 1.5298 + X * X * 9.5, front = 0.0935 - X * X * 14;
-  let lips = rod(X, y, z, 0.0055, curve + 0.0055, front + 0.0008, 0.0245, 1.5372, 0.0842, 0.0066, 0.003);
-  lips = join(lips, rod(X, y, z, 0, 1.5228, 0.0935, 0.021, 1.5315, 0.0858, 0.0084, 0.0034), 0.0015);
-  d = join(d, lips, 0.0085);
-  d = cut(d, egg(x, y, z, 0, 1.512, 0.106, 0.018, 0.0055, 0.008), 0.012);
-  d = cut(d, rod(x, y, z, 0, 1.553, 0.1075, 0, 1.543, 0.104, 0.0028, 0.0036), 0.007);
-  const gap = Math.max(Math.abs(y - curve) - 0.0017 * step(0.0275, 0.007, X) - 0.0001, X - 0.0265, 0.045 - z);
-  d = cut(d, gap, 0.0022);
-  d = cut(d, egg(x, y, z, 0, 1.531, 0.066, 0.03, 0.016, 0.017), 0.004);
+export const skull = (x, y, z) => bone(Math.abs(x) / H, x / H, (y - MID) / H, z / H) * H;
+/** Where the lips meet, and how far out they are, that far from the middle. In the head's own space. */
+const seam = X => -0.0668 + X * X * 1.2, front = X => 0.0915 - X * X * 17;
+function faceOf(x, y, z) {
+  const X = Math.abs(x); let d = bone(X, x, y, z);
+  d = join(d, rod(Math.sqrt(x * x + 0.0001), y, z, 0.009, 0.0215, 0.079, 0.045, 0.0245, 0.061, 0.0077, 0.0068), 0.022);      // the bone under the brows
+  d = cut(d, egg(X, y, z, 0.0325, 0.0005, 0.096, 0.0235, 0.0135, 0.0165), 0.018);
+  // Nose: bone, tip, wings and nostrils.
+  let n = rod(x, y, z, 0, 0.013, 0.0795, 0, -0.0275, 0.1, 0.0064, 0.0096); n = join(n, egg(x, y, z, 0, -0.0318, 0.1042, 0.0128, 0.0108, 0.0112), 0.01);
+  n = join(n, egg(X, y, z, 0.0145, -0.0353, 0.0918, 0.0094, 0.0088, 0.0118), 0.005); d = join(d, n, 0.013);
+  d = cut(d, egg(X, y, z, 0.0079, -0.0443, 0.0968, 0.0044, 0.0042, 0.0062), 0.003); d = cut(d, rod(X, y, z, 0.0242, -0.0278, 0.086, 0.022, -0.0438, 0.085, 0.0004, 0.0003), 0.0045);
+  // Eyes: a shell round the ball that melts into the face, a crease above it, then the opening.
+  const ex = EYE[0] / H, ez = EYE[2] / H, R = EYE_R / H, ball_ = ball(X, y, z, ex, 0, ez, 0), u = X - ex;
+  d = join(d, ball_ - R - 0.0026, 0.006); d = cut(d, Math.abs(Math.hypot(u * 0.8, y + 0.0045, z - ez + 0.001) - R - 0.0026) + Math.abs(y - 0.0107 + u * u * 14) * 0.8 - 0.0009, 0.0045);
+  const [p, q] = opening(u * H, y * H); d = cut(d, Math.max((Math.hypot(p, q) - 1) * 0.0055, ez + 0.002 - z), 0.0016);
+  d = Math.max(d, -(ball_ - R - (OPEN.lid + 0.0006) / H));
+  // Lips with a gap between them, which the jaw closes again.
+  const my = seam(X), mz = front(X), L = 1.32;
+  d = join(d, egg(x, y, z, 0, -0.066, 0.071, 0.031, 0.022, 0.0195), 0.02);
+  let up = rod(X, y, z, 0.0042, my + 0.0062 * L, mz + 0.0008, 0.0245, my + 0.0018, 0.0795, 0.0062 * L ** 0.6, 0.0024); up = cut(up, rod(x, y, z, 0, my + 0.0145 * L, mz + 0.006, 0, my + 0.014 * L, mz - 0.01, 0.0014, 0.0014), 0.0065);
+  const low = rod(X, y, z, 0.003, my - 0.0072 * L, mz - 0.001, 0.0212, my - 0.002, 0.0785, 0.0074 * L ** 0.6, 0.0026);
+  d = join(d, join(up, low, 0.0012), 0.0045);
+  d = cut(d, egg(x, y, z, 0, -0.0868, 0.0935, 0.016, 0.0042, 0.0075), 0.01); d = cut(d, rod(x, y, z, 0, -0.0495, 0.1005, 0, -0.0565, 0.0985, 0.0004, 0.0008), 0.0065);
+  d = cut(d, Math.max(Math.abs(y - my) - 0.0013 * step(0.026, 0.006, X) - 0.0001, X - 0.0238, 0.045 - z), 0.0018); d = cut(d, egg(x, y, z, 0, -0.0655, 0.062, 0.0245, 0.0135, 0.017), 0.003);
   // Ears.
-  const a = X - 0.0955 - (-(z + 0.012)) * 0.42, b = y - 1.594 + (z + 0.012) * 0.12, e = z + 0.014;
-  let ear = egg(a, b, e, 0, 0.004, 0, 0.0085, 0.0335, 0.0225); ear = join(ear, egg(a, b, e, 0, -0.022, 0.006, 0.0075, 0.014, 0.0115), 0.01);
-  ear = cut(ear, egg(a, b, e, 0.0085, 0.006, 0.0035, 0.0062, 0.0225, 0.0135), 0.004); ear = join(ear, egg(a, b, e, 0.001, 0.002, 0.0145, 0.0045, 0.008, 0.0045), 0.004);
-  return join(d, ear, 0.008);
+  const e = z + 0.012, a = X - 0.0725 + e * 0.38, b = y + 0.012 + e * 0.2;
+  let ear = egg(a, b, e, 0, 0.002, 0, 0.0062, 0.0315, 0.0185); ear = join(ear, egg(a, b, e, 0, -0.024, 0.0035, 0.006, 0.0105, 0.009), 0.007);
+  ear = cut(ear, egg(a, b, e, 0.0062, 0.0015, 0.003, 0.0052, 0.0155, 0.0095), 0.003); ear = cut(ear, Math.abs(Math.hypot(b - 0.003, e * 1.55) - 0.0225) + Math.abs(a - 0.0062) - 0.0014, 0.003); ear = join(ear, egg(a, b, e, 0.002, -0.004, 0.0135, 0.004, 0.0062, 0.0036), 0.004);
+  return join(d, ear, 0.007);
 }
+export const head = (x, y, z) => faceOf(x / H, (y - MID) / H, z / H) * H;
+/** Places on the face that other parts hang on to: the lobe and rim of an ear, a wing of the nose, the wall between the nostrils, the tail of a brow, the lower lip. */
+const spot = (x, y, z) => [x * H, MID + y * H, z * H];
+export const SPOTS = { lobe: spot(0.0795, -0.0375, -0.008), rim: i => spot(0.084 + i * 0.0012, 0.004 - i * 0.0085, -0.0285 + i * 0.0005), wing: spot(0.0232, -0.036, 0.0935), septum: spot(0, -0.0475, 0.1), brow: spot(0.0508, 0.026, 0.0675), lip: spot(0.0135, -0.083, 0.0865), lips: X => spot(X, seam(X), front(X)) };
 export const NECKLINE = 1.455;
 export function skin(x, y, z) {
   let d = 1;

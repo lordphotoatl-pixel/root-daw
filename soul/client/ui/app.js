@@ -1,4 +1,9 @@
 // The window: title bar, sidebar, workspace and inspector. It shows the core's state and asks the core to change it.
+import { Band } from './instrument.js';
+import { emoteKey } from './emotes.js';
+import { Dj } from './dj.js';
+import { boothBeat } from '../sound/booth.js';
+import { REWARDS } from '../../server/layout.mjs';
 import { h, draw, icon } from './dom.js';
 import { Api } from '../api.js';
 import { World } from '../world/world.js';
@@ -10,9 +15,19 @@ import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
 import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
+import { Programs } from './programs.js';
+import { Controller } from './controller.js';
+import { Props } from './props.js';
+import { Pin } from './pinball.js';
+import { Jam } from './jam.js';
+import { Premieres } from './premiere.js';
+import { Club } from './club.js';
+import { backingBeat } from '../sound/stage.js';
+import { premiereBeat, isOn } from '../sound/premiere.js';
+import { stepAt } from '../play/beat.js';
 
-const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
-const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', files: 'folder' };
+const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['rewards', 'Rewards'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
+const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', rewards: 'star', files: 'folder' };
 export const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const NARROW = 1080;
 
@@ -28,12 +43,14 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.club = new Club(this); this.programs = new Programs(this); this.pads = new Controller(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
   get state() { return this.core.state; }
-  get room() { return this.state.room; }
+  get room() { return this.state?.room ?? null; }
+  /** Whether somebody may change things in this room: anybody in the big places, artists and up in a studio. */
+  get mayTouch() { return !!this.room && (this.room.studio.kind !== 'studio' || this.rank >= 2); }
   get rank() { return RANK[this.room?.studio.role] ?? 0; }
   async start() {
     const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
@@ -41,17 +58,21 @@ export class App {
     core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
+    core.on('mouths', m => this.world?.speak(m));
+    core.on('state', part => { if (part.props) this.world?.setProps(part.props); });
+    core.on('programs', m => this.programs.heard(m));
     core.on('toast', m => this.toast(m.text, m.kind));
-    core.on('said', m => { this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
+    core.on('spoke', m => this.world?.felt(m.from, m.text));
+    core.on('said', m => { this.world?.felt(m.from, m.text); this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
     core.on('knock', m => this.toast(`${m.name} is at the door`, 'note', [['Let in', () => this.run('answer', { id: m.id, open: true })], ['Not now', () => this.run('answer', { id: m.id, open: false })]]));
     core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`));
-    core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
+    core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
     core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
     addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });
     addEventListener('resize', () => { document.body.classList.toggle('floating', this.kind === 'browser' && innerWidth > 1150 && innerHeight > 640); this.change(); });
     document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden || (!!this.ui.games && !this.tabletop); });
-    addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) this.upload([...e.dataTransfer.files]); });
+    addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { if (this.dj.on) this.dj.add([...e.dataTransfer.files]); else this.upload([...e.dataTransfer.files]); } });
     if (this.kind === 'browser') addEventListener('beforeunload', e => { if (this.state?.record.on) e.preventDefault(); });
     this.change();
     await core.start();
@@ -95,8 +116,10 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
+    if (!(typing && down && !((this.dj.on || this.jam.on) && e.target.type === 'range')) && (this.band.key(e, down) || this.dj.key(e, down) || this.pin.key(e, down) || this.jam.key(e, down) || this.prem.key(e, down) || this.club.key(e, down))) return;
+    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.props.open) this.props.close(); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
+    if (down && !typing && !e.target.isContentEditable && this.room && emoteKey(this, e)) return;
     if (e.code !== (this.state?.settings.talkKey ?? 'Space') || !this.room || (typing && down) || this.ui.sheet) return;
     if (!typing) e.preventDefault();
     if (!e.repeat) this.hold(down);
@@ -110,11 +133,11 @@ export class App {
     if (flat && !hasGraphics() && !this.ui.insists) { this.ui.insists = true; this.toast('No graphics card here, so this is the plan view. You can still pick 3D.'); }
     try {
       this.world = new World(canvas, {
-        onMove: at => this.core.do('move', at), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
+        onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.club.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
-        sounding: () => this.sounding, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
+        sounding: () => this.sounding, beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.world.sport = this.sport; this.enterWorld(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
+      this.world.sport = this.sport; this.enterWorld(); this.band.again(); this.dj.again(); this.pin.again(); this.jam.again(); this.club.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   /** Whether a DAW's sound or a take is running here. */
@@ -125,7 +148,7 @@ export class App {
   get tooMuch() { return !hasGraphics() && this.sounding; }
   /** Every switch gets a canvas of its own. There and back before the page is drawn again would otherwise keep the old one, and nothing would start on it. */
   setView(view) { if (view === this.ui.view && this.world) return; if (view === 'world' && !hasGraphics()) { if (this.sounding) this.toast('3D needs a graphics card while sound is running, so this stays the plan view.'); else this.toast('No graphics card here, so 3D can take a minute to open.'); if (this.sounding) { if (this.world?.flat) return; view = 'plan'; } } this.ui.view = view; ++this.ui.canvas; this.ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world?.dispose(); this.world = null; this.change(); }
-  enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.showScreen(); }
+  enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.world.setProps(this.state.props); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */
   play(what, more = {}) { return this.run('play', { ...more, do: what }); }
@@ -136,12 +159,12 @@ export class App {
     if (!on || this.tabletop) return; if (this.tooMuch) { this.toast('3D needs a graphics card while sound is running, so here’s the table from above.'); this.setView('plan'); return; }
     try { this.tabletop = new Tabletop(this.world, on.game, on.view, this.state.me.id, touchOf(this)); this.tabletop.of = on.id; } catch (error) { console.warn(error); this.ui.flatTables = true; this.toast('This computer can’t draw the 3D table, so here it is from above.'); this.change(); }
   }
-  through(door) { if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
+  through(door) { if (!door) { this.band.close(); this.dj.close(); this.pin.close(); this.jam.close(); this.club.down(); } else if (door.use) this.props.use(door); else if (door.thing === 'turntable') this.dj.open(door); else if (door.thing) this.band.open(door); else if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
-  startEditing() { if (!this.world) return; this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
+  startEditing() { if (!this.world) return; this.band.close(); this.dj.close(); this.pin.close(); this.jam.close(); this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
   async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return undefined; } this.ui.editing = null; if (!this.world || !this.room) return this.change(); const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); return this.change(); }
   redraw(change) { Object.assign(this.ui.editing, change); this.ui.touched = true; this.world?.redraw(this.ui.editing); this.change(); }
-  addItem(k) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world?.choose(items.length - 1); return this.change(); }
+  addItem(k, f) { const { items } = this.ui.editing; if (items.length >= 120) return this.toast('That’s as much as fits.'); items.push({ k, ...(f ? { f } : {}), x: 0, z: 0.6, r: 0 }); this.redraw({}); this.world?.choose(items.length - 1); return this.change(); }
   removeItem() { const at = this.world.editing?.chosen ?? -1; if (at < 0) return; this.ui.editing.items.splice(at, 1); this.world.editing.chosen = -1; this.redraw({}); }
 
   /** Meters move many times a second, so they skip the rest of the page. */
@@ -155,6 +178,10 @@ export class App {
     for (const el of this.root.querySelectorAll('[data-voice]')) el.style.boxShadow = (levels[el.dataset.voice]?.voice ?? 0) > 0.012 ? '0 0 0 2.5px var(--good)' : '';
     const at = this.root.querySelector('[data-song]'); if (at) at.textContent = this.songText();
   }
+  /** Where the beat is, when something here knows: a jam, or a DAW that's playing. Otherwise the world listens for it. */
+  beatNow() { const { jam } = this.state; if (jam?.playing) return stepAt(jam, Date.now() + (this.core.offset ?? 0)) / 4; const on = premiereBeat(this.state.premiere?.next, Date.now() + (this.core.offset ?? 0)); if (on !== undefined) return on; const under = this.state.club?.mic.on?.backing, late = this.club.performing ? 0 : 180, kept = under && backingBeat(under, Date.now() + (this.core.offset ?? 0) - late); if (kept !== undefined && kept !== null) return kept; const s = this.songNow(); return s?.playing && s.bpm > 30 ? s.beats : boothBeat(this.state.booth, Date.now() + (this.core.offset ?? 0) - (this.dj.on ? 0 : 250)); }
+  /** What's on in this room, for the television: a name, and who or what it's from. */
+  nowPlaying() { const { booth, jam, premiere } = this.state; if (isOn(premiere?.next, Date.now() + (this.core.offset ?? 0))) return [premiere.next.title, premiere.next.by.name]; if (jam?.playing) return [jam.name || 'A new beat', [...new Set(jam.parts.map(p => p.by?.name).filter(Boolean))].join(', ') || 'The Beat Room']; const on = booth.decks.filter(d => d.playing && d.track); if (on.length) return [on.map(d => d.track.name).join(' / '), booth.dj ? booth.dj.name : 'The decks']; const p = this.room?.people.find(o => o.media.daw); if (p) return [p.media.dawName || 'Music', p.name]; const b = this.room?.people.find(o => o.band); return b ? [b.name, `on the ${b.band.kind}`] : null; }
   songNow() { const t = this.room?.transport; if (!t) return null; const s = t.seconds + (t.playing ? Math.max(0, (Date.now() + (this.core.offset ?? 0) - t.at) / 1000) : 0); return { ...t, seconds: s, beats: t.beats + (s - t.seconds) * t.bpm / 60 }; }
   songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
 
@@ -185,6 +212,7 @@ export class App {
       h('button', { class: 'quiet', title: 'Sidebar', onClick: () => { ui.left = !ui.left; this.change(); } }, icon('side')), h('button', { class: 'quiet', title: 'Back', disabled: !ui.past.length, onClick: () => this.step(-1) }, icon('back')), h('button', { class: 'quiet', title: 'Forward', disabled: !ui.ahead.length, onClick: () => this.step(1) }, icon('next')),
       h('div', { class: 'search' }, icon('search', 16), h('input', { placeholder: 'Search studios, people and files, or paste an invite', value: ui.found, 'aria-label': 'Search', onInput: e => { ui.found = e.target.value; this.change(); }, onKeyDown: e => { if (e.key === 'Escape') { ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } if (e.key === 'Enter') { const f = this.finds()[0]; if (f) { f[2](); ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } } } }), ui.found && this.found()),
       this.room && h('button', { class: 'quiet', title: 'Details', onClick: () => { if (innerWidth <= 760) ui.panel = !ui.panel; else ui.right = !ui.right; this.change(); } }, icon('side')),
+      h('button', { class: `quiet padbutton ${this.pads.on ? 'on' : ''}`, title: this.pads.on ? 'Your controller' : 'Add a controller', 'aria-label': this.pads.on ? 'Your controller' : 'Add a controller', onClick: () => this.pads.open() }, icon('pad', 20)),
       h('button', { class: 'quiet', title: 'Your account', onClick: () => this.sheet('me') }, h('span', { class: 'face', style: `width:28px;height:28px;${faceStyle(this.state.me)}` }, this.state.me.name[0].toUpperCase())),
       this.kind === 'view' && h('button', { class: 'quiet', title: 'Open in the Soul window', onClick: () => this.core.bridge.say({ t: 'show' }) }, icon('out')));
   }
@@ -213,7 +241,7 @@ export class App {
   }
   nav(page) {
     const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length;
-    return h('div', { class: 'nav' }, NAV.filter(n => (n[2] ?? 0) <= level && (n[0] !== 'history' || this.rank >= 3) && (n[0] !== 'friends' || !state.me.guest)).map(([id, name]) => [id === 'settings' && h('hr', { key: 'line' }), h('button', { key: id, title: name, class: page === id ? 'on' : '', 'aria-current': page === id ? 'page' : null, onClick: () => this.go(id) }, icon(NAVICON[id] ?? (id === 'projects' ? 'project' : id)), h('span', null, name), id === 'friends' && asked > 0 && h('i', { class: 'badge', style: 'font-style:normal' }, asked))]));
+    return h('div', { class: 'nav' }, NAV.filter(n => (n[2] ?? 0) <= level && (n[0] !== 'history' || this.rank >= 3) && (!['friends', 'rewards'].includes(n[0]) || !state.me.guest)).map(([id, name]) => [id === 'settings' && h('hr', { key: 'line' }), h('button', { key: id, title: name, class: page === id ? 'on' : '', 'aria-current': page === id ? 'page' : null, onClick: () => this.go(id) }, icon(NAVICON[id] ?? (id === 'projects' ? 'project' : id)), h('span', null, name), id === 'friends' && asked > 0 && h('i', { class: 'badge', style: 'font-style:normal' }, asked))]));
   }
   fold(id, name, more, ...inside) { const shut = this.ui.folds[id]; return [h('button', { key: 'f' + id, class: `fold ${shut ? 'shut' : ''}`, 'aria-expanded': shut ? 'false' : 'true', onClick: () => { this.ui.folds[id] = !shut; this.change(); } }, icon('down', 13), h('span', { class: 'cut' }, name), h('small', null, more)), !shut && h('div', { class: 'in', key: 'i' + id }, inside)]; }
   tree() {

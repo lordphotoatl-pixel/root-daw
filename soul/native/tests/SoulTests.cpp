@@ -117,6 +117,20 @@ struct SharedTests : juce::UnitTest
                 expect (n > 48000 / 4 && worst < 0.5 * 0.001);
             }
 
+        beginTest ("Notes from a MIDI keyboard reach the page, and its chatter doesn't");
+        {
+            const auto e = soul::MidiKeys::toPage (juce::MidiMessage::noteOn (10, 38, (juce::uint8) 90))["e"];
+            expect (e.isArray() && (int) e[0][0] == 0x99 && (int) e[0][1] == 38 && (int) e[0][2] == 90);
+            expect ((int) soul::MidiKeys::toPage (juce::MidiMessage::controllerEvent (1, 64, 127))["e"][0][0] == 0xb0);
+            expect (soul::MidiKeys::toPage (juce::MidiMessage::midiClock()).isVoid() && soul::MidiKeys::toPage (juce::MidiMessage::programChange (1, 3)).isVoid());
+            int told = 0;
+            {
+                soul::MidiKeys keys { [&] (const juce::var& m) { told += m["names"].isArray() ? 1 : 0; } };
+                keys.want (true); wait (150); keys.want (false); wait (50);
+            }
+            expectEquals (told, 1);
+        }
+
         beginTest ("Text is whole, even when cut");
         SharedText<8> t {};
         t.set (juce::String::fromUTF8 ("abcdef\xc3\xa9"));

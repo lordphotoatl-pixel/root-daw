@@ -70,6 +70,7 @@ test('nobody is heard until they turn the microphone on and talk', async () => {
   await b.evaluate(() => { const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = () => real({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); });
   await run(b, 'mic', { on: true }); await wait(900); assert.ok(await heard() < 0.001, 'with the microphone on but not talking');
   await run(b, 'talk', { on: true }); await until('hearing them', a, () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02));
+  await until('their mouth moving', a, () => [...soul.app.world?.mouths ?? []].some(([id, m]) => id !== soul.core.state.me.id && m.some(v => v > 0.15)));
   // Letting go cuts the microphone off here at once. What was already on its way may still be heard for a moment on a busy computer, and then nothing for longer than the test microphone's beeps are apart.
   const cut = async why => { assert.deepEqual(await b.evaluate(() => [...soul.core.mesh.lines.values()].map(l => l.mic.enabled)), [false], why); let quiet = 0; for (const end = Date.now() + 5000; quiet < 1500; ) { assert.ok(Date.now() < end, why); await wait(50); quiet = await heard() < 0.001 ? quiet + 50 : 0; } };
   await run(b, 'talk', { on: false }); await cut('after letting go');

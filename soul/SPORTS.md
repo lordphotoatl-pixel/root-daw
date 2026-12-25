@@ -47,13 +47,15 @@ The step is in `server/sports/migrations.mjs`: 17 tables, all beginning `sports_
 
 ## Controls
 
-Everything can be changed under Gym & court, Controls.
+Everything can be changed under Gym & court, Controls, and the court's sounds turned off there.
 
 | | Keyboard | Mouse | Xbox | PlayStation |
 |---|---|---|---|---|
 | Move | W A S D or arrows | | Left stick or D-pad | Left stick or D-pad |
 | Sprint | Left Shift | | RT | R2 |
 | Shoot: hold, let go in the green | J | Left | X | Square |
+| Fake: only tap it | J | Left | X | Square |
+| Dunk: sprint at the rim and shoot | Left Shift + J | | RT + X | R2 + Square |
 | Pass | K | Right | A | Cross |
 | Lob for an alley-oop | L | Middle | Y | Triangle |
 | Crossover | U | | Right stick sideways | Right stick sideways |

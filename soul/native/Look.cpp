@@ -152,6 +152,16 @@ PageView::PageView (const juce::WebBrowserComponent::Options& options, const juc
     goToURL (address);
 }
 
+void PageView::paint (juce::Graphics& g)
+{
+    paintSky (g, getLocalBounds());
+    const auto middle = getLocalBounds().toFloat().withSizeKeepingCentre (juce::jmin (300.0f, (float) getWidth()), 110.0f);
+    paintLogo (g, middle.withHeight (64.0f).withSizeKeepingCentre (64.0f, 64.0f));
+    g.setColour (colour::text.withAlpha (0.75f));
+    g.setFont (font (14.0f));
+    g.drawText ("Soul is starting", middle.withTrimmedTop (80.0f), juce::Justification::centred);
+}
+
 bool PageView::pageAboutToLoad (const juce::String& where)
 {
     if (where.startsWith (home) || where.startsWith ("blob:") || where == "about:blank")

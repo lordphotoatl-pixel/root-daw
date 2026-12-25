@@ -7,13 +7,13 @@ import { STATIONPOSE } from './moves.js';
 const KEPT = 'soul sports controls', { min, max, PI, sin, cos } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT) ?? '{}'); } catch { return {}; } };
 const WORD = { green: 'Green', early: 'Early', late: 'Late', 'very early': 'Too early', 'very late': 'Too late', missed: 'Missed' };
+const DUNKS = { one: 'One hand', two: 'Two hands', tomahawk: 'Tomahawk', windmill: 'Windmill', reverse: 'Reverse', spin: 'Three-sixty' }, DUNKED = { tomahawk: 'threw down a tomahawk', windmill: 'threw down a windmill', reverse: 'dunked it backwards', spin: 'spun all the way round and dunked it' };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class Sport {
   constructor(app) {
     this.app = app; this.page = null; this.game = null; this.lobby = null; this.looking = null; this.over = null; this.workout = null; this.done = null; this.pick = null; this.form = { size: 1, court: 'half', target: 11, minutes: 5, ranked: false, bots: true, kind: 'match', word: 'HORSE' }; this.sent = { at: 0 }; this.feed = [];
     this.input = new Input({ saved: kept(), press: (...a) => this.press(...a), ready: () => this.active && !app.ui.sheet && app.ui.page === 'world' && !document.hidden });
-    this.input.onPad = id => { if (id && this.told !== id) { this.told = id; app.toast('Controller ready'); } app.change(); }; this.input.onMenu = b => this.menu(b);
     this.hud = document.createElement('div'); this.hud.className = 'hud'; this.hud.key = 'hud'; this.top = document.createElement('div'); this.canvas = document.createElement('canvas'); this.canvas.className = 'gauge'; this.hud.append(this.top, this.canvas);
     const { core } = app; core.on('game', m => this.heard(m)); core.on('gym', m => this.trained(m)); core.on('sports', m => this.news(m));
     core.on('entered', () => { this.end(); this.lobby = this.looking = this.over = this.pick = this.done = null; if (this.here) this.load(); });
@@ -66,12 +66,13 @@ export class Sport {
   end() { this.game?.dispose(); this.game = null; this.input.letGo(); if (this.workout) this.stopWorkout(); draw(this.top); this.canvas.width = this.canvas.width; this.app.world?.room?.board?.(); }
   happened(e) {
     const g = this.game, me = this.app.state.me.id, who = id => id === me ? 'You' : g.players.get(id)?.name ?? 'Somebody', say = text => { this.feed.push({ text, until: performance.now() + 3600 }); this.feed = this.feed.slice(-4); }, big = (text, kind = '') => { this.big = { text, kind, until: performance.now() + 1100 }; };
-    if (e.what === 'shot' && e.id === me) { big(WORD[e.grade] ?? e.grade, e.grade === 'green' ? 'good' : ''); this.result = { grade: e.grade, off: e.off, green: e.green, contest: e.contest }; if (e.grade === 'green') this.input.shake(0.25, 0.7, 90); }
+    if (e.what === 'shot' && e.id === me) { big(WORD[e.grade] ?? e.grade, e.grade === 'green' ? 'good' : ''); this.result = { grade: e.grade, off: e.off, green: e.green, contest: e.contest }; if (e.contest > 0.3) this.big.more = e.contest > 0.6 ? 'Smothered' : 'Contested'; if (e.grade === 'green') this.input.shake(0.25, 0.7, 90); }
     if (e.what === 'oop' && e.id === me) big('Alley-oop', 'good');
-    if (e.what === 'score') { say(`${who(e.id)} ${{ dunk: 'dunked it', layup: 'laid it in', oop: 'finished the lob' }[e.shot] ?? (e.points === 3 ? 'hit a three' : 'scored')}${e.assist ? `, ${who(e.assist)} with the assist` : ''}`); if (e.id === me) this.input.shake(e.shot === 'dunk' || e.shot === 'oop' ? 1 : 0.4, 0.5, e.shot === 'dunk' ? 260 : 120); }
+    if (e.what === 'score') { say(`${who(e.id)} ${{ dunk: DUNKED[e.style] ?? 'dunked it', layup: 'laid it in', oop: 'finished the lob' }[e.shot] ?? (e.points === 3 ? 'hit a three' : 'scored')}${e.assist ? `, ${who(e.assist)} with the assist` : ''}`); if (e.id === me && e.shot === 'dunk') big(DUNKS[e.style] ?? 'Dunk', 'good'); if (e.id === me) this.input.shake(e.shot === 'dunk' || e.shot === 'oop' ? 1 : 0.4, 0.5, e.shot === 'dunk' ? 260 : 120); }
     if (e.what === 'block') { say(`${who(e.id)} blocked ${e.on ? who(e.on).toLowerCase() === 'you' ? 'you' : who(e.on) : 'it'}`); if (e.id === me || e.on === me) this.input.shake(0.9, 0.4, 160); if (e.id === me) big('Blocked', 'good'); }
     if (e.what === 'steal') { say(`${who(e.id)} took it away`); if (e.id === me) big('Steal', 'good'); if (e.id === me || e.from === me) this.input.shake(0.5, 0.5, 110); }
     if (e.what === 'shaken') { if (e.by === me) big('Shaken', 'good'); if (e.id === me) { big('Lost your feet', 'bad'); this.input.shake(0.7, 0.2, 200); } }
+    if (e.what === 'poster') { say(`${who(e.id)} dunked on ${who(e.on) === 'You' ? 'you' : who(e.on)}`); if (e.id === me) big('Poster', 'good'); if (e.on === me) { big('Dunked on', 'bad'); this.input.shake(1, 0.6, 320); } }
     if (e.what === 'rebound' && e.id === me) say('You got the rebound'); if (e.what === 'shot clock') big('Shot clock', 'bad'); if (e.what === 'clear' && e.id === me) big('Take it out past the arc', 'bad'); if (e.what === 'overtime') big('Overtime');
     if (e.what === 'letter') say(`${who(e.id)}: ${e.letters}`); if (e.what === 'turn' && e.id === me) big(e.set ? 'Your shot to set' : 'Match it'); if (e.what === 'too slow') say(`${who(e.id)} took too long`);
   }
@@ -83,7 +84,7 @@ export class Sport {
     const ball = g.hasBall, lobbed = g.last?.b.some(b => b[3] === 'lob'), act = (what, more = {}) => this.say({ do: 'act', act: what, ...more });
     if (!down) { if (actions.includes('shoot')) { const held = g.letGo(); if (held !== null) act('release', { held }); } return; }
     const has = a => actions.includes(a), side = info.flick ? info.side : this.side();
-    if (has('shoot') && (ball || lobbed)) { if (g.windUp() || g.last?.clear) act('shoot'); return; }
+    if (has('shoot') && (ball || lobbed)) { const lob = g.meter?.shot === 'oop', ready = g.windUp(this.input.on('sprint')); if (ready || g.last?.clear) act('shoot', lob && ready ? { held: g.letGo() } : {}); return; }
     if (ball) {
       if (has('pass') || has('lob')) { const w = info.x !== undefined ? info : this.want(); act(has('pass') ? 'pass' : 'lob', { x: w.x, z: w.z }); return; }
       for (const kind of ['crossover', 'behind', 'spin', 'stepback', 'hesitation']) if (has(kind)) { act('move', { kind, side: this.sideOf(side) }); return; }
@@ -97,13 +98,6 @@ export class Sport {
   get camera() { return this.input.map.camera === 'side' || (this.info?.court === 'full' && this.input.map.camera !== 'always behind') ? 'side' : 'behind'; }
   want() { const { x, y } = this.input.way(), { up, right } = this.game.ways(this.camera); return { x: up.x * y + right.x * x, z: up.z * y + right.z * x, sprint: this.input.on('sprint'), guard: this.input.on('guard') && !this.game.hasBall }; }
   pointer(e, down) { const g = this.game; let info = {}; if (down && g && !g.watching && this.app.world) { const p = this.app.world.floorAt(e), m = g.mine; if (p && m) info = { x: p.x - m[1], z: p.z - m[3] }; } this.input.mouse(e, down, info); }
-  /** Going through what's on offer with a controller. */
-  menu(b) {
-    if (!this.here || this.app.ui.page !== 'world') return;
-    const list = [...this.app.root.querySelectorAll('.board button:not(:disabled), .board select')], at = list.indexOf(document.activeElement);
-    if (!list.length) { if (b === 0 && this.app.ui.near) this.app.through(this.app.ui.near); return; }
-    if (b === 12 || b === 14) list[(at - 1 + list.length) % list.length].focus(); if (b === 13 || b === 15) list[(at + 1) % list.length].focus(); if (b === 0) { if (at < 0) list[0].focus(); else document.activeElement.click(); }
-  }
 
   // The room's own frame -----------------------------------------------------------------------------------------
   /** The part of the hall a game is on, for the plan: it fills the view. */
@@ -117,7 +111,7 @@ export class Sport {
     const g = this.game; if (!g) return;
     const want = g.watching ? { x: 0, z: 0 } : this.want(), now = performance.now();
     if (!g.watching) { const s = this.sent, moved = Math.abs((s.x ?? 9) - want.x) + Math.abs((s.z ?? 9) - want.z) > 0.04 || s.sprint !== want.sprint || s.guard !== want.guard; if ((moved && now - s.at > 40) || now - s.at > 1000) { this.sent = { ...want, at: now }; this.say({ do: 'input', ...want }); } }
-    g.step(dt, want); this.show(now);
+    g.quiet = !this.input.map.sounds; g.step(dt, want); this.show(now);
   }
   look(camera, dt) {
     if (this.game) { this.game.camera(camera, dt, this.camera); return; }
@@ -130,13 +124,13 @@ export class Sport {
   show(now) {
     const g = this.game, s = g.last; if (!s) return;
     this.feed = this.feed.filter(f => f.until > now); if (this.big?.until < now) this.big = null;
-    const colours = [0, 1].map(t => g.looks?.[t]?.main ?? SIDES[t].main), me = g.mine, match = g.mode === 'match', key = [s.score, Math.ceil(s.clock), s.shot, s.phase, Math.ceil(s.wait), s.clear, s.off, s.period, me?.[5] >> 2, me?.[8], this.big?.text, this.feed.map(f => f.text), s.horse && [s.horse.letters, s.horse.turn, s.horse.left], this.input.with, this.input.padId].flat(3).map(v => typeof v === 'object' ? JSON.stringify(v) : v).join('|');
+    const colours = [0, 1].map(t => g.looks?.[t]?.main ?? SIDES[t].main), me = g.mine, match = g.mode === 'match', key = [s.score, Math.ceil(s.clock), s.shot, s.phase, Math.ceil(s.wait), s.clear, s.off, s.period, me?.[5] >> 2, me?.[8], this.big?.text, this.big?.more, g.meter?.shot === 'oop' && !g.meter.let, this.feed.map(f => f.text), s.horse && [s.horse.letters, s.horse.turn, s.horse.left], this.input.with, this.input.padId].flat(3).map(v => typeof v === 'object' ? JSON.stringify(v) : v).join('|');
     if (key !== this.shown) {
       this.shown = key; const name = id => id === g.me ? 'You' : g.players.get(id)?.name ?? '';
       draw(this.top,
         match && h('div', { class: 'courtscore', key: 'score' }, [0, 1].map(t => h('span', { key: t, class: s.off === t ? 'has' : '', style: `--side:${colours[t]}` }, h('small', null, !g.watching && t === g.team ? 'Your side' : t ? 'Away' : 'Home'), h('b', null, s.score[t]))), h('em', null, h('b', null, clock(s.clock)), h('small', { class: s.shot <= 5 ? 'hot' : '' }, `${s.shot}`))),
         s.horse && h('div', { class: 'courtscore horse', key: 'horse' }, Object.entries(s.horse.letters).map(([id, n]) => h('span', { key: id, class: id === s.horse.turn ? 'has' : '', style: '--side:#d93848' }, h('small', null, name(id)), h('b', null, [...s.horse.word].map((c, i) => h('i', { class: i < n ? 'on' : '' }, c))))), h('em', null, h('b', null, s.horse.left), h('small', null, s.horse.spot ? 'match it' : 'set a shot'))),
-        s.phase === 'ready' && h('div', { class: 'big', key: 'wait' }, Math.max(1, Math.ceil(s.wait))), this.big && h('div', { class: `big ${this.big.kind}`, key: 'big' }, this.big.text),
+        s.phase === 'ready' && h('div', { class: 'big', key: 'wait' }, Math.max(1, Math.ceil(s.wait))), this.big && h('div', { class: `big ${this.big.kind}`, key: 'big' }, this.big.text, this.big.more && h('small', null, this.big.more)), g.meter?.shot === 'oop' && !g.meter.let && h('div', { class: 'note', key: 'oop' }, `Press ${this.input.with === 'pad' ? padName(this.input.map.pad.shoot, this.input.padId) : keyName(this.input.map.keys.shoot)} when the ring closes`),
         s.clear && me?.[8] && h('div', { class: 'note', key: 'clear' }, 'Take it out past the arc'), h('div', { class: 'feed', key: 'feed' }, this.feed.map(f => h('p', { key: f.text + f.until }, f.text))),
         me && !g.watching && h('div', { class: 'wind', key: 'wind' }, h('i', { style: `width:${me[5]}%` })), !g.watching && h('div', { class: 'keys', key: 'keys' }, this.hints(me?.[8]).map(([k, w]) => h('span', null, h('kbd', null, k), w))));
       if (match) this.app.world.room?.board?.(String(s.score[0]), String(s.score[1]), clock(s.clock), colours[0], colours[1]);

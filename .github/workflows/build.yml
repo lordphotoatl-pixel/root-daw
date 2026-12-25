@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac]
+        options: [windows, mac, soul-mac, soul-webkit]
         default: windows
 
 permissions:
@@ -155,11 +155,25 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 12
         working-directory: soul
-        env: { SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul, SOUL_WEBVIEW: 1, SOUL_PATIENCE: 3 }
+        env:
+          SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul
+          SOUL_WEBVIEW: 1
+          SOUL_PATIENCE: 3
+          SOUL_ROOT: /Applications/Root.app/Contents/MacOS/Root
+          SOUL_ROOT_SONG: ${{ github.workspace }}/tests/check.root
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # The newest Root for Mac, so that Soul's panels are tried with the real program.
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.tag_name == "draft-mac")] | max_by(.id).assets[] | select(.name == "Root-Mac-Beta.dmg").id')
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > ../root.dmg
+          disk=$(hdiutil attach -nobrowse -readonly ../root.dmg | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
+          ditto "$disk/Root.app" /Applications/Root.app
+          hdiutil detach "$disk" -quiet
+          # Root asks for the microphone when it first starts.
+          (for i in $(seq 1 240); do sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>/dev/null; done) & allowing=$!
           (for i in $(seq 1 60); do sleep 8; screencapture -x -t jpg ../out/together-$(printf %02d $i).jpg; done) & pictures=$!
           node --test tests/native.test.mjs 2>&1 | tee ../out/two-people.txt; result=${PIPESTATUS[0]}
-          kill $pictures || true
+          kill $pictures $allowing || true
           exit $result
       - name: Keep the build as a draft
         # Only people who can change this repository see a draft. Nothing is published.
@@ -172,6 +186,31 @@ jobs:
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
           gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+
+  # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
+  soul-webkit:
+    if: inputs.system == 'soul-webkit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: soul } }
+    env: { SOUL_WEBKIT: 1 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps webkit
+      - name: Every page
+        run: |
+          failed=
+          for page in rooms rewards jam premieres club dj band hands programs games games.tables; do
+            echo "== $page"
+            timeout 420 node --test --test-timeout=400000 tests/$page.page.test.mjs || failed="$failed $page"
+          done
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
 
   windows:
     if: github.event_name == 'pull_request' || inputs.system == 'windows'

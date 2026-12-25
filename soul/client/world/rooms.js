@@ -1,6 +1,8 @@
 // The rooms: a studio from its owner's plan, and the three places that belong to everyone.
 import * as THREE from 'three';
 import { Kit, build, wrap, mergeAll } from './models.js';
+import { PLAYABLE } from './playing.js';
+import { USES } from './props.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
 
 export const HALF = { small: [4, 3.5], medium: [5.5, 4.5], large: [7.5, 6] };
@@ -13,7 +15,7 @@ const MOODS = {
 /** What the world needs to know about a room. */
 export class Room {
   constructor(kind) {
-    this.kind = kind; this.group = new THREE.Group(); this.fixed = new Kit(); this.items = []; this.walls = []; this.seats = []; this.lights = []; this.doors = []; this.screens = []; this.zones = []; this.moving = []; this.spawn = { x: 0, z: 2, a: Math.PI };
+    this.kind = kind; this.group = new THREE.Group(); this.fixed = new Kit(); this.items = []; this.walls = []; this.seats = []; this.lights = []; this.doors = []; this.screens = []; this.zones = []; this.moving = []; this.things = []; this.spawn = { x: 0, z: 2, a: Math.PI };
     this.group.add(this.fixed.group);
   }
   light(colour, power, x, y, z, reach = 8) { const l = new THREE.PointLight(colour, power, reach, 1.9); l.position.set(x, y, z); l.userData.power = power; this.group.add(l); this.lights.push(l); return l; }
@@ -21,30 +23,32 @@ export class Room {
     const l = new THREE.SpotLight(colour, power, 14, angle, 0.75, 1.7);
     l.position.set(x, y, z); l.target.position.set(tx, 0, tz);
     l.userData.wantsShadow = shadow;
-    if (shadow) { l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.025; l.shadow.radius = 5; l.shadow.camera.near = 0.3; }
+    if (shadow) { l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.025; l.shadow.radius = 1.4; l.shadow.camera.near = 0.3; }
     this.group.add(l, l.target); this.lights.push(l);
     return l;
   }
   put(item, accent) {
+    if (item.k === 'turntable' && this.size) { const back = 0.95, bx = item.x - Math.sin(item.r) * back, bz = item.z - Math.cos(item.r) * back; if (Math.abs(bx) > this.size.w || Math.abs(bz) > this.size.d) item = { ...item, flip: true }; }
     const { group, info } = build(item, accent), c = Math.cos(item.r), s = Math.sin(item.r), place = (x, z) => [item.x + x * c + z * s, item.z - x * s + z * c];
     this.group.add(group);
     const [w, d] = [info.w / 2, info.d / 2], corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(p => place(...p));
     const box = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
-    const one = { item, group, info, box };
+    const one = { item, group, info, box }; info.hung?.(this, item); if (info.move) this.moving.push((t, level, dt, people) => info.move(t, level, dt, people, one.isOn !== false)); if (item.y) group.position.y = item.y; if (PLAYABLE[item.k]) this.things.push({ thing: item.k, item, box, words: PLAYABLE[item.k].words, reach: item.reach, colour: '#d93848' });
+    if (USES[item.k] && !item.still) { const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
     for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool' }); }
     if (info.walls) for (const [x0, z0, x1, z1] of info.walls) { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => place(...p)); this.walls.push([Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]); }
-    else if (!info.flat && !info.wall && item.k !== 'stool') this.walls.push(box);
+    else if (!info.flat && !info.wall && !info.hang && item.k !== 'stool') this.walls.push(box);
     if (info.zone) this.zones.push({ name: info.zone, box });
     if (info.screen) this.screens.push({ mesh: info.screen, item });
     if (info.light) { const [x, z] = place(0, info.light.z ?? 0); one.light = this.light(info.light.colour, info.light.power, x, info.light.y, z, info.light.reach); }
-    if (!info.wall && !info.flat) {
+    if (!info.wall && !info.flat && !info.hang) {
       const m = shadowPatch(info.w * 1.45, info.d * 1.5); m.position.y = 0.0145; group.add(m);
     }
     this.items.push(one);
     return one;
   }
   /** Joins everything that stands still into as few pieces as there are surfaces. Tables somebody can sit at stay apart, so they can be cleared. */
-  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
+  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'guitar', 'bass', 'lamp', 'neon', 'lava', 'halo', 'disco', 'pinball'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
   join(root) {
     this.group.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert(), sets = new Map(), gone = [], whole = new THREE.Group();
@@ -188,16 +192,20 @@ export function buildClub() {
   const r = random(3), tones = ['#2f6b4d', '#7a3d1e', '#c8a24a', '#7d2331', '#cfd9dc', '#2a4a78'];
   for (let s = 0; s < 3; ++s) { k.box(0.32, 0.035, 5.8, surface('oak'), w - 0.18, 1.35 + s * 0.52, -1.2, 0.006); k.box(0.012, 0.012, 5.8, glow(gold, 7), w - 0.32, 1.34 + s * 0.52, -1.2, 0); for (let z = -3.95; z < 1.6; z += 0.125 + r() * 0.07) k.add(new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.036, 0.17], [0.013, 0.225], [0.013, 0.3], [0, 0.3]].map(p => new THREE.Vector2(...p)), 14), plain(tones[Math.floor(r() * 6)], 0.12, 0.1), w - 0.2 + (r() - 0.5) * 0.08, 1.385 + s * 0.52, z); }
   for (const z of [-3.6, -2.4, -1.2, 0, 1.2]) { k.tube(0.19, 0.06, surface('leather', '#e0a078'), w - 3.55, 0.72, z, 0.18); k.tube(0.022, 0.72, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); k.tube(0.2, 0.015, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); room.seats.push({ x: w - 3.55, y: 0.78, z, a: Math.PI / 2 }); }
+  room.things.push({ thing: 'bar', use: true, key: 'bar:0', item: {}, box: [w - 3, -4.3, w - 2.1, 1.9], words: '', reach: 1.0, colour: gold });
   for (const z of [-3.6, -1.2, 1.2]) { k.tube(0.006, 1.6, plain('#111', 0.5), w - 2.55, h - 1.6, z); k.add(new THREE.SphereGeometry(0.13, 24, 18), glow('#ffcb8a', 5), w - 2.55, h - 1.72, z); }
   room.light(gold, 14, w - 2.0, 2.5, -2.6, 7); room.light(gold, 14, w - 2.0, 2.5, 0.4, 7);
+  // From over the stage onto whoever faces it, so the DJ sees faces.
+  room.spot('#ffdcc4', 85, 0, h - 0.3, -d + 4.2, 0, 1.2, 1.0); room.spot('#ffeedd', 120, -1.3, h - 0.3, -d + 6.2, -2.3, -d + 2.5, 0.3);
   // Rings of light over the middle.
   [[2.3, violet, 0], [1.65, pink, 0.22], [1.0, gold, 0.42]].forEach(([radius, c, up], i) => { const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 8, 96), glow(c, 7)); ring.position.set(0, 3.5 + up, 1); ring.userData.apart = true; room.group.add(ring); room.moving.push(t => ring.rotation.set(Math.PI / 2 + Math.sin(t * 0.3 + i) * 0.16, Math.cos(t * 0.24 + i) * 0.16, 0)); });
   room.light(violet, 40, 0, 3.2, 1, 14); room.spot('#ffd8b0', 90, 0, h - 0.1, 2.2, 0, 1.6, 1.05, true); room.spot('#ffcaa0', 70, -8, h - 0.1, 3, -8.5, 2.5, 0.95, true);
   rows(room, [['rug', 0, 1.0, 0, { c: '#d93848' }], ['rug', -8.6, 2.6, 0, { c: '#4a6c8f' }], ['couch', -8.6, 5.0, Math.PI], ['couch', -11.4, 2.6, Math.PI / 2, { c: '#5a6b80' }], ['armchair', -6.0, 2.0, -Math.PI / 2], ['armchair', -6.0, 3.3, -Math.PI / 2], ['table', -8.6, 2.6], ['plant', -12.3, 5.2], ['lamp', -11.2, 5.0],
     ['rug', 4.4, 4.2, 0, { c: '#b04050' }], ['couch', 4.4, 6.4, Math.PI, { c: '#7a4048' }], ['armchair', 2.2, 4.2, Math.PI / 2], ['armchair', 6.6, 4.2, -Math.PI / 2], ['table', 4.4, 4.3], ['plant', 7.7, 6.8], ['pinball', -12.3, -5.0, Math.PI / 2, { accent: pink }], ['pinball', -12.3, -3.9, Math.PI / 2, { accent: '#4fd6c8' }],
     ['neon', -12.95, 0.2, Math.PI / 2, { t: 'make noise', c: pink }], ['plant', 12.2, 4.0], ['poster', 8.8, 8.96, Math.PI, { t: 'OPEN DECKS' }], ['poster', 9.9, 8.96, Math.PI, { accent: pink, t: 'ALL NIGHT' }]], violet);
-  const deck = room.put({ k: 'turntable', x: 0, z: 0, r: 0 }, violet); deck.group.position.set(0, 0.36, -d + 2.0); room.walls.pop();
-  for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { const s = room.put({ k: 'monitor', x: 0, z: 0, r: 0 }, violet); s.group.position.set(x, 0.36 + i * 0, -d + 1.2 + i * 0.9); room.walls.pop(); }
+  room.put({ k: 'turntable', x: 0, y: 0.36, z: -d + 2.0, r: 0, reach: 1.9 }, violet); room.walls.pop();
+  room.put({ k: 'mic', x: -2.3, y: 0.36, z: -d + 2.95, r: 0, stage: true, reach: 1.5 }, violet); room.walls.pop();
+  for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { room.put({ k: 'monitor', x, y: 0.36, z: -d + 1.2 + i * 0.9, r: 0, still: true }, violet); room.walls.pop(); }
   room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'),
     door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet));
   room.mood = { ambient: 0.2, sky: '#a9b6c8', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };

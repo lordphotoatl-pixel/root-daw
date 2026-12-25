@@ -10,8 +10,13 @@ import { WebSocketServer } from 'ws';
 import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
 import { clean as cleanAvatar } from '../client/characters/look.js';
+import { FIRST as FIRST_EMOTE, LAST as LAST_EMOTE } from '../client/characters/emotes.js';
+import { SOUNDS } from '../client/sound/instruments.js';
 import { createGames, GAMES_SPACES } from './games/index.mjs';
 import { createSports, SPORTS_SPACES } from './sports/index.mjs';
+import { createMusic } from './music/index.mjs';
+import { createProps } from './props.mjs';
+import { createPinball } from './pinball.mjs';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -28,6 +33,7 @@ const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
   { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
+const LAST_PLAYING = 16;     // poses 11 to 16 are people at an instrument, the turntables or a pinball machine
 const COLUMNS = ['ideas', 'doing', 'review', 'done'];
 
 // What a shared file may be, and how its first bytes must look where the kind has a signature.
@@ -124,7 +130,7 @@ export async function createSoul(options = {}) {
   const tellRoom = (studioId, message, except) => { for (const p of rooms.get(studioId)?.here.values() ?? []) if (p.user.id !== except) send(p.connection, message); };
   /** Tells everyone in a studio that something was changed, so their screens can fetch it. */
   const changed = (studioId, what, more = {}) => tellRoom(studioId, { t: 'changed', what, ...more });
-  const presence = p => ({ ...card(p.user), member: p.role, status: p.status, x: p.x, y: p.y, z: p.z, a: p.a, pose: p.pose, zone: p.zone, media: p.media });
+  const presence = p => ({ band: p.band, hold: p.hold ?? null, ...card(p.user), member: p.role, status: p.status, x: p.x, y: p.y, z: p.z, a: p.a, pose: p.pose, zone: p.zone, media: p.media });
   const friendsOf = userId => store.all('SELECT CASE a WHEN ? THEN b ELSE a END AS other FROM friends WHERE accepted = 1 AND (a = ? OR b = ?)', userId, userId, userId).map(r => r.other);
   const whereabouts = userId => {
     const connection = [...online.get(userId) ?? []].find(c => c.room) ?? [...online.get(userId) ?? []][0];
@@ -147,6 +153,7 @@ export async function createSoul(options = {}) {
     if (!room.here.size && !room.knocks.size) rooms.delete(studioId);
     games.left(studioId, connection.user.id, gone);
     sports.left(studioId, connection.user.id, gone);
+    music.left(studioId, connection.user.id); props.left(studioId, !rooms.has(studioId)); pinball.left(studioId, connection.user.id);
     if (!quietly) tellFriends(connection.user.id);
   }
   function roomOf(studioId) {
@@ -164,16 +171,19 @@ export async function createSoul(options = {}) {
       now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
     // Asking twice isn't leaving and coming back: that would hang up everyone's lines to them.
     const already = room.here.get(user.id);
-    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); return; }
+    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); music.entered(s, user); props.entered(s.id, m => send(connection, m)); pinball.entered(s.id, m => send(connection, m)); return; }
     leave(connection, true, connection.room === s.id); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
-    const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, moved: false };
+    const p = { user, connection, role: s.role, shared: s.kind !== 'studio', status: 'Available', x: 0, y: 0, z: 0, a: 0, pose: 0, zone: 'main', media: { mic: false, daw: false, screen: false }, band: null, moved: false };
     tellRoom(s.id, { t: 'joined', person: presence(p) });
     room.here.set(user.id, p);
     tellThem();
     games.entered(s, user);
     sports.entered(s, user);
+    music.entered(s, user);
+    props.entered(s.id, m => send(connection, m));
+    pinball.entered(s.id, m => send(connection, m));
     tellFriends(user.id);
   }
   /** Someone's role changed or was taken away: what they're doing there has to follow. */
@@ -195,7 +205,18 @@ export async function createSoul(options = {}) {
     leave(c) { leave(c); },
     move(c, m, p) {
       p.x = number(m.x, -40, 40); p.y = number(m.y, 0, 6); p.z = number(m.z, -40, 40); p.a = number(m.a, -7, 7);
-      p.pose = number(m.pose, 0, 10); p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+      p.pose = Math.round(number(m.pose, 0, LAST_EMOTE)); if (p.pose > LAST_PLAYING && p.pose < FIRST_EMOTE) p.pose = 0; p.zone = text(m.zone, 16) || 'main'; p.moved = true;
+    },
+    /** Picking up an instrument, changing its sound, or putting it down. */
+    band(c, m, p) {
+      const sounds = Object.hasOwn(SOUNDS, m.kind) ? SOUNDS[m.kind] : null, band = sounds && { kind: m.kind, sound: sounds.some(([one]) => one === m.sound) ? m.sound : sounds[0][0] };
+      if (JSON.stringify(band) === JSON.stringify(p.band)) return; p.band = band; tellRoom(c.room, { t: 'person', person: presence(p) });
+    },
+    /** What they're playing, a few hundredths of a second at a time. Everybody's own computer makes the sound. */
+    notes(c, m, p) {
+      if (!p.band || !Array.isArray(m.e) || !m.e.length || m.e.length > 64) return;
+      const e = m.e.filter(Array.isArray).map(([at, note, vel, string]) => { const one = [Math.round(number(at, 0, 1e12)), Math.round(number(note, 0, 130)), Math.round(number(vel, 0, 127))]; if (Number.isInteger(string) && string >= 0 && string < 8) one.push(string); return one; });
+      for (const other of rooms.get(c.room).here.values()) if (other !== p && !isBlocked(c.user.id, other.user.id)) send(other.connection, { t: 'notes', id: c.user.id, e });
     },
     status(c, m, p) { p.status = STATUSES.includes(m.status) ? m.status : STATUSES[0]; tellRoom(c.room, { t: 'person', person: presence(p) }); tellFriends(c.user.id); },
     chat(c, m, p) {
@@ -291,19 +312,19 @@ export async function createSoul(options = {}) {
   const storedBytes = studioId => store.get('SELECT (SELECT COALESCE(SUM(size), 0) FROM files WHERE studio = ?1) + (SELECT COALESCE(SUM(r.size), 0) FROM revisions r JOIN projects p ON p.id = r.project WHERE p.studio = ?1) AS n', studioId).n;
   const incoming = new Map();     // studio -> bytes on their way in
   /** Takes in a file while checking what it is, and gives back its fingerprint and size. */
-  async function receive(req, studioId, name) {
+  async function receive(req, studioId, name, { most = settings.maxStudio, used = () => storedBytes(studioId), largest = settings.maxFile, full = 'This studio’s storage is full. Delete something first.' } = {}) {
     const kind = name.split('.').pop().toLowerCase(), looksRight = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!looksRight || !name.includes('.')) refuse(415, 'Soul takes sound, MIDI, zip, PDF, text and picture files.');
     const said = Number(req.headers['content-length'] ?? 0), soFar = incoming.get(studioId) ?? 0;
-    if (said > settings.maxFile) refuse(413, 'That file is too big.');
-    if (storedBytes(studioId) + soFar + said > settings.maxStudio) refuse(413, 'This studio’s storage is full. Delete something first.');
+    if (said > largest) refuse(413, 'That file is too big.');
+    if (used() + soFar + said > most) refuse(413, full);
     const temporary = path.join(uploads, id()), hash = createHash('sha256');
     let size = 0, head = Buffer.alloc(0), counted = 0;
     const check = new Transform({ transform(part, _, done) {
       size += part.length;
       incoming.set(studioId, (incoming.get(studioId) ?? 0) + part.length); counted += part.length;
-      if (size > settings.maxFile) return done(new Refused(413, 'That file is too big.'));
-      if (storedBytes(studioId) + incoming.get(studioId) > settings.maxStudio) return done(new Refused(413, 'This studio’s storage is full. Delete something first.'));
+      if (size > largest) return done(new Refused(413, 'That file is too big.'));
+      if (used() + incoming.get(studioId) > most) return done(new Refused(413, full));
       if (head.length < 16) { head = Buffer.concat([head, part.subarray(0, 512)]); if (head.length >= 16 && !looksRight(head)) return done(new Refused(415, `That isn’t really a .${kind} file.`)); }
       hash.update(part);
       done(null, part);
@@ -318,7 +339,7 @@ export async function createSoul(options = {}) {
     } catch (error) { rmSync(temporary, { force: true }); throw error; }
     finally { const now = (incoming.get(studioId) ?? 0) - counted; if (now > 0) incoming.set(studioId, now); else incoming.delete(studioId); }
   }
-  const forget = sha => { if (!store.get('SELECT 1 FROM files WHERE sha = ?1 UNION SELECT 1 FROM revisions WHERE sha = ?1', sha)) rmSync(store.blob(sha), { force: true }); };
+  const forget = sha => { if (!music.holds(sha) && !store.get('SELECT 1 FROM files WHERE sha = ?1 UNION SELECT 1 FROM revisions WHERE sha = ?1', sha)) rmSync(store.blob(sha), { force: true }); };
   /** Sends a stored file, in part if asked, and always as something to save rather than to open. */
   function give(req, res, sha, name) {
     const file = store.blob(sha), size = statSync(file).size;
@@ -417,6 +438,7 @@ export async function createSoul(options = {}) {
     }
     for (const s of store.all('SELECT id FROM studios WHERE owner = ?', user.id)) removeStudio(s.id);
     for (const c of [...online.get(user.id) ?? []]) c.socket.close(4001);
+    music.gone(user.id); pinball.gone(user.id);
     store.run('DELETE FROM users WHERE id = ?', user.id);
     return {};
   });
@@ -483,18 +505,19 @@ export async function createSoul(options = {}) {
     if (store.get('SELECT COUNT(*) AS n FROM studios WHERE owner = ?', user.id).n >= settings.maxStudios) refuse(409, `You can have ${settings.maxStudios} studios.`);
     const name = text(body.name, 40) || refuse(400, 'Give it a name.'), studioId = id();
     store.run('INSERT INTO studios (id, owner, name, privacy, layout, created) VALUES (?, ?, ?, ?, ?, ?)', studioId, user.id, name, ['public', 'unlisted'].includes(body.privacy) ? body.privacy : 'private',
-      JSON.stringify(body.layout ? cleanLayout(body.layout) : startingLayout(String(body.style ?? ''))), Date.now());
+      JSON.stringify(body.layout ? music.rewards.check(user.id, cleanLayout(body.layout)) : startingLayout(String(body.style ?? ''))), Date.now());
     audit(studioId, user.id, 'made the studio', name);
     return brief(studio(studioId), user);
   });
   route('PATCH', '/studios/:id', ({ user, params, body }) => {
     const s = need(params.id, user, 'owner');
-    const name = 'name' in body ? text(body.name, 40) || s.name : s.name, privacy = ['public', 'unlisted', 'private'].includes(body.privacy) ? body.privacy : s.privacy;
-    store.run('UPDATE studios SET name = ?, privacy = ?, layout = ? WHERE id = ?', name, privacy, body.layout ? JSON.stringify(cleanLayout(body.layout)) : s.layout, s.id);
+    const name = 'name' in body ? text(body.name, 40) || s.name : s.name, privacy = ['public', 'unlisted', 'private'].includes(body.privacy) ? body.privacy : s.privacy, layout = body.layout ? JSON.stringify(music.rewards.check(s.owner, cleanLayout(body.layout), JSON.parse(s.layout))) : s.layout;
+    store.run('UPDATE studios SET name = ?, privacy = ?, layout = ? WHERE id = ?', name, privacy, layout, s.id);
     if (privacy !== s.privacy) { audit(s.id, user.id, 'changed who can visit', privacy); if (privacy !== 'public') for (const other of [...rooms.get(s.id)?.here.keys() ?? []]) refreshRole(s.id, other); }
     if (name !== s.name) audit(s.id, user.id, 'renamed the studio', name);
     if (body.layout) audit(s.id, user.id, 'rearranged the studio');
     const now = studio(s.id);
+    if (now.layout !== s.layout) { props.rearranged(s.id); pinball.rearranged(s.id); }
     tellRoom(s.id, { t: 'studio', name: now.name, privacy: now.privacy, layout: JSON.parse(now.layout) });
     return { ...brief(now, user), layout: JSON.parse(now.layout) };
   });
@@ -596,6 +619,7 @@ export async function createSoul(options = {}) {
     need(params.id, user, 'artist');      // they may have been taken out while it was coming in
     const version = (store.get('SELECT MAX(version) AS v FROM files WHERE studio = ? AND name = ?', s.id, name).v ?? 0) + 1;
     store.run('INSERT INTO files (id, studio, name, version, kind, size, sha, meta, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', fileId, s.id, name, version, meta.take ? 'take' : got.kind, got.size, got.sha, JSON.stringify(meta), user.id, Date.now());
+    if (meta.take && meta.seconds >= 5) music.rewards.did(user.id, 'takes', got.sha);
     if (meta.take && !user.guest) sports.progress.take(user.id, got.sha, meta.seconds, got.size);
     audit(s.id, user.id, meta.take ? 'sent a take' : 'shared a file', `${name}, version ${version}`);
     changed(s.id, 'files', { by: user.name, name, take: !!meta.take });
@@ -688,6 +712,13 @@ export async function createSoul(options = {}) {
   // The gym and the court keep to themselves; this is all they get to touch.
   const sports = createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need });
   Object.assign(on, sports.on);
+  // What people do together with music keeps to itself too.
+  const music = createMusic({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, text, id, need, receive, forget, give, mayPlay, areFriends, isAdmin, friendsOf, kindOf: studioId => studio(studioId).kind, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  Object.assign(on, music.on);
+  const props = createProps({ limit, refuse, tellRoom, presence, mayPlay });
+  Object.assign(on, props.on);
+  const pinball = createPinball({ store, limit, refuse, tell, tellRoom, nameOf, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  Object.assign(on, pinball.on);
 
   // The outside --------------------------------------------------------------------------------------------------
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
@@ -714,7 +745,7 @@ export async function createSoul(options = {}) {
         if (!found) continue;
         const token = (req.headers.authorization ?? '').replace(/^Bearer /, ''), user = r.open ? null : whoHas(token) ?? refuse(401, 'Sign in first.');
         if (user) limit('person ' + user.id, 120, 30);
-        const takesFile = req.method === 'POST' && /\/(files|projects)$/.test(where);
+        const takesFile = req.method === 'POST' && /\/(files|projects|tracks)$/.test(where);
         const body = !takesFile && req.method !== 'GET' ? await readJson(req) : {};
         const result = await r.run({ req, res, url, user, token, params: found.groups ?? {}, body });
         return result === undefined ? undefined : answer(200, result);
@@ -806,17 +837,19 @@ export async function createSoul(options = {}) {
       store.run('DELETE FROM invites WHERE expires < ?', now - 7 * DAY);
       store.run('DELETE FROM audit WHERE at < ?', now - 365 * DAY);
       store.run('DELETE FROM users WHERE guest = 1 AND created < ? AND id NOT IN (SELECT user FROM tokens)', now - 2 * DAY);
+      music.tidy();
     }, 3600000),
   ];
   for (const timer of timers) timer.unref();
   return {
-    server, store, settings, games, sports,
+    server, store, settings, games, sports, music, pinball,
     listen: (port, host) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, host, () => done(server.address().port)); }),
     async close() {
       closing = true;
       timers.forEach(clearInterval);
       games.close();
       sports.close();
+      music.close();
       for (const ws of sockets.clients) ws.terminate();
       await new Promise(done => { server.close(done); server.closeAllConnections(); });
       await new Promise(done => setTimeout(done, 20));

@@ -1,6 +1,7 @@
 // Soul's characters at play: the angles worked out in moves.js, put on the skeleton from client/characters, and the shirts they wear.
 import * as THREE from 'three';
 import { Character, addMove, load, lookFor } from '../characters/character.js';
+import { forSport } from '../characters/look.js';
 export { load, lookFor };
 
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), SIDE = { L: 1, R: -1 };
@@ -15,7 +16,7 @@ addMove('ballAndGym', (p, t, s) => {
     p.turn(`index${g}`, 0, 0, f * 1.35); p.turn(`indexTip${g}`, 0, 0, f * 1.2); p.turn(`grip${g}`, 0, 0, f * 1.45); p.turn(`gripTip${g}`, 0, 0, f * 1.25); p.turn(`thumb${g}`, -0.25 * n.grip, 0, f * 0.6); } });
 
 /** Somebody to play with. Their body is theirs; how well they play has nothing to do with it. */
-export function player(look, name = '') { const c = new Character(look, { smooth: true }); c.change('ballAndGym', { fade: 0.01 }); if (name) { c.tag = nameTag(name); c.group.add(c.tag); } return c; }
+export function player(look, name = '') { const c = new Character(look, { alive: false }); c.change('ballAndGym', { fade: 0.01 }); if (name) { c.tag = nameTag(name); c.group.add(c.tag); } return c; }
 /** How high somebody's hips are when they stand, in metres. */
 export const hipsOf = c => (c.joints?.[0]?.[1] ?? 0.9) * (c.scale ?? 1);
 export const handAt = (c, which, out = new THREE.Vector3()) => c.palm(which ? 'L' : 'R').getWorldPosition(out);
@@ -27,7 +28,7 @@ function nameTag(name) {
 }
 
 /** A look in a team's colours. */
-export const kitted = (look, kit) => ({ ...look, wear: 5, bottom: 4, shoe: 1, top: kit.main, legs: kit.main, extra: kit.trim, cans: 0, chain: 0 });
+export const kitted = (look, kit) => ({ ...forSport(look), wear: 5, bottom: 4, shoe: 1, top: kit.main, legs: kit.main, extra: kit.trim });
 /** Prints a shirt on somebody: a sheet laid over their own chest and back, that bends with them. `draw(g, back)` fills a 256 square. */
 export async function printShirt(c, draw) {
   await load(); if (c.gone) return;

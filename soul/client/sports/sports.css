@@ -20,3 +20,5 @@
 /* Frosted glass over a moving picture costs a computer without a graphics card a quarter of its frames, so it's plain glass while something's on. */
 .busy .over, .busy .hud .courtscore { backdrop-filter: none; background: rgba(24, 31, 37, .9); }
 @media (max-width: 760px) { .hud .keys, .hud .feed { display: none; } .board { width: calc(100% - 28px); max-height: 60%; } }
+
+.hud .big small { display: block; margin-top: 2px; font-size: .38em; font-weight: 500; letter-spacing: 0; color: #dfe7ec; opacity: .85; }

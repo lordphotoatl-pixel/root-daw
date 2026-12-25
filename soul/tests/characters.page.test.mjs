@@ -6,12 +6,12 @@ const PICTURES = process.env.SOUL_PICTURES, three = !!PICTURES, look = '(() => {
 test('every choice in the creator works, is kept, and is what others see', { skip, timeout: (PICTURES ? 900000 : 240000) * PATIENCE }, async () => {
   const a = await person('Creator', 'gym', { three, view: three ? 'world' : 'plan', width: 1360, height: 860 }), b = await person('Watcher', 'gym');
   await a.run('soul.app.sheet("look")'); await a.until('!!document.querySelector(".creator canvas")'); await rest(1500);
-  const tabs = await a.run('[...document.querySelectorAll(".creator [role=tab]")].map(t => t.textContent)'); assert.deepEqual(tabs, ['Body', 'Face', 'Hair', 'Clothes', 'Extras']);
+  const tabs = await a.run('[...document.querySelectorAll(".creator [role=tab]")].map(t => t.textContent)'); assert.deepEqual(tabs, ['Body', 'Face', 'Hair', 'Clothes', 'Jewelry', 'Extras']);
   let pressed = 0, slid = 0;
   for (const tab of tabs) {
     await a.click(tab, '.creator [role=tab]'); await a.until(`document.querySelector('.creator [aria-selected=true]').textContent === ${JSON.stringify(tab)}`);
     const got = await a.run(`(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), bad = []; let pressed = 0, slid = 0; const list = () => [...document.querySelectorAll('.creator .options button')];
-      for (let i = 0; i < list().length; ++i) { list()[i].click(); ++pressed; for (let n = 0; n < 60 && list()[i].getAttribute('aria-pressed') !== 'true'; ++n) await wait(25); if (list()[i].getAttribute('aria-pressed') !== 'true') bad.push(list()[i].getAttribute('aria-label') ?? list()[i].textContent); }
+      for (let i = 0; i < list().length; ++i) { if (list()[i].classList.contains('none')) continue; const want = String(!list()[i].closest('.many') || list()[i].getAttribute('aria-pressed') !== 'true'), name = list()[i].textContent; list()[i].click(); ++pressed; for (let n = 0; n < 60 && list()[i]?.getAttribute('aria-pressed') !== want; ++n) await wait(25); if (list()[i]?.getAttribute('aria-pressed') !== want) bad.push(list()[i]?.getAttribute('aria-label') ?? name); }
       for (const r of document.querySelectorAll('.creator .options input[type=range]')) { r.dispatchEvent(new PointerEvent('pointerdown')); for (const v of [0, 100, 70]) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); await wait(10); } r.dispatchEvent(new Event('change', { bubbles: true })); ++slid; }
       return { bad, pressed, slid }; })()`);
     assert.deepEqual(got.bad, [], tab); pressed += got.pressed; slid += got.slid; if (PICTURES) { await rest(900); await a.picture(`${PICTURES}/creator-${tab}.png`); }

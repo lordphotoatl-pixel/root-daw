@@ -14,18 +14,20 @@ export class Recorder {
   }
   /** How late this computer hears itself: out through the headphones and back in through the microphone. */
   delay(track) { return this.ownDelay ?? (this.mixer.context.outputLatency || this.mixer.context.baseLatency || 0.02) + (track?.getSettings().latency ?? 0.01); }
-  async start({ device, guide }) {
+  /** Something other than the microphone can be recorded too: `other` is a line like open()'s. `from` is the frame the file has to begin at. */
+  async start({ device, guide, other, from = 0 }) {
     if (this.now) return;
     const now = this.now = { pieces: [], starts: [], places: [], started: Date.now(), guide };
-    let input; try { input = await this.open(device); } catch (error) { if (this.now !== now) return; this.now = null; throw error; }
+    let input; try { input = other ?? await this.open(device); } catch (error) { if (this.now !== now) return; this.now = null; throw error; }
     if (this.now !== now) { input.close(); return; }       // stopped, or left the room, before the microphone had opened
     now.input = input;
-    now.late = this.delay(now.input.track); this.mixer.setSteady(true);
+    now.late = other ? this.mixer.context.outputLatency || this.mixer.context.baseLatency || 0.02 : this.delay(now.input.track); this.mixer.setSteady(true);
     now.input.tap.port.onmessage = ({ data }) => {
       let loud = 0;
       for (const s of data.sound) loud = Math.max(loud, Math.abs(s));
       this.level = Math.max(loud, this.level * 0.85);
-      if (this.now !== now || now.done) return;
+      if (this.now !== now || now.done || data.start + 960 <= from) return;
+      if (data.start < from) { data.sound = data.sound.subarray((from - data.start) * now.input.channels); data.start = from; }
       if (now.first === undefined) now.first = data.start;
       // Each piece says where in the song it was, half a second later, when that's known from both sides.
       now.starts.push(data.start);

@@ -2,10 +2,13 @@
 // how fast anyone is and whether it's a goal all come from the match. Characters are used only as client/characters/README.md describes.
 import * as THREE from 'three';
 import { Character, load, lookFor, addMove } from '../characters/character.js';
+import { forSport } from '../characters/look.js';
 import { picture, plain, glow, clouds } from './textures.js';
+import { sound } from './tablesounds.js';
 
+const DOES = ['', 'slide', 'dive', 'header', 'floored', 'skill'], LASTS = [0, 0.62, 0.75, 0.45, 0.9, 0.42];
 const TEAMS = ['#d93848', '#7fb0dc'], KEEPERS = ['#f0b34a', '#63d6a2'], BALL = 0.15;
-const { sin, cos, PI, hypot, max, min, exp } = Math, rise = (t, a, b) => { const k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+const { sin, cos, PI, hypot, max, min, exp, abs } = Math, rise = (t, a, b) => { const k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 // Right leg back, through the ball, and down again, on top of whatever the legs were doing.
 addMove('kick', (p, t) => {
@@ -18,6 +21,12 @@ addMove('tackle', (p, t) => {
   const k = rise(t, 0, 0.12) * (1 - rise(t, 0.3, 0.55)); p.shift(0, -0.18 * k * k, 0); p.turn('spine', 0.28 * k); p.turn('head', -0.25 * k);
   p.turn('thighR', -1.35 * k, 0, -0.1 * k); p.turn('shinR', 0.35 * k); p.turn('footR', -0.2 * k); p.turn('thighL', -0.75 * k); p.turn('shinL', 1.8 * k); p.turn('footL', -0.2 * k); p.turn('armL', 0.4 * k, 0, 0.8 * k); p.turn('armR', -0.3 * k, 0, -0.8 * k); p.both('forearm', -0.5 * k);
 });
+// Feet first along the grass. The body's own lean is put on in draw().
+addMove('slide', (p, t) => { const k = rise(t, 0, 0.1); p.turn('spine', 0.35 * k); p.turn('head', 0.5 * k); p.turn('thighR', -0.3 * k); p.turn('shinR', 0.12 * k); p.turn('footR', -0.3 * k); p.turn('thighL', -0.95 * k); p.turn('shinL', 1.75 * k); p.turn('armR', 0.75 * k, 0, -0.5 * k); p.turn('armL', -0.5 * k, 0, 0.9 * k); p.both('forearm', -0.35 * k); });
+// Full length, both hands to it.
+addMove('dive', (p, t) => { const k = rise(t, 0, 0.13); p.turn('chest', -0.12 * k); p.both('arm', -2.75 * k, 0, 0.12 * k); p.both('forearm', -0.18 * k); p.turn('thighR', -0.45 * k); p.turn('shinR', 0.9 * k); p.turn('thighL', 0.12 * k); p.turn('shinL', 0.35 * k); p.both('foot', 0.5 * k); });
+addMove('header', (p, t) => { const back = rise(t, 0, 0.09) * (1 - rise(t, 0.09, 0.18)), on = rise(t, 0.09, 0.18) * (1 - rise(t, 0.28, 0.45)); p.turn('spine', -0.3 * back + 0.35 * on); p.turn('chest', -0.2 * back + 0.25 * on); p.turn('head', -0.35 * back + 0.35 * on); p.both('arm', -0.5 * on + 0.3 * back, 0, 0.75); p.both('forearm', -1.0); p.both('thigh', 0.25); p.both('shin', 1.0); p.both('foot', 0.5); });
+addMove('floored', (p, t) => { const k = rise(t, 0, 0.12) * (1 - rise(t, 0.62, 0.9)); p.both('arm', -2.2 * k, 0, 0.5 * k); p.both('forearm', -0.5 * k); p.turn('head', -0.4 * k); p.turn('thighR', 0.2 * k); p.both('shin', 0.5 * k); });
 // Head down, hands on knees, for the side that let one in.
 addMove('beaten', (p, t) => { const b = sin(t * 2.6) * 0.02; p.shift(0, -0.06, -0.05); p.turn('spine', 0.42 + b); p.turn('chest', 0.28); p.turn('head', 0.2); p.both('thigh', -0.42, 0.05, 0.06); p.both('shin', 0.5); p.both('foot', -0.1); p.both('arm', -0.62, 0, 0.06); p.both('forearm', -0.25); });
 
@@ -74,7 +83,7 @@ export class Pitch {
   dress(view, names, people, me) {
     view.men.forEach((m, i) => {
       const was = this.men[i], person = m.id && people.find(p => p.id === m.id), own = lookFor(person?.avatar, m.id ?? `football ${i}`), kit = m.keeper ? { wear: 4, top: KEEPERS[m.team] } : { wear: 5, top: TEAMS[m.team] };
-      const look = { ...own, ...kit, bottom: 4, shoe: 1, shoes: '#f1f1f3', legs: m.keeper ? '#23252e' : TEAMS[m.team] }, key = JSON.stringify(look), words = m.id ? m.id === me ? 'You' : names[m.id] ?? '' : '', man = this.men[i] ??= { x: 0, z: 0, v: 0 };
+      const look = { ...forSport(own), ...kit, bottom: 4, shoe: 1, shoes: '#f1f1f3', legs: m.keeper ? '#23252e' : TEAMS[m.team] }, key = JSON.stringify(look), words = m.id ? m.id === me ? 'You' : names[m.id] ?? '' : '', man = this.men[i] ??= { x: 0, z: 0, v: 0 };
       if (man.key !== key) { man.key = key; man.look = look; man.due = true; } man.team = m.team; man.keeper = m.keeper;
       if (man.words !== words || !was) { this.drop(man.sign); man.words = words; man.sign = words ? sign(words, m.id === me) : null; if (man.sign) this.scene.add(man.sign); }
     });
@@ -82,29 +91,32 @@ export class Pitch {
   drop(s) { if (!s) return; s.removeFromParent(); s.material.map.dispose(); s.material.dispose(); }
   make(now) {
     if (!this.loaded || now - (this.made ?? 0) < 120) return; const man = this.men.find(m => m.due); if (!man) { this.ready = this.men.length > 0; return; }
-    const t = performance.now(); man.due = false; if (man.c) man.c.dress(man.look); else { man.c = new Character(man.look, { smooth: true }); man.c.update(0, 100); this.scene.add(man.c.group); man.c.group.position.set(man.x, 0, man.z); } this.made = performance.now(); this.longest = max(this.longest ?? 0, this.made - t);
+    const t = performance.now(); man.due = false; if (man.c) man.c.dress(man.look); else { man.c = new Character(man.look, { alive: false }); man.c.update(0, 100); this.scene.add(man.c.group); man.c.group.position.set(man.x, 0, man.z); } this.made = performance.now(); this.longest = max(this.longest ?? 0, this.made - t);
   }
   sharp(ratio) { return ratio * (this.quality === 'low' ? 0.75 : 1); }
   fit(w, h, ratio) { const s = this.sharp(ratio), key = `${w} ${h} ${s}`; if (key === this.fitted) return; this.fitted = key; const W = Math.round(w * s), H = Math.round(h * s), c = this.renderer.domElement; if (c.width !== W || c.height !== H) this.renderer.setDrawingBufferSize(W, H, 1); this.camera.aspect = w / h; this.camera.fov = min(52, 34 * max(1, 1.5 / this.camera.aspect)); this.camera.updateProjectionMatrix(); }
 
   /** Draws one moment: between frames a and b, t of the way. Returns where `you` are on the canvas, for the mouse. */
   draw(now, dt, a, b, t, view, w, h) {
-    this.make(now); const mix = (x, y) => x + (y - x) * t, ball = [mix(a.b[0], b.b[0]), mix(a.b[1], b.b[1])], holder = b.b[2], on = view.phase === 'on';
+    this.make(now); const mix = (x, y) => x + (y - x) * t, ball = [mix(a.b[0], b.b[0]), mix(a.b[1], b.b[1])], high = mix(a.b[3] ?? 0, b.b[3] ?? 0), holder = b.b[2], on = view.phase === 'on';
     // Somebody had the ball and now nobody does: they kicked it. The other side has it: it was taken.
-    if (on && this.holder !== undefined && holder !== this.holder) { const from = this.men[this.holder], to = this.men[holder]; const act = (man, move, seconds) => { man.c.change(move, { once: seconds, fade: 0.05 }); man.acting = now + seconds * 1000 - 40; }; if (holder < 0 && from?.c) act(from, 'kick', 0.42); else if (from && to?.c && from.team !== to.team) act(to, 'tackle', 0.5); } this.holder = on ? holder : undefined;
+    if (on && this.holder !== undefined && holder !== this.holder) { const from = this.men[this.holder], to = this.men[holder]; const act = (man, move, seconds) => { man.c.change(move, { once: seconds, fade: 0.05 }); man.acting = now + seconds * 1000 - 40; }; if (holder < 0 && from?.c && !(b.s?.[this.holder])) act(from, 'kick', 0.42); else if (from && to?.c && from.team !== to.team && !(b.s?.[holder])) act(to, 'tackle', 0.5); }
+    this.hear(view, ball, high, holder, on); this.holder = on ? holder : undefined;
     const goal = view.phase === 'goal' ? view.goals.at(-1) : null, over = view.phase === 'over' && view.score[0] !== view.score[1] ? { team: view.score[0] > view.score[1] ? 0 : 1 } : null, won = goal ?? over;
     this.men.forEach((man, i) => {
       const x = mix(a.m[i][0], b.m[i][0]), z = mix(a.m[i][1], b.m[i][1]), jump = hypot(x - man.x, z - man.z), speed = dt > 0 && jump < 1.5 ? jump / dt : 0; man.v += (speed - man.v) * (1 - exp(-dt * 10)); man.x = x; man.z = z;
       if (man.sign) man.sign.position.set(x, (man.c?.height ?? 1.8) + 0.5, z);
       if (!man.c) return; const c = man.c, turn = Math.atan2(sin(b.m[i][2] - c.group.rotation.y), cos(b.m[i][2] - c.group.rotation.y)); c.group.position.set(x, 0, z); c.group.rotation.y += turn * (1 - exp(-dt * 14));
-      if (won) c.change(won.team === man.team ? 'cheer' : 'beaten');
+      const does = won ? 0 : b.s?.[i] ?? 0, what = Math.abs(does); if (what !== man.does) { man.does = what; man.from = now; man.way = does < 0 ? -1 : 1; if (what) c.change(what === 5 ? 'run' : DOES[what], what === 5 ? undefined : { once: LASTS[what] + 0.1, fade: 0.06 }); }
+      this.lean(man, what, (now - (man.from ?? 0)) / 1000, dt);
+      if (what && what !== 5) { /* the whole body's busy */ } else if (won) c.change(won.team === man.team ? 'cheer' : 'beaten');
       // A kick or a tackle has the whole body for its moment. Running on top would hide it.
       else if (now < man.acting) c.state.phase += dt * 6; else if (man.v > 3.4) { c.change('run'); c.state.phase += dt * (6 + man.v * 1.25); } else if (man.v > 0.5) { c.change('walk'); c.state.phase += dt * (3 + man.v * 3); } else c.change(man.keeper || on ? 'ready' : 'idle');
-      c.expression.smile = won ? won.team === man.team ? 1 : 0 : 0.35;
+      c.feel(won ? won.team === man.team ? 'hyped' : 'sad' : 'focus');
       // The lens is long, so people look nearer than they are.
       c.update(dt, this.camera.position.distanceTo(c.group.position) * 0.55);
     });
-    const dx = ball[0] - this.ball.position.x, dz = ball[1] - this.ball.position.z, moved = hypot(dx, dz); if (moved > 0.0005 && moved < 3) this.ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz / moved, 0, -dx / moved), moved / BALL)); this.ball.position.set(ball[0], BALL, ball[1]);
+    const dx = ball[0] - this.ball.position.x, dz = ball[1] - this.ball.position.z, moved = hypot(dx, dz); if (moved > 0.0005 && moved < 3) this.ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz / moved, 0, -dx / moved), moved / BALL)); this.ball.position.set(ball[0], BALL + high, ball[1]);
     const you = this.men[view.you]; this.ring.visible = !!you; if (you) { this.ring.position.set(you.x, 0.025, you.z); this.ring.geometry.setDrawRange(0, Math.ceil(64 * max(0.03, b.p[view.you])) * 6); }
     // Along the side, following the ball, and leaning towards you so you're never out of the picture.
     const { l } = this.size, between = you ? ball[0] * 0.65 + you.x * 0.35 : ball[0], fx = you ? max(you.x - 7.5, min(you.x + 7.5, between)) : between, fz = you ? ball[1] * 0.5 + you.z * 0.5 : ball[1], ease = 1 - exp(-dt * 2.6), apart = you ? hypot(ball[0] - you.x, (ball[1] - you.z) * 1.4) : 8, away = 1 + min(0.5, max(0, apart - 9) * 0.03);
@@ -112,6 +124,20 @@ export class Pitch {
     if (!this.warm) { if (!this.warming && this.ready) { this.warming = true; const go = () => { this.warm = true; }; this.renderer.compileAsync(this.scene, this.camera).then(go, go); } this.camera.updateMatrixWorld(); return null; }
     this.renderer.render(this.scene, this.camera); this.frames = (this.frames ?? 0) + 1;
     if (!you) return null; const p = new THREE.Vector3(you.x, 0, you.z).project(this.camera); return [(p.x + 1) / 2 * w, (1 - p.y) / 2 * h];
+  }
+  /** Bodies that leave their feet: sliding on one hip, a keeper at full stretch, a jump for a header, a tumble, a turn past somebody. */
+  lean(man, what, t, dt) {
+    const { body } = man.c, side = man.way * (man.team ? -1 : 1), up = LASTS[what] ? 1 - rise(t, LASTS[what] - 0.2, LASTS[what]) : 0, k = rise(t, 0, 0.12) * up, e = 1 - exp(-dt * 26), go = (o, key, v) => { o[key] += (v - o[key]) * e; };
+    go(body.rotation, 'x', what === 1 ? -1.18 * k : what === 4 ? 1.3 * k : 0); go(body.rotation, 'z', what === 2 ? 1.25 * side * rise(t, 0, 0.22) * up : 0); if (what === 5) body.rotation.y = PI * 2 * rise(t, 0, 0.4); else body.rotation.y = 0;
+    go(body.position, 'y', what === 1 ? 0.1 * k : what === 4 ? 0.14 * k : what === 2 ? 0.55 * sin(min(1, t / 0.55) * PI) + 0.12 * k : what === 3 ? 0.42 * sin(min(1, t / 0.42) * PI) : 0);
+  }
+  /** What the ball and the match sound like. The browser's sound is its own, apart from voices and music. */
+  hear(view, ball, high, holder, on) {
+    const was = this.heard ??= { x: ball[0], z: ball[1], vx: 0, vz: 0, y: 0, holder, phase: view.phase }, vx = ball[0] - was.x, vz = ball[1] - was.z, side = ball[0] / 24, much = hypot(vx, vz), say = (name, loud) => { if (!this.quiet) sound(name, loud, side); };
+    if (on && holder !== was.holder) { if (holder < 0) say('kick', min(1, 0.3 + much * 1.1)); else if (was.holder < 0) say('kick', 0.16); }
+    else if (on && holder < 0 && much < 3) { if ((vx * was.vx < 0 && abs(was.vx) > 0.08) || (vz * was.vz < 0 && abs(was.vz) > 0.08)) say(Math.abs(ball[0]) > this.size.l - 0.4 && Math.abs(ball[1]) < this.size.goal + 0.3 ? 'post' : 'board', min(1, 0.25 + hypot(was.vx, was.vz) * 1.2)); else if (was.y > 0.12 && high <= was.y && high < 0.08 && !was.low) say('kick', 0.12); }
+    if (view.phase !== was.phase) { if (view.phase === 'on' || view.phase === 'over') say('whistle', 0.45); if (view.phase === 'goal') { say('net', 0.6); say('crowd', 0.7); } }
+    Object.assign(was, { x: ball[0], z: ball[1], vx: much < 3 ? vx : 0, vz: much < 3 ? vz : 0, low: high < 0.08, y: high, holder, phase: view.phase });
   }
   dispose() {
     this.gone = true; for (const m of this.men) { m.c?.dispose(); this.drop(m.sign); } for (const o of this.own) o.dispose(); this.scene.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial) o.material.dispose(); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss();

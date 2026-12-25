@@ -1,31 +1,53 @@
 // People in a room: a character, the name over their head, and what they're doing.
 import * as THREE from 'three';
-import { Character } from '../characters/character.js';
+import { Character } from '../characters/character.js'; import { pace, stridesAt } from '../characters/moves.js'; import { BONE } from '../characters/rig.js';
 import { PARTS } from '../characters/look.js';
 export { lookFor } from '../characters/look.js';
-import { work, letGo } from '../sports/moves.js';
-/** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk, 6 to 10 on a machine in the gym. */
+import { emoteOf } from '../characters/emotes.js';
+import { work, letGo } from '../sports/moves.js'; import { Playing, PLAYPOSE } from './playing.js'; import { Drink } from './props.js'; import { Singer } from './singer.js';
+/** What the room calls a pose is a number: 0 standing, 1 walking, 2 sitting, 3 waving, 4 dancing, 5 at the desk, 6 to 10 on a machine in the gym, 11 to 14 at an instrument, and from 20 on an emote. */
 const POSES = ['idle', 'walk', 'sit', 'wave', 'dance', 'desk'], HIPS = 0.5;
 
 export class Avatar {
   constructor(look, name) {
-    this.character = new Character(look); this.group = this.character.group; this.body = this.character.body; this.pose = 0; this.voice = 0; this.sit = 0;
+    this.character = new Character(look); this.group = this.character.group; this.body = this.character.body; this.pose = 0; this.voice = 0; this.sit = 0; this.music = 0;
     this.tag = tag(name); this.tag.position.y = 2.02; this.group.add(this.tag);
   }
+  /** A feeling on their face for a while. */
+  show(feeling, seconds) { this.character.feel(feeling, seconds); }
+  /** Eyes on somebody else in the room, or on nobody. */
+  lookAt(p) { if (!p) return void this.character.lookAt(null); this.gaze ??= new THREE.Vector3(); this.gaze.set(p.x, p.y + p.avatar.character.height * 0.88 - p.avatar.sit * 0.4, p.z); this.character.lookAt(this.gaze); }
   get look() { return this.character.look; }
+  /** Notes they've played, for their hands. */
+  played(list) { this.playing?.hit(list); }
   dress(look) { letGo(this); this.character.dress(look); }
   update(dt, distance) {
-    const c = this.character, sitting = this.pose === 2 || this.pose === 5; if (distance > 26) return;
-    if (this.pose >= 6) { work(this, dt, distance); if (this.double) this.double.expression.talk = Math.min(1, this.voice * 5); return; }
+    const c = this.character, emote = emoteOf(this.pose), sitting = this.pose === 2 || this.pose === 5 || this.pose === 12 || this.pose === 14; if (distance > 26) return;
+    { const kind = PLAYPOSE[this.pose] && (this.pose === 13 ? this.band === 'bass' ? 'bass' : 'guitar' : PLAYPOSE[this.pose]); if ((this.playing?.kind ?? null) !== (kind || null) || this.pose === 13 && this.playing && this.playing.paint !== this.paint) { this.playing?.dispose(); this.playing = kind ? new Playing(this, kind) : null; } this.playing?.update(dt); if ((this.drink?.what ?? null) !== (this.hold ?? null)) { this.drink?.dispose(); this.drink = this.hold ? new Drink(this, this.hold) : null; } this.drink?.update(dt); const pole = this.pole && this.pose === 0 && !this.drink ? this.pole : null; if ((this.singer?.pole ?? null) !== pole) { this.singer?.dispose(); this.singer = pole ? new Singer(this, pole) : null; } this.singer?.update(dt); }
+    if (this.pose >= 6 && this.pose <= 10 && !emote) { work(this, dt, distance); if (this.double) { this.double.speak(this.mouth, this.voice, dt); this.double.tired = 0.7; this.double.feel('focus'); } return; }
     if (this.double) letGo(this);
-    c.change(this.pose ? POSES[this.pose] ?? 'idle' : PARTS.stance[c.look.stance] ?? 'idle'); if (this.pose === 1) c.state.phase += dt * 9.2;
-    c.expression.talk += (Math.min(1, this.voice * 5) - c.expression.talk) * (1 - Math.exp(-dt * 18)); c.update(dt, distance);
+    // Steps are as long as the ground covered, so feet don't slide, and people run when they're quick.
+    const g = this.group.position, went = this.from ? Math.hypot(g.x - this.from.x, g.z - this.from.z) / Math.max(0.001, dt) : 0; this.from = { x: g.x, z: g.z }; this.speed = (this.speed ?? 0) + (Math.min(6, went) - (this.speed ?? 0)) * (1 - Math.exp(-dt * 10));
+    const running = this.pose === 1 && this.speed > (this.ran ? 2.5 : 2.9), stance = PARTS.stance[c.look.stance] ?? 'idle'; this.ran = running;
+    // Steps get longer with speed, bodies lean into bends and into a start, and lean back to stop.
+    { const kind = running ? 'run' : 'walk', st = c.state, turn = this.facing === undefined ? 0 : Math.atan2(Math.sin(this.group.rotation.y - this.facing), Math.cos(this.group.rotation.y - this.facing)) / Math.max(0.001, dt); this.facing = this.group.rotation.y;
+      const quick = 1 - Math.exp(-dt * 7), gain = (this.speed - (this.paced ?? 0)) / Math.max(0.001, dt); this.paced = this.speed; st.big = (st.big ?? 1) + (stridesAt(kind, this.speed / Math.max(0.7, c.scale)) - (st.big ?? 1)) * quick; st.lean = (st.lean ?? 0) + (Math.max(-1, Math.min(1, -turn * this.speed * 0.09)) - (st.lean ?? 0)) * quick; st.push = (st.push ?? 0) + (Math.max(-1, Math.min(1, gain * 0.12)) - (st.push ?? 0)) * quick; st.swagger = { idle: 0.45, crossed: 0.3, nod: 0.8, lean: 1 }[stance] ?? 0.5;
+      if (this.pose === 1) st.phase += Math.max(0.35, this.speed) * dt * pace(kind, st.big) / Math.max(0.7, c.scale * (c.joints[BONE.thighL]?.[1] ?? 0.9) / 0.9); }
+    if (this.pose !== this.was) { this.was = this.pose; if (emote) { c.stop(emote.move, 0.01); c.playing.delete(emote.move); this.ends = emote.secs ? c.time + emote.secs : Infinity; c.feel(emote.feel, emote.secs ? emote.secs + 0.4 : 0); } else c.feel('calm'); }
+    // Seated at the desk or in a chair, only the top half joins in.
+    const grooving = this.music > 0.02 && !this.voice && (sitting || !this.pose || this.playing);
+    c.change(emote && c.time < this.ends ? emote.move : this.pose === 1 ? running ? 'run' : 'walk' : emote ? stance : this.pose ? this.pose === 12 || this.pose === 14 ? 'sit' : POSES[this.pose] ?? stance : grooving && stance === 'idle' ? 'nod' : stance, { fade: this.pose === 1 ? 0.22 : 0.3 });
+    if (sitting && grooving) { if (!c.isPlaying('seatednod')) c.play('seatednod', { over: true, fade: 0.5 }); } else if (c.isPlaying('seatednod')) c.stop('seatednod', 0.5);
+    if (!emote) c.feel(grooving ? 'vibing' : 'calm');
+    // Hands talk too.
+    this.said = this.voice > 0.04 ? Math.min(1, (this.said ?? 0) + dt * 2) : Math.max(0, (this.said ?? 0) - dt * 0.8); if (this.said > 0.5 && !emote && !this.playing && this.pose !== 1) { if (!c.isPlaying('talking')) c.play('talking', { only: this.drink ? 'armL' : 'upper', fade: 0.4, much: sitting ? 0.5 : 0.8 }); } else if (c.isPlaying('talking') && this.said < 0.2) c.stop('talking', 0.45);
+    c.state.beat = this.beat; c.speak(this.mouth, this.voice, dt); c.update(dt, distance); this.playing?.after(); this.drink?.after(); this.singer?.after(); c.bone('head').scale.setScalar(this.eyes ? 0.0001 : 1); c.foot.visible = !sitting;
     // Tall or short, everyone sits on the chair and not in it.
     this.sit += ((sitting ? 1 : 0) - this.sit) * (1 - Math.exp(-dt * 12)); const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; this.body.position.y = this.sit * (HIPS - hips);
     this.tag.position.y = c.height + 0.2 - this.sit * 0.4;
   }
   rename(name, more) { const y = this.tag.position.y; this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); this.tag = tag(name, more); this.tag.position.y = y; this.group.add(this.tag); }
-  dispose() { letGo(this); this.character.dispose(); this.tag.material.map.dispose(); this.tag.material.dispose(); }
+  dispose() { letGo(this); this.playing?.dispose(); this.playing = null; this.drink?.dispose(); this.drink = null; this.character.dispose(); this.tag.material.map.dispose(); this.tag.material.dispose(); }
 }
 
 function tag(name, { talking = false, music = false } = {}) {

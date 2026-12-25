@@ -42,9 +42,32 @@ test('a contest, tiredness and training change how wide green is', () => {
   const fresh = { attrs: attrs(50), energy: 100 };
   assert.ok(greenWindow('jump', 5, fresh, 0.8) < greenWindow('jump', 5, fresh)); assert.ok(greenWindow('jump', 5, { ...fresh, energy: 10 }) < greenWindow('jump', 5, fresh)); assert.ok(greenWindow('jump', 5, { attrs: attrs(90), energy: 100 }) > greenWindow('jump', 5, fresh));
 });
-test('layups and dunks have meters of their own', () => {
-  const kind = (sprint, jumping) => { const [m, p, o] = duel(dice(9)); o.x = 1; p.x = 10.2; p.z = 0; p.attrs.jumping = jumping; m.input(p.id, { x: 1, z: 0, sprint }); steps(m, 4); p.x = 10.2; m.act(p.id, 'shoot'); return p.act.shot; };
-  assert.equal(kind(true, 80), 'dunk'); assert.equal(kind(true, 25), 'layup'); assert.equal(kind(false, 80), 'layup');
+test('sprinting at the rim is a dunk for anybody, from further out with training, and layups have a meter of their own', () => {
+  const kind = (sprint, jumping, far = 2.2) => { const [m, p, o] = duel(dice(9)); o.x = 1; p.x = 12.425 - far - 0.4; p.z = 0; p.attrs.jumping = jumping; m.input(p.id, { x: 1, z: 0, sprint }); steps(m, 4); p.x = 12.425 - far; m.act(p.id, 'shoot'); return p.act.shot; };
+  assert.equal(kind(true, 25), 'dunk'); assert.equal(kind(true, 80), 'dunk'); assert.equal(kind(false, 80), 'layup');
+  assert.equal(kind(true, 25, 3.6), 'jump'); assert.equal(kind(true, 80, 3.6), 'dunk');
+});
+const dunk = (seed, late = 0, set = () => {}) => { const [m, p, o] = duel(dice(seed)); o.x = 1; o.z = 7; p.x = 9.6; p.z = 0.4; m.input(p.id, { x: 1, z: 0, sprint: true }); steps(m, 8); set(m, p, o); m.take(); m.act(p.id, 'shoot'); return { m, p, o, ideal: p.act.ideal, t: m.now, shot: p.act.shot, late }; };
+test('a dunk runs to the rim, meets it at the top of the jump, hangs, lands, and only then does the ball change sides', () => {
+  const d = dunk(3), { m, p } = d; assert.equal(d.shot, 'dunk'); let top = 0, let_ = false, hung = 0, at = null, was = p.x;
+  for (let i = 0; i < 120 && m.phase !== 'ready'; ++i) {
+    if (!let_ && m.now >= d.t + d.ideal - 17) { let_ = true; m.act(p.id, 'release', { at: d.t + d.ideal, held: d.ideal }); }
+    m.step(); if (m.phase === 'ready') break; assert.ok(Math.abs(p.x - was) < 0.3, 'nobody jumps from place to place'); was = p.x; top = Math.max(top, p.y);
+    if (p.act?.name === 'hang') { hung++; at ??= { x: p.x, z: p.z, y: p.y, now: m.now }; }
+  }
+  assert.ok(Math.hypot(at.x - 12.425, at.z) < 0.6 && Math.abs(at.y - 1) < 0.01, 'a hand away from the rim'); assert.ok(Math.abs(at.now - d.t - d.ideal) < 70, 'on the beat of the meter'); assert.ok(top < 1.15);
+  assert.ok(hung * 33 > 700, 'holding sprint keeps them up there'); assert.equal(m.score[p.team], 2); const said = m.take().map(e => e.what); assert.ok(said.indexOf('score') > said.indexOf('shot')); assert.equal(p.line.dunks, 1);
+});
+test('a dunk let go early is still finished at the rim, and a bad one comes off it', () => {
+  let made = 0, missed = 0; for (let s = 0; s < 80; ++s) { const d = dunk(s), { m, p } = d; if (d.shot !== 'dunk') continue; steps(m, 6); m.act(p.id, 'release', { held: 200 }); assert.ok(p.ball, 'still in the hand'); steps(m, 40); if (m.score[p.team]) made++; else missed++; assert.ok(!p.act?.let); } assert.ok(missed > made * 2, `${made} ${missed}`);
+});
+test('dunking on somebody puts them on the floor, and somebody who jumps in time can block it', () => {
+  let posters = 0, blocks = 0; for (let s = 0; s < 150; ++s) { const d = dunk(s, 0, (m, p, o) => { o.x = 11.6; o.z = 0.2; }), { m, p, o } = d; if (d.shot !== 'dunk') continue; let up = false, off = false; for (let i = 0; i < 60; ++i) { if (!up && m.now > d.t + d.ideal - 220) { up = true; m.act(o.id, 'jump'); } if (!off && m.now > d.t + d.ideal - 20) { off = true; m.act(p.id, 'release', { held: d.ideal }); } m.step(); } const said = m.take().map(e => e.what); posters += said.includes('poster'); blocks += said.includes('block'); }
+  assert.ok(posters > 15 && blocks > 15, `${posters} on the floor, ${blocks} blocked`);
+});
+test('a lob is thrown up, run under, and finished by jumping at the right moment', () => {
+  const play = off => { let made = 0; for (let s = 0; s < 60; ++s) { const m = new Match({ target: 21, random: dice(s), players: [0, 1, 2, 3].map(i => ({ id: `p${i}`, team: i % 2, attrs: attrs(50) })) }); steps(m, 95); const p = [...m.players.values()].find(q => q.ball), [mate] = m.mates(p); for (const o of m.foes(p)) { o.x = 1; o.z = 7; } p.x = 6; p.z = 0; mate.x = 9.5; mate.z = 1; m.act(p.id, 'lob', { x: 1, z: 0 }); const [ball] = m.balls; assert.equal(ball.state, 'lob'); const jump = ball.due - 1000 * Math.sqrt(2 / 9.8); while (m.now < jump + off) m.step(); m.act(mate.id, 'shoot', { at: jump + off }); steps(m, 25); made += m.score[p.team] === 2; } return made; };
+  assert.equal(play(0), 60); assert.ok(play(-330) < 25); assert.ok(play(330) < 25);
 });
 test('dribble moves shake defenders, and tricks in a row do it more', () => {
   const shaken = combo => { let n = 0; for (let s = 0; s < 600; ++s) { const [m, p, o] = duel(dice(s)); if (combo) { p.combo = 2; p.lastMove = 'spin'; p.lastMoveAt = m.now; } o.x = p.x + 1; o.z = p.z; m.act(p.id, 'move', { kind: 'crossover', side: 1 }); n += o.stun > 0; } return n; };
@@ -94,4 +117,14 @@ test('at least 100 levels, ranks in order, and badges in every category', () => 
   assert.equal(levelOf(total).level, MAX_LEVEL); assert.equal(levelOf(total - 1).level, MAX_LEVEL - 1); assert.equal(levelOf(1e9).level, MAX_LEVEL);
   assert.equal(rankOf(1000, 2).name, 'Unranked'); assert.equal(rankOf(1000, 9).name, 'Single'); assert.equal(rankOf(2500, 9).name, 'Icon');
   for (const c of ['shooting', 'finishing', 'playmaking', 'defense', 'athleticism', 'music production', 'engineering']) assert.ok(BADGES.some(b => b.category === c), c);
+});
+
+test('tapping the shot is a fake: the ball stays, whoever jumped at it is out of the way, and the next shot is open', () => {
+  const attrs = { strength: 60, stamina: 60, speed: 60, agility: 60, jumping: 60 }, m = new Match({ target: 21, random: () => 0.5, players: [{ id: 'a', team: 0, attrs }, { id: 'b', team: 1, attrs }] });
+  while (m.phase !== 'live') m.step(); const [a, b] = ['a', 'b'].map(id => m.players.get(id)); m.hold(a, m.balls[0]); m.mustClear = false; Object.assign(a, { x: 6.6, z: 0 }); Object.assign(b, { x: 7.7, z: 0 }); m.take();
+  m.act('a', 'shoot'); m.step(); m.step(); m.act('b', 'jump'); m.act('a', 'release', { held: 90 });
+  assert.equal(a.act.name, 'fake'); assert.ok(a.ball); assert.equal(a.line.tried, 0); assert.ok(m.take().some(e => e.what === 'fake')); assert.ok(b.y > 0);
+  for (let i = 0; i < 12; ++i) m.step(); assert.equal(a.act, null); assert.ok(m.act('a', 'shoot'));
+  // A dunk that's under way is no fake, however short the press.
+  const n = new Match({ mode: 'free', players: [{ id: 'a', team: 0, attrs }] }), p = n.players.get('a'); Object.assign(p, { x: 10.2, z: 0.2, vx: 5 }); n.input('a', { x: 1, z: 0, sprint: true }); n.act('a', 'shoot'); assert.equal(p.act.shot, 'dunk'); n.act('a', 'release', { held: 60 }); assert.notEqual(p.act?.name, 'fake');
 });
