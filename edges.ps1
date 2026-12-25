@@ -20,6 +20,9 @@ public static class U {
   public static R Rect (IntPtr h) { R r; GetWindowRect (h, out r); return r; }
   public static string Where (IntPtr h) { var r = Rect (h); return r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t); }
   public static bool Answers (IntPtr h) { IntPtr x; return SendMessageTimeout (h, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out x) != IntPtr.Zero; }
+  [DllImport("user32.dll")] static extern bool PostMessage (IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void Post (IntPtr h, uint m, int w) { PostMessage (h, m, (IntPtr) w, IntPtr.Zero); }
+  public static void Click (int x, int y) { SetCursorPos (x, y); Thread.Sleep (400); mouse_event (2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (80); mouse_event (4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (900); }
   public static void Drag (int x, int y, int dx, int dy) { SetCursorPos (x, y); Thread.Sleep (300); mouse_event (2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (200); for (int i = 1; i <= 15; ++i) { SetCursorPos (x + dx * i / 15, y + dy * i / 15); Thread.Sleep (40); } Thread.Sleep (200); mouse_event (4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep (900); }
 }
 '@
@@ -38,5 +41,20 @@ Settings '<VALUE name="window" val="300 200 1100 700"/>'
 Copy-Item tests/check.root song.root
 Start-Process Root/Root.exe -ArgumentList "`"$pwd/song.root`""; Start-Sleep 8
 Write-Host "RESULT alone: $([U]::List((Pids)))"
-foreach ($p in 'echo','stomp','kiln','root') { Start-Process Root/Root.exe -ArgumentList "--program=$p"; Start-Sleep 5; Shot "start-$p.png"; Write-Host "RESULT --program=$p while it runs: $((Pids).Count) running: $([U]::List((Pids)))" }
-gh release upload draft-2 start-echo.png start-stomp.png start-kiln.png start-root.png --clobber
+$h = [U]::Find('Root', (Pids)); $r = [U]::Rect($h); [U]::Click($r.l + 400, $r.t + 14)
+foreach ($way in 'esc','altf4','x','wm_close','sc_close','twice') {
+  [System.Windows.Forms.SendKeys]::SendWait('^p'); Start-Sleep 2
+  $d = [U]::Find('Settings', (Pids)); $o = [U]::Rect($d)
+  if ($way -eq 'esc') { Shot 'settings.png' }
+  $before = [U]::List((Pids))
+  switch ($way) {
+    'esc' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+    'altf4' { [System.Windows.Forms.SendKeys]::SendWait('%{F4}') }
+    'x' { [U]::Click($o.r - 24, $o.t + 14) }
+    'wm_close' { [U]::Post($d, 0x10, 0) }
+    'sc_close' { [U]::Post($d, 0x112, 0xf060) }
+    'twice' { [U]::Click($o.l + 250, $o.t + 14); [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+  }
+  Start-Sleep 1; Write-Host "RESULT $way : $before => $([U]::List((Pids)))"
+}
+gh release upload draft-2 settings.png --clobber
