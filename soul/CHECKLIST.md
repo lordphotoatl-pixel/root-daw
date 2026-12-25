@@ -11,7 +11,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Plugin and app build on Linux | PASS | `cmake --build` |
 | Plugin and app build on Windows | PASS | the Soul workflow |
 | Install and uninstall on Windows | PASS | the Soul workflow |
-| Soul's own window on Windows | PASS | the Soul workflow waits for its first page, and keeps a picture. Right after installing that can take well over ten seconds; until then the window says that Soul is starting |
+| Soul's own window on Windows | PASS | the Soul workflow waits for its first page, and keeps a picture. Right after installing that can take well over ten seconds; until then the window should say that Soul is starting, which no picture has caught yet |
 | The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
 | From 0.1.0, which had another maker's name (0.1.1 already has the new one): settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
 | Songs saved with 0.1 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
