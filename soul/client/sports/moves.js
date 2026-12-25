@@ -63,7 +63,7 @@ export function dunking(style, u, phase) {
 export function hanging(style, t) { const s = sin(t * 7.2) * Math.exp(-t * 0.9), two = style !== 'one' && style !== 'tomahawk' && style !== 'windmill' && style !== 'spin'; return { tx: -0.12 - s * 0.16, bx: -s * 0.24, nx: -0.25, rx: 3.0, re: 0.12, ro: 0.1, lx: two ? 3.0 : 0.5, le: two ? 0.12 : 0.9, lo: two ? 0.1 : 0.85, px: 0.5 + s * 0.55, pk: 1.25, qx: 0.35 + s * 0.6, qk: 1.35, ft: 0.15, grip: 0.9, turn: style === 'reverse' ? PI : 0 }; }
 /** Down from up there: legs reach for the floor, take the weight, and stand up. y is how high feet still are. */
 export function landing(t, y, turn = 0) {
-  if (y > 0.05) return { tx: 0.16, nx: 0.12, rx: 1.5 * clamp(y * 1.4), re: 0.7, ro: 0.75, lx: 1.2 * clamp(y * 1.4), le: 0.7, lo: 0.8, px: 0.4, pk: 0.6, qx: 0.25, qk: 0.55, ft: 0.4, turn };
+  if (y > 0.05) return { tx: 0.12, nx: 0.16, rx: 0.25 + 0.75 * clamp(y * 1.2 - 0.2), re: 0.75, ro: 0.95, lx: 0.2 + 0.4 * clamp(y * 1.2 - 0.2), le: 0.8, lo: 1.0, px: 0.4, pk: 0.6, qx: 0.25, qk: 0.55, ft: 0.4, turn };
   const d = clamp((t - 0.42) / 0.3), low = sin(PI * mix(0.35, 1, d)); return { ...sink(0.12 + 0.72 * low), tx: 0.1 + 0.5 * low, nx: -0.1 - 0.2 * low, rx: 0.3 - 0.6 * low, ro: 0.55 * low + 0.12, re: 0.5, lx: 0.3 - 0.6 * low, lo: 0.55 * low + 0.12, le: 0.5, turn };
 }
 /** What somebody does after putting one down. */
@@ -117,6 +117,7 @@ export function playing(s) {
   if (doing === 'crossover') { const w = soft(t / 0.2), way = mix(-side, side, w); return { ...pose, ...sink(0.6), tx: 0.42, tz: -way * 0.26, hz: way * 0.1, rx: 0.75, ro: way > 0 ? -0.12 : 0.42, re: 0.35, lx: 0.75, lo: way > 0 ? 0.42 : -0.12, le: 0.4, po: 0.3, qo: 0.3 }; }
   if (doing === 'behind') { const w = sin(clamp(t / 0.36) * PI); return { ...pose, ...sink(0.48), tx: 0.2 + 0.1 * w, tz: -side * 0.16, ty: side * 0.5 * w, rx: -0.75 * w + 0.4, ro: 0.2, re: 0.7, lx: -0.7 * w + 0.4, lo: 0.2, le: 0.75 }; }
   if (doing === 'spin') return { ...pose, ...sink(0.5), tx: 0.26, rx: 0.5, ro: 0.05, re: 1.0, lx: 0.3, lo: 0.95, le: 0.6, turn: -side * soft(t / 0.48) * PI * 2 };
+  if (doing === 'fake') { const w = sin(clamp(t / 0.3) * PI); return { ...sink(0.5 - 0.42 * w), tx: 0.16 - 0.16 * w, nx: -0.1 - 0.16 * w, rx: 0.95 + 1.15 * w, re: 1.6 - 0.2 * w, ro: 0.05, lx: 0.95 + 1.05 * w, le: 1.6 - 0.3 * w, lo: 0.08 }; }
   if (doing === 'stepback') { const w = sin(clamp(t / 0.38) * PI); return { ...pose, ...sink(0.3), tx: 0.12 - 0.26 * w, px: 0.75 * w + 0.25, pk: 0.5, qx: -0.3 * w + 0.25, qk: 0.65, rx: 0.7, re: 1.0, lx: 0.8, le: 1.0 }; }
   if (doing === 'hesitation') { const w = sin(clamp(t / 0.34) * PI); return { ...pose, hy: -0.03 + 0.05 * w, tx: 0.22 - 0.24 * w, nx: -0.2 * w, rx: 0.55 + 0.5 * w, re: 0.8, lx: 0.8, lo: 0.3, le: 1.2, px: 0.25, pk: 0.4, qx: 0.05, qk: 0.2 }; }
   if (doing === 'stun') { const w = sin(clamp(t / 0.5) * PI); return { ...sink(0.4), tx: -0.3 * w, tz: 0.32 * w, hz: -0.12 * w, rx: 0.6, ro: 1.15 * w + 0.1, re: 0.5, lx: 0.2, lo: 1.3 * w + 0.1, le: 0.4, px: 0.5 * w + 0.2, pk: 0.9, qx: -0.3 * w, qk: 0.5 }; }

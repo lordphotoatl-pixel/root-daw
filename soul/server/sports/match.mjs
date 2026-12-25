@@ -5,6 +5,8 @@ import { COURT, SHOTS, RISE, LEAP, dunkReach, dunksOf, judge, isThree } from './
 /** How far, in milliseconds, a player's own clock may differ from when their messages came. */
 export const TRUST = 150;
 export const TICK = 1 / 30;
+/** A shot button that's only tapped, in milliseconds, is a fake: the shoulders go up and the ball stays. */
+export const TAP = 170;
 const G = 9.8, BODY = 0.34, REACH = 2.3;
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -134,6 +136,7 @@ export class Match {
     // Their own clock is steadier than the line, but it's believed only as far as the line could have been off.
     // Messages don't take equally long, so somebody's own clock is believed as far as an ordinary hiccup on the line reaches, and no further.
     const measured = at - act.at, time = Number.isFinite(held) ? clamp(held, measured - TRUST, measured + TRUST) : measured, off = time - act.ideal;
+    if (time < TAP && act.shot !== 'dunk' && !act.jumped) { p.act = { name: 'fake', left: 0.3 }; this.spend(p, 2); this.say('fake', { id: p.id }); return true; }
     const hoop = this.hoop(p), d = between(p, hoop), { most, by } = this.contest(p), result = judge(act.shot, d, p, most, off, this.random), three = act.shot === 'jump' && isThree(p.x, p.z, hoop.x), ball = p.ball;
     p.line.tried++; if (three) p.line.threesTried++;
     if (result.grade === 'green' && act.shot === 'jump') p.line.greens++;
@@ -396,7 +399,8 @@ export class Match {
     this.say('score', { id: ball.by, points: this.mode === 'game' ? points : 0, shot: shot.kind, style: shot.style, grade: shot.grade, assist: helper?.id ?? null });
     this.onShot?.({ id: ball.by, ...shot });
     const hard = shot.kind === 'dunk' || shot.kind === 'oop';
-    Object.assign(ball, { state: 'loose', vx: -Math.sign(ball.x) * 0.4, vz: 0, vy: hard ? -6 : -2.5, y: 2.6, idle: 0, shot: null });
+    // A dunked ball goes through and on, away from whoever's hanging there.
+    Object.assign(ball, { state: 'loose', vx: Math.sign(ball.x) * (hard ? 0.55 : -0.4), vz: hard ? (this.random() < 0.5 ? -1 : 1) * 1.1 : 0, vy: hard ? -6 : -2.5, y: 2.6, idle: 0, shot: null });
     if (this.mode !== 'game') return undefined;
     this.score[ball.last] += points; this.phase = 'after'; this.wait = hard ? 2.3 : 1.1;
     this.next = { team: 1 - ball.last, over: this.target && this.score[ball.last] >= this.target ? ball.last : null };

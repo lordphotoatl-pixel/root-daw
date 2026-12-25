@@ -118,3 +118,13 @@ test('at least 100 levels, ranks in order, and badges in every category', () => 
   assert.equal(rankOf(1000, 2).name, 'Unranked'); assert.equal(rankOf(1000, 9).name, 'Single'); assert.equal(rankOf(2500, 9).name, 'Icon');
   for (const c of ['shooting', 'finishing', 'playmaking', 'defense', 'athleticism', 'music production', 'engineering']) assert.ok(BADGES.some(b => b.category === c), c);
 });
+
+test('tapping the shot is a fake: the ball stays, whoever jumped at it is out of the way, and the next shot is open', () => {
+  const attrs = { strength: 60, stamina: 60, speed: 60, agility: 60, jumping: 60 }, m = new Match({ target: 21, random: () => 0.5, players: [{ id: 'a', team: 0, attrs }, { id: 'b', team: 1, attrs }] });
+  while (m.phase !== 'live') m.step(); const [a, b] = ['a', 'b'].map(id => m.players.get(id)); m.hold(a, m.balls[0]); m.mustClear = false; Object.assign(a, { x: 6.6, z: 0 }); Object.assign(b, { x: 7.7, z: 0 }); m.take();
+  m.act('a', 'shoot'); m.step(); m.step(); m.act('b', 'jump'); m.act('a', 'release', { held: 90 });
+  assert.equal(a.act.name, 'fake'); assert.ok(a.ball); assert.equal(a.line.tried, 0); assert.ok(m.take().some(e => e.what === 'fake')); assert.ok(b.y > 0);
+  for (let i = 0; i < 12; ++i) m.step(); assert.equal(a.act, null); assert.ok(m.act('a', 'shoot'));
+  // A dunk that's under way is no fake, however short the press.
+  const n = new Match({ mode: 'free', players: [{ id: 'a', team: 0, attrs }] }), p = n.players.get('a'); Object.assign(p, { x: 10.2, z: 0.2, vx: 5 }); n.input('a', { x: 1, z: 0, sprint: true }); n.act('a', 'shoot'); assert.equal(p.act.shot, 'dunk'); n.act('a', 'release', { held: 60 }); assert.notEqual(p.act?.name, 'fake');
+});

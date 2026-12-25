@@ -6,6 +6,7 @@ import { Character } from '../characters/character.js';
 import { gone, handAt, kitted, lookFor, player } from './people.js';
 import { BALL, CHEERS, makeBall, playing, take, wearShirt } from './moves.js';
 import { COURT, LEAP, SHOTS as TIMES, dunkReach, greenWindow } from '../../server/sports/rules.mjs';
+import { TAP } from '../../server/sports/match.mjs';
 import { sound } from '../world/tablesounds.js';
 
 const { PI, sin, cos, min, max, hypot, abs, atan2 } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -74,7 +75,7 @@ export class Game {
     this.meter = { shot, ideal: TIMES[shot].ideal, at: performance.now(), sure: false, d }; return true;
   }
   /** How long it was held, or null if there was nothing to let go. */
-  letGo() { if (!this.meter || this.meter.let) return null; this.meter.let = performance.now(); return this.meter.let - this.meter.at; }
+  letGo() { if (!this.meter || this.meter.let) return null; this.meter.let = performance.now(); const held = this.meter.let - this.meter.at; if (held < TAP && this.meter.shot !== 'dunk' && this.meter.shot !== 'oop') this.meter = null; return held; }
   get team() { return this.players.get(this.me)?.team ?? 0; }
   /** Where green is, as well as it can be known here. The server has the last word. */
   get green() {
@@ -96,10 +97,22 @@ export class Game {
       Object.assign(one, { x, z, y: mix(p[2], q[2], k), a: p[4] + turnTo(p[4], q[4]) * k, energy: q[5], speed: mix(p[7], q[7], k), hand: q[11] ?? 1, style: q[10] || one.style, ball: (t < 0.5 ? p : q)[8] === 1 });
       this.does(one, (t < 0.5 ? p : q)[6]);
     }
-    const own = !this.watching && this.players.get(this.me); if (own) this.lead(own, dt, want);
+    const own = !this.watching && this.players.get(this.me); if (own) this.lead(own, dt, want); this.rings(own, want);
     for (const one of this.players.values()) this.pose(one, dt);
     this.throwBalls(a, b, t, dt);
     if (this.meter?.let && now - this.meter.let > 750) this.meter = null; if (this.meter && !this.meter.let && now - this.meter.at > this.meter.ideal + 700) this.meter = null;
+  }
+  /** Who a pass would go to, by the same reckoning as the server's. */
+  passTo(want) {
+    const own = this.players.get(this.me); if (!own || !this.hasBall || this.mode !== 'match') return null;
+    const aim = hypot(want.x, want.z) > 0.1 ? atan2(want.x, want.z) : own.a; let best = null, most = -9;
+    for (const p of this.players.values()) if (p !== own && p.team === own.team) { const much = cos(atan2(p.x - own.x, p.z - own.z) - aim) - hypot(p.x - own.x, p.z - own.z) * 0.02; if (much > most) { most = much; best = p; } } return best;
+  }
+  /** A ring on the floor under you, and one under whoever a pass would go to. */
+  rings(own, want) {
+    if (this.world.flat || !own) return; const to = this.passTo(want);
+    this.marks ??= ['#d93848', '#f2f5f7'].map((color, i) => { const m = new THREE.Mesh(new THREE.RingGeometry(i ? 0.3 : 0.34, i ? 0.36 : 0.42, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: i ? 0.8 : 0.9, depthWrite: false })); m.rotation.x = -PI / 2; m.renderOrder = 1; return m; });
+    [own, to].forEach((p, i) => { const m = this.marks[i]; m.visible = !!p; if (p) { if (m.parent !== this.world.scene) this.world.scene.add(m); m.position.set(p.x, 0.012 + i * 0.002, p.z); } });
   }
   does(one, doing) { if (doing !== one.doing) { one.doing = doing; one.since = performance.now(); } }
   /** Your own player goes where you push at once, by the same rules as the server's, and is drawn back to where the server has them. */
@@ -145,7 +158,7 @@ export class Game {
   }
   /** The hand rides the ball for the top half of every bounce. */
   dribble(one, t) {
-    const { avatar } = one; if (one.holding) return; const does = one.ball && !SHOTS.includes(one.doing); if (!does) { if (one.riding) { avatar.reach('R', null, 0); avatar.reach('L', null, 0); one.riding = false; } return; }
+    const { avatar } = one; if (one.holding) return; const does = one.ball && !SHOTS.includes(one.doing) && one.doing !== 'fake'; if (!does) { if (one.riding) { avatar.reach('R', null, 0); avatar.reach('L', null, 0); one.riding = false; } return; }
     const b = this.bouncing(one, t), left = b.side > 0, much = clamp((b.y - 0.42) / 0.3); one.riding = true;
     const at = hands[left ? 1 : 0].set(b.x, b.y + BALL * 0.7, b.z); avatar.reach(left ? 'L' : 'R', at, much * 0.9); avatar.reach(left ? 'R' : 'L', null, 0);
   }
@@ -165,7 +178,7 @@ export class Game {
   }
   inHand(p, ball) {
     const { avatar, doing } = p, s = sin(p.a), c = cos(p.a);
-    if (SHOTS.includes(doing)) { const r = handAt(avatar, 0), l = handAt(avatar, 1); const u = performance.now() - p.since, both = doing === 'jump' || u < 230 || (doing === 'dunk' && (p.style === 'two' || p.style === 'reverse')) || (doing === 'layup' && p.style === 'power'), [main, other] = p.hand < 0 ? [l, r] : [r, l]; if (both) main.lerp(other, 0.5); Object.assign(ball, { x: main.x + s * 0.03, y: main.y + 0.1, z: main.z + c * 0.03 }); return; }
+    if (SHOTS.includes(doing) || doing === 'fake') { const r = handAt(avatar, 0), l = handAt(avatar, 1); const u = performance.now() - p.since, both = doing === 'jump' || doing === 'fake' || u < 230 || (doing === 'dunk' && (p.style === 'two' || p.style === 'reverse')) || (doing === 'layup' && p.style === 'power'), [main, other] = p.hand < 0 ? [l, r] : [r, l]; if (both) main.lerp(other, 0.5); Object.assign(ball, { x: main.x + s * 0.03, y: main.y + 0.1, z: main.z + c * 0.03 }); return; }
     const b = this.bouncing(p, (performance.now() - p.since) / 1000); Object.assign(ball, { x: b.x, y: b.y, z: b.z }); if (b.low && !p.low && !this.quiet && this.eye && !this.world.flat) sound('bounce', clamp(0.5 - hypot(p.x - this.focus.x, p.z - this.focus.z) * 0.04, 0, p.id === this.me ? 0.4 : 0.2), 0); p.low = b.low;
   }
   bouncing(p, t) {
@@ -197,5 +210,5 @@ export class Game {
     }
     for (const b of this.balls) { const r = max(4, 0.15 * s) * (1 + b.y * 0.16); g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(X(b.x), Y(b.z) + b.y * s * 0.22, r * 0.8, 0, 7); g.fill(); g.fillStyle = '#e0803c'; g.strokeStyle = '#2b1a10'; g.lineWidth = 1.4; g.beginPath(); g.arc(X(b.x), Y(b.z), r, 0, 7); g.fill(); g.stroke(); }
   }
-  dispose() { this.gone_ = true; for (const one of this.players.values()) this.gone(one); for (const b of this.balls) { b.mesh?.removeFromParent(); b.mesh?.traverse(o => o.geometry?.dispose()); } this.players.clear(); this.balls = []; }
+  dispose() { this.gone_ = true; for (const m of this.marks ?? []) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } for (const one of this.players.values()) this.gone(one); for (const b of this.balls) { b.mesh?.removeFromParent(); b.mesh?.traverse(o => o.geometry?.dispose()); } this.players.clear(); this.balls = []; }
 }
