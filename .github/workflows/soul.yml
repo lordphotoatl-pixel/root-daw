@@ -8,6 +8,9 @@ on:
       far:
         description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
         default: ''
+      tests:
+        description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
+        default: ''
 
 concurrency:
   group: soul-${{ github.ref }}
@@ -271,7 +274,8 @@ jobs:
           ./native/cloudflared.ps1 cloudflared.exe
       - name: The same on one computer, in Edge
         working-directory: soul
-        run: node --test tests/faraway.test.mjs
+        env: { SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_PATIENCE: 3 }
+        run: node --test --test-concurrency=1 tests/faraway.test.mjs ${{ inputs.tests }}
       - name: Install Soul
         if: inputs.far != 'page'
         run: |
