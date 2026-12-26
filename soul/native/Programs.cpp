@@ -81,10 +81,8 @@ void Programs::run()
 {
    #if ! JUCE_WINDOWS
     // Root may close while something is on its way there. That's an error to see here, not a reason to end.
-    sigset_t quiet;
-    sigemptyset (&quiet);
-    sigaddset (&quiet, SIGPIPE);
-    pthread_sigmask (SIG_BLOCK, &quiet, nullptr);
+    // It's for the whole program, as a Mac sends this to any of its threads.
+    signal (SIGPIPE, SIG_IGN);
    #endif
     while (! threadShouldExit())
     {

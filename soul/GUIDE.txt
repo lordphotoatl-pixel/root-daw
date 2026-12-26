@@ -3,8 +3,12 @@ A studio that other people can walk into, with your DAW's sound in it.
 
 START
 1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
-   No server yet? Click "Set one up" at the bottom of the first screen, then "Start it" and "Use it", to run one on this
-   computer. People on your own network can then use the address it shows. People on the internet can't, unless you set up a server for that.
+   No server yet? Click "Set one up" at the bottom of the first screen, then "Start it". Your studio then runs on this
+   computer whenever Soul is open.
+   To bring in a friend, wherever they are, go into your studio, click Invite, then "Make a link", and send them the link.
+   They open it in a browser, or paste it into their own Soul. The link works while Soul is open on your computer; after
+   you close Soul, make a new one. It goes through a free service of Cloudflare, so nothing has to be changed in your
+   network. For friends on your own network, choose "On the same network as me".
 2. Make an account. You get a studio of your own.
 3. Make your character: on Home, click "Your look". Body shape, hair, clothes, shoes, chains and piercings all go together,
    everything fits everyone, and you can change it whenever you like. Your mouth moves when you talk.

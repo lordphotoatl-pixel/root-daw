@@ -24,7 +24,7 @@ test('every thing in every room', { timeout: 560000 }, async t => {
   });
 
   await t.test('everything a studio can have', async () => {
-    for (const r of REWARDS) soul.store.run('INSERT OR IGNORE INTO music_rewards (user, reward, at) VALUES (?, ?, 1)', me.id, r.id); const { layout } = JSON.parse(JSON.stringify(await page.run(() => soul.app.room.studio))), wrong = [];
+    for (const r of REWARDS) soul.store.run('INSERT OR IGNORE INTO music_rewards (user, reward, at) VALUES (?, ?, 1)', me.id, r.id); const { layout } = JSON.parse(JSON.stringify(await page.until('the studio', () => soul.app.room?.studio))), wrong = [];
     await page.run(() => window.back()); for (const item of [...ITEMS.map(k => ({ k })), ...REWARDS.map(r => ({ k: r.k, f: r.f }))]) {
       const wall = ['neon', 'panel', 'diffuser', 'tv', 'poster', 'record', 'halo'].includes(item.k), name = [item.f, item.k].filter(Boolean).join(' '); await page.run(l => soul.core.do('changeStudio', { id: soul.app.room.studio.id, layout: l }), { ...layout, size: 'medium', items: [{ ...item, x: wall ? 1 : 0, z: wall ? 4.4 : 0, r: wall ? Math.PI : 0 }] }); await page.until(name, ([k, f]) => soul.app.world.room.items.length === 1 && soul.app.world.room.items[0].item.k === k && (soul.app.world.room.items[0].item.f ?? null) === f, [item.k, item.f ?? null]);
       if (FURNITURE.includes(item.k)) { if (SEATS.includes(item.k) && !await page.run(() => soul.app.world.room.seats.length > 0)) wrong.push(`${name}: nowhere to sit`); continue; }

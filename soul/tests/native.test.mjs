@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createSoul } from '../server/app.mjs';
@@ -16,7 +16,9 @@ import { Root } from './root.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
 const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
-const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), SOUL_ROOT_NOTE: path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json'), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+// On a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
+const note = mac && process.env.SOUL_ROOT ? path.join(homedir(), 'Library', 'Application Support', 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
+const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -98,7 +100,7 @@ test('signing in, and a guest coming in by link', async () => {
   if (windows) { const busy = () => Number(spawnSync('pwsh', ['-NoProfile', '-Command', '(Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum'], { encoding: 'utf8', timeout: 30000 }).stdout), was = busy(), at = Date.now(); await wait(6000); console.log(`  Soul’s window in a studio, seen from above: ${((busy() - was) * 100000 / (Date.now() - at)).toFixed(0)}% of one core, without a graphics card`); }
 });
 test('Root is found when it opens, shows its panels at the desk, does what it’s told, and is missed when it closes', async () => {
-  const panels = () => a.evaluate(() => [...document.querySelectorAll('.remote')].map(e => e.getAttribute('aria-label')).join()), root = new Root(env.SOUL_ROOT_NOTE);
+  const panels = () => a.evaluate(() => [...document.querySelectorAll('.remote')].map(e => e.getAttribute('aria-label')).join()), root = new Root(note);
   await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); await wait(1500); assert.equal(await panels(), '', 'nothing while Root is closed');
   await root.start(); await until('the panels', async () => await panels() === 'Root,Kiln'); assert.equal(root.wrong, 0);
   const did = what => until(what, () => root.did.some(d => d.do === what)); await a.evaluate(() => document.querySelector('.p-root [aria-label=Play]').click()); await did('play'); await until('the panel playing', () => a.evaluate(() => soul.core.state.programs.state.song.playing));
@@ -108,8 +110,8 @@ test('Root is found when it opens, shows its panels at the desk, does what it’
   assert.equal(await b.evaluate(() => JSON.stringify(soul.core.state).includes('Late night')), false); assert.ok(!JSON.stringify(await a.evaluate(() => soul.core.state.programs)).includes(root.token), 'the page never gets the key');
   root.close(); await until('the panels going', async () => await panels() === ''); await root.start(); await until('Root opening again', async () => await panels() === 'Root,Kiln');
   // One that closed without tidying up, and a note that makes no sense.
-  root.close(); await until('gone again', async () => await panels() === ''); writeFileSync(env.SOUL_ROOT_NOTE, JSON.stringify({ v: 1, port: 9, token: root.token, pid: 1 })); await wait(1500); writeFileSync(env.SOUL_ROOT_NOTE, 'not a note'); await wait(1500); assert.equal(await panels(), ''); assert.equal(app.exitCode, null);
-  await a.evaluate(() => { delete soul.app.world.placeNow; }); rmSync(env.SOUL_ROOT_NOTE, { force: true });
+  root.close(); await until('gone again', async () => await panels() === ''); writeFileSync(note, JSON.stringify({ v: 1, port: 9, token: root.token, pid: 1 })); await wait(1500); writeFileSync(note, 'not a note'); await wait(1500); assert.equal(await panels(), ''); assert.equal(app.exitCode, null);
+  await a.evaluate(() => { delete soul.app.world.placeNow; }); rmSync(note, { force: true });
 });
 // SOUL_ROOT is a real Root, and SOUL_ROOT_SONG one of its songs: then the panels are tried with the program itself.
 test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, async () => {

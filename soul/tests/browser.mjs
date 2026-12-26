@@ -9,6 +9,7 @@ const PLACES = [process.env.SOUL_CHROME, 'C:/Program Files/Google/Chrome/Applica
 // Without a graphics card, Windows draws pages itself, as in Soul’s own window there. Making Edge draw every page through SwiftShader instead held two pages up for minutes.
 export const FLAGS = process.platform === 'win32' ? ['--enable-unsafe-swiftshader'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 export async function launch(more = []) {
+  if (process.env.SOUL_WEBKIT) return (await import('./webkit.mjs')).launch();
   const file = PLACES.find(p => p && existsSync(p)), profile = mkdtempSync(path.join(tmpdir(), 'soul-browser-'));
   if (!file) throw new Error('No Chrome or Edge here. Set SOUL_CHROME to one.');
   const program = spawn(file, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', ...(process.env.SOUL_GPU ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] : FLAGS), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
