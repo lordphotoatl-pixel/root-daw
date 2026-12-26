@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.2.1
+# Release checklist for Soul 0.2.2
 
 As of 2026-12-26. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 

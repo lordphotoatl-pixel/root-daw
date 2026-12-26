@@ -25,9 +25,9 @@ async function reach(host, mark) {
 
 export class Far {
   /** program: where cloudflared is. folder: a place of its own. check: only for tests. */
-  constructor({ program, folder, mark, check = reach, wait = WAIT, fresh = 20000, changed = () => {} }) { Object.assign(this, { program, folder, mark, check, wait, fresh, changed }); this.state = 'off'; this.url = null; this.error = null; this.sure = false; this.wanted = false; this.tries = 0; }
-  get now() { return { state: this.state, url: this.url, error: this.error, sure: this.sure }; }
-  say(state, more = {}) { Object.assign(this, { url: null, error: null, sure: false }, more, { state }); this.changed(this.now); }
+  constructor({ program, folder, mark, check = reach, wait = WAIT, fresh = 20000, pace = 1500, changed = () => {} }) { Object.assign(this, { program, folder, mark, check, wait, fresh, pace, changed }); this.state = 'off'; this.url = null; this.error = null; this.sure = false; this.looking = false; this.wanted = false; this.tries = 0; }
+  get now() { return { state: this.state, url: this.url, error: this.error, sure: this.sure, looking: this.looking }; }
+  say(state, more = {}) { Object.assign(this, { url: null, error: null, sure: false, looking: false }, more, { state }); this.changed(this.now); }
   /** Opens the way in, or gives back the one that's open. */
   on(port) { this.port = port; if (!this.wanted || this.state === 'off') { this.wanted = true; this.tries = 0; this.open(); } else if (this.state === 'on' && this.sure && Date.now() - this.proved > this.fresh) this.checkAgain(); return this.now; }
   /** The computer may have slept, and the address may be gone although the program doesn't know it. */
@@ -59,8 +59,12 @@ export class Far {
   /** A new address takes a few seconds until everybody can find it. */
   async prove(child, host) {
     let sure = false;
-    for (let i = 0; i < 12 && !sure && this.child === child; ++i) { await pause(i ? 1500 : 1000); sure = this.child === child && await this.check(host, this.mark); }
-    if (this.child === child) { this.tries = 0; this.proved = Date.now(); this.say('on', { url: `https://${host}`, sure }); }
+    for (let i = 0; i < 12 && !sure && this.child === child; ++i) { await pause(i ? this.pace : this.pace * 0.6); sure = this.child === child && await this.check(host, this.mark); }
+    if (this.child === child) { this.tries = 0; this.proved = Date.now(); this.say('on', { url: `https://${host}`, sure, looking: !sure }); }
+    // Sometimes it takes longer. The link is there, and whoever sends it is told to wait until it has been seen to work.
+    const mine = () => this.child === child && this.looking;
+    for (let i = 0; i < 100 && mine(); ++i) { await pause(this.pace * 2); if (mine() && await this.check(host, this.mark) && mine()) { this.proved = Date.now(); this.sure = true; this.looking = false; } }
+    if (mine()) this.looking = false;
   }
   /** It ended by itself. Once it has worked, it's worth trying again; the address will be another one. */
   lost(child, error) {

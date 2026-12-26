@@ -84,6 +84,16 @@ export class Core {
     if (!res?.ok) throw new Error('The server on this computer didn’t answer. Close Soul and open it again.');
     return res.json();
   }
+  /** The address is so new that not everybody can find it yet: keeps asking until the server has seen it work. */
+  async watchFar(url) {
+    if (this.watching === url) return; this.watching = url;
+    while (this.watching === url && this.state.hosting?.open === url) {
+      await new Promise(done => setTimeout(done, 1500)); const now = await this.askFar({}).catch(() => null);
+      if (this.state.hosting?.open !== url) break;
+      if (now && !now.looking) { this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, looking: false, sure: !!now.sure } }); break; }
+    }
+    if (this.watching === url) this.watching = null;
+  }
   async begin() {
     const all = await this.api.get('/me');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
@@ -377,7 +387,8 @@ export class Core {
     async far({ on }) {
       let now = await this.askFar({ on: !!on }); const until = Date.now() + 100000;
       while (on && now.state === 'opening' && Date.now() < until) { await new Promise(done => setTimeout(done, 700)); now = await this.askFar({}); }
-      this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, sure: now.sure } });
+      this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, looking: !!now.looking, sure: !!now.sure } });
+      if (now.looking) this.watchFar(now.url);
       if (on && now.state !== 'on') throw new Error(now.error ?? 'Soul couldn’t reach the service that makes the link. Check this computer’s internet connection.');
       return now;
     },
