@@ -58,6 +58,10 @@ test('when the program ends by itself the way in opens again; when it can’t, i
   process.env.FAKE_TUNNEL = 'silent'; const three = new Far({ ...options, wait: 900 }); three.on(1); await until('giving up', () => three.state === 'off'); assert.match(three.error, /firewall/);
   delete process.env.FAKE_TUNNEL; const four = new Far({ ...options, program: path.join(here, 'nothing-here') }); four.on(1); await until('nothing there', () => four.state === 'off'); assert.ok(four.error);
 });
+test('an address that stopped working while the computer slept is noticed when the next link is made', async () => {
+  let works = true; const one = new Far({ ...options, fresh: 0, check: async () => works }); one.on(1); await until('on', () => one.state === 'on'); const { url } = one; await wait(5);
+  one.on(1); await until('still on', () => one.state === 'on'); assert.equal(one.url, url); await wait(5); works = false; one.on(1); setTimeout(() => { works = true; }, 2700); await until('a new address', () => one.state === 'on' && one.url !== url, 12000); one.off();
+});
 test('when the server is killed, the way in closes with it', async () => {
   const data = path.join(folder, 'killed'), server = spawn(process.execPath, [path.join(here, '..', 'dist-server', 'soul-server.mjs'), '--port=0', '--client=none', `--data=${data}`, `--tunnel=${options.program}`], { stdio: ['ignore', 'pipe', 'inherit'] }); let said = ''; server.stdout.on('data', d => { said += d; });
   const port = await until('its port', () => /port (\d+)/.exec(said)?.[1]), key = readFileSync(path.join(data, 'host.key'), 'utf8'), before_ = pids().length; assert.equal((await ask(port, 'POST', '/far', { body: { on: true }, headers: { 'x-soul-host': key } })).body.state, 'opening');
