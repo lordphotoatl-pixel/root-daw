@@ -48,8 +48,8 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | A Root project opened, changed and saved as a new version; clashes caught | PASS | `native.test.mjs` |
 | The app is closed while the DAW plays | PASS | the DAW plays on |
 | Two separate computers over the internet: the installed Windows app hosts, a friend opens the link in a browser on another computer, both talk, music for 15 seconds without a gap, a 120 MB file | PASS, simulated voices | the Soul workflow, `faraway.net.mjs`, on two of GitHub's computers. The link takes about ten seconds to make |
-| Voices and music through the server when two computers can't reach each other | PASS | `faraway.test.mjs`, and the test above: GitHub's network didn't allow a direct line, so everything there went this way |
-| A direct line between two homes | NOT TESTED | direct lines work on one computer; over the internet both sides learnt their outside address, but GitHub's network allows no more |
+| Voices and music through the server when two computers can't reach each other | PASS | `faraway.test.mjs`, and the test above: in the earlier runs GitHub's network gave no direct line, so everything went this way; in the last run both ways were heard |
+| A direct line between two homes | NOT TESTED | a direct line opened between two of GitHub's computers over the internet, 23 ms there and back; two homes' own routers are untried |
 | Hosting, inviting, pasting a link into the Soul app, going to a friend's server and back | PASS | `faraway.test.mjs` |
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
