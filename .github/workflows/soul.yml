@@ -265,7 +265,7 @@ jobs:
     if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 25
-    env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ runner.temp }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -296,14 +296,14 @@ jobs:
           exit $code
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: far-host, path: '${{ runner.temp }}/far', retention-days: 5 }
+        with: { name: far-host, path: '${{ github.workspace }}/far', retention-days: 5 }
 
   far-friend:
     needs: windows
     if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ runner.temp }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
     defaults: { run: { working-directory: soul } }
     steps:
       - uses: actions/checkout@v5
@@ -317,4 +317,4 @@ jobs:
         run: gh release delete "soul-far-${{ github.run_id }}-${{ github.run_attempt }}" --yes || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: far-friend, path: '${{ runner.temp }}/far', retention-days: 5 }
+        with: { name: far-friend, path: '${{ github.workspace }}/far', retention-days: 5 }
