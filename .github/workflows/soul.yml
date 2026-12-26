@@ -61,12 +61,6 @@ jobs:
         run: |
           New-Item -ItemType Directory $env:SOUL_PICTURES | Out-Null
           node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs
-      - name: A friend who is somewhere else
-        if: '!cancelled()'
-        env: { SOUL_BROWSER: msedge, PIC: '${{ runner.temp }}/pictures/far' }
-        run: |
-          npm install --no-save playwright@1.63.0
-          node --test tests/faraway.test.mjs
       - name: The character creator
         if: '!cancelled()'
         run: node --test tests/characters.page.test.mjs
@@ -275,6 +269,9 @@ jobs:
         run: |
           npm ci; node build.mjs; npm install --no-save playwright@1.63.0
           ./native/cloudflared.ps1 cloudflared.exe
+      - name: The same on one computer, in Edge
+        working-directory: soul
+        run: node --test tests/faraway.test.mjs
       - name: Install Soul
         if: inputs.far != 'page'
         run: |

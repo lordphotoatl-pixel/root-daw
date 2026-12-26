@@ -67,7 +67,7 @@ test('when a direct way opens after all, it’s taken, and nobody is heard twice
 });
 test('a friend with the Soul app pastes the whole link, and can go back to their own server after', async () => {
   other = new Companion(dist); other.settings = { settings: { server: 'http://192.168.9.9:8787' } }; other.host = () => ({}); c = await open(await other.start() + '?test'); assert.equal(await c.evaluate(() => soul.core.state.stage), 'sign-in');
-  await press(c, 'Guest'); await c.fill('form input', link); await c.fill('input[autocomplete=username]', 'Ben'); await press(c, 'Go in'); await until('being there', c, () => soul.core.state.room?.people.length === 3); assert.equal(await c.evaluate(() => soul.core.state.settings.server), outside); assert.equal(await c.evaluate(() => soul.core.state.settings.before), 'http://192.168.9.9:8787');
+  await press(c, 'Guest'); await c.getByLabel('Invite link or code').fill(link); await c.fill('input[autocomplete=username]', 'Ben'); await press(c, 'Go in'); await until('being there', c, () => soul.core.state.room?.people.length === 3); assert.equal(await c.evaluate(() => soul.core.state.settings.server), outside); assert.equal(await c.evaluate(() => soul.core.state.settings.before), 'http://192.168.9.9:8787');
   await c.evaluate(() => soul.app.sheet('server')); await c.waitForTimeout(300); await see(c, '6-back'); assert.ok(await c.getByRole('button', { name: 'Back to 192.168.9.9:8787' }).isVisible());
 });
 test('going to a friend’s studio and back keeps you signed in at both; Soul opens with the server running', async () => {
