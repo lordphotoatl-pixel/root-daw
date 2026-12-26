@@ -12,14 +12,14 @@ import { Companion } from './companion.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright'), here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-faraway-')), KEY = 'k'.repeat(32), pictures = process.env.PIC;
 if (pictures) mkdirSync(pictures, { recursive: true });
-const wait = ms => new Promise(done => setTimeout(done, ms)); let soul, browser, app, other, a, b, c, link, outside;
+const wait = ms => new Promise(done => setTimeout(done, ms)); let found = true, soul, browser, app, other, a, b, c, link, outside;
 const until = async (what, page, work, arg, ms = 20000) => { for (const end = Date.now() + ms; ;) { const v = await page.evaluate(work, arg); if (v) return v; assert.ok(Date.now() < end, `waited for ${what}: ${await page.evaluate(() => document.body.innerText.slice(0, 600))}`); await wait(60); } };
 async function open(url) { const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1360, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 }), page = await context.newPage(); page.problems = []; page.on('pageerror', e => page.problems.push(e.stack)); await page.goto(url); await until('starting', page, () => window.soul?.core.state?.stage && soul.core.state.stage !== 'start'); await page.evaluate(() => { soul.app.ui.view = 'plan'; }); return page; }
 const press = (page, words) => page.getByRole('button', { name: words, exact: true }).click(), see = (page, name) => pictures && page.screenshot({ path: path.join(pictures, `${name}.png`) });
 /** As if two networks didn't let the computers find each other: nothing one says about a way to it ever arrives. */
 const cutOff = page => page.evaluate(() => { const { mesh } = soul.core, hear = mesh.hear.bind(mesh); mesh.hear = (id, me, d) => hear(id, me, d.candidate ? { ...d, candidate: null } : d.description ? { ...d, description: { ...d.description, sdp: d.description.sdp.replace(/a=candidate.*\r\n/g, '') } } : d); });
 before(async () => {
-  soul = await createSoul({ folder, client: dist, tunnel: path.join(here, 'tunnel.mjs'), hostKey: KEY, far: { check: async () => true } }); await soul.listen(8787, '127.0.0.1');
+  soul = await createSoul({ folder, client: dist, tunnel: path.join(here, 'tunnel.mjs'), hostKey: KEY, far: { check: async () => found, pace: 60 } }); await soul.listen(8787, '127.0.0.1');
   browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   app = new Companion(dist); app.host = m => m.only && !/^(127\.0\.0\.1|localhost|192\.168\.7\.7)$/.test(m.only) ? {} : { url: 'http://192.168.7.7:8787', local: 'http://127.0.0.1:8787', key: KEY }; a = await open(await app.start() + '?test');
 });
@@ -32,9 +32,10 @@ test('hosting is one click, and Soul remembers it', async () => {
   await a.fill('input[autocomplete=username]', 'tone'); await a.fill('input[type=password]', 'password1'); await press(a, 'Make my studio'); await until('being in', a, () => soul.core.state.room?.people.length === 1);
 });
 test('an invite works from anywhere unless it’s for the same network', async () => {
-  await press(a, 'Invite'); await a.waitForTimeout(500); await see(a, '2-invite'); await press(a, 'Make a link'); await a.waitForTimeout(150); await see(a, '3-opening');
+  await press(a, 'Invite'); await a.waitForTimeout(500); await see(a, '2-invite'); found = false; await press(a, 'Make a link'); await a.waitForTimeout(150); await see(a, '3-opening');
   link = await until('the link', a, () => document.querySelector('.sheet .link')?.textContent); assert.match(link, /^https:\/\/made-up-\d+\.trycloudflare\.com\/#join=[\w-]{20}$/);
-  assert.match(await a.evaluate(() => document.querySelector('.sheet').innerText), /Works anywhere in the world/); await a.waitForTimeout(300); await see(a, '4-link');
+  assert.match(await a.evaluate(() => document.querySelector('.sheet').innerText), /Wait a moment before you send it/); await a.waitForTimeout(300); await see(a, '3-wait'); found = true;
+  await until('it being found', a, () => /Works anywhere in the world/.test(document.querySelector('.sheet').innerText) && !/Wait a moment/.test(document.querySelector('.sheet').innerText)); await a.waitForTimeout(300); await see(a, '4-link');
   await a.selectOption('.sheet select', 'near'); await press(a, 'Make a link'); assert.match(await until('the other link', a, () => document.querySelector('.sheet .link')?.textContent), /^http:\/\/192\.168\.7\.7:8787\/#join=/); await a.keyboard.press('Escape');
   outside = `http://127.0.0.1:${await soul.farPort()}`; link = `${outside}/${link.slice(link.indexOf('#'))}`;
 });

@@ -58,6 +58,11 @@ test('when the program ends by itself the way in opens again; when it can’t, i
   process.env.FAKE_TUNNEL = 'silent'; const three = new Far({ ...options, wait: 900 }); three.on(1); await until('giving up', () => three.state === 'off'); assert.match(three.error, /firewall/);
   delete process.env.FAKE_TUNNEL; const four = new Far({ ...options, program: path.join(here, 'nothing-here') }); four.on(1); await until('nothing there', () => four.state === 'off'); assert.ok(four.error);
 });
+test('an address that takes long to be found is given out with a warning, until it works', async () => {
+  let works = false; const one = new Far({ ...options, pace: 20, check: async () => works }); one.on(1); await until('on', () => one.state === 'on'); const { url } = one; assert.equal(one.now.sure, false); assert.equal(one.now.looking, true);
+  await wait(150); assert.equal(one.now.looking, true); works = true; await until('it being found', () => one.now.sure); assert.equal(one.now.looking, false); assert.equal(one.url, url); one.off();
+  works = false; one.on(1); await until('on', () => one.state === 'on'); one.off(); works = true; await wait(100); assert.deepEqual(one.now, { state: 'off', url: null, error: null, sure: false, looking: false });
+});
 test('an address that stopped working while the computer slept is noticed when the next link is made', async () => {
   let works = true; const one = new Far({ ...options, fresh: 0, check: async () => works }); one.on(1); await until('on', () => one.state === 'on'); const { url } = one; await wait(5);
   one.on(1); await until('still on', () => one.state === 'on'); assert.equal(one.url, url); await wait(5); works = false; one.on(1); setTimeout(() => { works = true; }, 2700); await until('a new address', () => one.state === 'on' && one.url !== url, 12000); one.off();
