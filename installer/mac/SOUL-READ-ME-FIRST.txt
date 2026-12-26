@@ -1,8 +1,8 @@
-DARK TOOLS - SOUL FOR MAC (BETA)
+WORDSMITH BY SHENANIGANZ - SOUL FOR MAC (BETA)
 A studio that other people can walk into
 
 THIS IS A BETA
-This is the first Mac version. It can have bugs or stop working. Keep copies of anything that matters,
+This is an early Mac version. It can have bugs or stop working. Keep copies of anything that matters,
 and don't use it for a paid session yet.
 It needs macOS 13.5 or later, and runs on Macs with Apple chips and on Intel Macs.
 

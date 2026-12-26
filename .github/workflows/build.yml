@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac, soul-webkit, soul-far]
+        options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages]
         default: windows
 
 permissions:
@@ -230,6 +230,25 @@ jobs:
         run: |
           node --test --test-name-pattern='the app answers|the first time|a friend from anywhere' tests/native.test.mjs
           if pgrep -l cloudflared; then echo 'The way in stayed open'; exit 1; fi
+
+  # Puts new pages about installing into the two finished downloads, without building the programs again.
+  mac-pages:
+    if: inputs.system == 'mac-pages'
+    runs-on: macos-15
+    timeout-minutes: 10
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          fetch() {
+            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$1\")] | max_by(.id).assets[] | select(.name == \"$2\").id")
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "old-$2"
+          }
+          fetch draft-mac Root-Mac-Beta.dmg
+          fetch draft-soul-mac Soul-Mac-Beta.dmg
+          installer/mac/repack.sh Root old-Root-Mac-Beta.dmg bf551a3000a43c0928a3714cd1053e72f84b60a7095ad73bd69eaf473af05f49 Root-Mac-Beta.dmg
+          installer/mac/repack.sh Soul old-Soul-Mac-Beta.dmg efe5d230c0f5413d824fb8169ace96845645bd1a5f2214ff4f2129072f1edcbb Soul-Mac-Beta.dmg
+          gh release create draft-mac-pages Root-Mac-Beta.dmg Soul-Mac-Beta.dmg --draft --title "Draft of both Mac betas, with new pages" --notes "Not published. For looking over."
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:
