@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac, soul-webkit]
+        options: [windows, mac, soul-mac, soul-webkit, soul-far]
         default: windows
 
 permissions:
@@ -159,10 +159,10 @@ jobs:
         run: |
           mkdir -p "$SOUL_PICTURES"
           npx playwright install webkit
-          node --test --test-concurrency=1 tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
+          node --test --test-concurrency=1 tests/jam.page.test.mjs tests/programs.page.test.mjs
           node --test tests/far.test.mjs
-          # Taking a picture holds a page up for a second here, and these two listen for less than that.
-          SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
+          # Taking a picture holds a page up for a second here, and these listen for less than that.
+          SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/premieres.page.test.mjs
       - name: Two people working together, one of them in the real app's window
         if: ${{ !cancelled() }}
         timeout-minutes: 12
@@ -201,6 +201,39 @@ jobs:
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
           gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+
+  soul-far:
+    if: inputs.system == 'soul-far'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_SLOPPINESS: 'pch_defines,time_macros', SOUL_BUILD: '${{ github.workspace }}/build-soul', GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/cache/restore@v4
+        with: { path: .ccache, key: 'soul-mac-ccache-${{ github.run_id }}', restore-keys: soul-mac-ccache- }
+      - run: |
+          (cd soul && npm ci && node build.mjs && npm install --no-save playwright@1.63.0 && npx playwright install chromium webkit)
+          brew install --quiet ccache ninja
+          common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
+          for language in C CXX OBJC OBJCXX; do common+=(-DCMAKE_${language}_COMPILER_LAUNCHER=ccache); done
+          cmake -S soul/native -B build-soul "${common[@]}" > /dev/null
+          ninja -C build-soul SoulTests | tail -3
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.tag_name == "draft-soul-mac")] | max_by(.id).assets[] | select(.name == "Soul-Mac-Beta.dmg").id')
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > soul.dmg
+          shasum -a 256 soul.dmg
+          disk=$(hdiutil attach -nobrowse -readonly soul.dmg | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
+          ditto "$disk/Soul.app" /Applications/Soul.app
+      - working-directory: soul
+        env: { SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul, SOUL_WEBVIEW: 1, SOUL_FAR: 1, SOUL_PATIENCE: 3 }
+        run: |
+          node --test --test-name-pattern='the app answers|the first time|a friend from anywhere' tests/native.test.mjs
+          if pgrep -l cloudflared; then echo 'The way in stayed open'; exit 1; fi
+      - if: ${{ !cancelled() }}
+        working-directory: soul
+        env: { SOUL_WEBKIT: 1 }
+        run: node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/premieres.page.test.mjs tests/far.test.mjs
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:

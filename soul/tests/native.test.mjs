@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { lookup, Resolver } from 'node:dns/promises';
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -96,7 +97,10 @@ test('a friend from anywhere comes in through the link, is heard, and hears the 
   const { home } = await run(a, 'signup', { name: 'host', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home }); await until('being in', () => a.evaluate(() => soul.core.state.room?.people.length === 1 && !!soul.core.state.desk)); assert.equal(await a.evaluate(() => soul.core.state.hosting?.far), true);
   const asked = Date.now(); await press(a, 'Invite'); await press(a, 'Make a link'); const link = await until('the link', () => a.evaluate(() => { const { sheet } = soul.app.ui; if (sheet?.wrong) throw new Error(sheet.wrong); return document.querySelector('.sheet .link')?.textContent; }), 120000);
   assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#join=[\w-]{20}$/); console.log(`  the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s, and Soul reached it itself: ${await a.evaluate(() => soul.core.state.hosting.sure)}`); look('the invite'); looked = false; await a.evaluate(() => { soul.app.sheet(null); });
-  const friend = await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage(), problems = []; friend.on('pageerror', e => problems.push(e.stack));
+  // This computer may remember that the address wasn't there yet. A friend's doesn't, so theirs is looked up as they would.
+  const { host } = new URL(link), names = new Resolver(); names.setServers(['1.1.1.1', '8.8.8.8']); const [at] = await names.resolve4(host); console.log(`  this computer's own names say ${await lookup(host).then(r => r.address, e => e.code)}, others ${at}`);
+  const theirs = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--host-resolver-rules=MAP ${host} ${at}`] });
+  const friend = await (await theirs.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage(), problems = []; friend.on('pageerror', e => problems.push(e.stack));
   for (let i = 0; ; ++i) try { await friend.goto(link.replace('/#', '/?test#'), { timeout: 30000 }); break; } catch (e) { console.log(`  not yet: ${e.message.split('\n')[0]}`); assert.ok(i < 12); await wait(5000); }
   await until('their page', () => friend.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await friend.evaluate(() => { soul.app.ui.view = 'plan'; }); await friend.fill('input[autocomplete=username]', 'Ana'); await press(friend, 'Go in'); await until('both being there', async () => await signs(friend) && await signs(a));
   const voice = () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02), music = () => Object.values(soul.app.levels).some(l => l.music > 0.02);
@@ -108,7 +112,7 @@ test('a friend from anywhere comes in through the link, is heard, and hears the 
   await hear('by a direct line');
   const cutOff = () => { const { mesh } = soul.core, hear = mesh.hear.bind(mesh); mesh.hear = (id, me, d) => hear(id, me, d.candidate ? { ...d, candidate: null } : d.description ? { ...d, description: { ...d.description, sdp: d.description.sdp.replace(/a=candidate.*\r\n/g, '') } } : d); for (const id of mesh.ids) mesh.close(id); soul.core.chooseLines(); };
   await Promise.all([a, friend].map(p => p.evaluate(cutOff))); for (const p of [a, friend]) await until('going round', () => p.evaluate(() => soul.core.mesh.detours.length === 1), 40000); await hear('through the server');
-  await a.evaluate(() => { delete soul.core.mesh.hear; }); await friend.context().close(); assert.deepEqual(problems, []); await run(a, 'far', { on: false }); await until('the way in closing', () => fetch(link.split('#')[0] + 'api/hello', { signal: AbortSignal.timeout(5000) }).then(r => !r.ok, () => true), 40000);
+  await a.evaluate(() => { delete soul.core.mesh.hear; }); await theirs.close(); assert.deepEqual(problems, []); await run(a, 'far', { on: false }); await until('the way in closing', () => a.evaluate(() => !soul.core.state.hosting.open));
 });
 test('signing in, and a guest coming in by link', async () => {
   await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });
