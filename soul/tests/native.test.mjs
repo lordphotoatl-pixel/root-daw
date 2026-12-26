@@ -1,0 +1,209 @@
+// The whole way: the real plugin in a small DAW, the real Soul app, its page, a real server, and someone else in a browser.
+// SOUL_BUILD is the folder that native/ was built in. On Linux it needs a display, such as xvfb-run.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createSoul } from '../server/app.mjs';
+import { song } from './companion.mjs';
+import { steer } from './steer.mjs';
+import { Root } from './root.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
+const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
+// On a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
+const note = mac && process.env.SOUL_ROOT ? path.join(homedir(), 'Library', 'Application Support', 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
+const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+let soul, server, browser, app, daw, a, b, inner, now = {};
+const heard = [];
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const until = async (what, test_, ms = 20000) => { for (const end = Date.now() + ms; ;) { const v = await test_(); if (v) return v; if (Date.now() > end) throw new Error(`${what} didn’t happen. The DAW says ${JSON.stringify(now)}`); await wait(80); } };
+/** Nothing here may wait forever: a question to a page that gets no answer is a failure that says which one it was. */
+const within = (what, ms, promise) => { let timer; return Promise.race([promise, new Promise((_, fail) => { timer = setTimeout(() => { look(what); fail(new Error(`No answer within ${ms / 1000} s: ${what}. The DAW says ${JSON.stringify(now)}`)); }, ms); })]).finally(() => clearTimeout(timer)); };
+const run = (page, name, args) => page.evaluate(([n, x]) => soul.core.do(n, x).then(v => v ?? null), [name, args]);
+/** If something hangs that nobody thought of, what was said until then is still worth having. */
+setTimeout(() => { look('This took far too long'); console.log('Stopped after 8 minutes'); app?.kill(); daw?.kill(); process.exit(1); }, 480000).unref();
+let looked = false;
+/** Once: a picture of the screen and what is open on it. */
+function look(why) {
+  if (mac && !looked) { looked = true; const to = path.join(here, '..', '..', 'Soul-window-missing.png'); spawnSync('screencapture', ['-x', to]); console.log(`  ${why}: see ${to}`); }
+  if (!windows || looked) return; looked = true;
+  const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8', timeout: 30000 }); console.log(`  ${why}\n${said.stdout}${said.stderr}`);
+}
+const startApp = () => { const p = spawn(process.env.SOUL_APP_BINARY || find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
+async function open(url, page) {
+  const inside = !!page; page ??= await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage();
+  const ask = page.evaluate.bind(page); page.evaluate = (f, x) => within(`${inside ? 'the app’s window' : 'a browser'}: ${String(f).slice(0, 160)} ${JSON.stringify(x ?? '').slice(0, 120)}`, 45000, ask(f, x));
+  page.problems = []; page.on('pageerror', e => page.problems.push(e.stack));
+  if (!inside) await page.goto(url); await until('starting', () => page.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await page.evaluate(() => { soul.app.ui.view = 'plan'; });
+  return page;
+}
+
+/** The app's own window: with SOUL_WEBVIEW the page inside it, otherwise the same address in a browser. */
+async function openApp() {
+  let wrong;
+  if (!process.env.SOUL_WEBVIEW) return open(`${now.url}?test`);
+  // On a Mac nothing can take hold of a page inside an app, so Soul itself runs what the test asks in it.
+  if (mac) return open(null, await steer(9334));
+  const page = await until('the app’s window', async () => {
+    try {
+      inner = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 10000 }); const pages = inner.contexts()[0].pages(), found = pages.find(p => p.url().startsWith(now.url));
+      if (!found) { wrong = `it shows ${JSON.stringify(pages.map(p => p.url()))}`; await inner.close(); } return found;
+    } catch (e) { wrong = e.message; return null; }
+  }, 40000).catch(e => {
+    look('no window');
+    throw new Error(`${e.message}\nLast seen: ${wrong}. The app ${app.exitCode === null ? 'is running' : `ended with ${app.exitCode}`}.`);
+  });
+  return open(null, page);
+}
+
+before(async () => {
+  soul = await createSoul({ folder: path.join(folder, 'server'), client: dist }); server = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`;
+  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', '--seconds=420', `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
+  let rest = ''; daw.stdout.on('data', d => { rest += d; for (let i; (i = rest.indexOf('\n')) >= 0; rest = rest.slice(i + 1)) try { now = JSON.parse(rest.slice(0, i)); heard.push(now); } catch { /* something else it said */ } }); daw.stderr.on('data', d => process.stderr.write(d));
+  await until('the DAW starting', () => 'app' in now); assert.equal(now.app, false);
+  app = startApp();
+  await until('the app and the plugin finding each other', () => now.app && now.url);
+  browser = await chromium.launch({ ...(process.env.SOUL_BROWSER ? { channel: process.env.SOUL_BROWSER } : {}), args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  a = await openApp();
+});
+after(async () => {
+  daw?.kill(); app?.kill();
+  for (const [what, close] of [['the app’s window', () => inner?.close()], ['the browser', () => browser?.close()], ['the server', () => soul?.close()]]) await within(`closing ${what}`, 10000, Promise.resolve(close())).catch(e => console.log(`  ${e.message}`));
+  await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
+  setTimeout(() => process.exit(), 5000).unref();
+});
+
+test('the app answers its own page and nobody else', async () => {
+  const u = new URL(now.url), get = (url, headers = {}) => fetch(url, { headers }).then(r => r.status);
+  assert.equal(await get(now.url), 200); assert.equal(await get(`${u.origin}/index.html`), 404); assert.equal(await get(`${u.origin}/${'x'.repeat(48)}/index.html`), 404); assert.equal(await get(new URL('../../etc/passwd', now.url)), 404); assert.equal(await get(new URL('out/nothing', now.url)), 404);
+  assert.equal((await fetch(new URL('in?project=x&name=y', now.url), { method: 'POST', body: 'x', headers: { origin: 'http://evil.example' } })).status, 403);
+  const { WebSocket } = createRequire(import.meta.url)('ws'), knock = (url, origin) => new Promise(done => { const w = new WebSocket(url, { origin }); w.on('open', () => { w.close(); done('open'); }); w.on('error', () => done('refused')); });
+  assert.equal(await knock(now.url.replace('http', 'ws').replace('index.html', 'bridge'), 'http://evil.example'), 'refused'); assert.equal(await knock(`ws://${u.host}/wrong/bridge`, u.origin), 'refused');
+});
+test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
+  const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
+  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet)).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
+});
+test('signing in, and a guest coming in by link', async () => {
+  await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });
+  await until('the plugin knowing the studio', () => now.room === 'tone’s Studio');
+  const { code } = await until('the invite', () => a.evaluate(() => soul.core.state.desk && soul.core.do('desk', { method: 'POST', where: '/invites', body: { role: 'editor' } })));
+  b = await open(`${server}/?test#join=${code}`); await b.fill('input[autocomplete=username]', 'Ana'); await b.click('button.main');
+  for (const page of [a, b]) await until('a line', () => page.evaluate(() => [...soul.core.mesh.lines.values()].some(l => l.pc.connectionState === 'connected' && l.music.readyState === 'open')));
+  await until('the plugin counting two', () => now.people === 2);
+  if (windows) { const busy = () => Number(spawnSync('pwsh', ['-NoProfile', '-Command', '(Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum'], { encoding: 'utf8', timeout: 30000 }).stdout), was = busy(), at = Date.now(); await wait(6000); console.log(`  Soul’s window in a studio, seen from above: ${((busy() - was) * 100000 / (Date.now() - at)).toFixed(0)}% of one core, without a graphics card`); }
+});
+test('Root is found when it opens, shows its panels at the desk, does what it’s told, and is missed when it closes', async () => {
+  const panels = () => a.evaluate(() => [...document.querySelectorAll('.remote')].map(e => e.getAttribute('aria-label')).join()), root = new Root(note);
+  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); await wait(1500); assert.equal(await panels(), '', 'nothing while Root is closed');
+  await root.start(); await until('the panels', async () => await panels() === 'Root,Kiln'); assert.equal(root.wrong, 0);
+  const did = what => until(what, () => root.did.some(d => d.do === what)); await a.evaluate(() => document.querySelector('.p-root [aria-label=Play]').click()); await did('play'); await until('the panel playing', () => a.evaluate(() => soul.core.state.programs.state.song.playing));
+  await a.evaluate(() => document.querySelector('.p-kiln [aria-label="Slow Burn"]').click()); await did('kiln.on'); assert.equal(root.did.find(d => d.do === 'kiln.on').value, false);
+  root.levels({ input: 0, master: [0.2, 0.2], tracks: { a: 0.5 } }); await until('its meters', () => a.evaluate(() => soul.app.programs.levels?.tracks.a === 0.5));
+  // Nobody else sees any of it.
+  assert.equal(await b.evaluate(() => JSON.stringify(soul.core.state).includes('Late night')), false); assert.ok(!JSON.stringify(await a.evaluate(() => soul.core.state.programs)).includes(root.token), 'the page never gets the key');
+  root.close(); await until('the panels going', async () => await panels() === ''); await root.start(); await until('Root opening again', async () => await panels() === 'Root,Kiln');
+  // One that closed without tidying up, and a note that makes no sense.
+  root.close(); await until('gone again', async () => await panels() === ''); writeFileSync(note, JSON.stringify({ v: 1, port: 9, token: root.token, pid: 1 })); await wait(1500); writeFileSync(note, 'not a note'); await wait(1500); assert.equal(await panels(), ''); assert.equal(app.exitCode, null);
+  await a.evaluate(() => { delete soul.app.world.placeNow; }); rmSync(note, { force: true });
+});
+// SOUL_ROOT is a real Root, and SOUL_ROOT_SONG one of its songs: then the panels are tried with the program itself.
+test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, async () => {
+  const run_ = (...more) => { const p = spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }); return p; }, state = () => a.evaluate(() => soul.core.state.programs), press = (what, inside = '.remote') => a.evaluate(([w, i]) => [...document.querySelectorAll(`${i} button`)].find(b => b.getAttribute('aria-label') === w || b.title === w).click(), [what, inside]);
+  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const real = run_(process.env.SOUL_ROOT_SONG);
+  try {
+    const s = await until('Root with its song', async () => { const p = await state(); return p?.open && p.state?.song && p; }, 60000); console.log(`  open: ${JSON.stringify(s.state.open)}, song ${JSON.stringify(s.state.song)}, tracks ${s.state.root.tracks.map(t => t.name).join(', ')}`);
+    await until('the panels', () => a.evaluate(() => !!document.querySelector('.p-root'))); const [first] = s.state.root.tracks;
+    await a.evaluate(() => { window.said = []; soul.core.on('programs', m => m.error && said.push(m.error)); });
+    if (process.env.SOUL_NO_CARD) { await press('Play', '.p-root'); await wait(1000); console.log(`  play without a sound card: ${JSON.stringify(await a.evaluate(() => said))}`); }
+    else { await press('Play', '.p-root'); await until('Root playing', async () => (await state()).state.song.playing); await until('its place moving', async () => (await state()).state.song.bar + (await state()).state.song.beat > 2); await press('Stop', '.p-root'); await until('Root stopping', async () => !(await state()).state.song.playing); }
+    await press(`Mute ${first.name}`); await until('muted', async () => (await state()).state.root.tracks[0].mute); await press(`Mute ${first.name}`); await until('heard again', async () => !(await state()).state.root.tracks[0].mute); await press(`Choose ${first.name}`);
+    await a.evaluate(n => { const el = document.querySelector(`.remote input[aria-label=${JSON.stringify(`${n} volume`)}]`); el.value = 0.4; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, first.name); await until('quieter', async () => Math.abs((await state()).state.root.tracks[0].volume - first.volume) > 3);
+    for (const [name, place] of [['echo', 'booth'], ['kiln', 'desk'], ['stomp', 'band']]) { await run(a, 'program', { do: 'show', value: name }); await until(`${name} open`, async () => (await state()).state.open[name]); await a.evaluate(p => { soul.app.world.placeNow = () => p; }, place); await until(`${name}’s panel`, () => a.evaluate(n => !!document.querySelector(`.p-${n}`), name)); console.log(`  ${name}: ${JSON.stringify((await state()).state[name])}`); }
+    const more = (await state()).state; if (more.kiln?.chain[0]) { const m = more.kiln.chain[0]; await run(a, 'program', { do: 'kiln.on', id: m.id, value: !m.on }); await until('a machine switched', async () => (await state()).state.kiln.chain[0].on === !m.on); } if (more.echo) { await run(a, 'program', { do: 'echo.tune', value: 0.5 }); await until('tuning', async () => Math.abs((await state()).state.echo.tune - 0.5) < 0.02); }
+  } finally { real.kill(); }
+  await until('the panels going with Root', async () => !(await state())?.open); await a.evaluate(() => { delete soul.app.world.placeNow; });
+});
+test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
+  const sources = await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; })); const mix = sources.find(s => s.mode === 'send');
+  assert.equal(mix.name, 'Mix bus'); assert.equal(mix.send, false); assert.ok(!now.sending);
+  await run(a, 'settings', { musicQuality: 'full' }); await run(a, 'sendDaw', { source: mix.id });
+  await until('hearing it', () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await until('the plugin saying so', () => now.sending);
+  if ((process.env.SOUL_RATE ?? '48000') === '48000') {
+    // What the page got from the plugin, compared with what the DAW played at that place.
+    const got = await a.evaluate(() => new Promise(done => { const old = soul.core.bridge.on.sound; let n = 0; const all = []; soul.core.bridge.on.sound = (s, at) => { old(s, at); all.push({ seconds: at.seconds, beats: at.beats, bpm: at.bpm, playing: at.playing, left: Array.from(s.filter((_, i) => i % 2 === 0)) }); if (++n === 100) { soul.core.bridge.on.sound = old; done(all); } }; }));
+    for (const [i, p] of got.entries()) { const k = Math.round(p.seconds * 48000), want = song(k, 960); if (i) assert.equal(k, Math.round(got[i - 1].seconds * 48000) + 960, 'no gaps'); assert.ok(p.playing && p.bpm === 120 && Math.abs(p.beats - p.seconds * 2) < 1e-6); for (let n = 0; n < 960; ++n) assert.ok(Math.abs(p.left[n] - want[n]) < 1e-6, `piece ${i}, sample ${n}`); }
+  }
+  await wait(5000); const { gaps, held } = await until('still hearing it', () => b.evaluate(() => Object.values(soul.app.levels).find(l => l.music > 0.001)), 3000); console.log(`  after 5 seconds: ${gaps} gaps, ${Math.round(held * 1000)} ms behind`);
+  await run(a, 'stopMusic'); await until('the plugin stopping', () => !now.sending); await until('silence', () => b.evaluate(() => Object.values(soul.app.levels).every(l => !(l.music > 0.001))));
+});
+test('someone else’s voice comes into the DAW', async () => {
+  heard.length = 0; await wait(1200); assert.ok(heard.every(h => h.heard < 0.001), 'quiet before anyone talks');
+  await run(b, 'mic', { on: true }); await run(b, 'talk', { on: true }); await until('the DAW hearing them', () => now.heard > 0.01);
+  await run(b, 'talk', { on: false }); await run(b, 'mic', { on: false }); await wait(1500); heard.length = 0; await wait(1200); assert.ok(heard.every(h => h.heard < 0.001), 'quiet again');
+});
+test('the plugin’s own view shows the same session', async () => {
+  const view = await open(`${now.url}?view&test`); await until('the view', () => view.evaluate(() => soul.core.state?.room?.people.length === 2));
+  await run(view, 'chat', { text: 'from inside the DAW' }); await until('the chat', () => b.evaluate(() => soul.core.state.chat.some(c => c.text === 'from inside the DAW'))); assert.deepEqual(view.problems, []); await view.close();
+});
+test('every room, every game and the character creator, in the app’s own window, beside the DAW’s sound', { timeout: 200000 }, async () => {
+  const press = words => within(`pressing ${words}`, 20000, a.getByRole('button', { name: words, exact: true }).first().click()), text = f => until(String(f).slice(0, 80), () => a.evaluate(f)), home = await a.evaluate(() => soul.core.state.room.studio.id), start = b.problems.length;
+  await a.evaluate(() => soul.app.sheet('look')); await text(() => document.querySelector('.creator canvas')?.width > 100); for (const tab of ['Face', 'Hair', 'Clothes', 'Extras', 'Body']) { await within(tab, 20000, a.getByRole('tab', { name: tab }).click()); await wait(200); }
+  await press('Surprise me'); await press('Save'); await text(() => !document.querySelector('.creator')); await until('the new look on the other side', () => b.evaluate(() => { const p = soul.core.state.room.people.find(p => p.id !== soul.core.state.me.id); return p?.avatar && JSON.stringify(p.avatar) !== '{}'; }));
+  const mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0)));
+  for (const kind of ['club', 'beats', 'lounge', 'arcade', 'gym', 'court']) {
+    for (const p of [a, b]) await p.evaluate(k => soul.app.enter(soul.core.state.places.find(p => p.kind === k).id), kind); for (const p of [a, b]) await until(`the ${kind}`, () => p.evaluate(k => soul.app.world?.room?.kind === k && soul.core.state.room.people.length === 2, kind));
+    await run(a, 'sendDaw', { source: mix }); await until(`music in the ${kind}`, () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await wait(1000); const before = await lost();
+    if (kind === 'arcade') { await a.evaluate(() => soul.app.openGames()); const names = await until('the games', () => a.evaluate(() => { const all = [...document.querySelectorAll('.game > b')].map(b => b.innerText); return all.length && all; })); assert.equal(names.length, 10);
+      for (const [i, name] of names.entries()) { await a.evaluate(n => [...document.querySelectorAll('.game')][n].querySelector('button').click(), i); await until(name, () => a.evaluate(() => !!soul.core.state.games.table)); await wait(400); await press('Get up'); await until(`getting up from ${name}`, () => a.evaluate(() => !soul.core.state.games.table && !!document.querySelector('.game'))); } await a.evaluate(() => { soul.app.ui.games = false; soul.app.change(); }); }
+    if (kind === 'gym') { await press('Squats'); await press('Easy'); await until('a workout', () => a.evaluate(() => !!soul.app.sport.workout)); await wait(1500); await press('Stop'); await wait(200); if (await a.evaluate(() => !!soul.app.ui.sheet)) await within('stopping', 20000, a.locator('.sheet .button.main').click()); await until('the end of it', () => a.evaluate(() => !soul.app.sport.workout)); }
+    if (kind === 'court') { await press('Shoot around'); await until('the ball', () => a.evaluate(() => !!soul.app.sport.game?.mine)); await a.keyboard.down('w'); await wait(1500); await a.keyboard.up('w'); await press('Leave game'); await within('leaving', 20000, a.locator('.sheet .button.main').click()); await until('leaving the court', () => a.evaluate(() => !soul.app.sport.active)); }
+    assert.ok(await b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.001)), `still heard in the ${kind}`); const more = await lost() - before; console.log(`  ${kind}: ${more} gaps`); await run(a, 'stopMusic');
+  }
+  for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
+});
+test('sitting down at a 3D card table in the app’s own window while the DAW plays: the sound goes on, and the window answers', { timeout: 200000 }, async () => {
+  const home = await a.evaluate(() => soul.core.state.room.studio.id), mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0))), start = b.problems.length;
+  for (const p of [a, b]) await p.evaluate(() => soul.app.enter(soul.core.state.places.find(p => p.kind === 'arcade').id)); for (const p of [a, b]) await until('the arcade', () => p.evaluate(() => soul.app.world?.room?.kind === 'arcade' && soul.core.state.room.people.length === 2));
+  await run(a, 'sendDaw', { source: mix }); await until('music in the arcade', () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await wait(1000);
+  // Picked by hand. Without a graphics card Soul stays in the plan while there's sound: trying would hold the window up for up to a minute. With one, it's drawn, or Soul goes back to the plan by itself.
+  let before = await lost(); await a.evaluate(() => { soul.app.ui.insists = true; soul.core.state.settings.quality = 'low'; soul.app.setView('world'); soul.app.openGames(); soul.app.play('sit', { game: 'spades', fresh: true }); });
+  const how = await until('a table, in 3D or from above', () => a.evaluate(() => { const { app } = soul; if (soul.core.state.games.table?.game !== 'spades') return null; return app.tabletop?.sitters.size && app.world.warm === app.world.room ? '3D' : app.ui.view === 'plan' || app.ui.flatTables ? 'the plan' : null; }), 90000); console.log(`  at the table in ${how}: ${await lost() - before} gaps while sitting down`);
+  await a.evaluate(() => soul.app.play('act', { move: 'ready' }).then(() => 1)); await until('cards', () => a.evaluate(() => soul.core.state.games.table.view.phase === 'on'));
+  // Time for Soul to notice if it's too much, then eight seconds that have to be clean.
+  await wait(9000); before = await lost(); for (let i = 0; i < 16; ++i) { await a.evaluate(() => { const v = soul.core.state.games.table.view; if (v.phase === 'on' && v.turn === v.you) soul.app.play('act', v.stage === 'bid' ? { move: 'bid', bid: 3 } : { move: 'card', card: v.may[0] }); }); await wait(500); }
+  const more = await lost() - before, view = await a.evaluate(() => soul.app.tabletop ? '3D' : 'the plan'); console.log(`  playing in ${view}: ${more} gaps`); assert.equal(more, 0, `gaps while playing in ${view}`); assert.ok(await b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.001)), 'still heard');
+  await within('getting up', 20000, a.getByRole('button', { name: 'Get up', exact: true }).first().click()); await until('up', () => a.evaluate(() => !soul.core.state.games.table && !soul.app.tabletop)); await a.evaluate(() => { soul.app.ui.games = false; soul.app.setView('plan'); }); await run(a, 'stopMusic');
+  for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk && soul.app.world?.flat === true) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
+});
+test('a Root project goes round: opened here, changed, saved as a new version, and a clash is caught', async () => {
+  // The smallest zip there is, made by hand: one stored file.
+  const crc = d => { let c = ~0; for (const x of d) { c ^= x; for (let k = 0; k < 8; ++k) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }, body = Buffer.from('{"song":1}'), name = Buffer.from('Night Drive.root');
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22), sum = crc(body); local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt32LE(sum, 14); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(body.length, 22); local.writeUInt16LE(name.length, 26);
+  central.writeUInt32LE(0x02014b50); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(sum, 16); central.writeUInt32LE(body.length, 20); central.writeUInt32LE(body.length, 24); central.writeUInt16LE(name.length, 28);
+  end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + body.length, 16); const zip = Buffer.concat([local, name, body, central, name, end]).toString('base64');
+  const first = await b.evaluate(async z => { const s = soul.core.state.room.studio.id; return soul.core.api.upload(`/studios/${s}/projects?name=Night%20Drive&message=`, new Blob([Uint8Array.from(atob(z), c => c.charCodeAt(0))])); }, zip);
+  const open_ = await run(a, 'openProject', { project: first.project, revision: first.revision, number: 1, name: 'Night Drive' }); assert.match(open_.folder, /Night Drive v1$/); const file = path.join(open_.folder, 'Night Drive.root'); assert.equal(readFileSync(file, 'utf8'), '{"song":1}');
+  writeFileSync(file, '{"song":2}'); const second = await run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Louder' }); assert.equal(second.number, 2);
+  // Someone else saves version 3; this copy is still version 2.
+  await b.evaluate(async ([z, p, parent]) => { const s = soul.core.state.room.studio.id; return soul.core.api.upload(`/studios/${s}/projects?name=Night%20Drive&message=&project=${p}&parent=${parent}`, new Blob([Uint8Array.from(atob(z), c => c.charCodeAt(0))])); }, [zip, first.project, second.revision]);
+  await assert.rejects(run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Mine' }), /newer version/);
+  const mine = await run(a, 'shareProject', { project: first.project, name: 'Night Drive', message: 'Mine', again: true }); assert.equal(mine.number, 1); assert.notEqual(mine.project, first.project);
+  if (!windows) assert.ok(existsSync(path.join(folder, 'settings', 'settings.dat')));
+  rmSync(open_.folder, { recursive: true, force: true });
+});
+test('a server on this computer, which stops with the app', async () => {
+  const { url } = await run(a, 'host'); assert.match(url, /:8787$/); assert.equal((await fetch('http://127.0.0.1:8787/api/ice')).status, 401);
+});
+test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
+  app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
+  assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await within('closing the old window', 10000, a.close()).catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
+  app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
+});

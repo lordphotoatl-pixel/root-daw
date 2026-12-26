@@ -1,0 +1,94 @@
+WORDSMITH BY SHENANIGANZ - SOUL
+A studio that other people can walk into, with your DAW's sound in it.
+
+START
+1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
+   No server yet? Click "Set one up" at the bottom of the first screen, then "Start it". Your studio then runs on this
+   computer whenever Soul is open.
+   To bring in a friend, wherever they are, go into your studio, click Invite, then "Make a link", and send them the link.
+   They open it in a browser, or paste it into their own Soul. The link works while Soul is open on your computer; after
+   you close Soul, make a new one. It goes through a free service of Cloudflare, so nothing has to be changed in your
+   network. For friends on your own network, choose "On the same network as me".
+2. Make an account. You get a studio of your own.
+3. Make your character: on Home, click "Your look". Body shape, hair, clothes, shoes, chains and piercings all go together,
+   everything fits everyone, and you can change it whenever you like. Your mouth moves when you talk.
+4. Invite people from your studio: Invite, then copy the link or the code.
+
+IN YOUR DAW (ROOT TOO)
+5. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
+6. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
+   computer before that, and Stop ends it at once.
+7. To hear or record the others in your DAW, put another Soul on an empty track and pick "Bring the studio in". Keep that
+   track out of what you send, or they'll hear themselves.
+8. "Show the studio" opens the whole studio inside the plugin.
+
+MAKING MUSIC TOGETHER
+- Instruments: walk up to a piano, synth, guitar, bass or drum kit and press E. Its own keys come up on a slim panel. Play with
+  the keyboard, the mouse, a controller, or a MIDI keyboard or pads. Everyone in the room hears it, and what you record goes
+  into the studio's files.
+- Beat Room: sit down at a desk. Everyone at the desks hears the same beat at the same moment, and each adds their own parts.
+  Keep it under Beats, save it as WAV and MIDI, or leave it on the shelf for somebody else to finish. Everyone who worked on
+  it stays named.
+- Listening Lounge: put on a track of yours, now or at a time you choose. Everybody there hears it together, and reacts and
+  comments at the moment it happens. Afterwards it stays on the shelf.
+- Soul Club: put your name down for the open mic. When you're called, you have five minutes at the mic, with a track
+  underneath if you like, and the whole club hears you. In a beat battle two beats play, nobody knows whose is whose, and
+  the room votes.
+- Rewards, on the left, shows 13 pieces of gear and decor you can only get by making music, and what each one takes.
+  They're for looks and fun, and can't be bought.
+
+THE DJ BOOTH
+- Walk up to a pair of turntables, in the Soul Club or your own studio, and press E. Bring your own tracks: WAV, MP3, FLAC, OGG, M4A or AIFF.
+- Left deck: Q plays, A is the cue, S scratches, W matches the tempo. Right deck: P, L, K and O do the same. Left and right arrows move the
+  crossfader. Everyone in the room hears it all.
+
+SMALL PANELS FOR ROOT, KILN, ECHO AND STOMP
+- In your studio, Echo's recorder comes up in the vocal booth, Root and Kiln at the producer's desk, and Stomp by the
+  instruments. A panel is only there while its program is open on your own computer. Nobody else can work it.
+
+A CONTROLLER
+- Plug it in, or pair it over Bluetooth, and press any button. Soul shows a picture of it and what every button does. It
+  walks, looks round, goes through every screen, and plays the instruments, the decks and the games. One Soul doesn't know is shown its buttons
+  once, and remembered.
+
+GYM AND BASKETBALL
+- Walk into Soul Gym or Soul Court, or open "Gym & court" on the left. The gym is free.
+- Gym: walk up to a machine and press E. Hold J through each block on weights; A and D for your feet on the treadmill and bike.
+- Court: W A S D to move, Left Shift to sprint. Hold J to shoot and let go when the meter reaches the green. K passes, L lobs,
+  U I O M N dribble. Tap J for a fake. Sprint at the rim and shoot to dunk. Without the ball: J jumps, K steals, L guards. Esc leaves.
+- Every key and button can be changed under Gym & court, Controls. Court sounds can be turned off there too.
+
+GOOD TO KNOW
+- Wear headphones when your microphone is on.
+- Your microphone starts off. Hold Space to talk, or pick open microphone in Settings. A key that works while your DAW is in
+  front can be chosen there too.
+- A take you record in Soul is saved as a WAV file that knows its place in the song. DAWs that read broadcast WAV files can
+  put it there by themselves.
+- A plugin can't press play in your DAW, so when someone asks you to play, Soul shows you a message.
+- Bouncing or exporting never sends anything, and never brings anyone's voice into your song.
+- Low on power? "Plan", above the studio, shows it from above without 3D.
+- Windows may warn you about the installer, because it isn't signed.
+
+GAMES
+- Go to the Soul Arcade from Home, or through its door in the Soul Club. Walk up to a table and press E, or click "Games".
+  "Games" works in your own studio too, at tables only the people there can see.
+- Poker (2 to 6), blackjack (up to 5), football (up to 6, four a side), Pong, Codebreaker, Minefield, spades (2 to 4),
+  dominoes (2 to 4), Mixdown (2 to 6) and Tonk (2 to 4). Computer players can fill empty places in most of them.
+- Football: WASD or the arrows run, Shift sprints, J shoots (hold it for power), K passes, L lobs, I turns past somebody. Without the
+  ball J slides in or heads it, and K tackles. Space is still push to talk.
+- Pinball stands in the arcade too, and in your own studio if you put a machine there.
+  With 3D on you see the match with everyone's characters. "Plan", above the studio, shows the pitch from above instead.
+- Spades, dominoes, Mixdown and Tonk: pick the rules on the table, then everyone presses "Deal". Spades has partners
+  with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get
+  up in the middle, a computer player finishes for you, and you lose the chips you put in. The same happens after three
+  turns without you.
+- With 3D on you sit at the table for card games and dominoes. Click a card, a tile, the deck or the pile to play it. Drag to
+  look around, scroll to look closer, and press C or "See the table" to look from above. The note button turns table sounds
+  off. "Plan" shows the same table flat, which is best on a computer without a graphics card.
+- Card games and dominoes use play chips, or are just for fun. You start with 1,000 and can top up to 1,000 for free once a day. They can't be
+  bought, sold, sent to anyone or cashed out.
+- If your connection drops, your seat is kept for 45 seconds.
+
+REMOVING SOUL
+Windows Settings, Apps, Soul, Uninstall. Your account's sign-in stays in %APPDATA%\Shenaniganz\Soul, and projects you opened
+stay in Documents\Soul, until you delete them.

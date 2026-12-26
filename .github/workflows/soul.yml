@@ -1,0 +1,320 @@
+name: Soul
+
+on:
+  pull_request:
+    paths: ['soul/**', 'installer/Soul.iss', '.github/workflows/soul.yml', 'src/engine/Bridge.*', 'src/devices/SharedMemory.*']
+  workflow_dispatch:
+    inputs:
+      far:
+        description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
+        default: ''
+
+concurrency:
+  group: soul-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write     # only for keeping the built files in an unpublished draft
+
+jobs:
+  server:
+    if: ${{ !inputs.far }}
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: soul } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm test
+      - run: node --test tests/session.test.mjs
+      - if: '!cancelled()'
+        run: node --test tests/faraway.test.mjs
+      # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
+      - if: '!cancelled()'
+        env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
+      - if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+      # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
+      - if: '!cancelled()'
+        env: { SOUL_CHROME: /usr/bin/google-chrome }
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
+
+  # The same on Windows, in Edge, which is what draws Soul's own window there too.
+  windows-pages:
+    if: ${{ !inputs.far }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults: { run: { working-directory: soul } }
+    env: { SOUL_PATIENCE: 3, SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_BROWSER: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci; node build.mjs
+      - run: npm test
+      - name: Every screen, room and small window
+        if: '!cancelled()'
+        env: { SOUL_PICTURES: '${{ runner.temp }}/pictures' }
+        run: |
+          New-Item -ItemType Directory $env:SOUL_PICTURES | Out-Null
+          node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs
+      - name: A friend who is somewhere else
+        if: '!cancelled()'
+        env: { SOUL_BROWSER: msedge, PIC: '${{ runner.temp }}/pictures/far' }
+        run: |
+          npm install --no-save playwright@1.63.0
+          node --test tests/faraway.test.mjs
+      - name: The character creator
+        if: '!cancelled()'
+        run: node --test tests/characters.page.test.mjs
+      - name: The arcade's games
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/games.page.test.mjs tests/games.tables.page.test.mjs
+      - name: The 3D tables, with every number of players
+        if: '!cancelled()'
+        run: node --test tests/games.seated.page.test.mjs
+      - name: Basketball and the gym
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
+      - name: Every thing in every room, and music together
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
+      - name: Instruments, hands, a controller and the other programs
+        if: '!cancelled()'
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
+      - name: DAW sound beside a game
+        if: '!cancelled()'
+        run: node --test tests/games.sound.test.mjs
+      - name: Keep the pictures in an unpublished draft
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive "$env:RUNNER_TEMP/pictures/*" pictures.zip
+          gh release delete soul-draft-pictures --yes 2>$null
+          gh release create soul-draft-pictures pictures.zip --draft --title "Soul's screens on Windows (unpublished)" --notes "Pictures from the tests. Not published."
+
+  windows:
+    if: ${{ !inputs.far }}
+    runs-on: windows-latest
+    env:
+      SOUL_BUILD: ${{ github.workspace }}/build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Build the pages
+        working-directory: soul
+        run: |
+          npm ci
+          node build.mjs
+          npm install --no-save playwright@1.63.0
+      - name: Take what the last build left of JUCE
+        uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-${{ github.run_id }}
+          restore-keys: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-
+      - name: Configure
+        run: cmake -S soul/native -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel --target SoulApp SoulPlugin_VST3 SoulTests SoulInRoot
+      - name: Keep it for the next one
+        uses: actions/cache/save@v4
+        with:
+          path: build
+          key: soul-build-${{ hashFiles('soul/native/CMakeLists.txt') }}-${{ github.run_id }}
+      - name: Put it together
+        run: |
+          New-Item -ItemType Directory package/server, package/licences | Out-Null
+          Copy-Item (Get-ChildItem build -Recurse -Filter Soul.exe | Select-Object -First 1).FullName package/
+          Copy-Item (Get-ChildItem build -Recurse -Directory -Filter Soul.vst3 | Select-Object -First 1).FullName package/Soul.vst3 -Recurse
+          Copy-Item (Get-Command node).Source package/server/node.exe
+          Copy-Item soul/dist-server/soul-server.mjs package/server/
+          Copy-Item soul/dist package/server/pages -Recurse
+          ./soul/native/cloudflared.ps1 package/server/cloudflared.exe
+          Copy-Item LICENSE package/LICENSE.txt
+          Copy-Item soul/GUIDE.txt package/
+          Copy-Item soul/native/licences/* package/licences/
+          Copy-Item build/packages/Microsoft.Web.WebView2.*/LICENSE.txt package/licences/WebView2.txt
+          $places = "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe", "$env:ProgramFiles/Inno Setup*/ISCC.exe"
+          if (-not (Get-Item $places -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Item $places | Select-Object -Last 1).FullName
+          $version = [regex]::Match((Get-Content soul/native/CMakeLists.txt -Raw), 'project\(Soul VERSION ([\d.]+)').Groups[1].Value
+          & $iscc /Qp "/DVersion=$version" installer/Soul.iss
+          if ($LASTEXITCODE -ne 0) { throw "The installer couldn't be made" }
+      - name: Test the plugin and the app's insides
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter SoulTests.exe | Select-Object -First 1
+          & $test.FullName
+          exit $LASTEXITCODE
+      - name: Test the plugin with pluginval
+        if: '!cancelled()'
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip pluginval
+          ./pluginval/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000 --block-sizes 1,64,441,512,2048 --validate-in-process --output-dir pluginval --validate "$pwd/package/Soul.vst3" | Out-Host
+          exit $LASTEXITCODE
+      - name: Test the plugin inside Root's own engine
+        if: '!cancelled()'
+        run: |
+          $test = Get-ChildItem build -Recurse -Filter SoulInRoot.exe | Select-Object -First 1
+          & $test.FullName
+          exit $LASTEXITCODE
+      - name: Test the plugin inside REAPER
+        if: '!cancelled()'
+        timeout-minutes: 8
+        run: ./soul/tests/reaper.ps1 *>&1 | Tee-Object reaper.txt
+      - name: Make sure WebView2 is here, as on Windows 10 and 11
+        if: '!cancelled()'
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          "WebView2 before: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
+          if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { choco install webview2-runtime -y --no-progress }
+          "WebView2 now: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
+      - name: Check the installer
+        if: '!cancelled()'
+        run: |
+          # What Soul 0.1.0, which had another maker's name, leaves on a computer.
+          $old = "$env:APPDATA/Dark Tools/Soul", "$env:LOCALAPPDATA/Dark Tools/Soul/Window"
+          foreach ($folder in $old) { New-Item -ItemType Directory $folder -Force | Out-Null; 'from before' | Set-Content "$folder/kept.txt" }
+          New-Item 'HKCU:\Software\Dark Tools\Soul' -Force | New-ItemProperty -Name App -Value 'C:\Gone\Soul.exe' | Out-Null
+          $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          $home_ = "$env:LOCALAPPDATA/Programs/Soul"
+          foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'server/cloudflared.exe', 'server/pages/index.html', 'licences/cloudflared.txt', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
+          $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Shenaniganz\Soul').App -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw "Soul closed by itself with code $($app.ExitCode)" }
+          $app.Refresh()
+          foreach ($file in "$env:APPDATA/Shenaniganz/Soul/kept.txt", "$env:LOCALAPPDATA/Shenaniganz/Soul/Window/kept.txt") { if (-not (Test-Path $file)) { throw "$file didn't move along" } }
+          foreach ($gone in "$env:APPDATA/Dark Tools", "$env:LOCALAPPDATA/Dark Tools", 'HKCU:\Software\Dark Tools\Soul') { if (Test-Path $gone) { throw "$gone is still there" } }
+          "By $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*Soul*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E0B1C4*' -ErrorAction SilentlyContinue).Publisher), app by $((Get-Item "$home_/Soul.exe").VersionInfo.CompanyName), version $((Get-Item "$home_/Soul.exe").VersionInfo.ProductVersion)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          # Right after installing, Windows can take its time over the first page. Until it's there the window shows Soul's sign and little memory is in use; a page that stays empty has one colour.
+          foreach ($try in 0..45) {
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            if ($try -eq 0) { $image.Save("$pwd/Soul-starting.png") }
+            $colours = @{}; for ($x = 60; $x -lt 960; $x += 15) { for ($y = 80; $y -lt 660; $y += 15) { $colours[$image.GetPixel($x, $y).ToArgb()] = 1 } }
+            $pages = (Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+            if ($ready) { break }
+            $ready = $pages -gt 200 -and $colours.Count -gt 60      # one more look, when it has settled
+            Start-Sleep 2
+          }
+          $image.Save("$pwd/Soul-screenshot.png")
+          "The first page was there after about $(12 + $try * 2) seconds, with $($colours.Count) colours"
+          if (-not $ready -or $colours.Count -le 60) { throw "Soul's window stayed empty" }
+          "Memory of the app: {0:N0} MB, its pages: {1:N0} MB" -f ($app.WorkingSet64 / 1MB), ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+          $busy = { (Get-Process msedgewebview2, Soul -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
+          $before = & $busy; Start-Sleep 10
+          "Work while the first page is open: {0:N0}% of one core, without a graphics card" -f (((& $busy) - $before) * 10)
+          Stop-Process $app
+          Start-Sleep 2
+          Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
+          if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
+      - name: Keep the files in an unpublished draft
+        if: '!cancelled()'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete soul-draft --yes 2>$null
+          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
+          gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
+      - name: Let the tests into Soul's own window
+        if: '!cancelled()'
+        run: |
+          # The tests drive the page in Soul's own window. WebView2 only takes that from here in an app that runs as administrator, as everything does on this computer.
+          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $flags -Force | Out-Null
+          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=WebRtcHideLocalIpsWithMdns' | Out-Null
+      - name: Two people working together, one of them in the real app's window
+        id: together
+        if: '!cancelled()'
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1 }
+        run: node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people.txt; exit $LASTEXITCODE
+      - name: The same at 44.1 kHz
+        if: ${{ !cancelled() && steps.together.outcome == 'success' }}
+        timeout-minutes: 10
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_RATE: 44100, SOUL_BLOCK: 441 }
+        run: |
+          Get-Process Soul, SoulTests, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people-44100.txt; exit $LASTEXITCODE
+      - name: Keep what those tests said with the draft
+        if: '!cancelled()'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-Item two-people.txt, two-people-44100.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          if ($files) { gh release upload soul-draft $files --clobber }
+
+  # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.
+  far-host:
+    needs: windows
+    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Get the pages and the program that makes the link
+        working-directory: soul
+        run: |
+          npm ci; node build.mjs; npm install --no-save playwright@1.63.0
+          ./native/cloudflared.ps1 cloudflared.exe
+      - name: Install Soul
+        if: inputs.far != 'page'
+        run: |
+          gh release download soul-draft --pattern Soul-Setup.exe
+          $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          "SOUL_APP_BINARY=$env:LOCALAPPDATA/Programs/Soul/Soul.exe" >> $env:GITHUB_ENV
+          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $flags -Force | Out-Null
+          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required' | Out-Null
+      - name: Host a studio
+        working-directory: soul
+        run: |
+          $env:FAR_TUNNEL = "$pwd/cloudflared.exe"
+          node tests/faraway.net.mjs host
+          $code = $LASTEXITCODE; Start-Sleep 6
+          "Left running: $((Get-Process cloudflared -ErrorAction SilentlyContinue | Measure-Object).Count) of the program that makes the link"
+          if (Get-Process cloudflared -ErrorAction SilentlyContinue) { throw 'The way in stayed open' }
+          exit $code
+      - name: Keep the pictures with the draft
+        if: always()
+        run: gh release upload soul-draft (Get-Item far/*.png).FullName --clobber
+
+  far-friend:
+    needs: windows
+    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    defaults: { run: { working-directory: soul } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Open the link
+        run: node tests/faraway.net.mjs friend
+      - if: always()
+        run: gh release delete "soul-far-${{ github.run_id }}-${{ github.run_attempt }}" --yes || true
+      - name: Keep the pictures with the draft
+        if: always()
+        run: gh release upload soul-draft ../far/*.png --clobber
