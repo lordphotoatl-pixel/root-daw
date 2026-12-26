@@ -294,9 +294,9 @@ jobs:
           "Left running: $((Get-Process cloudflared -ErrorAction SilentlyContinue | Measure-Object).Count) of the program that makes the link"
           if (Get-Process cloudflared -ErrorAction SilentlyContinue) { throw 'The way in stayed open' }
           exit $code
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures with the draft
         if: always()
-        with: { name: far-host, path: '${{ github.workspace }}/far', retention-days: 5 }
+        run: gh release upload soul-draft (Get-Item far/*.png).FullName --clobber
 
   far-friend:
     needs: windows
@@ -315,6 +315,6 @@ jobs:
         run: node tests/faraway.net.mjs friend
       - if: always()
         run: gh release delete "soul-far-${{ github.run_id }}-${{ github.run_attempt }}" --yes || true
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures with the draft
         if: always()
-        with: { name: far-friend, path: '${{ github.workspace }}/far', retention-days: 5 }
+        run: gh release upload soul-draft ../far/*.png --clobber

@@ -4,7 +4,7 @@ People meet on a Soul server. It holds accounts, studios, files and project vers
 
 **On your own computer:** in Soul, "Soul server", then "Start it". It runs whenever Soul is open. An invite made there works anywhere in the world: Soul starts `cloudflared`, Cloudflare's own program, which opens a Quick Tunnel to the server. That needs no account, no router settings and no open port, and gives a new address each time it starts. Cloudflare means it for trying things out and promises nothing about it, so for a studio that has to be there day and night, run a server by hand as below. People who come in that way need an invite to make an account, and only somebody who can read the server's folder (the Soul app) can open or close it.
 
-**When two computers can't find each other,** voices and music go through the server after six seconds, over the connection people already have. That works without a relay (TURN), a little later than a direct line. A shared screen needs a direct line or TURN.
+**When two computers can't find each other,** voices and music go through the server after three seconds, over the connection people already have. That works without a relay (TURN), a little later than a direct line. A shared screen needs a direct line or TURN.
 
 **By hand:** `npm ci && node build.mjs`, then `node dist-server/soul-server.mjs --data=/somewhere/soul --client=dist`. It needs Node 24 and nothing else.
 

@@ -1,6 +1,6 @@
 // Direct lines between people: voice, a shared screen, and a separate channel for music.
 // Some networks don't let two computers find each other. Then voice and music go through the server, a little later but just as good.
-const PATIENCE = 6000;
+const PATIENCE = 3000;
 /** `say(to, data)` passes a message through the server. */
 export class Mesh {
   constructor(say, calls) { this.say = say; this.calls = calls; this.lines = new Map(); this.servers = []; this.mic = null; this.screen = null; this.talking = false; this.whisper = null; this.since = new Map(); }
