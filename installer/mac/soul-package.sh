@@ -31,6 +31,22 @@ mkdir -p "$disk/Soul.app/Contents/Helpers" "$disk/Soul.app/Contents/Resources/se
 lipo -create "$work"/node-*/bin/node -output "$disk/Soul.app/Contents/Helpers/node"
 strip -x "$disk/Soul.app/Contents/Helpers/node" 2>/dev/null
 cp "$here/soul/dist-server/soul-server.mjs" "$disk/Soul.app/Contents/Resources/server/"
+cp -R "$here/soul/dist" "$disk/Soul.app/Contents/Resources/server/pages"    # what friends get who only have a browser
+
+# Cloudflare's program that makes a link to a studio on this Mac: the version in soul/native/cloudflared.ps1, only if it's exactly what
+# it was when it was chosen, and still with Cloudflare's own signature.
+version=$(sed -n "s/^\$version = '\([0-9.]*\)'.*/\1/p" "$here/soul/native/cloudflared.ps1")
+[ "$version" = 2026.12.2 ] || { echo "cloudflared is $version now: put its Mac sums here too"; exit 1; }
+for chip in arm64:9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3 amd64:f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97; do
+    name=cloudflared-darwin-${chip%:*}
+    mkdir "$work/$name"
+    curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/$version/$name.tgz" -o "$work/$name.tgz"
+    echo "${chip#*:}  $work/$name.tgz" | shasum -a 256 -c -
+    tar -xzf "$work/$name.tgz" -C "$work/$name" cloudflared
+    codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "68WVV388M8"' "$work/$name/cloudflared"
+done
+lipo -create "$work"/cloudflared-*/cloudflared -output "$disk/Soul.app/Contents/Helpers/cloudflared"
+chmod 755 "$disk/Soul.app/Contents/Helpers/cloudflared"
 
 # Not signed with an Apple developer account. Apple chips still want a signature of some kind.
 codesign --force --sign - "$disk/Soul.app/Contents/Helpers/node"

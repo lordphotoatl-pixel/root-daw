@@ -4,6 +4,13 @@ on:
   pull_request:
     paths: ['soul/**', 'installer/Soul.iss', '.github/workflows/soul.yml', 'src/engine/Bridge.*', 'src/devices/SharedMemory.*']
   workflow_dispatch:
+    inputs:
+      far:
+        description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
+        default: ''
+      tests:
+        description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
+        default: ''
 
 concurrency:
   group: soul-${{ github.ref }}
@@ -14,6 +21,7 @@ permissions:
 
 jobs:
   server:
+    if: ${{ !inputs.far }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -24,6 +32,8 @@ jobs:
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: npm test
       - run: node --test tests/session.test.mjs
+      - if: '!cancelled()'
+        run: node --test tests/faraway.test.mjs
       # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
@@ -37,6 +47,7 @@ jobs:
 
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
+    if: ${{ !inputs.far }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults: { run: { working-directory: soul } }
@@ -84,6 +95,7 @@ jobs:
           gh release create soul-draft-pictures pictures.zip --draft --title "Soul's screens on Windows (unpublished)" --notes "Pictures from the tests. Not published."
 
   windows:
+    if: ${{ !inputs.far }}
     runs-on: windows-latest
     env:
       SOUL_BUILD: ${{ github.workspace }}/build
@@ -119,6 +131,8 @@ jobs:
           Copy-Item (Get-ChildItem build -Recurse -Directory -Filter Soul.vst3 | Select-Object -First 1).FullName package/Soul.vst3 -Recurse
           Copy-Item (Get-Command node).Source package/server/node.exe
           Copy-Item soul/dist-server/soul-server.mjs package/server/
+          Copy-Item soul/dist package/server/pages -Recurse
+          ./soul/native/cloudflared.ps1 package/server/cloudflared.exe
           Copy-Item LICENSE package/LICENSE.txt
           Copy-Item soul/GUIDE.txt package/
           Copy-Item soul/native/licences/* package/licences/
@@ -168,7 +182,7 @@ jobs:
           $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
           $home_ = "$env:LOCALAPPDATA/Programs/Soul"
-          foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
+          foreach ($file in 'Soul.exe', 'server/node.exe', 'server/soul-server.mjs', 'server/cloudflared.exe', 'server/pages/index.html', 'licences/cloudflared.txt', 'LICENSE.txt') { if (-not (Test-Path "$home_/$file")) { throw "$file wasn't installed" } }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3" -Recurse -Filter Soul.vst3 -File)) { throw "The plugin wasn't installed" }
           $app = Start-Process (Get-ItemProperty 'HKCU:\Software\Shenaniganz\Soul').App -PassThru
           Start-Sleep 12
@@ -241,3 +255,67 @@ jobs:
         run: |
           $files = Get-Item two-people.txt, two-people-44100.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           if ($files) { gh release upload soul-draft $files --clobber }
+
+  # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.
+  far-host:
+    needs: windows
+    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Get the pages and the program that makes the link
+        working-directory: soul
+        run: |
+          npm ci; node build.mjs; npm install --no-save playwright@1.63.0
+          ./native/cloudflared.ps1 cloudflared.exe
+      - name: The same on one computer, in Edge
+        working-directory: soul
+        env: { SOUL_CHROME: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', SOUL_PATIENCE: 3 }
+        run: node --test --test-concurrency=1 tests/faraway.test.mjs ${{ inputs.tests }}
+      - name: Install Soul
+        if: inputs.far != 'page'
+        run: |
+          gh release download soul-draft --pattern Soul-Setup.exe
+          $setup = Start-Process ./Soul-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          "SOUL_APP_BINARY=$env:LOCALAPPDATA/Programs/Soul/Soul.exe" >> $env:GITHUB_ENV
+          $flags = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $flags -Force | Out-Null
+          New-ItemProperty $flags -Name 'Soul.exe' -PropertyType String -Force -Value '--remote-debugging-port=9333 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required' | Out-Null
+      - name: Host a studio
+        working-directory: soul
+        run: |
+          $env:FAR_TUNNEL = "$pwd/cloudflared.exe"
+          node tests/faraway.net.mjs host
+          $code = $LASTEXITCODE; Start-Sleep 6
+          "Left running: $((Get-Process cloudflared -ErrorAction SilentlyContinue | Measure-Object).Count) of the program that makes the link"
+          if (Get-Process cloudflared -ErrorAction SilentlyContinue) { throw 'The way in stayed open' }
+          exit $code
+      - name: Keep the pictures with the draft
+        if: always()
+        run: gh release upload soul-draft (Get-Item far/*.png).FullName --clobber
+
+  far-friend:
+    needs: windows
+    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
+    defaults: { run: { working-directory: soul } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Open the link
+        run: node tests/faraway.net.mjs friend
+      - if: always()
+        run: gh release delete "soul-far-${{ github.run_id }}-${{ github.run_attempt }}" --yes || true
+      - name: Keep the pictures with the draft
+        if: always()
+        run: gh release upload soul-draft ../far/*.png --clobber

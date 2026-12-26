@@ -5,7 +5,7 @@ endif()
 
 # Soul is a program of its own, built apart from Root so that neither can break the other. It borrows three small files from Root.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.5" CACHE STRING "The oldest macOS that Node.js 24 runs on, which runs the server")
-project(Soul VERSION 0.2.0 LANGUAGES C CXX)
+project(Soul VERSION 0.2.1 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()

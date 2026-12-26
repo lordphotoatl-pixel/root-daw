@@ -470,10 +470,10 @@ void Companion::heard (Line from, const juce::String& text)
         answer (object ({}));
     }
     else if (what == "host")
-        jobs.addJob ([this, from, id = m["id"]]
+        jobs.addJob ([this, from, id = m["id"], only = m["only"].toString()]
         {
-            const auto url = host();
-            from->send (write (url.startsWith ("http") ? object ({ { "re", id }, { "value", object ({ { "url", url } }) } }) : object ({ { "re", id }, { "error", url } })));
+            const auto got = host (only);
+            from->send (write (object ({ { "re", id }, { got.isString() ? "error" : "value", got } })));
         });
     else if (! m["id"].isVoid())
         from->send (write (object ({ { "re", m["id"] }, { "error", "This Soul app is too old for that." } })));
@@ -643,37 +643,50 @@ LocalServer::Answer Companion::takeIn (const LocalServer::Request& r)
 }
 
 //==============================================================================
-juce::String Companion::host()
+/** Runs the server on this computer. `only`: just if this address is one of this computer's own. Gives back what the page needs to know, or in words why it didn't work. */
+juce::var Companion::host (const juce::String& only)
 {
     const auto here = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
    #if JUCE_MAC
-    const auto ownNode = here.getSiblingFile ("Helpers/node"), ownScript = here.getSiblingFile ("Resources/server/soul-server.mjs");
+    const auto ownNode = here.getSiblingFile ("Helpers/node"), parts = here.getSiblingFile ("Resources/server"), ownTunnel = here.getSiblingFile ("Helpers/cloudflared");
    #else
-    const auto ownNode = here.getChildFile ("server/node.exe"), ownScript = here.getChildFile ("server/soul-server.mjs");
+    const auto parts = here.getChildFile ("server"), ownNode = parts.getChildFile ("node.exe"), ownTunnel = parts.getChildFile ("cloudflared.exe");
    #endif
-    const juce::File node (juce::SystemStats::getEnvironmentVariable ("SOUL_NODE", ownNode.getFullPathName())),
-                     script (juce::SystemStats::getEnvironmentVariable ("SOUL_SERVER", ownScript.getFullPathName()));
+    const auto place = [] (const char* name, const juce::File& usual) { return juce::File (juce::SystemStats::getEnvironmentVariable (name, usual.getFullPathName())); };
+    const auto node = place ("SOUL_NODE", ownNode), script = place ("SOUL_SERVER", parts.getChildFile ("soul-server.mjs")), pages = place ("SOUL_PAGES", parts.getChildFile ("pages")), tunnel = place ("SOUL_TUNNEL", ownTunnel);
     if (! node.existsAsFile() || ! script.existsAsFile())
         return "The server isn't installed with this copy of Soul.";
     juce::String address = "127.0.0.1";
+    bool own = only.isEmpty() || only == "127.0.0.1" || only == "localhost";
     for (const auto& ip : juce::IPAddress::getAllAddresses (false))
-        if (ip.toString().startsWith ("192.168.") || ip.toString().startsWith ("10.") || ip.toString().startsWith ("172."))
-            address = ip.toString();
-    const juce::String url = "http://" + address + ":8787";
+    {
+        const auto text = ip.toString();
+        own = own || text == only;
+        if (text.startsWith ("192.168.") || text.startsWith ("10.") || (text.startsWith ("172.") && juce::isPositiveAndBelow (text.substring (4).getIntValue() - 16, 16)))
+            address = text;
+    }
+    if (! own)
+        return object ({});
+    const auto data = folder.getChildFile ("server"), key = data.getChildFile ("host.key");
+    const auto answer = [&] { return object ({ { "url", "http://" + address + ":8787" }, { "local", "http://127.0.0.1:8787" }, { "key", tunnel.existsAsFile() ? key.loadFileAsString().trim() : juce::String() } }); };
     const juce::ScopedLock l (hosting);
     if (hosted.isRunning())
-        return url;
+        return answer();
+    key.deleteFile();
+    juce::StringArray line { node.getFullPathName(), script.getFullPathName(), "--host=0.0.0.0", "--port=8787", "--client=" + (pages.isDirectory() ? pages.getFullPathName() : juce::String ("none")),
+                             "--data=" + data.getFullPathName(), "--follow=" + juce::String (root::ProcessWatch::ownId()) };
+    if (tunnel.existsAsFile())
+        line.add ("--tunnel=" + tunnel.getFullPathName());
     // It ends by itself when this program does, however that happens.
-    if (! hosted.start (juce::StringArray { node.getFullPathName(), script.getFullPathName(), "--host=0.0.0.0", "--port=8787", "--client=none", "--data=" + folder.getChildFile ("server").getFullPathName(),
-                                            "--follow=" + juce::String (root::ProcessWatch::ownId()) }, 0))
+    if (! hosted.start (line, 0))
         return "The server couldn't be started.";
-    for (int tries = 0; tries < 60; ++tries)
+    for (int tries = 0; tries < 100; ++tries)
     {
         juce::StreamingSocket knock;
         if (! hosted.isRunning())
             return "The server stopped right away. Is another program using port 8787?";
         if (knock.connect ("127.0.0.1", 8787, 250))
-            return url;
+            return answer();
         juce::Thread::sleep (100);
     }
     return "The server didn't answer.";

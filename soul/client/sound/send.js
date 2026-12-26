@@ -2,6 +2,7 @@
 import { RATE } from './playbuffer.js';
 import { pack, toPlain, KIND } from './packets.js';
 
+const BITS = { high: 256000, voice: 64000 };
 export class MusicSender {
   /** `out(bytes)` sends a packet. */
   constructor(out) { this.out = out; this.level = 0; this.at = 0; this.quality = 'high'; this.marks = []; this.sent = 0; this.pieces = 0; }
@@ -19,7 +20,7 @@ export class MusicSender {
     if (this.quality === 'full') { this.sent += this.out(pack({ kind: KIND.plain, ...mark, body: toPlain(sound) })) ? 1 : 0; return; }
     if (!this.encoder) {
       const encoder = this.encoder = new AudioEncoder({ output: chunk => { const m = this.marks.shift(); if (!m || this.encoder !== encoder) return; const body = new Uint8Array(chunk.byteLength); chunk.copyTo(body); this.sent += this.out(pack({ kind: KIND.opus, ...m, body })) ? 1 : 0; }, error: () => this.drop() });
-      encoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 2, bitrate: this.quality === 'high' ? 256000 : 96000, bitrateMode: 'constant', opus: { application: 'audio', frameDuration: 20000, complexity: 9 } });
+      encoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 2, bitrate: BITS[this.quality] ?? 96000, bitrateMode: 'constant', opus: { application: this.quality === 'voice' ? 'voip' : 'audio', frameDuration: 20000, complexity: 9 } });
     }
     const data = new AudioData({ format: 'f32', sampleRate: RATE, numberOfFrames: sound.length / 2, numberOfChannels: 2, timestamp: mark.at / RATE * 1e6, data: sound });
     this.marks.push(mark);

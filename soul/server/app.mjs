@@ -17,6 +17,7 @@ import { createSports, SPORTS_SPACES } from './sports/index.mjs';
 import { createMusic } from './music/index.mjs';
 import { createProps } from './props.mjs';
 import { createPinball } from './pinball.mjs';
+import { Far } from './far.mjs';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -34,6 +35,9 @@ const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
   { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
 const LAST_PLAYING = 16;     // poses 11 to 16 are people at an instrument, the turntables or a pinball machine
+const WHO = 12;      // how long everybody's id is
+const PART = 32 * 1024 * 1024;
+const STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'];      // they only tell a program what its address looks like from outside
 const COLUMNS = ['ideas', 'doing', 'review', 'done'];
 
 // What a shared file may be, and how its first bytes must look where the kind has a signature.
@@ -60,7 +64,7 @@ class Allowance {
 export async function createSoul(options = {}) {
   const env = process.env;
   const settings = {
-    folder: path.resolve('data'), client: null, maxFile: 1024 ** 3, maxStudio: 5 * 1024 ** 3, maxStudios: 10, roomSize: 12, publicSize: 40, open: true, trustProxy: false,
+    folder: path.resolve('data'), client: null, maxFile: 1024 ** 3, maxStudio: 5 * 1024 ** 3, maxStudios: 10, roomSize: 12, publicSize: 40, open: true, trustProxy: false, tunnel: null, hostKey: null,
     admins: (env.SOUL_ADMINS ?? '').split(',').map(n => n.trim().toLowerCase()).filter(Boolean),
     stun: env.SOUL_STUN ? env.SOUL_STUN.split(',') : [], turn: env.SOUL_TURN ? env.SOUL_TURN.split(',') : [], turnSecret: env.SOUL_TURN_SECRET ?? '', ...options };
   const store = openStore(settings.folder);
@@ -70,9 +74,11 @@ export async function createSoul(options = {}) {
   for (const space of SPACES)
     store.run("INSERT OR IGNORE INTO studios (id, owner, kind, name, privacy, created) VALUES (?, NULL, ?, ?, 'public', ?)", space.id, space.kind, space.name, Date.now());
 
-  let closing = false;
+  let closing = false, farServer = null;
   const online = new Map();      // user id -> Set of connections
   const rooms = new Map();       // studio id -> { here: Map(user id -> presence), transport, knocks: Map }
+  const mark = id();             // tells this server from any other
+  const far = settings.tunnel ? new Far({ program: settings.tunnel, folder: path.join(settings.folder, 'far'), mark, ...settings.far, changed: now => { if (now.state === 'on') for (const mine of online.values()) for (const c of mine) send(c, { t: 'ice' }); } }) : null;
   const allowances = new Map();  // what each address and person may still do
 
   const audit = (studio, by, what, detail = '') => store.run('INSERT INTO audit (studio, by, what, detail, at) VALUES (?, ?, ?, ?, ?)', studio, by, what, String(detail).slice(0, 300), Date.now());
@@ -81,7 +87,9 @@ export async function createSoul(options = {}) {
     if (!allowance) allowances.set(key, allowance = new Allowance(most, perSecond));
     if (!allowance.take()) refuse(429, 'Too fast. Wait a moment and try again.');
   };
-  const address = req => (settings.trustProxy && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || req.socket.remoteAddress;
+  /** Came in by the link that works everywhere. That way in has a door of its own, so nobody can pretend. */
+  const isFar = req => req.socket.server === farServer;
+  const address = req => (isFar(req) && (text(req.headers['cf-connecting-ip'], 60) || 'far')) || (settings.trustProxy && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || req.socket.remoteAddress;
 
   // People -------------------------------------------------------------------------------------------------------
   const person = userId => store.get('SELECT id, name, guest, role, bio, avatar, banned FROM users WHERE id = ?', userId);
@@ -299,6 +307,17 @@ export async function createSoul(options = {}) {
     },
     time(c, m) { send(c, { t: 'time', sent: m.sent, now: Date.now() }); },
   };
+  /** Voice and music between people whose computers can't find a way to each other. It comes as [kind, how many, who for…, sound] and goes on as [kind, who from, sound]. */
+  function pass(c, data) {
+    const p = rooms.get(c.room)?.here.get(c.user.id), [kind, count] = data, at = 2 + count * WHO;
+    if (!p || !(kind === 1 ? p.media.mic : kind === 2 && p.media.daw && mayPlay(p)) || !count || count > 24 || data.length <= at || data.length > at + 12000 || !c.pieces.take() || !c.bytes.take(data.length)) return;
+    const out = Buffer.concat([data.subarray(0, 1), Buffer.from(c.user.id, 'latin1'), data.subarray(at)]);
+    for (const to of new Set(Array.from({ length: count }, (_, i) => data.toString('latin1', 2 + i * WHO, 2 + (i + 1) * WHO)))) {
+      const other = rooms.get(c.room).here.get(to), socket = other?.connection.socket;
+      // Sound that's late is no use to anybody, so a line that's full is left alone.
+      if (socket?.readyState === 1 && to !== c.user.id && socket.bufferedAmount < (kind === 1 ? 100000 : 300000) && !isBlocked(c.user.id, to)) socket.send(out);
+    }
+  }
   const WITHOUT_ROOM = ['enter', 'leave', 'knock', 'time'];
 
   // Pages people's programs ask for ------------------------------------------------------------------------------
@@ -315,9 +334,10 @@ export async function createSoul(options = {}) {
   async function receive(req, studioId, name, { most = settings.maxStudio, used = () => storedBytes(studioId), largest = settings.maxFile, full = 'This studio’s storage is full. Delete something first.' } = {}) {
     const kind = name.split('.').pop().toLowerCase(), looksRight = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!looksRight || !name.includes('.')) refuse(415, 'Soul takes sound, MIDI, zip, PDF, text and picture files.');
-    const said = Number(req.headers['content-length'] ?? 0), soFar = incoming.get(studioId) ?? 0;
+    const said = req.parcel?.size ?? Number(req.headers['content-length'] ?? 0), soFar = incoming.get(studioId) ?? 0;
     if (said > largest) refuse(413, 'That file is too big.');
     if (used() + soFar + said > most) refuse(413, full);
+    const parcel = req.parcel; if (parcel) { if (parcel.got !== parcel.size) refuse(400, 'Not all of it came in.'); parcels.delete(parcel.id); }
     const temporary = path.join(uploads, id()), hash = createHash('sha256');
     let size = 0, head = Buffer.alloc(0), counted = 0;
     const check = new Transform({ transform(part, _, done) {
@@ -330,15 +350,19 @@ export async function createSoul(options = {}) {
       done(null, part);
     } });
     try {
-      await pipeline(req, check, createWriteStream(temporary, { mode: 0o600 }));
+      await pipeline(parcel ? createReadStream(parcel.file) : req, check, createWriteStream(temporary, { mode: 0o600 }));
       if (!size) refuse(400, 'That file is empty.');
       if (!looksRight(head)) refuse(415, `That isn’t really a .${kind} file.`);
       const sha = hash.digest('hex');
       if (existsSync(store.blob(sha))) rmSync(temporary, { force: true }); else await rename(temporary, store.blob(sha));
       return { sha, size, kind: SOUND.includes(kind) ? 'sound' : kind === 'mid' || kind === 'midi' ? 'midi' : 'other' };
     } catch (error) { rmSync(temporary, { force: true }); throw error; }
-    finally { const now = (incoming.get(studioId) ?? 0) - counted; if (now > 0) incoming.set(studioId, now); else incoming.delete(studioId); }
+    finally { if (parcel) rmSync(parcel.file, { force: true }); const now = (incoming.get(studioId) ?? 0) - counted; if (now > 0) incoming.set(studioId, now); else incoming.delete(studioId); }
   }
+  // A big file may come in parts: some ways to a server don't let much through at once, and a part that broke off can come again.
+  const parcels = new Map(), dropParcel = p => { parcels.delete(p.id); rmSync(p.file, { force: true }); };
+  /** The file this request is about, if it came in before. */
+  const parcelOf = (url, user) => { const of = url.searchParams.get('parcel'); if (!of) return null; const p = parcels.get(of); return p?.user === user?.id ? p : refuse(404, 'That took too long. Send it again.'); };
   const forget = sha => { if (!music.holds(sha) && !store.get('SELECT 1 FROM files WHERE sha = ?1 UNION SELECT 1 FROM revisions WHERE sha = ?1', sha)) rmSync(store.blob(sha), { force: true }); };
   /** Sends a stored file, in part if asked, and always as something to save rather than to open. */
   function give(req, res, sha, name) {
@@ -366,9 +390,29 @@ export async function createSoul(options = {}) {
   const routes = [];
   const route = (method, pattern, run, open) => routes.push({ method, pattern: new RegExp('^/api' + pattern.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'), run, open });
 
-  route('GET', '/hello', () => ({ soul: 1, open: settings.open }), true);
+  route('POST', '/parcels', ({ user, body }) => {
+    limit('upload ' + user.id, 30, 0.5);
+    if (!Number.isSafeInteger(body.size) || body.size < 1) refuse(400, 'That didn’t make sense.');
+    if (body.size > settings.maxFile) refuse(413, 'That file is too big.');
+    const mine = [...parcels.values()].filter(p => p.user === user.id); if (mine.length >= 3) dropParcel(mine[0]);
+    const p = { id: id(), user: user.id, size: body.size, got: 0, at: Date.now(), busy: false }; p.file = path.join(uploads, `parcel-${p.id}`); parcels.set(p.id, p);
+    return { id: p.id, part: PART };
+  });
+  route('POST', '/parcels/:parcel/parts', async ({ req, url, user, params }) => {
+    const p = parcels.get(params.parcel), from = Number(url.searchParams.get('from'));
+    if (p?.user !== user.id) refuse(404, 'That took too long. Send it again.');
+    if (p.busy || from !== p.got) refuse(409, 'That part doesn’t fit.', { got: p.got });
+    p.busy = true; p.at = Date.now(); let n = 0;
+    try {
+      await pipeline(req, new Transform({ transform(part, _, done) { n += part.length; done(n > PART || from + n > p.size ? new Refused(413, 'That’s too much at once.') : null, part); } }), createWriteStream(p.file, { flags: from ? 'r+' : 'w', start: from, mode: 0o600 }));
+      p.got = from + n; return { got: p.got };
+    } finally { p.busy = false; if (!parcels.has(p.id)) rmSync(p.file, { force: true }); }
+  });
+
+  route('GET', '/hello', ({ req }) => ({ soul: 1, open: settings.open, mark, ...(isFar(req) && { invited: true }) }), true);
   route('POST', '/signup', async ({ req, body }) => {
     limit('signup ' + address(req), 5, 5 / 3600);
+    if (isFar(req)) { if (!body.join) refuse(403, 'New people need an invite here. Open the link you were sent.'); findInvite(body.join); }
     if (!settings.open) refuse(403, 'New accounts are closed on this server.');
     const name = text(body.name, 24);
     if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,23}$/u.test(name)) refuse(400, 'Pick a name of 2 to 24 letters and numbers.');
@@ -698,13 +742,20 @@ export async function createSoul(options = {}) {
 
   /** Where programs can find each other through routers. The relay's password lasts a few hours. */
   route('GET', '/ice', ({ user }) => {
-    const servers = settings.stun.length ? [{ urls: settings.stun }] : [];
+    const stun = settings.stun.length ? settings.stun : far?.wanted ? STUN : [], servers = stun.length ? [{ urls: stun }] : [];
     if (settings.turn.length && settings.turnSecret) {
       const username = `${Math.floor(Date.now() / 1000) + 6 * 3600}:${user.id}`;
       servers.push({ urls: settings.turn, username, credential: createHmac('sha1', settings.turnSecret).update(username).digest('base64') });
     }
     return { iceServers: servers };
   });
+  /** The link that works everywhere, for the person whose computer this server runs on. */
+  route('POST', '/far', async ({ req, body }) => {
+    const said = Buffer.from(String(req.headers['x-soul-host'] ?? '')), right = Buffer.from(settings.hostKey ?? '');
+    if (!far || isFar(req) || !right.length || said.length !== right.length || !timingSafeEqual(said, right)) refuse(404, 'There’s nothing here.');
+    if (body.on === true) return far.on(await farPort());
+    return body.on === false ? far.off() : far.now;
+  }, true);
 
   // The arcade's games keep to themselves; this is all they get to touch.
   const games = createGames({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
@@ -722,7 +773,7 @@ export async function createSoul(options = {}) {
 
   // The outside --------------------------------------------------------------------------------------------------
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
-  const server = http.createServer(async (req, res) => {
+  const answerAll = async (req, res) => {
     // Anyone's program may ask, since a token has to come along and there are no cookies a page could borrow.
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -730,7 +781,7 @@ export async function createSoul(options = {}) {
     const answer = (status, value) => { if (res.headersSent) return res.destroy(); res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(value)); };
     try {
       const url = new URL(req.url, 'http://soul'), where = url.pathname;
-      if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': 'authorization, content-type, range', 'Access-Control-Max-Age': '600' }); return res.end(); }
+      if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': 'authorization, content-type, range, x-soul-host', 'Access-Control-Max-Age': '600' }); return res.end(); }
       if (where === '/health') { store.get('SELECT 1'); return answer(200, { ok: true, online: online.size }); }
       if (!where.startsWith('/api/')) {
         const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|jpg|ttf|woff2)$/.test(name) ? path.join(settings.client, name) : null;
@@ -745,7 +796,8 @@ export async function createSoul(options = {}) {
         if (!found) continue;
         const token = (req.headers.authorization ?? '').replace(/^Bearer /, ''), user = r.open ? null : whoHas(token) ?? refuse(401, 'Sign in first.');
         if (user) limit('person ' + user.id, 120, 30);
-        const takesFile = req.method === 'POST' && /\/(files|projects|tracks)$/.test(where);
+        const takesFile = req.method === 'POST' && /\/(files|projects|tracks|parts)$/.test(where);
+        if (takesFile) req.parcel = parcelOf(url, user);
         const body = !takesFile && req.method !== 'GET' ? await readJson(req) : {};
         const result = await r.run({ req, res, url, user, token, params: found.groups ?? {}, body });
         return result === undefined ? undefined : answer(200, result);
@@ -756,15 +808,14 @@ export async function createSoul(options = {}) {
       if (error?.code !== 'ERR_STREAM_PREMATURE_CLOSE' && error?.code !== 'ECONNRESET') console.error(error);
       return answer(500, { error: 'Something went wrong on the server.' });
     }
-  });
-  server.requestTimeout = 3600000;       // a big file on a slow line
-  server.headersTimeout = 20000;
+  };
+  const makeServer = () => { const one = http.createServer(answerAll); one.requestTimeout = 3600000; one.headersTimeout = 20000; one.on('upgrade', upgrade); return one; };       // a big file on a slow line takes long
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
-  server.on('upgrade', (req, socket, head) => {
+  function upgrade(req, socket, head) {
     if (new URL(req.url, 'http://soul').pathname !== '/ws' || sockets.clients.size > 5000) return socket.destroy();
     return sockets.handleUpgrade(req, socket, head, ws => {
-      const connection = { socket: ws, user: null, token: null, room: null, alive: true, allowance: new Allowance(200, 60) };
+      const connection = { socket: ws, user: null, token: null, room: null, alive: true, allowance: new Allowance(200, 60), pieces: new Allowance(400, 130), bytes: new Allowance(1200000, 450000) };
       // Too slow to say hello isn’t signed out: a busy computer just tries again.
       const hurry = setTimeout(() => ws.close(4008), settings.hello ?? 30000);
       ws.on('pong', () => { connection.alive = true; });
@@ -780,6 +831,7 @@ export async function createSoul(options = {}) {
         if (!closing) tellFriends(connection.user.id);
       });
       ws.on('message', (data, isBinary) => {
+        if (isBinary && connection.user) return pass(connection, data);
         let m;
         try { m = isBinary ? null : JSON.parse(data); } catch { m = null; }
         if (!m || typeof m !== 'object') return ws.close(1003);
@@ -807,7 +859,10 @@ export async function createSoul(options = {}) {
         return undefined;
       });
     });
-  });
+  }
+  const server = makeServer();
+  let farOpening = null;
+  const farPort = () => farOpening ??= new Promise((done, fail) => { farServer = makeServer(); farServer.once('error', fail); farServer.listen(0, '127.0.0.1', () => done(farServer.address().port)); });
 
   const timers = [
     // Where everyone is, ten times a second, and only those who moved.
@@ -833,6 +888,7 @@ export async function createSoul(options = {}) {
     setInterval(() => {
       const now = Date.now();
       for (const [key, a] of allowances) if (now - a.at > 3600000) allowances.delete(key);
+      for (const p of parcels.values()) if (now - p.at > 3600000 && !p.busy) dropParcel(p);
       store.run('DELETE FROM tokens WHERE expires < ?', now);
       store.run('DELETE FROM invites WHERE expires < ?', now - 7 * DAY);
       store.run('DELETE FROM audit WHERE at < ?', now - 365 * DAY);
@@ -842,16 +898,17 @@ export async function createSoul(options = {}) {
   ];
   for (const timer of timers) timer.unref();
   return {
-    server, store, settings, games, sports, music, pinball,
+    server, store, settings, far, farPort, games, sports, music, pinball,
     listen: (port, host) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, host, () => done(server.address().port)); }),
     async close() {
       closing = true;
+      far?.off();
       timers.forEach(clearInterval);
       games.close();
       sports.close();
       music.close();
       for (const ws of sockets.clients) ws.terminate();
-      await new Promise(done => { server.close(done); server.closeAllConnections(); });
+      for (const one of [server, farServer]) if (one) await new Promise(done => { one.close(done); one.closeAllConnections(); });
       await new Promise(done => setTimeout(done, 20));
       store.close();
     },

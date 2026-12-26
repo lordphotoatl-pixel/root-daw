@@ -160,6 +160,7 @@ jobs:
           mkdir -p "$SOUL_PICTURES"
           npx playwright install webkit
           node --test --test-concurrency=1 tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/programs.page.test.mjs
+          node --test tests/far.test.mjs
           # Taking a picture holds a page up for a second here, and these two listen for less than that.
           SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs
       - name: Two people working together, one of them in the real app's window
@@ -169,6 +170,7 @@ jobs:
         env:
           SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul
           SOUL_WEBVIEW: 1
+          SOUL_FAR: 1
           SOUL_PATIENCE: 3
           SOUL_ROOT: /Applications/Root.app/Contents/MacOS/Root
           SOUL_ROOT_SONG: ${{ github.workspace }}/tests/check.root
@@ -185,6 +187,7 @@ jobs:
           (for i in $(seq 1 60); do sleep 8; screencapture -x -t jpg ../out/together-$(printf %02d $i).jpg; done) & pictures=$!
           node --test tests/native.test.mjs 2>&1 | tee ../out/two-people.txt; result=${PIPESTATUS[0]}
           kill $pictures $allowing || true
+          if pgrep -l cloudflared; then echo 'The way in stayed open'; result=1; fi
           exit $result
       - name: Keep the build as a draft
         # Only people who can change this repository see a draft. Nothing is published.

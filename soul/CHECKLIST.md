@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.2.0
+# Release checklist for Soul 0.2.1
 
-As of 2026-12-25. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, microphone and second computer passes. What needs those is marked NOT TESTED.
+As of 2026-12-26. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -11,7 +11,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Plugin and app build on Linux | PASS | `cmake --build` |
 | Plugin and app build on Windows | PASS | the Soul workflow |
 | Install and uninstall on Windows | PASS | the Soul workflow |
-| Soul's own window on Windows | PASS | the Soul workflow waits for its first page, and keeps a picture. Right after installing that can take well over ten seconds; until then the window says that Soul is starting |
+| Soul's own window on Windows | PASS | the Soul workflow waits for its first page, and keeps a picture. Right after installing that can take well over ten seconds; until then the window should say that Soul is starting, which no picture has caught yet |
 | The first start: no server yet, so Soul asks, and runs one on this computer | PASS | `native.test.mjs`, by its buttons |
 | From 0.1.0, which had another maker's name (0.1.1 already has the new one): settings, sign-in and accounts move along, and the old folder and registry entry go | PASS | `SoulTests`, and the Soul workflow on Windows |
 | Songs saved with 0.1 still find the plugin | PASS | `SoulTests`: the plugin's id is the same |
@@ -29,7 +29,7 @@ PASS means a test ran and its result was read. No label means both Windows and L
 | Inside Root, in a process of its own: found, loaded, sends the exact sound at its exact place, taken off again | PASS | `SoulInRoot` |
 | A Root export with Soul on the master is the same file as without | PASS | `SoulInRoot` |
 | Inside REAPER 7.86 on Windows: found, opened, the right sound, taken off again | PASS | `tests/reaper.ps1`, with REAPER's Dummy Audio |
-| Inside REAPER: the sound's exact place in the song | PASS | 400 of 400 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
+| Inside REAPER: the sound's exact place in the song | PASS | 401 of 401 pieces, 0 samples off, 44.1 kHz. An earlier FAIL (132 samples) came from the test's own song, which repeated itself |
 | Inside any other DAW | NOT TESTED | |
 | Processor use of one plugin while sending | PASS | about 0.02% of one core at 48 kHz, blocks of 512 |
 
@@ -47,8 +47,12 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Server restarts, everyone finds each other again | PASS (Linux) | 41 restarts in a row |
 | A Root project opened, changed and saved as a new version; clashes caught | PASS | `native.test.mjs` |
 | The app is closed while the DAW plays | PASS | the DAW plays on |
-| Two separate computers | NOT TESTED | |
-| Over the internet, through a TURN relay | NOT TESTED | there's no hosted server or relay |
+| Two separate computers over the internet: the installed Windows app hosts, a friend opens the link in a browser on another computer, both talk, music for 15 seconds without a gap, a 120 MB file | PASS, simulated voices | the Soul workflow, `faraway.net.mjs`, on two of GitHub's computers. The link takes about ten seconds to make |
+| Voices and music through the server when two computers can't reach each other | PASS | `faraway.test.mjs`, and the test above: in the earlier runs GitHub's network gave no direct line, so everything went this way; in the last run both ways were heard |
+| A direct line between two homes | NOT TESTED | a direct line opened between two of GitHub's computers over the internet, 23 ms there and back; two homes' own routers are untried |
+| Hosting, inviting, pasting a link into the Soul app, going to a friend's server and back | PASS | `faraway.test.mjs` |
+| A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
+| Through a TURN relay | NOT TESTED | there's no relay |
 
 ## Security
 
@@ -56,6 +60,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 |---|---|---|
 | Sign in, guessing slowed down, sessions that end | PASS | `server.test.mjs` |
 | Invites taken back, used up or run out | PASS | `server.test.mjs` |
+| The link that works everywhere: opened only by the person at that computer, no accounts without an invite, closed when Soul closes or crashes | PASS | `far.test.mjs` |
 | Each role does only what it may; nothing crosses between studios | PASS | `server.test.mjs` |
 | Files that aren't what they say, hostile messages | PASS | `server.test.mjs` |
 | The app answers only its own page | PASS | `native.test.mjs` |
@@ -119,7 +124,7 @@ All between two or three real pages on one computer.
 - **Small things in 3D.** On a dunk, a forearm can pass through very big hair. In the plan view of the gym, some machine names overlap.
 - **Take timing on real hardware.** Browsers can open a microphone with a slightly different delay each time; in tests it moved by up to 9 ms. Soul warns when a take came in unevenly, but a take could still land a few milliseconds off.
 - **No control of the DAW's transport.** A VST3 plugin can't start or stop its DAW. "Ask to play" is only a message.
-- **The internet needs a server and a TURN relay.** Until one is hosted, people have to be on one network or host it themselves. See [SERVER.md](SERVER.md).
+- **A studio on your own computer is open only while Soul is.** Its link changes each time Soul starts, and it goes through a free service that Cloudflare means for trying things out, without any promise. A studio that's always there needs a server of its own. See [SERVER.md](SERVER.md).
 - **Root doesn't tell plugins the track's name,** so Soul shows "Soul plugin 1", "Soul plugin 2" there.
 - **Windows and VST3 only.** No AAX, so no Pro Tools, and no AU.
 - **No payments of any kind.**

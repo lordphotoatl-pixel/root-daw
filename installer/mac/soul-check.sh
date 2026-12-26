@@ -12,19 +12,21 @@ ditto "$disk/Soul.vst3" "$plugins/VST3/Soul.vst3"
 ditto "$disk/Soul.component" "$plugins/Components/Soul.component"
 hdiutil detach "$disk" -quiet
 app=/Applications/Soul.app/Contents
-for binary in $app/MacOS/Soul $app/Helpers/node "$plugins/VST3/Soul.vst3/Contents/MacOS/Soul" "$plugins/Components/Soul.component/Contents/MacOS/Soul"; do
+for binary in $app/MacOS/Soul $app/Helpers/node $app/Helpers/cloudflared "$plugins/VST3/Soul.vst3/Contents/MacOS/Soul" "$plugins/Components/Soul.component/Contents/MacOS/Soul"; do
     lipo "$binary" -verify_arch arm64 x86_64
     vtool -show-build "$binary" | grep -E 'architecture|minos'
 done
 $app/Helpers/node --version
 arch -x86_64 $app/Helpers/node --version || echo "The Intel half of Node.js didn't start here"
+$app/Helpers/cloudflared --version
 plutil -p $app/Info.plist
 # The server that people can run on their own Mac.
-$app/Helpers/node $app/Resources/server/soul-server.mjs --host=0.0.0.0 --port=8787 --client=none --data="$(mktemp -d)" > "$out/soul-server.txt" 2>&1 &
+$app/Helpers/node $app/Resources/server/soul-server.mjs --host=0.0.0.0 --port=8787 --client=$app/Resources/server/pages --data="$(mktemp -d)" > "$out/soul-server.txt" 2>&1 &
 server=$!
 for i in $(seq 1 60); do curl -fs http://127.0.0.1:8787/api/hello && break; sleep 0.5; done
 echo " after about $((i / 2)) seconds"
 cat "$out/soul-server.txt"
+curl -fs http://127.0.0.1:8787/ | grep -q "<title>" || { echo "The server has no pages for friends"; exit 1; }
 kill $server
 
 killall -9 AudioComponentRegistrar 2>/dev/null || true

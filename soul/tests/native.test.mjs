@@ -88,8 +88,27 @@ test('the app answers its own page and nobody else', async () => {
 });
 test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
   const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
-  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('an address', () => a.evaluate(() => /:8787$/.test(document.querySelector('.sheet input').value))).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
-  await press('Use it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet));
+  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet)).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
+});
+// SOUL_FAR=1 is over the real internet: the link leads out to Cloudflare and back to this computer.
+test('a friend from anywhere comes in through the link, is heard, and hears the DAW, also when there’s no direct line', { skip: !process.env.SOUL_FAR }, async () => {
+  const press = (page, name) => within(name, 20000, page.getByRole('button', { name, exact: true }).first().click()), signs = page => page.evaluate(() => soul.core.state.room?.people.length === 2);
+  const { home } = await run(a, 'signup', { name: 'host', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home }); await until('being in', () => a.evaluate(() => soul.core.state.room?.people.length === 1 && !!soul.core.state.desk)); assert.equal(await a.evaluate(() => soul.core.state.hosting?.far), true);
+  const asked = Date.now(); await press(a, 'Invite'); await press(a, 'Make a link'); const link = await until('the link', () => a.evaluate(() => { const { sheet } = soul.app.ui; if (sheet?.wrong) throw new Error(sheet.wrong); return document.querySelector('.sheet .link')?.textContent; }), 120000);
+  assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#join=[\w-]{20}$/); console.log(`  the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s, and Soul reached it itself: ${await a.evaluate(() => soul.core.state.hosting.sure)}`); look('the invite'); looked = false; await a.evaluate(() => { soul.app.sheet(null); });
+  const friend = await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage(), problems = []; friend.on('pageerror', e => problems.push(e.stack));
+  for (let i = 0; ; ++i) try { await friend.goto(link.replace('/#', '/?test#'), { timeout: 30000 }); break; } catch (e) { console.log(`  not yet: ${e.message.split('\n')[0]}`); assert.ok(i < 12); await wait(5000); }
+  await until('their page', () => friend.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await friend.evaluate(() => { soul.app.ui.view = 'plan'; }); await friend.fill('input[autocomplete=username]', 'Ana'); await press(friend, 'Go in'); await until('both being there', async () => await signs(friend) && await signs(a));
+  const voice = () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02), music = () => Object.values(soul.app.levels).some(l => l.music > 0.02);
+  const hear = async how => {
+    await run(friend, 'mic', { on: true }); await run(friend, 'talk', { on: true }); await until(`the friend’s voice, ${how}`, () => a.evaluate(voice), 40000); await run(friend, 'talk', { on: false });
+    const mix = (await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; }))).find(s => s.mode === 'send'); await run(a, 'sendDaw', { source: mix.id }); await until(`the DAW’s sound there, ${how}`, () => friend.evaluate(music), 40000);
+    const gaps = () => friend.evaluate(() => Math.max(...Object.values(soul.app.levels).map(l => l.gaps ?? 0))); await wait(3000); const was = await gaps(); await wait(8000); console.log(`  ${how}: ${await gaps() - was} gaps in 8 s`); await run(a, 'stopMusic'); await until('silence', () => friend.evaluate(() => Object.values(soul.app.levels).every(l => !(l.music > 0.001))));
+  };
+  await hear('by a direct line');
+  const cutOff = () => { const { mesh } = soul.core, hear = mesh.hear.bind(mesh); mesh.hear = (id, me, d) => hear(id, me, d.candidate ? { ...d, candidate: null } : d.description ? { ...d, description: { ...d.description, sdp: d.description.sdp.replace(/a=candidate.*\r\n/g, '') } } : d); for (const id of mesh.ids) mesh.close(id); soul.core.chooseLines(); };
+  await Promise.all([a, friend].map(p => p.evaluate(cutOff))); for (const p of [a, friend]) await until('going round', () => p.evaluate(() => soul.core.mesh.detours.length === 1), 40000); await hear('through the server');
+  await a.evaluate(() => { delete soul.core.mesh.hear; }); await friend.context().close(); assert.deepEqual(problems, []); await run(a, 'far', { on: false }); await until('the way in closing', () => fetch(link.split('#')[0] + 'api/hello', { signal: AbortSignal.timeout(5000) }).then(r => !r.ok, () => true), 40000);
 });
 test('signing in, and a guest coming in by link', async () => {
   await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });
