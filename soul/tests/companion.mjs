@@ -20,7 +20,7 @@ export class Companion {
       else if (m.t === 'load') answer(this.settings); else if (m.t === 'save') { this.settings = m.all; answer({}); }
       else if (m.t === 'send') { this.source = m.source; this.n = m.n; for (const s of this.sources) s.send = s.id === m.source; this.tellSources(); }
       else if (m.t === 'relay') { if (socket === this.page) for (const v of this.views) v.send(JSON.stringify(m)); else this.page?.send(JSON.stringify(m)); }
-      else if (m.t === 'now') this.now = m; else if (m.id) { this.asked.push(m); answer(null, 'Not in this test.'); } else this.asked.push(m);
+      else if (m.t === 'host' && this.host) answer(this.host(m)); else if (m.t === 'now') this.now = m; else if (m.id) { this.asked.push(m); answer(null, 'Not in this test.'); } else this.asked.push(m);
     }));
     await new Promise(done => this.http.listen(0, '127.0.0.1', done));
     return this.url = `http://127.0.0.1:${this.http.address().port}/${this.key}/index.html`;

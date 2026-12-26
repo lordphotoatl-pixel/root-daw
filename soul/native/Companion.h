@@ -56,7 +56,7 @@ private:
     void pickProject (Line, int id, const juce::var&);
     void saved (const juce::var&);
     LocalServer::Answer takeIn (const LocalServer::Request&);
-    juce::String host();
+    juce::var host (const juce::String& only);
 
     void loadSettings();
     void saveSettings();

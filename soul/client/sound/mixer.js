@@ -49,52 +49,72 @@ export class Mixer {
   setReturning(on) { this.backTap?.port.postMessage({ on }); }
   person(id) { if (!this.people.has(id)) this.people.set(id, { volume: 1, x: 0, z: 0, zone: 'main', muted: false }); return this.people.get(id); }
 
+  /** Somebody's voice: a track of a direct line, or a node that plays what came through the server. */
   voice(id, track) {
-    const c = this.context, p = this.person(id);
+    const c = this.context, p = this.person(id), node = !(track instanceof MediaStreamTrack);
+    if (p.voice?.source === track) return;
     p.voice?.stop();
     p.early = null;
     if (!this.ready) { p.early = track; this.start().catch(() => {}); return; }      // someone was connected before the sound was: start() comes back for them
-    const stream = new MediaStream([track]), pull = new Audio();
-    pull.srcObject = stream; pull.muted = true; pull.play().catch(() => {});       // without a player attached, Chromium leaves a remote track silent
-    const from = c.createMediaStreamSource(stream), level = c.createAnalyser(), wall = c.createBiquadFilter(), place = c.createPanner(), gain = c.createGain();
+    const stream = !node && new MediaStream([track]), pull = !node && new Audio();
+    if (pull) { pull.srcObject = stream; pull.muted = true; pull.play().catch(() => {}); }      // without a player attached, Chromium leaves a remote track silent
+    const from = node ? track : c.createMediaStreamSource(stream), level = c.createAnalyser(), wall = c.createBiquadFilter(), place = c.createPanner(), gain = c.createGain();
     level.fftSize = 8192;
     wall.type = 'lowpass'; wall.frequency.value = 20000; wall.Q.value = 0.3;
     place.panningModel = 'HRTF'; place.distanceModel = 'inverse'; place.refDistance = 1.8; place.rolloffFactor = 1.1;
     from.connect(level); from.connect(gain).connect(wall).connect(place).connect(this.voices); from.connect(this.back);
-    p.voice = { level, wall, place, gain, stop: () => { pull.srcObject = null; for (const n of [from, gain, wall, place]) n.disconnect(); p.voice = null; } };
+    p.voice = { source: track, level, wall, place, gain, stop: () => { if (pull) pull.srcObject = null; for (const n of [from, gain, wall, place]) n.disconnect(); p.voice = null; } };
     this.placeOne(p);
   }
-  /** One packet of someone's music. */
-  packet(id, buffer) {
-    const p = this.person(id), piece = unpack(buffer);
-    if (!piece || !this.ready) return;
-    if (!p.player) {
-      const c = this.context, node = new AudioWorkletNode(c, 'soul-player', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { delay: this.delay } }), gain = c.createGain();
-      gain.gain.value = p.muted ? 0 : p.musicVolume ?? 1;
-      node.connect(gain).connect(this.music); node.connect(this.back);
-      if (this.steady) node.port.postMessage({ steady: true });
-      p.player = { node, gain, clock: new SongClock(), level: 0, held: 0, gaps: 0, waiting: [] };
-      node.port.onmessage = ({ data }) => { if (!p.player) return; p.player.clock.played(data.frame, data.at); p.player.level = data.level; p.player.held = data.delay; p.player.gaps = data.gaps; };
-    }
-    const player = p.player, put = (at, sound) => player.node.port.postMessage({ at, sound }, [sound.buffer]);
-    player.clock.packet(piece.at, piece.seconds, piece.beats, piece.bpm, piece.playing);
-    player.last = performance.now(); player.song = { seconds: piece.seconds, beats: piece.beats, bpm: piece.bpm, playing: piece.playing };
+  /** What plays packets as they come in. */
+  player(options) {
+    const node = new AudioWorkletNode(this.context, 'soul-player', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: options }), player = { node, clock: new SongClock(), level: 0, held: 0, gaps: 0, waiting: [], last: performance.now() };
+    node.port.onmessage = ({ data }) => { player.clock.played(data.frame, data.at); player.level = data.level; player.held = data.delay; player.gaps = data.gaps; };
+    return player;
+  }
+  put(player, piece) {
+    const put = (at, sound) => player.node.port.postMessage({ at, sound }, [sound.buffer]);
+    player.last = performance.now();
     if (piece.kind === KIND.plain) return put(piece.at, fromPlain(piece.body));
     if (!player.decoder) {
-      player.decoder = new AudioDecoder({ output: data => {
+      const decoder = player.decoder = new AudioDecoder({ output: data => {
         const at = player.waiting.shift();
-        if (at !== undefined && p.player === player) {
+        if (at !== undefined && player.decoder === decoder) {
           const n = data.numberOfFrames, sound = new Float32Array(n * 2), one = new Float32Array(n), channels = Math.min(2, data.numberOfChannels);
           for (let ch = 0; ch < 2; ++ch) { data.copyTo(one, { planeIndex: Math.min(ch, channels - 1), format: 'f32-planar' }); for (let i = 0; i < n; ++i) sound[i * 2 + ch] = one[i]; }
           put(at - OPUS_LATE, sound);
         }
         data.close();
       }, error: () => { player.decoder = null; player.waiting = []; } });
-      player.decoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 2 });
+      decoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 2 });
     }
     player.waiting.push(piece.at);
     player.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: piece.at / RATE * 1e6, data: piece.body }));
     return undefined;
+  }
+  stopPlayer({ node, decoder }) { node.port.onmessage = null; node.disconnect(); if (decoder?.state === 'configured') decoder.close(); }
+  /** One packet of someone's music. */
+  packet(id, buffer) {
+    const p = this.person(id), piece = unpack(buffer);
+    if (!piece || !this.ready) return;
+    if (!p.player) {
+      p.player = this.player({ delay: this.delay }); const { node } = p.player, gain = p.player.gain = this.context.createGain();
+      gain.gain.value = p.muted ? 0 : p.musicVolume ?? 1;
+      node.connect(gain).connect(this.music); node.connect(this.back);
+      if (this.steady) node.port.postMessage({ steady: true });
+    }
+    p.player.clock.packet(piece.at, piece.seconds, piece.beats, piece.bpm, piece.playing);
+    p.player.song = { seconds: piece.seconds, beats: piece.beats, bpm: piece.bpm, playing: piece.playing };
+    this.put(p.player, piece);
+  }
+  /** One packet of someone's voice that came through the server. */
+  speech(id, buffer) {
+    const p = this.person(id), piece = unpack(buffer);
+    if (!piece || !this.ready) return;
+    const one = p.speech ??= this.player({ delay: 0.12, settle: 0 });
+    if (p.voice?.source !== one.node) this.voice(id, one.node);
+    if (performance.now() - one.last > 300) one.node.port.postMessage({ reset: true });      // they stopped talking, and now they're starting again
+    this.put(one, piece);
   }
   /** Puts an instrument in somebody's hands, or takes it away. Your own isn't sent back to your DAW, like your own voice. */
   setBand(id, band, own = false) {
@@ -109,8 +129,8 @@ export class Mixer {
     const now = this.context.currentTime * 1000, off = now - at; if (b.late === null || off < b.late || off > b.late + 1500) b.late = off; else b.late += (off - b.late) * 0.004;
     b.node.port.postMessage({ list: list.map(([ms, ...e]) => [Math.max(0, Math.round((ms + b.late + 45) / 1000 * RATE)), ...e]) }); return undefined;
   }
-  stopMusic(id) { const p = this.people.get(id); if (!p?.player) return; const { node, gain, decoder } = p.player; p.player = null; node.port.onmessage = null; node.disconnect(); gain.disconnect(); if (decoder?.state === 'configured') decoder.close(); }
-  forget(id) { this.people.get(id)?.voice?.stop(); if (this.people.has(id)) this.setBand(id, null); this.stopMusic(id); this.people.delete(id); }
+  stopMusic(id) { const p = this.people.get(id); if (!p?.player) return; p.player.gain.disconnect(); this.stopPlayer(p.player); p.player = null; }
+  forget(id) { const p = this.people.get(id); p?.voice?.stop(); if (p?.speech) { this.stopPlayer(p.speech); p.speech = null; } if (this.people.has(id)) this.setBand(id, null); this.stopMusic(id); this.people.delete(id); }
   setPerson(id, { volume, music, muted }) { const p = this.person(id); if (volume !== undefined) p.volume = volume; if (music !== undefined) p.musicVolume = music; if (muted !== undefined) p.muted = muted; if (p.player) p.player.gain.gain.setTargetAtTime(p.muted ? 0 : p.musicVolume ?? 1, this.context.currentTime, 0.03); this.placeOne(p); }
   setDelay(seconds) { this.delay = seconds; for (const p of this.people.values()) p.player?.node.port.postMessage({ delay: seconds }); }
 

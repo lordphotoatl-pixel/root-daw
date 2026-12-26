@@ -5,7 +5,7 @@ import { Dj } from './dj.js';
 import { boothBeat } from '../sound/booth.js';
 import { REWARDS } from '../../server/layout.mjs';
 import { h, draw, icon } from './dom.js';
-import { Api } from '../api.js';
+import { Api, readInvite } from '../api.js';
 import { World } from '../world/world.js';
 import { Tabletop } from '../world/tabletop.js';
 import { seatedAt, touchOf, hearTable } from './seated.js';
@@ -55,7 +55,7 @@ export class App {
   async start() {
     const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
     if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
-    core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join && this.ui.form.way === 'join') { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
+    core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join) { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('mouths', m => this.world?.speak(m));
@@ -95,6 +95,8 @@ export class App {
     box.append(el); while (box.children.length > 4) box.firstChild.remove();
     setTimeout(end, buttons.length ? 25000 : kind === 'bad' ? 8000 : 4200);
   }
+  /** Before the first screen, with an invite already filled in. */
+  joinAs(code) { this.ui.form = { join: code, way: 'join' }; this.change(); }
   async api() { const { base, token } = await this.core.do('access'); const api = new Api(base); api.token = token; return api; }
   async upload(files) {
     if (!this.room) return this.toast('Go into a studio first.', 'bad');
@@ -219,8 +221,7 @@ export class App {
   finds() {
     const { state, ui } = this, q = ui.found.trim().toLowerCase(), has = name => name?.toLowerCase().includes(q), out = [];
     if (!q) return out;
-    const code = /(?:join=)?([\w-]{20})$/.exec(ui.found.trim())?.[1];
-    if (code) out.push(['door', 'Join with this invite', () => this.run('accept', { code })]);
+    if (readInvite(ui.found)) { const invite = ui.found; out.push(['door', 'Join with this invite', () => this.run('useInvite', { invite }).then(got => got?.signIn && this.joinAs(got.signIn))]); }
     for (const s of [...state.studios, ...state.places, ...state.open]) if (has(s.name)) out.push(['world', s.name, () => this.enter(s.id), s.here ? `${s.here} here` : '']);
     for (const f of state.friends) if (has(f.name)) out.push(['people', f.name, () => this.go('friends'), f.online ? f.status : 'Offline']);
     for (const f of state.desk?.files ?? []) if (has(f.name)) out.push(['file', f.name, () => { ui.file = f.id; this.go('files'); }, `v${f.version}`]);

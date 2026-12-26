@@ -86,8 +86,7 @@ test('the app answers its own page and nobody else', async () => {
 });
 test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
   const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
-  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('an address', () => a.evaluate(() => /:8787$/.test(document.querySelector('.sheet input').value))).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
-  await press('Use it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet));
+  await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet)).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
 });
 test('signing in, and a guest coming in by link', async () => {
   await run(a, 'server', { url: server }); const { home } = await run(a, 'signup', { name: 'tone', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home });

@@ -1,6 +1,6 @@
 // The session itself: signing in, being somewhere, talking, sending music, recording. It draws nothing.
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
-import { Api } from './api.js';
+import { Api, readInvite } from './api.js';
 import { onMac } from './bridge.js';
 import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
@@ -24,12 +24,14 @@ export class Core {
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, props: { off: [], tv: {} } };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
     this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
-      changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); } });
+      changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); },
+      around: (kind, ids, bytes) => this.around(kind, ids, bytes), held: id => { const one = this.mixer.people.get(id)?.speech; return one ? Math.min(0.8, one.held + 0.1) : null; } });
+    this.voiceSender = new MusicSender(bytes => { const { talking, whisper } = this.state.mic, ids = this.mesh.detours.filter(id => !whisper || id === whisper); return talking && ids.length ? this.around(1, ids, bytes) : 0; }); this.voiceSender.quality = 'voice';
     this.sender = new MusicSender(bytes => this.mesh.music(bytes));
     this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
     this.ownSong = new SongClock();
@@ -53,25 +55,51 @@ export class Core {
     const saved = await this.store.load().catch(() => ({})) ?? {};
     this.set({ settings: { ...DEFAULTS, ...saved.settings } });
     this.applySettings();
+    this.tokens = { ...saved.tokens };
+    await this.hostAgain(saved);
     this.api = new Api(this.server || this.state.settings.server || location.origin);
-    this.api.token = saved.token ?? null;
+    this.api.token = this.tokens[this.api.base] ?? saved.token ?? null;
     if (this.api.token) await this.begin().catch(error => { if (error.status === 401) { this.api.token = null; this.save(); } this.set({ stage: error.offline ? 'offline' : 'sign-in' }); if (error.offline) setTimeout(() => this.state.stage === 'offline' && this.start(), 4000); });
     else this.set({ stage: 'sign-in' });
   }
-  save() { this.store.save({ token: this.api?.token, settings: this.state.settings }).catch(() => {}); }
+  /** Whoever goes to a friend's server and comes back is still signed in at both. */
+  save() {
+    if (this.api) { const { base, token } = this.api, { [base]: _, ...rest } = this.tokens ?? {}; this.tokens = Object.fromEntries(Object.entries({ ...rest, ...(token && { [base]: token }) }).slice(-8)); }
+    this.store.save({ token: this.api?.token, tokens: this.tokens, settings: this.state.settings }).catch(() => {});
+  }
+  /** Whoever runs a server on this computer finds it running again. */
+  async hostAgain(saved) {
+    const { server } = this.state.settings; if (!this.bridge || this.server || !/^http:\/\/[\w.-]+:8787$/.test(server)) return;
+    const on = await this.bridge.ask('host', { only: new URL(server).hostname }).catch(error => { if (!this.saidWhy) this.tell(error.message, 'bad'); this.saidWhy = true; return null; }); if (!on?.local) return;
+    this.nowHosting(on); if (on.local === server) return;
+    // It used to be known by an address in the network, and that can change.
+    const token = this.tokens[server] ?? saved.token; if (token) this.tokens[on.local] ??= token; delete this.tokens[server]; saved.token = null;
+    this.set({ settings: { ...this.state.settings, server: on.local } });
+  }
+  nowHosting(on) { this.hosted = on; this.set({ hosting: { local: on.local, near: on.url, far: !!on.key } }); }
+  /** Asks this computer's own server, and only that one, about the link that works everywhere. */
+  async askFar(body) {
+    if (!this.hosted?.key) throw new Error('This needs a studio that runs on this computer, in the Soul app.');
+    const res = await fetch(`${this.hosted.local}/api/far`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-soul-host': this.hosted.key }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res?.ok) throw new Error('The server on this computer didn’t answer. Close Soul and open it again.');
+    return res.json();
+  }
   async begin() {
     const all = await this.api.get('/me');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
-    this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers;
+    await this.loadWays();
     this.connect(); this.loadFriends(); this.listDevices(); this.sendKept();
   }
+  /** What helps two computers find each other. */
+  async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
   async refresh() { const all = await this.api.get('/me'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
   async loadFriends() { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
     socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token }));
-    socket.onmessage = ({ data }) => { const m = JSON.parse(data); this.heard[m.t]?.call(this, m); };
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = ({ data }) => { if (typeof data !== 'string') return this.cameAround(data); const m = JSON.parse(data); return this.heard[m.t]?.call(this, m); };
     socket.onclose = ({ code }) => {
       if (this.socket !== socket) return;
       this.set({ online: false });
@@ -97,7 +125,7 @@ export class Core {
       const same = this.state.room?.studio.id === m.studio.id;
       if (!same) this.leaveRoom(true);
       const here = new Set(m.people.map(p => p.id));
-      for (const id of this.mesh.ids) if (!here.has(id)) this.mesh.close(id);
+      for (const id of this.mesh.ids) if (!here.has(id)) this.mesh.forget(id);
       this.set({ room: { studio: m.studio, people: m.people, transport: m.transport, leader: m.leader }, knocks: m.knocks, ...(same ? {} : { chat: [], desk: null, status: 'Available' }) });
       for (const p of m.people) { this.mixer.place(p.id, p.x, p.z, p.zone); this.hearBand(p); }
       if (same && this.state.band) this.say({ t: 'band', kind: this.state.band.kind, sound: this.state.band.sound });
@@ -110,7 +138,7 @@ export class Core {
       this.emit('entered', { id: m.studio.id, same });
     },
     joined(m) { this.withPeople(people => [...people.filter(p => p.id !== m.person.id), m.person]); this.mixer.place(m.person.id, m.person.x, m.person.z, m.person.zone); this.chooseLines(); if (this.state.status !== 'Do not disturb') this.tell(`${m.person.name} came in`); },
-    left(m) { const who = this.person(m.id); this.mesh.close(m.id); this.mixer.forget(m.id); this.withPeople(people => people.filter(p => p.id !== m.id)); if (who && this.state.status !== 'Do not disturb') this.tell(`${who.name} left`); if (this.state.screen.from === m.id) this.set({ screen: { ...this.state.screen, from: null } }); },
+    left(m) { const who = this.person(m.id); this.mesh.forget(m.id); this.mixer.forget(m.id); this.withPeople(people => people.filter(p => p.id !== m.id)); if (who && this.state.status !== 'Do not disturb') this.tell(`${who.name} left`); if (this.state.screen.from === m.id) this.set({ screen: { ...this.state.screen, from: null } }); },
     person(m) {
       const before = this.person(m.person.id);
       this.withPeople(people => people.map(p => p.id === m.person.id ? m.person : p));
@@ -139,9 +167,9 @@ export class Core {
     answered(m) { if (m.open) { this.tell('The door opened'); this.say({ t: 'enter', studio: m.studio }); } else this.tell('Nobody opened this time'); },
     out(m) { this.leaveRoom(); this.tell(m.why, 'bad'); this.refresh().catch(() => {}); },
     moved() { this.leaveRoom(); this.tell('You went on in another window'); },
-    apart(m) { this.mesh.close(m.id); this.loadFriends(); },
+    apart(m) { this.mesh.forget(m.id); this.loadFriends(); },
     friend(m) { this.set({ friends: this.state.friends.map(f => f.id === m.id ? { ...f, online: false, studio: undefined, studioName: undefined, status: undefined, ...m } : f) }); },
-    friends() { this.loadFriends(); },
+    friends() { this.loadFriends(); }, ice() { this.loadWays(); },
     /** The games. What moves many times a second goes round the rest of the page. */
     play(m) {
       if (m.what === 'frame') return this.emit('frame', m);
@@ -199,13 +227,31 @@ export class Core {
     }
     const wanted = new Set(near.map(p => p.id));
     for (const id of this.mesh.ids) if (!wanted.has(id) && !(room.studio.kind !== 'studio' && performance.now() - this.mesh.lines.get(id).opened < 5000 && this.person(id))) this.mesh.close(id);
+    this.mesh.want(wanted);
     // One side opens the line, and tries again if it never came to anything; if it doesn't, the other will be asked by its first message.
-    for (const id of wanted) { const line = this.mesh.lines.get(id); if (line && (line.pc.connectionState === 'failed' || (!line.worked && me.id < id)) && performance.now() - line.opened > 15000) this.mesh.close(id); if (!this.mesh.lines.has(id)) { if (me.id < id) this.mesh.open(id, me.id); else if (room.studio.kind !== 'studio') this.say({ t: 'signal', to: id, data: { please: 1 } }); } }
+    for (const id of wanted) { const line = this.mesh.lines.get(id); if (line && (line.pc.connectionState === 'failed' || (!line.worked && me.id < id)) && performance.now() - line.opened > (this.mesh.around(id) ? 60000 : 15000)) this.mesh.close(id); if (!this.mesh.lines.has(id)) { if (me.id < id) this.mesh.open(id, me.id); else if (room.studio.kind !== 'studio') this.say({ t: 'signal', to: id, data: { please: 1 } }); } }
   }
   linesChanged() {
+    const { detours } = this.mesh; if (detours.join() !== this.state.around.join()) this.set({ around: detours });
     const from = this.state.room?.people.find(p => p.id !== this.state.me?.id && p.media.screen && this.mesh.lines.get(p.id)?.video && !this.mesh.lines.get(p.id).video.muted)?.id ?? null;
     if (from !== this.state.screen.from) this.set({ screen: { ...this.state.screen, from } });
-    this.emit('lines', Object.fromEntries([...this.mesh.lines].map(([id, l]) => [id, l.pc.connectionState])));
+    this.emit('lines', Object.fromEntries([...this.mesh.lines].map(([id, l]) => [id, this.mesh.around(id) ? 'around' : l.pc.connectionState])));
+  }
+  /** Sound for those who can't be reached directly: 1 is the voice, 2 is music. */
+  around(kind, ids, bytes) {
+    const s = this.socket; if (s?.readyState !== 1 || s.bufferedAmount > (kind === 1 ? 100000 : 250000)) return 0;
+    const to = ids.slice(0, 24), out = new Uint8Array(2 + to.length * 12 + bytes.byteLength); out[0] = kind; out[1] = to.length;
+    to.join('').split('').forEach((c, i) => { out[2 + i] = c.charCodeAt(0); }); out.set(bytes, 2 + to.length * 12); s.send(out); return to.length;
+  }
+  cameAround(buffer) {
+    const b = new Uint8Array(buffer), id = String.fromCharCode(...b.subarray(1, 13)), who = this.person(id); if (!who || this.state.blocked.some(o => o.id === id)) return;
+    if (b[0] === 2) { if (who.media.daw) this.mixer.packet(id, buffer.slice(13)); } else if (b[0] === 1 && !this.mesh.direct(id)) this.mixer.speech(id, buffer.slice(13));
+  }
+  /** The microphone is only packed up for those who can't be reached directly, and only while there are any. */
+  speakAround() {
+    const on = this.state.mic.talking && !!this.micSource && this.mesh.detours.length > 0; if (on === !!this.speaking) return; this.speaking = on;
+    if (on && !this.micTap) { this.micTap = new AudioWorkletNode(this.mixer.context, 'soul-capture', { numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit', processorOptions: { channels: 2 } }); this.micTap.port.onmessage = ({ data }) => this.speaking && this.voiceSender.piece(data.sound); this.micSource.connect(this.micTap); }
+    this.micTap?.port.postMessage({ on });
   }
   screenTrack() { return this.state.screen.mine ? this.screenStream?.getVideoTracks()[0] : this.mesh.lines.get(this.state.screen.from)?.video ?? null; }
   tellMedia() { this.say({ t: 'media', mic: this.state.mic.on, daw: !!this.state.music.kind, screen: this.state.screen.mine, dawName: this.state.music.name }); }
@@ -217,7 +263,7 @@ export class Core {
     if (this.state.jam?.playing) { const parts = this.jam.main.levels(), loud = Math.max(0, ...Object.values(parts)); if (loud > 0.001) levels.jam = { voice: 0, music: loud, band: 0, parts }; }
     this.premiere.tick(); if (this.premiere.level > 0.001) levels.premiere = { voice: 0, music: this.premiere.level, band: 0 };
     this.stage.tick(); if (this.stage.level > 0.001) levels.stage = { voice: 0, music: this.stage.level, band: 0 };
-    this.emit('levels', levels);
+    this.emit('levels', levels); this.speakAround(); if (this.mesh.detours.length !== this.state.around.length) this.linesChanged();
     if (this.state.record.on) { const seconds = this.recorder.seconds, left = Math.max(0, (this.recordAt ?? 0) - Date.now()); if (Math.floor(seconds) !== Math.floor(this.state.record.seconds) || Math.ceil(left / 1000) !== this.state.record.counting) this.set({ record: { ...this.state.record, seconds, counting: Math.ceil(left / 1000) } }); }
     this.lead();
   }
@@ -299,7 +345,42 @@ export class Core {
 
   // What a screen can ask for ------------------------------------------------------------------------------------
   can = {
-    async server({ url }) { const base = /^https?:\/\//.test(url) ? url : (/^(localhost|127\.|192\.168\.|10\.)/.test(url) ? 'http://' : 'https://') + url; const api = new Api(new URL(base).origin); const hello = await api.get('/hello'); if (!hello.soul) throw new Error('That isn’t a Soul server.'); this.server = ''; this.set({ settings: { ...this.state.settings, server: api.base } }); this.api = api; this.save(); return api.base; },
+    async server({ url }) {
+      const base = /^https?:\/\//.test(url) ? url : (/^(localhost|127\.|192\.168\.|10\.)/.test(url) ? 'http://' : 'https://') + url, api = new Api(new URL(base).origin), before = this.api?.base;
+      const hello = await api.get('/hello'); if (!hello.soul) throw new Error('That isn’t a Soul server.');
+      if (api.base === before && this.state.stage === 'in') return api.base;
+      this.save(); if (this.state.stage === 'in') { this.leaveRoom(); const s = this.socket; this.socket = null; s?.close(); clearTimeout(this.again); }
+      api.token = this.tokens[api.base] ?? null; this.api = api; this.server = '';
+      this.set({ me: null, online: false, friends: [], studios: [], settings: { ...this.state.settings, server: api.base, ...(before && before !== api.base && !before.endsWith('trycloudflare.com') && { before }) } });
+      if (api.token) await this.begin().catch(error => { if (error.status !== 401) throw error; api.token = null; }); if (!api.token) this.set({ stage: 'sign-in' });
+      this.save(); return api.base;
+    },
+    /** Uses an invite: a code for this server, or a whole link, which may be for another one. */
+    async useInvite({ invite, name }) {
+      const it = readInvite(invite); if (!it) throw new Error('That isn’t an invite. It ends in 20 letters and numbers.');
+      if (it.server && it.server !== this.api?.base && ![this.hosted?.url, this.hosted?.local].includes(it.server)) {
+        if (!this.bridge) { location.href = `${it.server}/#join=${it.code}`; return null; }
+        await this.can.server.call(this, { url: it.server }).catch(error => { throw error.offline ? new Error('Soul can’t reach the studio that link is for. It only works while whoever sent it has Soul open; if they closed it, ask for a new link.') : error; });
+      }
+      if (this.state.stage === 'in') return this.can.accept.call(this, { code: it.code });
+      if (name) return this.can.guest.call(this, { code: it.code, name });
+      return { signIn: it.code };
+    },
+    /** Makes an invite and gives back its link. `far` is for people anywhere, `near` for people on the same network. */
+    async invite({ role, hours, uses, reach }) {
+      let { base } = this.api;
+      if (base === this.hosted?.local) base = reach === 'near' ? this.hosted.url : (await this.can.far.call(this, { on: true })).url;
+      const { code } = await this.can.desk.call(this, { method: 'POST', where: '/invites', body: { role, hours, uses } });
+      return { link: `${base}/#join=${code}` };
+    },
+    /** Opens or closes the way in for people who are somewhere else. Only ever because of a click here. */
+    async far({ on }) {
+      let now = await this.askFar({ on: !!on }); const until = Date.now() + 100000;
+      while (on && now.state === 'opening' && Date.now() < until) { await new Promise(done => setTimeout(done, 700)); now = await this.askFar({}); }
+      this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, sure: now.sure } });
+      if (on && now.state !== 'on') throw new Error(now.error ?? 'Soul couldn’t reach the service that makes the link. Check this computer’s internet connection.');
+      return now;
+    },
     async signup(form) { const r = await this.api.post('/signup', form); this.api.token = r.token; this.save(); await this.begin(); return { home: r.home }; },
     async login(form) { const r = await this.api.post('/login', form); this.api.token = r.token; this.save(); await this.begin(); },
     look({ code }) { return this.api.post('/invites/look', { code }); },
@@ -329,7 +410,7 @@ export class Core {
     leadSong({ on }) { this.told = null; this.say(on ? { t: 'transport', lead: true, playing: !!this.song?.playing, seconds: Math.max(0, this.song?.seconds ?? 0), beats: this.song?.beats ?? 0, bpm: this.song?.bpm || 120, at: Date.now() + this.offset } : { t: 'transport', lead: false }); },
 
     async mic({ on }) {
-      this.micStream?.getTracks().forEach(t => t.stop()); this.micSource?.disconnect(); this.micStream = this.micLevel = null;
+      this.micStream?.getTracks().forEach(t => t.stop()); this.micSource?.disconnect(); this.micStream = this.micLevel = this.micSource = this.micTap = null; this.speaking = false;
       if (on) {
         await this.mixer.wake();
         const { micDevice, cleanMic } = this.state.settings;
@@ -345,7 +426,7 @@ export class Core {
       this.tellMedia(); this.tellApp();
     },
     /** Lets the microphone through, to everyone or to one person. */
-    talk({ on, whisper = null }) { const talking = !!on && this.state.mic.on && this.state.status !== 'Do not disturb'; if (talking === this.state.mic.talking && whisper === this.state.mic.whisper) return; this.mesh.setTalking(talking, whisper); this.set({ mic: { ...this.state.mic, talking, whisper: talking ? whisper : null } }); this.tellApp(); },
+    talk({ on, whisper = null }) { const talking = !!on && this.state.mic.on && this.state.status !== 'Do not disturb'; if (talking === this.state.mic.talking && whisper === this.state.mic.whisper) return; this.mesh.setTalking(talking, whisper); this.set({ mic: { ...this.state.mic, talking, whisper: talking ? whisper : null } }); this.speakAround(); this.tellApp(); },
 
     /** Sends one plugin's sound. It only ever starts from here or from the plugin's own switch. */
     sendDaw({ source }) {
@@ -508,7 +589,7 @@ export class Core {
       this.sendKept();
     },
     async measure() { await this.mixer.wake(); const d = await this.recorder.measure(this.state.settings.micDevice); if (d === null) throw new Error('Soul didn’t hear itself. Hold the microphone against your headphones and turn them up a little.'); this.can.settings.call(this, { ownDelay: d }); return d; },
-    async stats() { const out = {}; for (const id of this.mesh.ids) out[id] = { ...await this.mesh.stats(id), ...(this.mixer.people.get(id)?.player ? { held: this.mixer.people.get(id).player.held, gaps: this.mixer.people.get(id).player.gaps } : {}) }; return out; },
+    async stats() { const out = {}; for (const id of new Set([...this.mesh.ids, ...this.mesh.detours])) out[id] = { ...await this.mesh.stats(id), ...(this.mixer.people.get(id)?.player ? { held: this.mixer.people.get(id).player.held, gaps: this.mixer.people.get(id).player.gaps } : {}) }; return out; },
     async resend({ id, drop }) { if (drop) { await let_go(id); this.set({ takes: this.state.takes.filter(t => t.id !== id) }); return; } this.sendKept(); },
 
     // Studios and what's on their desks.
@@ -522,14 +603,14 @@ export class Core {
     access() { return { base: this.api.base, token: this.api.token }; },
     async friend({ name, id }) { await this.api.post('/friends', { name, id }); await this.loadFriends(); },
     async unfriend({ id }) { await this.api.call('DELETE', `/friends/${id}`, {}); await this.loadFriends(); },
-    async block({ id, on }) { await this.api.call(on ? 'PUT' : 'DELETE', `/blocks/${id}`, {}); await this.refresh(); if (on) this.mesh.close(id); await this.loadFriends(); },
+    async block({ id, on }) { await this.api.call(on ? 'PUT' : 'DELETE', `/blocks/${id}`, {}); await this.refresh(); if (on) this.mesh.forget(id); await this.loadFriends(); },
     report({ id, reason }) { return this.api.post('/reports', { about: id, reason, studio: this.state.room?.studio.id }); },
     reports() { return this.api.get('/reports'); },
     closeReport({ id, ban }) { return this.api.post(`/reports/${id}`, { ban }); },
     /** Starts a server on this computer. */
     /** Something for Root to do. Only the person at this computer asks: nothing that comes from the server ever gets here. */
     program({ do: what, id, value }) { this.bridge?.say({ t: 'program', do: what, ...(id !== undefined && { id }), ...(value !== undefined && { value }) }); },
-    host() { if (!this.bridge) throw new Error('This needs the Soul app.'); return this.bridge.ask('host'); },
+    async host() { if (!this.bridge) throw new Error('This needs the Soul app.'); const on = await this.bridge.ask('host'); this.nowHosting(on); const { key, ...rest } = on; return rest; },
     /** Saves a Root project as a new version. The app packs the folder; `again` sends the same one as a project of its own. */
     async shareProject({ project, name, message = '', again }) {
       if (!this.bridge) throw new Error('This needs the Soul app.');

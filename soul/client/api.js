@@ -1,4 +1,10 @@
 // Asks the server for things.
+/** What an invite says: its code, and the server it's for when it's a whole link. */
+export function readInvite(said) {
+  const all = String(said ?? '').trim(), code = /(?:^|join=)([\w-]{20})$/.exec(all)?.[1]; if (!code) return null;
+  const link = /^https?:\/\/[^\s/#?]+(?=\/)/i.exec(all)?.[0]; return { code, server: link ? new URL(link).origin : null };
+}
+const BIG = 40 * 1024 * 1024;
 export class Api {
   constructor(base) { this.base = base.replace(/\/+$/, ''); this.token = null; }
   async call(method, where, body) {
@@ -11,8 +17,21 @@ export class Api {
   }
   get(where) { return this.call('GET', where); }
   post(where, body = {}) { return this.call('POST', where, body); }
-  /** Sends a file, telling how far along it is. */
-  upload(where, blob, progress) {
+  /** Sends a file, telling how far along it is. A big one goes in parts, since some ways to a server don't let much through at once; a part that breaks off is sent again. */
+  async upload(where, blob, progress) {
+    if (blob.size <= BIG) return this.send(where, blob, progress);
+    let parcel; try { parcel = await this.post('/parcels', { size: blob.size }); } catch (error) { if (error.status === 404) return this.send(where, blob, progress); throw error; }
+    for (let at = 0, tries = 0; at < blob.size;) {
+      try { at = (await this.send(`/parcels/${parcel.id}/parts?from=${at}`, blob.slice(at, at + parcel.part), part => progress?.((at + part * Math.min(parcel.part, blob.size - at)) / blob.size))).got; tries = 0; }
+      catch (error) {
+        if (error.status === 409 && error.more.got !== undefined && error.more.got !== at) { at = error.more.got; continue; }
+        if (!(error.offline || error.status === 409 || error.status >= 429) || ++tries > 6) throw error;
+        await new Promise(done => setTimeout(done, Math.min(15000, 700 * 2 ** tries)));
+      }
+    }
+    return this.call('POST', `${where}${where.includes('?') ? '&' : '?'}parcel=${parcel.id}`);
+  }
+  send(where, blob, progress) {
     return new Promise((done, fail) => {
       const x = new XMLHttpRequest();
       x.open('POST', this.base + '/api' + where);
