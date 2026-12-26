@@ -214,7 +214,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: .ccache, key: 'soul-mac-ccache-${{ github.run_id }}', restore-keys: soul-mac-ccache- }
       - run: |
-          (cd soul && npm ci && node build.mjs && npm install --no-save playwright@1.63.0 && npx playwright install chromium webkit)
+          (cd soul && npm ci && node build.mjs && npm install --no-save playwright@1.63.0 && npx playwright install chromium)
           brew install --quiet ccache ninja
           common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
           for language in C CXX OBJC OBJCXX; do common+=(-DCMAKE_${language}_COMPILER_LAUNCHER=ccache); done
@@ -230,10 +230,6 @@ jobs:
         run: |
           node --test --test-name-pattern='the app answers|the first time|a friend from anywhere' tests/native.test.mjs
           if pgrep -l cloudflared; then echo 'The way in stayed open'; exit 1; fi
-      - if: ${{ !cancelled() }}
-        working-directory: soul
-        env: { SOUL_WEBKIT: 1 }
-        run: node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/premieres.page.test.mjs tests/far.test.mjs
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:
