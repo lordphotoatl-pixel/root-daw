@@ -78,7 +78,6 @@ ls ~/Documents/"Root Projects" | grep -q Beta || { echo "The new song wasn't mad
 
 # Closing a window leaves Root in front, and not the program behind it.
 . "$(dirname "$0")/tries.sh"
-try_it new-song
 infront() {
   sleep 2
   local front=$(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')
@@ -89,17 +88,14 @@ ask 'key code 97 using shift down'      # Kiln in a window of its own
 sleep 2
 ask 'keystroke "w" using command down'
 infront "putting a window back"
-try_it one-window
 ask 'key code 101'
 sleep 2
 ask 'key code 101'
 infront "putting all windows back"
-try_it all-windows
 ask 'keystroke "f" using {command down, control down}'
 sleep 4
 ask 'keystroke "f" using {command down, control down}'
 infront "leaving full screen"
-try_it full-screen
 for keys in 'key code 122' 'keystroke "p" using command down' 'keystroke "e" using command down' 'key code 122' 'keystroke "p" using command down'; do
   ask "$keys"
   sleep 1
@@ -107,7 +103,6 @@ for keys in 'key code 122' 'keystroke "p" using command down' 'keystroke "e" usi
   infront "closing a panel"
 done
 
-try_it panels
 # Settings closes with its own red light.
 ask 'keystroke "p" using command down'
 sleep 2
@@ -119,7 +114,6 @@ sleep 1
 echo "After the light in Settings: $(windows)"
 if windows | grep -q Settings; then echo "Settings doesn't close"; picture mac-settings-stuck; exit 1; fi
 
-try_it settings
 # An instrument, played from the keyboard.
 ask 'key code 20'
 sleep 1
@@ -148,7 +142,6 @@ sleep 1
 cliclick m:555,290 w:300 c:555,293 w:90 c:555,293
 sleep 6
 picture mac-plugin
-try_it after-plugin
 cliclick c:814,706
 sleep 4
 picture mac-plugin-window
