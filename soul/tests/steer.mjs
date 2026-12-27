@@ -11,9 +11,11 @@ export async function steer(port) {
   /** What a page is asked may take a while, so its answer is put aside there and fetched. */
   const evaluate = async (work, arg) => {
     const id = `${process.pid}.${next++}`;
-    await say(`(() => { const all = window.steered ??= {}, done = v => { all[${JSON.stringify(id)}] = JSON.stringify(v); }; try { Promise.resolve((${asOneLine(work)})(${written(arg)})).then(v => done({ v }), e => done({ e: String(e?.stack ? e.message + ' ' + e.stack : e) })); } catch (e) { done({ e: String(e?.message ?? e) }); } return 'asked'; })()`);
+    const ask = () => say(`(() => { const all = window.steered ??= {}; all[${JSON.stringify(id)}] = ''; const done = v => { all[${JSON.stringify(id)}] = JSON.stringify(v); }; try { Promise.resolve((${asOneLine(work)})(${written(arg)})).then(v => done({ v }), e => done({ e: String(e?.stack ? e.message + ' ' + e.stack : e) })); } catch (e) { done({ e: String(e?.message ?? e) }); } return 'asked'; })()`); await ask();
     for (;;) {
-      const said = await say(`(() => { const all = window.steered ?? {}, said = all[${JSON.stringify(id)}]; delete all[${JSON.stringify(id)}]; return said ?? ''; })()`);
+      const said = await say(`(() => { const all = window.steered ?? {}, said = all[${JSON.stringify(id)}] ?? (document.body ? 'lost' : ''); if (said) delete all[${JSON.stringify(id)}]; return said; })()`);
+      // A window that is just opening may have been asked while it was still empty, and its page knows nothing of that.
+      if (said === 'lost') { await ask(); continue; }
       if (said) { const { v, e } = JSON.parse(said); if (e !== undefined) throw new Error(e); return v; }
       if (line.destroyed) throw new Error('Soul’s window is gone');
       await wait(15);

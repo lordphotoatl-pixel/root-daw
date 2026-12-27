@@ -231,8 +231,12 @@ jobs:
       - working-directory: soul
         env: { SOUL_APP_BINARY: /Applications/Soul.app/Contents/MacOS/Soul, SOUL_WEBVIEW: 1, SOUL_FAR: 1, SOUL_PATIENCE: 3 }
         run: |
-          node --test --test-name-pattern='the app answers|the first time|a friend from anywhere' tests/native.test.mjs
+          node --test --test-name-pattern='the app answers|the first time|a friend from anywhere|signing in, and a guest|when the app goes' tests/native.test.mjs
           if pgrep -l cloudflared; then echo 'The way in stayed open'; exit 1; fi
+      - if: ${{ !cancelled() }}
+        working-directory: soul
+        env: { SOUL_WEBKIT: 1 }
+        run: npx playwright install webkit && node --test tests/premieres.page.test.mjs
 
   # Tries the newest finished Root download again without building it.
   mac-check:
