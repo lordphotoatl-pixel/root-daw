@@ -145,7 +145,7 @@ export function gripping(c, o, doing, t) {
 export function stand(c, pose, x, z, a) { const n = pose.near ?? 0; c.group.position.set(x + sin(a) * n, 0, z + cos(a) * n); c.group.rotation.y = a + (pose.yaw ?? 0); }
 /** Taking one: the head goes, then the body. `side` is which way, `hard` 0 to 1. */
 function hurt(t, long, high, side, hard, ready = READY) {
-  const much = 0.5 + hard * 0.6, at = (a, b, c, d) => curve(t / long, [[0, 0, quick], [a, b], [c, d], [1, 0]]), m = much * at(0.2, 1, 0.62, 0.34), head = much * at(0.13, 1.12, 0.5, 0.12), arms = much * at(0.3, 1, 0.7, 0.4);      // the head goes first, the back follows it and the arms come after
+  const much = 0.72 + hard * 0.68, at = (a, b, c, d) => curve(t / long, [[0, 0, quick], [a, b], [c, d], [1, 0]]), m = much * at(0.2, 1, 0.62, 0.34), head = much * at(0.1, 1.2, 0.45, 0.2), arms = much * at(0.3, 1, 0.7, 0.4);      // the head goes first, the back follows it and the arms come after
   const to = high ? { ...READY, ...stance(0.12, 0.2, 0.13, 0.13 * m, -0.42), tx: -0.38, nx: -0.42, ty: side * 0.45, ny: side * 0.75 + 0.3, tz: side * 0.12, rx: 0.05, ro: 0.75, re: 1.1, lx: 0.15, lo: 0.8, le: 1.0, fist: 0.4, grip: 0.6 } : { ...READY, ...stance(0.2, 0.18, 0.13, 0.12 * m, -0.42), tx: 0.72, nx: 0.3, ty: side * 0.2, rx: 0.35, ro: 0.15, ry: -0.9, re: 1.75, lx: 0.4, lo: 0.15, ly: -0.9, le: 1.75 };
   const out = blend(ready, to, m), h = blend(ready, to, head), a = blend(ready, to, arms); for (const k of ['nx', 'ny']) out[k] = h[k]; for (const k of ['rx', 'ry', 'ro', 're', 'lx', 'ly', 'lo', 'le', 'grip', 'fist']) out[k] = a[k]; return out;
 }

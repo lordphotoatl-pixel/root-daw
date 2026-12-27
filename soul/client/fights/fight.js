@@ -7,7 +7,7 @@ import { Bout } from './view.js';
 
 const LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], BUTTONS = ['punch', 'kick', 'heavy', 'dodge', 'switch'], rings = kind => kind === 'alley' || kind === 'dojo';
 
-/** Whether blood and bruises are shown on this computer: null until somebody says how old they are, then 'yes', 'off' (old enough, but not wanted) or 'no'. */
+/** Whether cuts with stuffing in them and bruises are shown on this computer. It's still kept as 'soul blood', so nobody is asked twice: null until somebody says how old they are, then 'yes', 'off' (old enough, but not wanted) or 'no'. */
 const KEPT = 'soul blood', bloody = () => { try { return localStorage.getItem(KEPT); } catch { return null; } };
 
 export class Fights {
@@ -16,7 +16,7 @@ export class Fights {
   toggle(id) { const { picked } = this.known, had = picked.includes(id); if (had ? picked.length < 2 : picked.length >= SLOTS) { this.app.toast(had ? 'Keep at least one style' : `That’s ${SLOTS}. Put one away first; what you learned stays.`); return; } this.bring(had ? picked.filter(s => s !== id) : [...picked, id]); }
   bring(picked) { this.known = { ...this.known, picked }; this.say('pick', { styles: picked }); this.app.change(); }
   get blood() { return this.age === undefined ? this.age = bloody() : this.age; }
-  set blood(v) { this.age = v; try { localStorage.setItem(KEPT, v); } catch { /* it's asked again next time */ } this.bout?.bleed(v === 'yes'); this.app.change(); }
+  set blood(v) { this.age = v; try { localStorage.setItem(KEPT, v); } catch { /* it's asked again next time */ } this.bout?.stuff(v === 'yes'); this.app.change(); }
   get here() { return rings(this.app.room?.studio.kind); }
   get training() { return this.app.room?.studio.kind === 'dojo'; }
   /** Whether you're in it, and don't just stand beside it. */
@@ -39,7 +39,7 @@ export class Fights {
   begin(f) {
     const { app } = this, { world } = app; if (this.bout?.id === f.id && this.bout.watching === f.watching) return; if (this.mine && f.watching) return; this.end();
     if (!world || !rings(world.room?.kind)) { this.waiting = f; return; }
-    this.waiting = null; this.bout = new Bout({ id: f.id, me: app.state.me.id, players: f.players, people: app.room.people, world, watching: f.watching, blood: this.blood === 'yes' }); this.spar = f.spar; this.practice = f.practice; this.running = f.run; this.shown = null;
+    this.waiting = null; this.bout = new Bout({ id: f.id, me: app.state.me.id, players: f.players, people: app.room.people, world, watching: f.watching, torn: this.blood === 'yes' }); this.spar = f.spar; this.practice = f.practice; this.running = f.run; this.shown = null;
     if (!f.watching) { this.over = null; if (app.ui.page !== 'world') app.go('world'); app.ui.games = false; app.ui.emoting = false; world.stand(); world.keys.clear(); world.path = null; world.canvas.focus({ preventScroll: true }); } app.change();
   }
   attach(world) { if (this.bout) { this.bout.clear(); this.bout.stage(world); } }
@@ -106,14 +106,14 @@ export class Fights {
     const spot = news.line.findIndex(e => e.some(p => p.id === me)), others = (app.room?.people ?? []).filter(p => p.id !== me), fold = () => { this.folded = !this.folded; app.change(); };
     return wrap(h('div', { class: 'row' }, h('b', { class: 'grow' }, this.training ? 'Training Room' : 'Back Alley'), h('button', { class: 'quiet', title: this.folded ? 'Open' : 'Fold away', 'aria-label': this.folded ? 'Open' : 'Fold away', onClick: fold }, icon(this.folded ? 'next' : 'down', 15))),
       news.calls.map(c => h('div', { key: `c${c.id}`, class: 'row' }, h('span', { class: 'grow cut' }, `${c.name} wants to fight you`), h('button', { class: 'button small main', onClick: () => this.say('answer', { from: c.id, yes: true }) }, 'Fight'), h('button', { class: 'button small', onClick: () => this.say('answer', { from: c.id, yes: false }) }, 'No'))),
-      !this.folded && !this.blood && h('div', { key: 'age', class: 'age' }, h('b', null, 'Are you 18 or older?'), h('p', { class: 'hint' }, 'Fights can show blood and bruises. You can still fight without them.'), h('div', { class: 'row' }, h('button', { class: 'button small main', onClick: () => { this.blood = 'yes'; } }, 'I’m 18 or older'), h('button', { class: 'button small', onClick: () => { this.blood = 'no'; } }, 'No'))),
+      !this.folded && !this.blood && h('div', { key: 'age', class: 'age' }, h('b', null, 'Are you 18 or older?'), h('p', { class: 'hint' }, 'Fights can show bruises, and cuts with stuffing coming out. You can still fight without them.'), h('div', { class: 'row' }, h('button', { class: 'button small main', onClick: () => { this.blood = 'yes'; } }, 'I’m 18 or older'), h('button', { class: 'button small', onClick: () => { this.blood = 'no'; } }, 'No'))),
       !this.folded && this.training && [h('p', { class: 'hint', key: 'now' }, 'Every hit you land teaches you the style you’re using. So does fighting in the alley.'),
         h('div', { key: 'train' }, h('p', { class: 'label' }, 'Train'), go('Practice on a dummy', () => this.say('spar', { level: 'dummy' }), 'wide'), go('Fight them one after another', () => this.say('run'), 'main wide'))],
       !this.folded && !this.training && [h('p', { class: 'hint', key: 'now' }, news.ring ? `${news.ring.map(p => p.name).join(' and ')} are fighting.` : 'The ring’s free. Best of three rounds.'),
         spot < 0 ? go('Got next', () => this.say('line'), 'main wide') : h('div', { key: 'inline' }, h('p', null, spot ? `You’re number ${spot + 1} in line.` : news.ring ? 'You’re up next.' : 'Waiting for somebody to fight.'), go('Leave the line', () => this.say('unline'), 'wide')),
         others.length > 0 && h('div', { key: 'who' }, h('p', { class: 'label' }, 'Call somebody out'), others.slice(0, 8).map(p => h('div', { class: 'row', key: p.id, 'data-call': p.id, style: 'margin-bottom:6px' }, h('span', { class: 'grow cut' }, p.name), news.called === p.id ? h('button', { class: 'button small', onClick: () => this.say('uncall') }, 'Take it back') : h('button', { class: 'button small', onClick: () => this.say('call', { to: p.id }) }, 'Fight')))),
       ],
-      !this.folded && [h('div', { key: 'spar' }, h('p', { class: 'label' }, 'Spar with the computer'), h('div', { class: 'adds' }, LEVELS.map(([id, n]) => go(n, () => this.say('spar', { level: id }), 'small')))), this.styles(), ['yes', 'off'].includes(this.blood) && h('label', { class: 'check', key: 'blood' }, h('input', { type: 'checkbox', checked: this.blood === 'yes', onChange: e => { this.blood = e.target.checked ? 'yes' : 'off'; } }), h('span', null, 'Blood and bruises')), h('button', { class: 'plainlink', key: 'keys', onClick: () => { app.ui.sports = 'controls'; app.go('sports'); } }, 'See or change the buttons')]);
+      !this.folded && [h('div', { key: 'spar' }, h('p', { class: 'label' }, 'Spar with the computer'), h('div', { class: 'adds' }, LEVELS.map(([id, n]) => go(n, () => this.say('spar', { level: id }), 'small')))), this.styles(), ['yes', 'off'].includes(this.blood) && h('label', { class: 'check', key: 'blood' }, h('input', { type: 'checkbox', checked: this.blood === 'yes', onChange: e => { this.blood = e.target.checked ? 'yes' : 'off'; } }), h('span', null, 'Stuffing and bruises')), h('button', { class: 'plainlink', key: 'keys', onClick: () => { app.ui.sports = 'controls'; app.go('sports'); } }, 'See or change the buttons')]);
   }
   overBoard(go, wrap) {
     const o = this.over, me = this.app.state.me.id, list = Object.entries(o.lines), won = o.winner === me, done = () => { this.over = null; this.app.change(); };
