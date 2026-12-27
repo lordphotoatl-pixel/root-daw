@@ -1,7 +1,7 @@
 // Fights on Soul's own page: two people in one fight pressing real keys, a controller, both views, and somebody watching.
 import test from 'node:test';
-import { assert, PAD, person, rest, skip, soul } from './sports.page.mjs';
-const run = (name, body) => test(name, { skip, timeout: 100000 }, body), ring = () => soul.sports.fights.state.ring, button = (page, words) => page.run(w => { const b = [...document.querySelectorAll('.board button, .toast button, .toasts button')].find(o => o.textContent.trim() === w); if (!b) return false; b.click(); return true; }, words);
+import { assert, PAD, PATIENCE, person, rest, skip, soul } from './sports.page.mjs';
+const run = (name, body) => test(name, { skip, timeout: 100000 * PATIENCE }, body), ring = () => soul.sports.fights.state.ring, button = (page, words) => page.run(w => { const b = [...document.querySelectorAll('.board button, .toast button, .toasts button')].find(o => o.textContent.trim() === w); if (!b) return false; b.click(); return true; }, words);
 const press = async (page, key, ms = 40) => { await page.key(key, true); await rest(ms); await page.key(key, false); };
 
 run('two people in one fight, and a third who watches', async () => {

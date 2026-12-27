@@ -49,7 +49,7 @@ test('cee-lo: the dice are thrown with the button and with Space', async () => {
 });
 test('darts: aimed with the mouse, held steady, down to nothing', async () => {
   await begin('darts', 'Darts', { players: 2, target: 301 }); await deep(a, b); let p = await turnOf(); const [x, y] = await onPage(p, 0, 134); await mouse(p, 'mouseMoved', x, y); await mouse(p, 'mousePressed', x, y); await p.until('a steady hand', () => performance.now() - soul.app.live.held > 1250); await keep(p, 'darts-hold'); await mouse(p, 'mouseReleased', x, y);
-  await a.until('the first dart', () => soul.core.state.games.table.view.darts.length === 1); const [dart] = (await view(b)).darts; assert.ok(Math.hypot(dart.x, dart.y - 134) <= 24, JSON.stringify(dart));
+  await a.until('the first dart', () => soul.core.state.games.table.view.darts.length === 1); await b.until('the dart on the other page', () => soul.core.state.games.table.view.darts.length === 1); const [dart] = (await view(b)).darts; assert.ok(Math.hypot(dart.x, dart.y - 134) <= 24, JSON.stringify(dart));
   p = await turnOf(); await hold(p, 'ArrowRight', 300); assert.notEqual((await p.run(() => soul.app.live.aim))[0], 0, 'the arrows aim too'); const t = there('darts'); for (const s of t.seats) s.left = s.before = 20; t.dirty = true; await wait(400); assert.ok(await ink(p) > 6);
   for (let i = 0; i < 12; ++i) { const q = await Promise.race([turnOf(), a.until('the end', () => soul.core.state.games.table.view.last).then(() => null)]); if (!q) break; await q.run(() => { soul.app.live.aim = [0, 134]; }); await hold(q, 'Space', 1250); await wait(300); if (i === 0) await keep(q, 'darts'); await wait(500); }
   await done('darts');
