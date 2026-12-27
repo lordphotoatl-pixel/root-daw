@@ -6,7 +6,7 @@ import { plain, surface } from '../world/textures.js';
 import { forSport } from '../characters/look.js';
 import { gone, handAt, hipsOf, lookFor, player, printShirt } from './people.js';
 
-const REST = { hy: 0, hx: 0, hr: 0, hz: 0, tx: 0.03, ty: 0, tz: 0, nx: 0, ny: 0, rx: 0, ry: 0, ro: 0.1, re: 0.22, lx: 0, ly: 0, lo: 0.1, le: 0.22, px: 0, po: 0.05, pk: 0, qx: 0, qo: 0.05, qk: 0, pf: 0, qf: 0, ft: 1, by: 0, bz: 0, bx: 0, turn: 0, grip: 0.25 }, KEYS = Object.keys(REST), LEGS = new Set(['hy', 'px', 'po', 'pk', 'pf', 'qx', 'qo', 'qk', 'qf', 'ft']);
+const REST = { hy: 0, hx: 0, hr: 0, hz: 0, tx: 0.03, ty: 0, tz: 0, nx: 0, ny: 0, rx: 0, ry: 0, ro: 0.1, re: 0.22, lx: 0, ly: 0, lo: 0.1, le: 0.22, px: 0, po: 0.05, pk: 0, qx: 0, qo: 0.05, qk: 0, pf: 0, qf: 0, ft: 1, by: 0, bz: 0, bx: 0, turn: 0, grip: 0.25, fist: 0 }, KEYS = Object.keys(REST), LEGS = new Set(['hy', 'px', 'po', 'pk', 'pf', 'qx', 'qo', 'qk', 'qf', 'ft']);
 const { PI, sin, cos, min, max, abs } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, soft = t => { const c = clamp(t); return c * c * (3 - 2 * c); };
 /** Knees bent by `a`, feet still under the hips. */
 const sink = a => ({ px: a, pk: 2 * a, qx: a, qk: 2 * a, hy: -0.785 * (1 - cos(a)) });
@@ -18,7 +18,9 @@ export function take(c, pose, dt, quick = 14, distance = 0) {
   for (const k of ['rx', 'lx']) { const d = now[k] - (pose[k] ?? REST[k]); if (abs(d) > PI) now[k] -= Math.sign(d) * PI * 2; }      // an arm that went right round goes on from there
   // Legs that are stepping keep time with the ground, so they don't trail behind the pose the way arms may.
   c.keen = pose.stepping ? min(1, (c.keen ?? 0) + dt * 5) : 0; const legs = max(e, c.keen * c.keen);
-  for (const k of KEYS) now[k] = k === 'turn' ? pose.turn ?? 0 : now[k] + ((pose[k] ?? REST[k]) - now[k]) * (LEGS.has(k) ? legs : e);
+  // A fluid pose is followed the way something with weight follows: it takes a moment to set off and a moment to stop.
+  if (pose.fluid) { const v = c.speeds ??= {}, w = quick * 2, f = Math.exp(-w * dt); for (const k of KEYS) { const to = pose[k] ?? REST[k]; if (k === 'turn') { now[k] = pose.turn ?? 0; continue; } const x = now[k] - to, g = ((v[k] ?? 0) + w * x) * dt; v[k] = ((v[k] ?? 0) - w * g) * f; now[k] = to + (x + g) * f; if (LEGS.has(k) && c.keen) now[k] += (to - now[k]) * c.keen * c.keen; } }
+  else { c.speeds = null; for (const k of KEYS) now[k] = k === 'turn' ? pose.turn ?? 0 : now[k] + ((pose[k] ?? REST[k]) - now[k]) * (LEGS.has(k) ? legs : e); }
   c.state.sport = now; c.body.position.set(0, now.by, now.bz); c.body.rotation.set(now.bx, now.turn, 0); c.update(dt, distance);
 }
 /** Off the machine, and back to how the rest of Soul moves people. */

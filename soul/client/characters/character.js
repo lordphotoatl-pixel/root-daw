@@ -6,7 +6,7 @@ import { WORK, PRESS, FINISH } from './stuff.js';
 import { BONES, BONE, PARENT, onHand } from './rig.js';
 import { LAMP, LAMPS, lit, footing } from './light.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
-import { Feet } from './steps.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
+import { Feet } from './steps.js'; import { Joints } from './joints.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
 
 const soften = (material, wrap, fuzz, close) => { material.onBeforeCompile = s => {
@@ -101,7 +101,8 @@ export class Character {
     for (const m of this.playing.values()) { p.much = m.whole ? m.now / (whole || 1) : m.now; if (m.whole && over) { this.mask(p, m, s); continue; } p.only = m.only; m.run(p, m.t, s); }
     p.much = 1; p.only = null;
     this.live(p, dt);
-    settle(p, this.hang, this.turns, this.drop);
+    const loose = distance < 14 ? this.loose ??= new Joints() : null; if (loose) loose.pose(p, dt, { busy: this.reaching, yaw: this.group.rotation.y, lying: Math.abs(this.body.rotation.x) > 0.5 }); else this.loose?.forget();
+    settle(p, this.hang, this.turns, this.drop); loose?.shoulders(this.turns);
     for (let i = 0; i < this.bones.length; ++i) { const q = this.turns[i]; this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
     const hips = this.bones[0], leg = this.joints[BONE.thighL][1] / 0.9; hips.position.set(hips.userData.at.x + p.at[0], hips.userData.at.y + p.at[1] * leg, hips.userData.at.z + p.at[2]);
     for (const [n, v] of Object.entries(this.shifts)) { const b = this.bone(n); b.position.set(b.userData.at.x + v[0] * (n.endsWith('R') ? -1 : 1), b.userData.at.y + v[1], b.userData.at.z + v[2]); }

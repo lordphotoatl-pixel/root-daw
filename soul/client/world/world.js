@@ -10,6 +10,8 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { buildStudio, buildClub, buildBeats, buildLounge, buildArcade } from './rooms.js';
 import { buildLanes, buildSpeedway } from './halls.js';
 import { buildGym, buildCourt } from '../sports/rooms.js';
+import { buildAlley } from '../fights/alley.js';
+import { buildDojo } from '../fights/dojo.js';
 import { Avatar, lookFor } from './avatar.js';
 import { Character, DETAIL } from '../characters/character.js';
 import { idleScreen } from './models.js';
@@ -92,7 +94,7 @@ export class World {
     if (spawn) this.performing = null;
     const videos = this.video;
     this.room?.dispose();
-    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'lanes' ? buildLanes() : kind === 'karts' ? buildSpeedway() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : buildStudio(layout, { editing: !!this.editing });
+    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'lanes' ? buildLanes() : kind === 'karts' ? buildSpeedway() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : kind === 'alley' ? buildAlley() : kind === 'dojo' ? buildDojo() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
     this.scene.add(this.room.group); this.bounced?.teach(this.room.group);
     this.lightRoom();
@@ -417,7 +419,7 @@ export class World {
     if (!this.fit()) return;
     if (this.sport?.busy) { this.sport.step(dt); if (!this.flat && this.sport?.busy) this.sport.look(this.camera, dt); this.far = 3; }
     else if (this.table) this.table.step(dt);
-    else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); if (!this.flat) this.look(dt); }
+    else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); this.sport?.beside(dt); if (!this.flat) this.look(dt); }
     this.mark.material.opacity *= 0.94;
     const pins = this.calls.pins?.(dt, key => { const one = this.room.items.find(i => i.key === key); return one ? Math.max(0, 0.55 - Math.hypot(one.item.x - this.at.x, one.item.z - this.at.z) * 0.09) : 0; });
     const t = now / 1000, decks = this.calls.decks?.(); this.pulse.hear(this.music, t); const beat = this.calls.beat?.() ?? (this.music > 0.004 ? this.pulse.now(t) : undefined);

@@ -3,6 +3,7 @@ import { h, draw, icon } from '../ui/dom.js';
 import { Input, keyName, padName } from './input.js';
 import { Game, SIDES } from './view.js';
 import { STATIONPOSE } from './moves.js';
+import { Fights } from '../fights/fight.js';
 
 const KEPT = 'soul sports controls', { min, max, PI, sin, cos } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT) ?? '{}'); } catch { return {}; } };
@@ -15,14 +16,14 @@ export class Sport {
     this.app = app; this.page = null; this.game = null; this.lobby = null; this.looking = null; this.over = null; this.workout = null; this.done = null; this.pick = null; this.form = { size: 1, court: 'half', target: 11, minutes: 5, ranked: false, bots: true, kind: 'match', word: 'HORSE' }; this.sent = { at: 0 }; this.feed = [];
     this.input = new Input({ saved: kept(), press: (...a) => this.press(...a), ready: () => this.active && !app.ui.sheet && app.ui.page === 'world' && !document.hidden });
     this.hud = document.createElement('div'); this.hud.className = 'hud'; this.hud.key = 'hud'; this.top = document.createElement('div'); this.canvas = document.createElement('canvas'); this.canvas.className = 'gauge'; this.hud.append(this.top, this.canvas);
-    const { core } = app; core.on('game', m => this.heard(m)); core.on('gym', m => this.trained(m)); core.on('sports', m => this.news(m));
-    core.on('entered', () => { this.end(); this.lobby = this.looking = this.over = this.pick = this.done = null; if (this.here) this.load(); });
+    this.fight = new Fights(this); const { core } = app; core.on('game', m => this.heard(m)); core.on('gym', m => this.trained(m)); core.on('sports', m => this.news(m));
+    core.on('entered', () => { this.end(); this.lobby = this.looking = this.over = this.pick = this.done = null; if (this.here) this.load(); this.fight.hello(); });
     core.on('state', part => { if ('room' in part && !part.room) { this.end(); this.lobby = this.looking = this.over = null; } if (part.stage === 'in') this.load(); });
   }
-  get here() { const k = this.app.room?.studio.kind; return k === 'gym' || k === 'court' ? k : null; }
+  get here() { const k = this.app.room?.studio.kind; return k === 'gym' || k === 'court' || k === 'alley' || k === 'dojo' ? k : null; }
   /** Whether the room's keys belong to a game or a workout just now. */
-  get active() { return !!(this.game && !this.game.watching) || !!this.workout; }
-  get busy() { return !!this.game || !!this.workout; }
+  get active() { return !!(this.game && !this.game.watching) || !!this.workout || this.fight.mine; }
+  get busy() { return !!this.game || !!this.workout || this.fight.mine; }
   get remote() { return this.app.kind === 'view'; }
   say(m) { this.app.core.do('game', m).catch(() => {}); }
   async call(method, where = '', body) { return this.app.core.do('sports', { method, where, body }); }
@@ -41,7 +42,7 @@ export class Sport {
   }
   async openCup(id) { this.app.ui.cup = id; this.cup = id ? await this.call('GET', `/tournaments/${id}`).catch(error => { this.app.toast(error.message, 'bad'); return null; }) : null; this.app.change(); }
   heard(m) {
-    const { app } = this;
+    const { app } = this; if (m.what === 'fight') { this.fight.heard(m); return; }
     if (m.what === 'tick') { if (!this.game) return; this.game.hear(m); for (const e of m.e ?? []) this.happened(e); return; }
     if (m.what === 'lobby') { this.lobby = m.game; this.looking = null; }
     if (m.what === 'looking') this.looking = m.on ? Date.now() : null;
@@ -58,12 +59,12 @@ export class Sport {
   }
   /** The view was made again, in 3D or as a plan: whatever was on goes on in it. */
   attach(world) {
-    world.sport = this;
+    world.sport = this; this.fight.attach(world);
     if (this.waiting) { const m = this.waiting; this.waiting = null; this.begin(m); return; }
     const g = this.game; if (g) { const players = [...g.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team })); g.players.clear(); g.balls = []; g.world = world; g.eye = null; g.aimed = false; g.cast({ court: g.court, players, looks: g.looks }, g.mode); }
     if (this.workout) this.stepOn(this.workout.spot);
   }
-  end() { this.game?.dispose(); this.game = null; this.input.letGo(); if (this.workout) this.stopWorkout(); draw(this.top); this.canvas.width = this.canvas.width; this.app.world?.room?.board?.(); }
+  end() { this.fight.end(); this.game?.dispose(); this.game = null; this.input.letGo(); if (this.workout) this.stopWorkout(); draw(this.top); this.canvas.width = this.canvas.width; this.app.world?.room?.board?.(); }
   happened(e) {
     const g = this.game, me = this.app.state.me.id, who = id => id === me ? 'You' : g.players.get(id)?.name ?? 'Somebody', say = text => { this.feed.push({ text, until: performance.now() + 3600 }); this.feed = this.feed.slice(-4); }, big = (text, kind = '') => { this.big = { text, kind, until: performance.now() + 1100 }; };
     if (e.what === 'shot' && e.id === me) { big(WORD[e.grade] ?? e.grade, e.grade === 'green' ? 'good' : ''); this.result = { grade: e.grade, off: e.off, green: e.green, contest: e.contest }; if (e.contest > 0.3) this.big.more = e.contest > 0.6 ? 'Smothered' : 'Contested'; if (e.grade === 'green') this.input.shake(0.25, 0.7, 90); }
@@ -79,7 +80,7 @@ export class Sport {
 
   // What's pressed -----------------------------------------------------------------------------------------------
   press(actions, down, info = {}) {
-    if (this.workout) { this.rep(actions, down); return; }
+    if (this.fight.mine) { this.fight.press(actions, down); return; } if (this.workout) { this.rep(actions, down); return; }
     const g = this.game; if (!g || g.watching) return;
     const ball = g.hasBall, lobbed = g.last?.b.some(b => b[3] === 'lob'), act = (what, more = {}) => this.say({ do: 'act', act: what, ...more });
     if (!down) { if (actions.includes('shoot')) { const held = g.letGo(); if (held !== null) act('release', { held }); } return; }
@@ -101,24 +102,28 @@ export class Sport {
 
   // The room's own frame -----------------------------------------------------------------------------------------
   /** The part of the hall a game is on, for the plan: it fills the view. */
-  get part() { return this.game && this.app.world?.flat ? this.game.court === 'half' ? [-2.4, -8.1, 15.6, 8.1] : [-15.6, -8.1, 15.6, 8.1] : null; }
-  hides(id, p) { return !!this.game && (!!this.part || this.game.players.has(id) || (Math.abs(p.x) < 14.3 && Math.abs(p.z) < 7.8)); }
+  get part() { return this.fight.part ?? this.court; }
+  get court() { return this.game && this.app.world?.flat ? this.game.court === 'half' ? [-2.4, -8.1, 15.6, 8.1] : [-15.6, -8.1, 15.6, 8.1] : null; }
+  hides(id, p) { return this.fight.hides(id, p) || !!this.game && (!!this.part || this.game.players.has(id) || (Math.abs(p.x) < 14.3 && Math.abs(p.z) < 7.8)); }
   step(dt) {
     const pad = this.input.poll(), { app } = this; if (pad && this.active && this.input.with === 'pad' && pad.buttons[9]?.pressed && !this.paused) { this.paused = true; app.sheet('leaveGame'); } if (!pad?.buttons[9]?.pressed) this.paused = false;
     // Beside a DAW or a recording, drawing gives way to sound.
     app.world.rate = app.state.music.kind || app.state.record.on ? 30 : undefined;
-    if (this.workout) { this.lift(dt); return; }
+    if (this.fight.mine) { this.fight.step(dt); return; } if (this.workout) { this.lift(dt); return; }
     const g = this.game; if (!g) return;
     const want = g.watching ? { x: 0, z: 0 } : this.want(), now = performance.now();
     if (!g.watching) { const s = this.sent, moved = Math.abs((s.x ?? 9) - want.x) + Math.abs((s.z ?? 9) - want.z) > 0.04 || s.sprint !== want.sprint || s.guard !== want.guard; if ((moved && now - s.at > 40) || now - s.at > 1000) { this.sent = { ...want, at: now }; this.say({ do: 'input', ...want }); } }
     g.quiet = !this.input.map.sounds; g.step(dt, want); this.show(now);
   }
+  /** While you walk about: a fight going on beside you. */
+  beside(dt) { this.fight.beside(dt); }
   look(camera, dt) {
+    if (this.fight.mine) { this.fight.look(camera, dt); return; }
     if (this.game) { this.game.camera(camera, dt, this.camera); return; }
     const { at } = this.workout.spot, s = sin(at.a), c = cos(at.a), front = this.workout.station === 'treadmill' || this.workout.station === 'bike' ? -1 : 1, side = at.x > 0 ? -1 : 1;
     camera.position.set(at.x + s * 2.1 * front + c * 1.7 * side, 1.75, at.z + c * 2.1 * front - s * 1.7 * side); camera.lookAt(at.x, 0.95, at.z);
   }
-  flat(g, X, Y, s) { this.game?.flat(g, X, Y, s); }
+  flat(g, X, Y, s) { this.fight.bout?.flat(g, X, Y, s); this.game?.flat(g, X, Y, s); }
 
   // Over the game ------------------------------------------------------------------------------------------------
   show(now) {
@@ -193,13 +198,13 @@ export class Sport {
   }
   leaveMachine() { const { world, state } = this.app; this.workout = null; this.canvas.classList.remove('tape'); this.canvas.style.width = ''; const c = this.canvas; c.getContext('2d').clearRect(0, 0, c.width, c.height); c.width = 1; if (world) { const a = world.people.get(state.me.id)?.avatar; if (a) a.drive = null; world.pose = 0; if (this.spot) Object.assign(world.at, { x: this.spot.x, z: this.spot.z }); world.free(world.at); world.report(true); } this.app.change(); }
   stopWorkout() { this.app.core.do('gym', { do: 'stop' }).catch(() => {}); this.leaveMachine(); }
-  quit() { if (this.workout) this.stopWorkout(); else if (this.game?.watching) { this.say({ do: 'stop watching' }); this.end(); this.app.change(); } else this.say({ do: 'quit' }); }
+  quit() { if (this.fight.mine) this.fight.quit(); else if (this.workout) this.stopWorkout(); else if (this.game?.watching) { this.say({ do: 'stop watching' }); this.end(); this.app.change(); } else this.say({ do: 'quit' }); }
 
   // The board: what's on offer in the room -----------------------------------------------------------------------
   board() {
     const { app } = this, go = (words, act, more = '') => h('button', { class: `button ${more}`, key: words, onClick: act }, words);
-    if (this.remote) return h('div', { class: 'over board', key: 'board' }, h('b', null, this.here === 'gym' ? 'Soul Gym' : 'Soul Court'), h('p', { class: 'hint' }, 'Workouts and games open in the Soul window, so this one stays light beside your DAW.'));
-    if (this.busy) return null;
+    if (this.remote) return h('div', { class: 'over board', key: 'board' }, h('b', null, { gym: 'Soul Gym', court: 'Soul Court', alley: 'Back Alley', dojo: 'Training Room' }[this.here]), h('p', { class: 'hint' }, 'Workouts and games open in the Soul window, so this one stays light beside your DAW.'));
+    if (this.busy) return null; if (this.here === 'alley' || this.here === 'dojo') return this.fight.board();
     if (this.here === 'gym') return this.gymBoard(go);
     if (this.over) return this.overBoard(go);
     if (this.lobby) return this.lobbyBoard(go);

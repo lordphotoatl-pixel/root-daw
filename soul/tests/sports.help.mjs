@@ -32,7 +32,7 @@ export class Client {
     this.socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     this.socket.on('message', data => { const m = JSON.parse(data); if (m.t === 'game' && m.what === 'tick') { this.picture = m.s; this.events.push(...m.e ?? []); this.play?.(m); return; } this.got.push(m); this.waiting = this.waiting.filter(w => !w(m)); });
     await new Promise((done, fail) => { this.socket.on('open', done); this.socket.on('error', fail); });
-    this.say({ t: 'hello', token: this.who.token }); await this.next(m => m.t === 'welcome');
+    this.say({ t: 'hello', token: this.who.token, halls: true }); await this.next(m => m.t === 'welcome');
     if (room) { this.say({ t: 'enter', studio: room }); const m = await this.next(o => o.t === 'room' || o.t === 'error'); this.entered = m.t === 'room'; }
     return this;
   }

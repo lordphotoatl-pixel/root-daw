@@ -51,7 +51,7 @@ export function buildGym() {
   rows(room, [['neon', w - 0.05, -1.6, -PI / 2, { t: 'one more rep', c: RED }], ['plant', 8.3, -6.2], ['plant', -8.3, -6.2], ['coffee', 8.5, 1.4, -PI / 2], ['poster', w - 0.05, 3.2, -PI / 2, { t: 'WARM UP', accent: ICE }]], RED);
   for (const x of [-5, 0, 5]) for (const z of [-4.2, 1.2]) { k.box(2.6, 0.05, 0.12, dark(), x, h - 0.5, z, 0.01); k.box(2.5, 0.012, 0.09, glow('#fff1e0', 7), x, h - 0.512, z, 0); }
   room.spot(WARM, 90, -3, h - 0.3, 3, -3, 0.8, 1.15, true); room.spot(WARM, 90, 3.4, h - 0.3, 3, 2.6, 0.4, 1.15, true); room.light('#cfe0ec', 26, 0, 2.6, -5.6, 12); room.light(RED, 12, -7.8, 2.6, 0.4, 7); room.light(WARM, 14, 0, 3.2, 5, 9);
-  room.doors.push(door(room, w - 0.001, 5.2, -PI / 2, 'club', 'Soul Club', RED), door(room, 3.4, d - 0.001, PI, 'court', 'Soul Court', ICE));
+  room.doors.push(door(room, w - 0.001, 5.2, -PI / 2, 'club', 'Soul Club', RED), door(room, 3.4, d - 0.001, PI, 'court', 'Soul Court', ICE), door(room, 0.4, d - 0.001, PI, 'dojo', 'Training Room', RED));
   room.mood = { ambient: 0.34, sky: '#cdd9e2', exposure: 1.06 }; room.spawn = { x: 6.4, z: 4.4, a: PI * 1.15 }; room.settle();
   return room;
 }

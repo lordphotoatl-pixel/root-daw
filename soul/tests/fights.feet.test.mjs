@@ -1,0 +1,26 @@
+// Fighters' feet: whatever a body looks like, feet don't slide while it steps about, and don't go through the ground in any move.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DT, watch, lookFor } from './steps.help.mjs';
+import { player } from '../client/sports/people.js';
+import { take } from '../client/sports/moves.js';
+import { BONE } from '../client/characters/rig.js';
+import { fighting, plants, RATE, settle, stand, TURNS } from '../client/fights/moves.js';
+import { Fight, TICK } from '../server/fights/fight.mjs';
+import { GETUP, long, MOVES, PACE, RING, STAY, STYLES } from '../server/fights/rules.mjs';
+const BODIES = [lookFor({}, 'ana'), lookFor({ height: 0, weight: 90 }, 'bo'), lookFor({ height: 100, legs_: 100 }, 'cy')], sizeOf = c => Math.max(0.7, c.scale * c.joints[BONE.thighL][1] / 0.9);
+for (const [name, doing, x, z] of [['forwards', '', 0, PACE.on], ['back', '', 0, -PACE.off], ['round to the side', '', PACE.off, 0], ['forwards behind a guard', 'guard', 0, PACE.guard]]) test(`stepping ${name}`, () => {
+  for (const look of BODIES) { const c = player(look), v = Math.hypot(x, z); let phase = 0; const r = watch(c, 3, (i, t) => { c.group.position.x += x * DT; c.group.position.z += z * DT; phase += DT * v * RATE / sizeOf(c); c.ground = true; take(c, fighting({ doing, speed: v, along: z / v, across: x / v, phase, clock: t, t }), DT, 16); }, { from: 0.6 }); assert.ok(r.slid < r.went * 0.14, `${name} ${JSON.stringify(r)}`); assert.ok(r.deepest > -0.03, JSON.stringify(r)); c.dispose(); } });
+test('every move, hit and fall stays above the ground', () => {
+  for (const look of BODIES) for (const [doing, seconds, more] of [...Object.keys(MOVES).map(k => [k, long(k) / 1000]), ['hit', 0.42, { high: true, hard: 1, long: 0.42 }], ['hit', 0.3, { high: false, hard: 1, long: 0.3 }], ['dazed', 1.1], ['dodge', 0.36, { side: 1 }], ['win', 1.5], ['lose', 1.5], ['down', STAY + GETUP, { stay: STAY }], ['out', 2]]) {
+    const c = player(look); c.ground = true; for (let i = 0; i < 30; ++i) take(c, fighting({ clock: i * DT }), DT, 16); const r = watch(c, seconds, (i, t) => { c.ground = plants(doing); take(c, fighting({ doing, t, clock: t, ...more }), DT, 34); if (TURNS.includes(doing)) settle(c, doing); }), least = -0.045; assert.ok(r.deepest > least, `${doing} ${JSON.stringify(r)}`); c.dispose(); } });
+for (const style of Object.keys(STYLES)) test(`${style}: feet stay put when stepping`, () => { for (const look of BODIES) { const c = player(look), v = 1.4; let phase = 0; const r = watch(c, 2.4, (i, t) => { c.group.position.z += v * DT; phase += DT * v * RATE / sizeOf(c); c.ground = true; take(c, fighting({ style, speed: v, along: 1, across: 0, phase, clock: t, t }), DT, 16); }, { from: 0.6 }); assert.ok(r.slid < r.went * 0.14, JSON.stringify(r)); assert.ok(r.deepest > -0.03, JSON.stringify(r)); c.dispose(); } });
+test('nobody goes through the ground in a grab or a hold, and whoever is thrown ends where lying down begins', () => {
+  for (const look of BODIES) for (const [kind, m] of Object.entries(MOVES)) if (m.grab) for (const end of [':on', ':in']) { const doing = kind + end, c = player(look); for (let i = 0; i < 30; ++i) take(c, fighting({ clock: i * DT }), DT, 16); const r = watch(c, m.grab.for, (i, t) => { c.ground = plants(doing); const p = fighting({ doing, t, clock: t }); stand(c, p, 0, 0, 0); take(c, p, DT, 44); if (end === ':in') settle(c, doing); }); assert.ok(r.deepest > -0.06, `${doing} ${JSON.stringify(r)}`); c.dispose();
+    if (end === ':in' && !m.grab.stands) { const last = fighting({ doing, t: m.grab.for, clock: 1 }), lying = fighting({ doing: 'down', t: 0.66, stay: 1.5, clock: 1 }); assert.ok(Math.abs(last.bx - lying.bx) < 0.02 && Math.abs(last.by - lying.by) < 0.02, doing); } } });
+test('every pose is made of real numbers, from the first moment to the last', () => { for (const style of Object.keys(STYLES)) for (const doing of ['', 'guard', 'hit', 'blocked', 'dazed', 'dodge', 'down', 'out', 'win', 'lose', ...Object.entries(MOVES).flatMap(([k, m]) => m.grab ? [k, k + ':on', k + ':in'] : [k])]) for (let t = 0; t < 3.4; t += 0.05) for (const [k, v] of Object.entries(fighting({ style, doing, t, clock: t, long: 0.3 }))) if (typeof v !== 'boolean') assert.ok(Number.isFinite(v), `${style} ${doing} ${k} ${t}`); });
+test('whoever is thrown lies where they landed: the hips don’t move when the grab lets go', () => {
+  for (const [kind, { grab, wind }] of Object.entries(MOVES)) if (grab && !grab.stands) {
+    const f = new Fight({ players: [{ id: 'a' }, { id: 'b' }] }), [a, b] = f.p; f.phase = 'live'; a.x = b.x = 0; a.z = RING.at - 0.4; b.z = RING.at + 0.4; f.seize(a, kind);
+    const hips = () => { const p = fighting({ doing: b.doing, t: b.t, stay: b.stay, clock: 1 }), yaw = b.a + (p.yaw ?? 0), near = p.near ?? 0, z = (p.bz ?? 0) + Math.sin(p.bx ?? 0) * 0.93; return [b.x + Math.sin(b.a) * near + Math.sin(yaw) * z, b.z + Math.cos(b.a) * near + Math.cos(yaw) * z]; };
+    let was; while (f.lock) { was = hips(); f.holding(TICK); } assert.equal(b.doing, 'down', kind); const now = hips(); assert.ok(Math.hypot(now[0] - was[0], now[1] - was[1]) < 0.06, `${kind} ${was} ${now}`); } });
