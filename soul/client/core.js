@@ -107,7 +107,11 @@ export class Core {
   /** What helps two computers find each other. */
   async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
   async refresh() { const all = await this.api.get('/me?halls=1'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
-  async loadFriends() { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
+  async loadFriends() {
+    if (!this.state.me) return;
+    try { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
+    catch (error) { if (error.status !== 401) throw error; } // Signed out just then: there is no list to show.
+  }
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
