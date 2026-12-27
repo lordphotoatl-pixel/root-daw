@@ -2180,13 +2180,13 @@ void tryInbox (Rig& rig)
     UiProbe::putAllBack (view);
     UiProbe::show (view, App::root);
     const auto inbox = rig.folder.getChildFile ("Inbox");
-    const auto post = [&] (const juce::String& id)
+    const auto post = [&] (const juce::String& id, bool inSong = false)
     {
         const auto its = inbox.getChildFile (id + ".part");
         its.createDirectory();
         writeWav (its.getChildFile ("take.wav"), sine (330.0, 48000.0, 3.0), 48000.0);
         writeWav (its.getChildFile ("beat.wav"), sine (110.0, 48000.0, 4.0), 48000.0);
-        its.getChildFile ("send.json").replaceWithText (R"({"version":1,"id":")" + id + R"(","from":"Soul","name":"Beat Room jam","bpm":92,"key":"A minor","parts":[{"file":"take.wav","name":"Soul take","start":0.5,"kind":"vocals"},{"file":"beat.wav","name":"Soul beat","start":0}]})");
+        its.getChildFile ("send.json").replaceWithText (R"({"version":1,"id":")" + id + R"(","inSong":)" + (inSong ? "true" : "false") + R"(,"from":"Soul","name":"Beat Room jam","bpm":92,"key":"A minor","parts":[{"file":"take.wav","name":"Soul take","start":0.5,"kind":"vocals"},{"file":"beat.wav","name":"Soul beat","start":0}]})");
         its.moveFileTo (inbox.getChildFile (id));
         return inbox.getChildFile (id);
     };
@@ -2203,6 +2203,21 @@ void tryInbox (Rig& rig)
     rig.expect (waitFor ([&] { return rig.json() == before; }), "One undo takes it out again");
     sent = post ("one");
     rig.expect (waitFor ([&] { return ! sent.exists(); }) && rig.json() == before, "The same one doesn't come in twice");
+
+    // The playhead is in bar 3 now: a jam begins there, and a take sung to this song goes where it was sung.
+    const auto comesInAt = [&] (const juce::String& id, bool inSong, double start, const char* what)
+    {
+        rig.engine().seek ((juce::int64) (5.0 * rig.engine().getSampleRate()));
+        Hand::wait (200);
+        post (id, inSong);
+        rig.expect (waitFor ([&] { return (int) rig.project().tracks.size() == tracks + 2; }) && std::abs (rig.project().tracks[(size_t) tracks].clips[0].start - start) < 1.0e-6, what);
+        rig.say ("    " + UiProbe::message (view));
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+        rig.expect (waitFor ([&] { return rig.json() == before; }), "and undo takes it out");
+    };
+    const double bar = rig.project().secondsPerBar();
+    comesInAt ("jam", false, std::floor (5.0 / bar) * bar + 0.5, "A jam begins at the playhead's bar");
+    comesInAt ("sung", true, 0.5, "A take sung to the song keeps its place");
     rig.session().save();
     UiProbe::close (view);
     Hand::wait (300);

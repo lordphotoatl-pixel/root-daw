@@ -17,6 +17,7 @@ namespace Inbox
     {
         juce::String id, from, name;
         bool hasTempo = false, hasKey = false;
+        bool inSong = false;          // the parts were made to the open song and know their place in it
         Project song;                 // a track for each part, still pointing at the files in the inbox
     };
 

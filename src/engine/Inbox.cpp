@@ -113,6 +113,7 @@ juce::Result Inbox::read (const juce::File& folder, Send& send)
     send.name = tidy (saved["name"], "From " + send.from);
     send.id = tidy (saved["id"], folder.getFileName());
     send.song.name = send.name;
+    send.inSong = saved["inSong"].isBool() && (bool) saved["inSong"];
     if (const auto bpm = saved["bpm"]; isNumber (bpm) && (double) bpm >= 20.0 && (double) bpm <= 300.0)
     {
         send.song.bpm = bpm;

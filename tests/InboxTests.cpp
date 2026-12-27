@@ -51,6 +51,7 @@ void testInbox (const juce::File& folder)
     Inbox::Send send;
     CHECK (Inbox::read (jam, send).wasOk());
     CHECK (send.id == "jam-1" && send.from == "Soul" && send.name == "Jam in the Beat Room" && send.hasTempo && send.hasKey);
+    CHECK (! send.inSong);    // only when it says so
     CHECK (near (send.song.bpm, 90.0, 1.0e-9) && send.song.key == 10 && send.song.scale == 1 && send.song.tracks.size() == 3);
     CHECK (send.song.tracks[0].name == "Lead" && near (send.song.tracks[0].clips[0].start, 0.5, 1.0e-9) && near (send.song.tracks[0].clips[0].length, 2.0, 1.0e-6));
     CHECK (send.song.tracks[1].name == "beat" && send.song.tracks[2].clips[0].isNotes && send.song.tracks[2].clips[0].notes.size() == 4 && send.song.tracks[2].hasInstrument());
@@ -87,6 +88,14 @@ void testInbox (const juce::File& folder)
     CHECK (! refused (with ("voice.wav")));
     CHECK (refused ("nonsense") && refused ("[]") && refused ("{}") && refused (R"({"version":2,"parts":[{"file":"voice.wav"}]})") && refused (R"({"version":1,"parts":[]})"));
     CHECK (refused (with ("../../secret.wav")) && refused (with (folder.getChildFile ("secret.wav").getFullPathName())) && refused (with ("..")) && refused (with ("")) && refused (with ("gone.wav")) && refused (with ("send.json")));
+    {
+        const auto its = post ("sung", R"({"version":1,"inSong":true,"parts":[{"file":"voice.wav","start":12.5}]})");
+        Inbox::Send sung;
+        CHECK (Inbox::read (its, sung).wasOk() && sung.inSong && near (sung.song.tracks[0].clips[0].start, 12.5, 1.0e-9));
+        its.getChildFile ("send.json").replaceWithText (R"({"version":1,"inSong":"yes","parts":[{"file":"voice.wav"}]})");
+        CHECK (Inbox::read (its, sung).wasOk() && ! sung.inSong);
+        its.deleteRecursively();
+    }
     CHECK (! refused (R"({"version":1,"bpm":"fast","key":"H flat","parts":[{"file":"voice.wav","start":-5}]})"));    // what can be left out can be wrong
    #if ! JUCE_WINDOWS
     {

@@ -930,9 +930,9 @@ void MainView::openInbox()
     juce::Result result = juce::Result::ok();
     if (open)
     {
-        // Where the playhead is, from the beginning of its bar.
+        // Something made to this song goes to its own place, anything else to where the playhead is, from the beginning of its bar.
         const auto& song = session.getProject();
-        const double bar = 60.0 / song.bpm * 4.0 / song.beatUnit * song.beatsPerBar, at = std::floor (context.playheadSeconds() / bar + 1.0e-6) * bar;
+        const double bar = 60.0 / song.bpm * 4.0 / song.beatUnit * song.beatsPerBar, at = send.inSong ? 0.0 : std::floor (context.playheadSeconds() / bar + 1.0e-6) * bar;
         int first = 0;
         result = session.addTracks (std::move (send.song), at, &first);
         if (result.wasOk())
@@ -940,7 +940,7 @@ void MainView::openInbox()
             view.select (first, 0);
             this->song.timeline.showTrack (song.tracks.back().id);    // all of them, if there's room
             this->song.timeline.showTrack (first);
-            showMessage (send.name + " came in from " + send.from + ", on " + (parts == 1 ? "a new track" : juce::String (parts) + " new tracks") + " from bar " + juce::String (juce::roundToInt (at / bar) + 1) + ". Undo takes it out again.");
+            showMessage (send.name + " came in from " + send.from + ", on " + (parts == 1 ? "a new track" : juce::String (parts) + " new tracks") + (send.inSong ? juce::String (", in its place in the song") : " from bar " + juce::String (juce::roundToInt (at / bar) + 1)) + ". Undo takes it out again.");
         }
     }
     else

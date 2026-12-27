@@ -63,8 +63,9 @@ Recordings stay dry, so you can change your mind about effects later.
 
 FROM SOUL
 Press Send to Root in Soul and it's here by itself, a new track for each part, all in step, from the bar the
-playhead is in. With no song open it starts a new one. If Root is closed, it comes in when you open Root.
-Undo takes it out again. Nothing comes in while you record.
+playhead is in. A take sung to the song playing in Root goes exactly where you sang it. With no song open it
+starts a new one. If Root is closed, it comes in when you open Root. Undo takes it out again. Nothing comes in
+while you record.
 
 VOCALS (ECHO)
 Open Echo (4). The voice is at the top, with every sung note. Drag a note up or down to move it.
