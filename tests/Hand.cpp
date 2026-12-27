@@ -50,7 +50,7 @@ void Hand::postKey (int code, bool down)
     INPUT input {};
     input.type = INPUT_KEYBOARD;
     const std::pair<int, WORD> special[] = { { K::spaceKey, VK_SPACE }, { K::returnKey, VK_RETURN }, { K::escapeKey, VK_ESCAPE }, { K::deleteKey, VK_DELETE }, { K::backspaceKey, VK_BACK }, { K::homeKey, VK_HOME },
-                                             { K::leftKey, VK_LEFT }, { K::rightKey, VK_RIGHT }, { K::upKey, VK_UP }, { K::downKey, VK_DOWN }, { K::F1Key, VK_F1 }, { K::F2Key, VK_F2 }, { K::F5Key, VK_F5 }, { K::F6Key, VK_F6 }, { K::F7Key, VK_F7 }, { K::F8Key, VK_F8 }, { K::F9Key, VK_F9 }, { K::F10Key, VK_F10 }, { K::F11Key, VK_F11 },
+                                             { K::leftKey, VK_LEFT }, { K::rightKey, VK_RIGHT }, { K::upKey, VK_UP }, { K::downKey, VK_DOWN }, { K::F1Key, VK_F1 }, { K::F2Key, VK_F2 }, { K::F3Key, VK_F3 }, { K::F4Key, VK_F4 }, { K::F5Key, VK_F5 }, { K::F6Key, VK_F6 }, { K::F7Key, VK_F7 }, { K::F8Key, VK_F8 }, { K::F9Key, VK_F9 }, { K::F10Key, VK_F10 }, { K::F11Key, VK_F11 },
                                              { K::pageUpKey, VK_PRIOR }, { K::pageDownKey, VK_NEXT }, { K::endKey, VK_END }, { K::tabKey, VK_TAB },
                                              { ',', VK_OEM_COMMA }, { '.', VK_OEM_PERIOD }, { '-', VK_OEM_MINUS }, { '=', VK_OEM_PLUS }, { -1, VK_CONTROL }, { -2, VK_SHIFT }, { -3, VK_MENU } };
     input.ki.wVk = (WORD) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) code);
@@ -130,7 +130,7 @@ void Hand::postKey (int code, bool down)
 {
     using K = juce::KeyPress;
     const std::pair<int, unsigned long> special[] = { { K::spaceKey, 0x20 }, { K::returnKey, 0xff0d }, { K::escapeKey, 0xff1b }, { K::deleteKey, 0xffff }, { K::backspaceKey, 0xff08 }, { K::homeKey, 0xff50 },
-                                                      { K::leftKey, 0xff51 }, { K::upKey, 0xff52 }, { K::rightKey, 0xff53 }, { K::downKey, 0xff54 }, { K::F1Key, 0xffbe }, { K::F2Key, 0xffbf }, { K::F5Key, 0xffc2 }, { K::F6Key, 0xffc3 }, { K::F7Key, 0xffc4 }, { K::F8Key, 0xffc5 }, { K::F9Key, 0xffc6 }, { K::F10Key, 0xffc7 }, { K::F11Key, 0xffc8 },
+                                                      { K::leftKey, 0xff51 }, { K::upKey, 0xff52 }, { K::rightKey, 0xff53 }, { K::downKey, 0xff54 }, { K::F1Key, 0xffbe }, { K::F2Key, 0xffbf }, { K::F3Key, 0xffc0 }, { K::F4Key, 0xffc1 }, { K::F5Key, 0xffc2 }, { K::F6Key, 0xffc3 }, { K::F7Key, 0xffc4 }, { K::F8Key, 0xffc5 }, { K::F9Key, 0xffc6 }, { K::F10Key, 0xffc7 }, { K::F11Key, 0xffc8 },
                                                       { K::pageUpKey, 0xff55 }, { K::pageDownKey, 0xff56 }, { K::endKey, 0xff57 }, { K::tabKey, 0xff09 },
                                                       { -1, 0xffe3 }, { -2, 0xffe1 }, { -3, 0xffe9 } };
     auto symbol = (unsigned long) juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) code);

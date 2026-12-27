@@ -1,4 +1,5 @@
 #include "MainView.h"
+#include "engine/AutoMix.h"
 #include "Controls.h"
 #include "Dialogs.h"
 
@@ -111,6 +112,108 @@ private:
     juce::TextButton cancel { "Cancel" };
 };
 
+/** Over everything while auto mix listens. */
+class MainView::MixPanel : public juce::Component, private juce::Thread, private juce::Timer
+{
+public:
+    MixPanel (Session& session, Project p, double sampleRate, std::function<void (std::vector<AutoMix::Advice>)> callback)
+        : Thread ("Root auto mix"), project (std::move (p)), rate (sampleRate), done (std::move (callback)),
+          make ([&session] (const Project& what, double r) { return buildMix (what, session.getPool(), r); })
+    {
+        addAndMakeVisible (bar);
+        addAndMakeVisible (cancel);
+        cancel.onClick = [this] { signalThreadShouldExit(); cancel.setEnabled (false); };
+        startThread();
+        startTimerHz (20);
+    }
+    ~MixPanel() override    { stopThread (20000); }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colours::black.withAlpha (0.55f));
+        const auto box = getBox();
+        g.setColour (lookOf (currentApp()).dark);
+        g.fillRoundedRectangle (box.toFloat(), 22.0f);
+        glass::draw (g, box.toFloat(), 22.0f, glass::Piece::pedal, juce::Colours::white, 0.06f);
+        g.setColour (Colours::text);
+        g.setFont (font (18.0f, Weight::semibold));
+        g.drawText ("Listening to every track", box.reduced (20, 16).removeFromTop (24), juce::Justification::centredLeft, true);
+    }
+    void resized() override
+    {
+        auto box = getBox().reduced (20, 16).withTrimmedTop (36);
+        bar.setBounds (box.removeFromTop (20));
+        cancel.setBounds (box.removeFromBottom (30).removeFromRight (90));
+    }
+
+private:
+    juce::Rectangle<int> getBox() const    { return getLocalBounds().withSizeKeepingCentre (440, 150); }
+    void run() override
+    {
+        // Plugins insist on being made on the message thread.
+        const auto build = [this] (const Project& what) -> std::optional<RenderMix>
+        {
+            struct Made { std::optional<RenderMix> mix; juce::WaitableEvent ready; };
+            const auto made = std::make_shared<Made>();
+            juce::MessageManager::callAsync ([made, make = make, rate = rate, what = std::make_shared<Project> (what)]
+            {
+                made->mix.emplace (make (*what, rate));
+                made->ready.signal();
+            });
+            while (! made->ready.wait (20))
+                if (threadShouldExit())
+                    return {};
+            return std::move (made->mix);
+        };
+        result = AutoMix::listen (project, rate, build, [this] (double value) { progress = value; return ! threadShouldExit(); });
+        stopped = threadShouldExit();
+        finished = true;
+    }
+    void timerCallback() override
+    {
+        if (! finished)
+            return;
+        stopTimer();
+        stopThread (20000);
+        const auto then = std::move (done);    // it deletes this panel, so it mustn't live inside it
+        then (stopped ? std::vector<AutoMix::Advice>() : std::move (result));
+    }
+
+    const Project project;
+    const double rate;
+    double progress = 0.0;
+    std::function<void (std::vector<AutoMix::Advice>)> done;
+    const std::function<RenderMix (const Project&, double)> make;
+    std::vector<AutoMix::Advice> result;
+    std::atomic<bool> finished { false }, stopped { false };
+    juce::ProgressBar bar { progress };
+    juce::TextButton cancel { "Cancel" };
+};
+
+void MainView::autoMix()
+{
+    if (! open || exportPanel != nullptr)
+        return;
+    if (session.isRecording())
+        return showMessage ("Stop recording first.");
+    const auto& tracks = session.getProject().tracks;
+    if (std::none_of (tracks.begin(), tracks.end(), [] (const Track& t) { return ! t.isGroup && ! t.mute && ! t.clips.empty(); }))
+        return showMessage ("There's nothing to mix yet: every track is empty or muted.");
+    session.stopTransport();
+    session.capturePlugins();
+    exportPanel = std::make_unique<MixPanel> (session, session.getProject(), engine.getSampleRate(), [this] (std::vector<AutoMix::Advice> all)
+    {
+        exportPanel.reset();
+        if (all.empty())
+            return showMessage ("Auto mix stopped. Nothing was changed.");
+        session.edit ([&] (Project& p) { AutoMix::apply (p, all); });
+        const auto strips = std::count_if (all.begin(), all.end(), [] (const auto& advice) { return advice.strip.has_value(); });
+        showMessage (juce::String (all.size()) + (all.size() == 1 ? " track is" : " tracks are") + " mixed: levels and panning" + (strips > 0 ? ", with EQ and compression on " + juce::String (strips) : juce::String()) + ". Undo puts everything back.");
+    });
+    addAndMakeVisible (*exportPanel);
+    exportPanel->setBounds (getLocalBounds());
+}
+
 //==============================================================================
 MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : GlassView (App::root), devices (d), settings (s)
 {
@@ -125,6 +228,13 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
         addChildComponent (page);
         page->onLayout = [this, page] (bool live) { if (page->isVisible()) repaintGlass (live); };
     }
+    addChildComponent (help);
+    help.onLayout = [this] (bool live) { if (helpShown) repaintGlass (live); };
+    help.onClose = [this] { closeHelp(); };
+    help.onGuide = [this] { closeHelp(); setGuide (true); walkThrough(); };
+    help.onShortcuts = [this] { showShortcuts (*this); };
+    Guide::setOn (settings.getBoolValue ("guide", true));
+    Guide::onTurnedOff = [this] { setGuide (false); };
     controls.onlyInside = [this] { return exportPanel.get(); };
     fleet.onSettled = [this] { rememberWindows(); };
 
@@ -136,9 +246,10 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     message.setInterceptsMouseClicks (true, false);
     addChildComponent (message);
 
-    launcher.onCreate = [this] (const juce::File& folder, const juce::String& name, const juce::File& start)
+    launcher.onTemplates = [this] { chooseTemplate(); };
+    launcher.onCreate = [this] (const juce::File& folder, const juce::String& name)
     {
-        if (const auto result = session.createProject (folder, name, start); result.failed())
+        if (const auto result = session.createProject (folder, name); result.failed())
             return launcher.showError (result.getErrorMessage());
         launcher.remember (session.getProjectFile());
         showStage (true);
@@ -158,6 +269,8 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
     applyRecordingSettings (context, settings);
     titleBar.onSave = [this] { save(); };
     titleBar.onSettings = [this] { showSettings(); };
+    titleBar.onGuide = [this] { setGuide (! Guide::isOn()); if (Guide::isOn()) walkThrough(); };
+    sidebar.onHelp = [this] { showHelp (getApp()); };
     titleBar.onMenu = [this] { showProjectMenu(); };
     titleBar.onToggleSide = [this] { sideShown = ! sideShown; resized(); };
     titleBar.onToggleDock = [this] { song.toggleDock(); resized(); };
@@ -188,6 +301,7 @@ MainView::MainView (juce::AudioDeviceManager& d, juce::PropertiesFile& s) : Glas
             session.importFiles ({ file }, view.selectedTrack, context.playheadSeconds());
     };
     view.openDock = [this] (int page) { openPart (page); };
+    view.autoMix = [this] { autoMix(); };
     view.openPlugin = [this] (int device) { pluginWindows.open (device); };
     view.showPlugins = [this] { showSettings (kPluginsPage); };
     session.onMessage = [this] (const juce::String& text) { showMessage (text); };
@@ -244,8 +358,96 @@ void MainView::showOpened (const juce::Result& result, const juce::File& file)
         showStage (false);
         return launcher.showError (result.getErrorMessage());
     }
-    launcher.remember (file);
+    if (! session.isTemplate())
+        launcher.remember (file);
     showStage (true);
+    if (session.isTemplate())
+        showMessage ("You're changing the template " + session.getProject().name + ". Save it and it's like this from now on.");
+}
+
+//==============================================================================
+void MainView::chooseTemplate()
+{
+    if (session.isRecording())
+        return showMessage ("Stop recording first.");
+    TemplateActions actions;
+    actions.onStart = [safe = SafePointer<MainView> (this)] (const TemplateInfo& info, Project start)
+    {
+        if (safe == nullptr)
+            return;
+        const auto folder = safe->launcher.getProjectsFolder();
+        auto name = safe->open ? juce::String() : safe->launcher.getTypedName();
+        if (name.isEmpty())
+            name = folder.getNonexistentChildFile (juce::File::createLegalFileName (info.name), {}, true).getFileName();
+        askForText (safe, "Name the new song", name, "Start", [safe, folder, start = std::move (start)] (const juce::String& typed)
+        {
+            if (safe != nullptr)
+                safe->leaveProject ([safe, folder, typed, start] { safe->startFrom (folder, typed, start); });
+        });
+    };
+    actions.onEdit = [safe = SafePointer<MainView> (this)] (const TemplateInfo& info)
+    {
+        if (safe != nullptr)
+            safe->editTemplate (info);
+    };
+    if (open)
+        actions.onAdd = [safe = SafePointer<MainView> (this)] (const TemplateInfo& info, Project from, const std::vector<juce::String>& parts, bool replace)
+        {
+            if (safe == nullptr)
+                return;
+            int first = 0;
+            if (const auto result = safe->session.addParts (std::move (from), parts, replace, &first); result.failed())
+                return safe->showMessage (result.getErrorMessage());
+            if (first != 0)
+                safe->view.select (first, 0);
+            safe->showApp (App::root);
+            safe->showMessage ((parts.size() == 1 ? parts.front() + " from " : juce::String (parts.size()) + " parts of ") + info.name + (parts.size() == 1 ? " is" : " are") + " in your song. Undo takes " + (parts.size() == 1 ? "it" : "them") + " out again.");
+        };
+    showTemplates (*this, context, launcher.getTemplatesFolder(), std::move (actions));
+}
+
+void MainView::startFrom (const juce::File& folder, const juce::String& name, const Project& start)
+{
+    if (const auto result = session.createProject (folder, name, start); result.failed())
+        return open ? showMessage (result.getErrorMessage()) : launcher.showError (result.getErrorMessage());
+    launcher.remember (session.getProjectFile());
+    showStage (true);
+    // Everything's there but the artist: the first empty track for a voice is ready to record.
+    for (const auto& track : session.getProject().tracks)
+        if (! track.isGroup && ! track.hasInstrument() && track.clips.empty())
+        {
+            const int id = track.id;
+            session.setSwitch (id, [] (Track& t) { t.armed = true; });
+            view.select (id, 0);
+            return showMessage (session.getProject().findTrack (id)->name + " is ready to record. Press R when you are.");
+        }
+}
+
+void MainView::editTemplate (const TemplateInfo& info)
+{
+    if (info.isOwn() && info.file.hasFileExtension ("root"))
+        return openProject (info.file);
+    // One that comes with Root, or one from before they kept their music: a copy of it takes its place.
+    leaveProject ([this, info]
+    {
+        Project project;
+        auto result = Templates::read (info, project);
+        const auto folder = launcher.getTemplatesFolder();
+        if (result.wasOk())
+            result = folder.createDirectory();
+        if (result.wasOk())
+            result = session.createProject (folder, info.name, std::move (project));
+        showOpened (result, session.getProjectFile());
+    });
+}
+
+void MainView::saveAsTemplate()
+{
+    showSaveTemplate (*this, context, launcher.getTemplatesFolder(), [safe = SafePointer<MainView> (this)] (const juce::Result& result, const juce::String& name)
+    {
+        if (safe != nullptr)
+            safe->showMessage (result.wasOk() ? name + " is a template now. Find it under Templates (F3) whenever you start a song." : result.getErrorMessage());
+    });
 }
 
 void MainView::showStage (bool projectOpen)
@@ -261,6 +463,8 @@ void MainView::showStage (bool projectOpen)
     launcher.refresh();
     open = projectOpen;
     launcher.setVisible (! open);
+    helpShown = false;
+    help.setVisible (false);
     transport.setVisible (open);
     titleBar.setSongOpen (open);
     showApp (App::root);
@@ -275,6 +479,98 @@ void MainView::showStage (bool projectOpen)
         grabKeyboardFocus();
     else if (isShowing())
         launcher.focusName();
+}
+
+juce::String MainView::getScreen() const    { return open ? lookOf (getApp()).name : "Start"; }
+
+void MainView::showHelp (App app, const juce::String& chapter)
+{
+    if (exportPanel != nullptr)
+        return;
+    helpShown = true;
+    guide.endWalk();
+    launcher.setVisible (false);
+    for (size_t i = 0; i < pages.size(); ++i)
+        if (! isApart ((App) i))
+            pages[i]->setVisible (false);
+    sidebar.showHelp();
+    help.open (app, chapter);
+    help.setVisible (true);
+    resized();
+    if (auto* top = getTopLevelComponent())
+        top->toFront (true);
+}
+
+void MainView::closeHelp()
+{
+    if (! std::exchange (helpShown, false))
+        return;
+    help.setVisible (false);
+    launcher.setVisible (! open);
+    if (open)
+        return showApp (getApp());
+    resized();
+    repaint();
+}
+
+void MainView::setGuide (bool on)
+{
+    Guide::setOn (on);
+    settings.setValue ("guide", on);
+    if (! on)
+        guide.endWalk();
+}
+
+void MainView::walkThrough()
+{
+    const auto screen = getScreen();
+    auto seen = juce::StringArray::fromTokens (settings.getValue ("guideSeen"), true);
+    seen.addIfNotAlreadyThere (screen);
+    settings.setValue ("guideSeen", seen.joinIntoString (" "));
+    if (helpShown)
+        closeHelp();
+
+    const auto over = [this] (juce::Component& c) { return [this, safe = SafePointer<juce::Component> (&c)] { return safe != nullptr && safe->isShowing() ? getLocalArea (safe, safe->getLocalBounds()).expanded (4) : juce::Rectangle<int>(); }; };
+    // The panels of a page, in the order it lays them out.
+    const auto panel = [this] (int which)
+    {
+        return [this, which]
+        {
+            const auto& page = open ? *pages[(size_t) getApp()] : (juce::Component&) launcher;
+            const auto& its = open ? pages[(size_t) getApp()]->getSlabs() : launcher.getSlabs();
+            return juce::isPositiveAndBelow (which, (int) its.size()) ? its[(size_t) which].area.toNearestInt() + page.getPosition() : juce::Rectangle<int>();
+        };
+    };
+    std::vector<Guide::Step> steps;
+    if (! open)
+        steps = { { "Welcome to Root", "This is where songs get made. A few steps show you where everything is. Leave whenever you like: the question mark at the top starts it again.", {} },
+                  { "Start a song", "Type a name and press Create project for an empty one. Start from a template gives you a finished beat to record over: 50 come with Root, and you can listen first.", panel (3) },
+                  { "Go on with one", "The songs you opened last are here. Open a project finds any other.", panel (4) },
+                  { "Guide and settings", "The question mark turns this guide on and off. Next to it are the settings, where you choose your microphone and speakers.", over (titleBar) } };
+    else if (getApp() == App::root)
+        steps = { { "Four programs, one song", "Root records and mixes. Kiln has the instruments and effects, Echo looks after voices and Stomp has pedals, amps and things to play. Help has a book for each.", over (sidebar) },
+                  { "Play and record", "Stop, play and record are on the left, then the loop and the metronome. Further on you set the tempo, the grid and the key of the song. Export is at the end.", over (transport) },
+                  { "Your song", "Every track is a row and every recording a block you can move, cut and stretch. Drag along the numbers at the top to move through the song. Press R on a track, then the red button, to record on it.",
+                    [this, panel] { return panel (song.isDockShown() ? 2 : 1)(); } },
+                  { "Mix it", "A fader for every track, with the Mix Bus at the right. The tabs above switch to the notes of a clip and to mastering.", [this, panel] { return song.isDockShown() ? panel (1)() : juce::Rectangle<int>(); } },
+                  { "One track up close", "What the chosen track records from, where it plays to, and the machines its sound goes through.", panel (0) },
+                  { "Point at anything", "While the guide is on, whatever you point at lights up and tells you what it does. Press F4 or the question mark to turn it off.", {} } };
+    else if (getApp() == App::kiln)
+        steps = { { "Every machine", "Search by name or by what it does. Double-click one to put it on the chosen track, or drag it there.", panel (0) },
+                  { "The one you're working on", "All its knobs. Drag up and down to turn one, and double-click to put it back. A and B hold two versions to compare.", panel (3) },
+                  { "The chain", "The sound runs through these from left to right. Drag them into another order, or press a light to leave one out.", panel (2) },
+                  { "Keys to play", "Click them, use a MIDI keyboard, or press F2 to play from the keyboard you type on.", panel (1) } };
+    else if (getApp() == App::echo)
+        steps = { { "Every note you sang", "Drag a note to the pitch you meant. Correct moves all of them into the key of the song.", panel (1) },
+                  { "The room around the voice", "Echoes in time with the song, and a space to sing in.", panel (0) },
+                  { "The voice itself", "The sliders a singer reaches for first. Double-click one to put it back.", panel (2) },
+                  { "Takes", "Everything you've recorded on this track. Drag across the best lines and they're joined into one. Machines shows what the voice goes through.", panel (3) } };
+    else
+        steps = { { "Pedals, amps and instruments", "Search, then double-click one to put it on the board.", panel (0) },
+                  { "The board", "Your pedals, joined by cables from left to right. Press a footswitch to turn one on or off.", panel (1) },
+                  { "The amp", "Where most of a guitar's sound is made, with the speaker and the microphone in front of it.", panel (2) },
+                  { "Play it", "Strings, keys or pads for whatever is on the track. Click them, or press F2 and use your keyboard.", panel (3) } };
+    guide.walk (std::move (steps));
 }
 
 void MainView::startIn (App app, bool songIsComing)
@@ -303,6 +599,8 @@ void MainView::showApp (App app)
     }
     if (window != nullptr && fleet.size() > 1 && ! window->isActiveWindow())
         window->toFront (true);
+    helpShown = false;
+    help.setVisible (false);
     setApp (app);
     setActive (app);
     for (size_t i = 0; i < pages.size(); ++i)
@@ -739,19 +1037,8 @@ void MainView::showProjectMenu()
             safe->showMessage (result.wasOk() ? "Saved a copy in " + folder.getChildFile (name).getFullPathName() + ". You're still working on the original." : result.getErrorMessage());
         });
     });
-    menu.addItem ("Save as a template...", canEdit, false, [this]
-    {
-        askForText (this, "Name the template", session.getProject().name, "Save", [safe = SafePointer<MainView> (this)] (const juce::String& name)
-        {
-            if (safe == nullptr)
-                return;
-            const auto folder = safe->launcher.getTemplatesFolder();
-            const auto file = folder.getChildFile (juce::File::createLegalFileName (name) + Session::kTemplateSuffix);
-            const auto made = folder.createDirectory();
-            const auto result = made.wasOk() ? safe->session.saveTemplate (file) : made;
-            safe->showMessage (result.wasOk() ? "Saved. Pick it under Start from when you make a new project: tracks, machines and routing, without the music." : result.getErrorMessage());
-        });
-    });
+    menu.addItem ("Save as a template...", canEdit, false, [this] { saveAsTemplate(); });
+    menu.addItem ("Templates...    F3", canEdit, false, [this] { chooseTemplate(); });
     for (const auto& backup : session.getBackups())
     {
         const auto when = backup.getLastModificationTime();
@@ -767,6 +1054,8 @@ void MainView::showProjectMenu()
     menu.addItem ("Close this song", canEdit, false, [this] { leaveProject ([this] { showStage (false); }); });
     menu.addItem ("Show the project's folder", [this] { session.getProjectFile().revealToUser(); });
     menu.addSeparator();
+    menu.addItem ("Help    Shift+F1", [this] { showHelp (getApp()); });
+    menu.addItem ("Guide    F4", true, Guide::isOn(), [this] { titleBar.onGuide(); });
     menu.addItem ("Keyboard shortcuts    F1", [this] { showShortcuts (*this); });
     menu.addItem ("Settings", canEdit, false, [this] { showSettings(); });
     menu.addItem ("About Root", canEdit, false, [this] { showSettings (kAboutPage); });
@@ -798,6 +1087,11 @@ void MainView::timerCallback()
         if (its != nullptr)
             its->program->hideStrayTooltip();
     findOctave();
+    // Every screen is explained once, the first time it's there with nothing in the way.
+    if (Guide::isOn() && ! guide.isWalking() && ! helpShown && exportPanel == nullptr && ! asking && getNumCurrentlyModalComponents() == 0 && isShowing()
+        && ! engine.isPlaying() && ! session.isRecording() && juce::Process::isForegroundProcess() && ! juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+        if (const auto seen = juce::StringArray::fromTokens (settings.getValue ("guideSeen"), true); ! seen.contains (getScreen()))
+            walkThrough();
     if (nudgeTicks > 0 && --nudgeTicks == 0)
         endNudge();
     fleet.tick (juce::Process::isForegroundProcess());
@@ -1085,6 +1379,8 @@ bool MainView::windowKey (const juce::KeyPress& key)
     if (is (K::F1Key))         return showShortcuts (active), true;
     if (is (K::F2Key))         return setTyping (! view.typeToPlay), true;
     if (is (K::F9Key))         return sidebar.onPopAll(), true;
+    if (is ('m', ctrl | shift)) return autoMix(), true;
+    if (is (K::F3Key))         return chooseTemplate(), true;
     if (is (K::F10Key))        return showProjectMenu(), true;
     if (is (K::F11Key))
     {
@@ -1124,6 +1420,16 @@ bool MainView::windowKey (const juce::KeyPress& key)
 bool MainView::keyPressed (const juce::KeyPress& key)
 {
     auto& active = getActiveView();
+    if (active.guide.handleKey (key))
+        return true;
+    if (key == juce::KeyPress (juce::KeyPress::F4Key) && exportPanel == nullptr)
+        return titleBar.onGuide(), true;
+    if (key == juce::KeyPress (juce::KeyPress::F1Key, juce::ModifierKeys::shiftModifier, 0) && exportPanel == nullptr)
+        return helpShown ? closeHelp() : showHelp (active.getApp()), true;
+    if (helpShown && key == juce::KeyPress (juce::KeyPress::escapeKey))
+        return closeHelp(), true;
+    if (helpShown && key == juce::KeyPress ('f', juce::ModifierKeys::commandModifier, 0))
+        return help.getSearch()->grabKeyboardFocus(), true;
     if (key.getKeyCode() == juce::KeyPress::tabKey)
         if (auto* editor = dynamic_cast<juce::TextEditor*> (getCurrentlyFocusedComponent()))
         {
@@ -1135,6 +1441,8 @@ bool MainView::keyPressed (const juce::KeyPress& key)
     {
         if (key == juce::KeyPress (juce::KeyPress::F1Key))
             return showShortcuts (active), true;
+        if (key == juce::KeyPress (juce::KeyPress::F3Key) && exportPanel == nullptr)
+            return chooseTemplate(), true;
         return active.controls.handleKey (key);
     }
     // What a text box, or something else that has the keyboard, had no use for isn't meant for the song.
@@ -1207,10 +1515,13 @@ void MainView::repaintGlass (bool live)
         if (sidebar.isVisible())
             slabs.push_back ({ glass::Slab::panel, sidebar.getBounds().toFloat().expanded (10.0f), 18.0f });
         slabs.push_back ({ glass::Slab::pill, transport.getBounds().toFloat(), 22.0f });
-        addSlabs (*pages[(size_t) getApp()], pages[(size_t) getApp()]->getSlabs());
+        if (! helpShown)
+            addSlabs (*pages[(size_t) getApp()], pages[(size_t) getApp()]->getSlabs());
     }
-    else
+    else if (! helpShown)
         addSlabs (launcher, launcher.getSlabs());
+    if (helpShown)
+        addSlabs (help, help.getSlabs());
     finishGlass (live);
 }
 
@@ -1235,6 +1546,8 @@ void MainView::resized()
     titleBar.setPanels (sideShown, song.isDockShown() && getApp() == App::root, getApp() == App::root);
     area = area.reduced (10, 0).withTrimmedBottom (10);
     launcher.setBounds (area);
+    if (! open)
+        help.setBounds (area);
 
     sidebar.setVisible (open && sideShown);
     if (sideShown)
@@ -1247,6 +1560,8 @@ void MainView::resized()
     for (auto* page : pages)
         if (page->isVisible() && page->getParentComponent() == this)
             page->setBounds (area);
+    if (open)
+        help.setBounds (area);
     placeMessage();
     repaintGlass (false);
 }

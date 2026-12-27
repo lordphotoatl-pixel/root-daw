@@ -172,6 +172,8 @@ int findPlaceInVoice (const std::vector<DeviceState>& chain, const juce::String&
 
 VoicePanel::VoicePanel (Context context) : c (context)
 {
+    setTitle ("The voice");
+    setHelpText ("One slider for each part of the vocal sound: tuning, cleaning, body, harmonies and space. Moving one adds the machine it needs");
     const auto add = [this] (const char* name, const char* type, const char* param, bool always = false)
     {
         auto row = std::make_unique<Row>();

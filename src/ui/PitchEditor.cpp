@@ -12,7 +12,9 @@ static constexpr int kBar = 34, kNames = 46;
 class PitchEditor::Sheet : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Sheet (PitchEditor& e) : owner (e), c (e.c)    {}
+    explicit Sheet (PitchEditor& e) : owner (e), c (e.c)    {
+        setTitle ("What was sung");
+        setHelpText ("Every note of the recording as a shape. Drag one up or down to the pitch you meant, and double-click it to put it back");}
 
     double pixelsPerSecond = 120.0, scroll = 0.0;     // scroll: seconds from the start of the song to the left edge
     double top = 72.0;                                // the note number at the top edge

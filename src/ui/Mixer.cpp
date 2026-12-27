@@ -187,6 +187,8 @@ class ChannelStrip : public juce::Component
 public:
     ChannelStrip (Context context, int track) : trackId (track), c (context), meter (true)
     {
+        setTitle ("A channel");
+        setHelpText ("One track in the mix: its machines, sends, mute and solo, pan and volume. Right-click it for groups, automation and more");
         fader.setSliderStyle (juce::Slider::LinearVertical);
         fader.setRange (-60.0, 6.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
@@ -323,6 +325,8 @@ public:
         addMixItems (c, menu, chainId());
         menu.addSubMenu ("Meters look", makeMeterMenu (c));
         menu.addSeparator();
+        if (trackId == 0)
+            menu.addItem ("Auto mix    Ctrl+Shift+M", ! c.session.isRecording(), false, [this] { c.view.autoMix(); });
         menu.addItem ("Add a VCA fader", ! c.session.isRecording(), false, [this] { c.session.edit ([] (Project& p) { p.addVca(); }); });
         menu.addItem ("Add a group    Ctrl+G", ! c.session.isRecording(), false, [this] { c.view.select (addGroup (c), 0); });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (*this));
@@ -396,6 +400,8 @@ class VcaStrip : public juce::Component
 public:
     VcaStrip (Context context, int id) : vcaId (id), c (context)
     {
+        setTitle ("A VCA fader");
+        setHelpText ("Turns several tracks up and down together and keeps the balance between them");
         name.setFont (font (14.0f, Weight::medium));
         name.setJustificationType (juce::Justification::centred);
         name.setEditable (false, true, false);

@@ -13,6 +13,8 @@ class TrackHeader : public juce::Component
 public:
     TrackHeader (Context context, int track) : trackId (track), c (context), meter (true)
     {
+        setTitle ("A track");
+        setHelpText ("Click it to choose the track, and drag it up or down to move it. Right-click for more: copy it, colour it, delete it");
         name.setEditable (false, true, false);
         name.setFont (font (16.0f, Weight::medium));
         name.setTooltip ("Double-click to rename");
@@ -356,6 +358,7 @@ public:
     {
         setTooltip ("Drag along the top to set the loop, along the bottom to move the playhead. Double-click the middle to add a marker");
     }
+    ~Ruler() override { owner.c.engine.holdPlayhead (false); }
 
     void paint (juce::Graphics& g) override
     {
@@ -421,6 +424,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        owner.c.engine.holdPlayhead (false);
         if (std::exchange (moving, 0) != 0)
             repaint();
     }
@@ -450,7 +454,10 @@ public:
             loopMoved = false;
         }
         else
+        {
+            owner.c.engine.holdPlayhead (true);    // until it's let go, or every little move would cut the sound
             seek (e);
+        }
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
@@ -571,6 +578,8 @@ class Timeline::Lanes : public juce::Component
 public:
     explicit Lanes (Timeline& t) : owner (t)
     {
+        setTitle ("The timeline");
+        setHelpText ("Recordings and notes lie here in time. Drag a clip to move it, its edges to trim it, and double-click an empty spot on an instrument to write notes. Right-click a clip for more");
         setInterceptsMouseClicks (true, true);
     }
 

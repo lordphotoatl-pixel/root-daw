@@ -11,7 +11,7 @@ TitleBar::TitleBar (Context context) : c (context)
     title.setFont (font (15.5f, Weight::semibold));
     title.setJustificationType (juce::Justification::centred);
     title.setInterceptsMouseClicks (false, false);
-    for (auto* child : std::initializer_list<juce::Component*> { &title, &more, &undo, &redo, &save, &side, &dock, &settings })
+    for (auto* child : std::initializer_list<juce::Component*> { &title, &more, &undo, &redo, &save, &side, &dock, &guide, &settings })
         addChildComponent (child);
     more.onClick     = [this] { onMenu(); };
     undo.onClick     = [this] { c.session.undo(); };
@@ -21,6 +21,8 @@ TitleBar::TitleBar (Context context) : c (context)
     dock.onClick     = [this] { onToggleDock(); };
     settings.onClick = [this] { onSettings(); };
     settings.setVisible (true);
+    guide.onClick = [this] { onGuide(); };
+    guide.setVisible (true);
     keepKeyboardFree (*this);
     c.session.addChangeListener (this);
     refresh();
@@ -49,14 +51,18 @@ void TitleBar::setPanels (bool sideShown, bool dockShown, bool canDock)
 
 void TitleBar::refresh()
 {
-    title.setText (c.session.getProject().name + (c.session.hasUnsavedChanges() ? " *" : ""), juce::dontSendNotification);
+    title.setText ((c.session.isTemplate() ? "Template: " : "") + c.session.getProject().name + (c.session.hasUnsavedChanges() ? " *" : ""), juce::dontSendNotification);
     undo.setEnabled (c.session.canUndo() && ! c.session.isRecording());
     redo.setEnabled (c.session.canRedo() && ! c.session.isRecording());
     save.setEnabled (c.session.hasUnsavedChanges());
     repaint();
 }
 
-void TitleBar::timerCallback()    { repaint (deviceArea); }
+void TitleBar::timerCallback()
+{
+    guide.setToggleState (Guide::isOn(), juce::dontSendNotification);
+    repaint (deviceArea);
+}
 
 void TitleBar::resized()
 {
@@ -65,7 +71,7 @@ void TitleBar::resized()
         button.setBounds ((right ? from.removeFromRight (32) : from.removeFromLeft (32)).withSizeKeepingCentre (30, 30));
     };
     auto area = getLocalBounds().reduced (12, 0);
-    for (auto* button : { &settings, &dock, &side })
+    for (auto* button : { &settings, &guide, &dock, &side })
         put (area, *button, true);
     deviceArea = area.removeFromRight (150).withTrimmedRight (10);
     const int width = juce::jlimit (90, 260, juce::roundToInt (juce::GlyphArrangement::getStringWidth (title.getFont(), title.getText())) + 24);

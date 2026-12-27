@@ -29,6 +29,8 @@ class MasterView::Tone : public juce::Component, private juce::Timer
 public:
     explicit Tone (MasterView& v) : owner (v)
     {
+        setTitle ("The tone of the whole song");
+        setHelpText ("Drag a dot sideways to pick where, and up or down for more or less of it. The curve behind it is the sound itself");
         static constexpr std::tuple<int, int, int, const char*> kHandles[] = { { lowCut, -1, -1, "Low cut" }, { lowFrequency, lowGain, -1, "Low" }, { bodyFrequency, bodyGain, bodyWidth, "Body" },
                                                                               { presenceFrequency, presenceGain, presenceWidth, "Presence" }, { airFrequency, airGain, -1, "Air" } };
         for (const auto& [frequency, gain, width, name] : kHandles)

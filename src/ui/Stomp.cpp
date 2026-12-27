@@ -656,6 +656,8 @@ private:
 //==============================================================================
 PlayView::PlayView (Context context) : c (context)
 {
+    setTitle ("Play it here");
+    setHelpText ("Strum the strings, press the keys or hit the pads with the mouse. The chord buttons stay in the key of the song");
     kind.addItemList ({ "Best fit", "Guitar", "Bass", "Keys", "Pads" }, 1);
     kind.setSelectedId (1, juce::dontSendNotification);
     kind.setTooltip ("What to play on. Best fit goes by the instrument on the track");
@@ -909,6 +911,8 @@ class KeyStrip : public juce::Component, private juce::Timer, private juce::Chan
 public:
     explicit KeyStrip (Context context) : keys (context), c (context)
     {
+        setTitle ("Keys");
+        setHelpText ("Play the chosen track with the mouse. F2 lets the computer keyboard play it too");
         for (auto* button : { &lower, &higher })
             addAndMakeVisible (button);
         lower.onClick = [this] { c.view.setPlaying (c.view.playOctave - 1, c.view.touch, c.view.ring); };

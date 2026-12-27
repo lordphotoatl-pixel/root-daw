@@ -21,20 +21,28 @@ public:
         const bool on = getToggleState();
         if (on)
         {
-            g.setGradientFill (juce::ColourGradient (lookOf (*app).tile.withAlpha (0.35f), 0.0f, area.getY(), lookOf (*app).accent.withAlpha (0.42f), 0.0f, area.getBottom(), false));
+            g.setGradientFill (juce::ColourGradient ((app ? lookOf (*app).tile : accent()).withAlpha (0.35f), 0.0f, area.getY(), (app ? lookOf (*app).accent : accent()).withAlpha (0.42f), 0.0f, area.getBottom(), false));
             g.fillRoundedRectangle (area, 13.0f);
         }
         if (on || over)
             glass::draw (g, area, 13.0f, on ? glass::Piece::button : glass::Piece::card, juce::Colours::white, down ? 0.03f : on ? 0.08f : 0.07f);
-        auto words = getLocalBounds().withTrimmedLeft (app ? 44 : 14);
+        auto words = getLocalBounds().withTrimmedLeft (app || asks ? 44 : 14);
         if (canPop() || spreads)
             drawPop (g, over);
         if (app)
             drawLogoTile (g, *app, { 9.0f, ((float) getHeight() - 26.0f) * 0.5f, 26.0f, 26.0f });
-        g.setFont (font (app ? 15.5f : 14.0f, on || app ? Weight::medium : Weight::regular));
+        if (asks)
+        {
+            const auto ring = juce::Rectangle<float> (10.0f, ((float) getHeight() - 24.0f) * 0.5f, 24.0f, 24.0f);
+            g.setColour (Colours::text.withAlpha (on || over ? 0.95f : 0.7f));
+            g.drawEllipse (ring.reduced (1.0f), 1.6f);
+            g.setFont (font (15.0f, Weight::semibold));
+            g.drawText ("?", ring, juce::Justification::centred, false);
+        }
+        g.setFont (font (app || asks ? 15.5f : 14.0f, on || app || asks ? Weight::medium : Weight::regular));
         g.setColour (on || over ? Colours::text : Colours::text.withAlpha (0.78f));
         g.drawText (getName(), words, juce::Justification::centredLeft, true);
-        if (! app && ! spreads)
+        if (! app && ! spreads && ! asks)
         {
             juce::Path arrow;
             const float x = (float) getWidth() - 14.0f, y = (float) getHeight() * 0.5f;
@@ -96,7 +104,7 @@ public:
 
     std::function<void()> onPop, onPullEnd;
     std::function<void (juce::Point<int>)> onPull;
-    bool apart = false, spreads = false;    // spreads: the line that takes all of them apart
+    bool apart = false, spreads = false, asks = false;    // spreads: the line that takes all of them apart. asks: help
 
 private:
     bool canPop() const                        { return app && *app != App::root; }
@@ -143,6 +151,10 @@ Sidebar::Sidebar (Context context) : c (context), browser (context)
         addAndMakeVisible (*item);
         apps.push_back (std::move (item));
     }
+    help = std::make_unique<Item> ("Help", "The books of all four programs, with a search (Shift+F1)");
+    help->asks = true;
+    help->onClick = [this] { onHelp(); };
+    addAndMakeVisible (*help);
     popAll = std::make_unique<Item> ("All side by side", "Every program in a window of its own, to see all of them at once");
     popAll->spreads = true;
     popAll->onClick = [this] { onPopAll(); };
@@ -164,6 +176,15 @@ void Sidebar::show (App app)
 {
     for (size_t i = 0; i < apps.size(); ++i)
         apps[i]->setToggleState (i == (size_t) app, juce::dontSendNotification);
+    help->setToggleState (false, juce::dontSendNotification);
+    repaint();
+}
+
+void Sidebar::showHelp()
+{
+    for (auto& item : apps)
+        item->setToggleState (false, juce::dontSendNotification);
+    help->setToggleState (true, juce::dontSendNotification);
     repaint();
 }
 
@@ -322,8 +343,10 @@ void Sidebar::paint (juce::Graphics& g)
 void Sidebar::resized()
 {
     auto area = getLocalBounds();
+    const int tall = getHeight() > 600 ? 40 : 34;
     for (auto& item : apps)
-        item->setBounds (area.removeFromTop (40));
+        item->setBounds (area.removeFromTop (tall));
+    help->setBounds (area.removeFromTop (tall));
     popAll->setBounds (area.removeFromTop (30));
     outputArea = area.removeFromBottom (124);
     area.removeFromTop (8);

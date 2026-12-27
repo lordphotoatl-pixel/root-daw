@@ -1,4 +1,5 @@
 #include "Testing.h"
+#include "engine/Templates.h"
 #include "devices/RootMachines.h"
 #include <cstdlib>
 #include <new>
@@ -148,6 +149,76 @@ void makeLate (Project& p, int track)
 }
 
 //==============================================================================
+/** Dragging the playhead while the song plays: it plays on without a crackle, and goes to the new place when it's let go. */
+void testDraggingThePlayhead (const juce::File& folder)
+{
+    Desk desk (folder, "Dragging");
+    juce::AudioBuffer<float> hum (1, (int) (8.0 * kRate));
+    for (int n = 0; n < hum.getNumSamples(); ++n)
+        hum.setSample (0, n, 0.5f * std::sin ((float) (juce::MathConstants<double>::twoPi * 110.0 * n / kRate)) * (n < 4 * kRate ? 1.0f : 0.5f));
+    const int id = desk.add (hum);
+    const auto roughest = [] (const std::vector<float>& sound)
+    {
+        float most = 0.0f;                // how sharply the sound bends: a click is a sudden bend, whatever its size
+        for (size_t n = 2; n < sound.size(); ++n)
+            most = juce::jmax (most, std::abs (sound[n] - 2.0f * sound[n - 1] + sound[n - 2]));
+        return most;
+    };
+
+    for (const bool late : { false, true })
+    {
+        if (late)                          // a machine that has to look ahead, so that the track is played early
+        {
+            const int device = desk.addDevice (id, "echo.tune");
+            CHECK (device != 0);
+        }
+        desk.playFrom (0.0, 48000);
+
+        // Held and moved, as the mouse does it. The song goes on from where it was, as if nothing happened.
+        desk.engine.holdPlayhead (true);
+        std::vector<float> all;
+        for (int move = 0; move < 60; ++move)
+        {
+            desk.engine.seek ((juce::int64) (5.0 * kRate + 911.0 * move * (move % 2 == 0 ? 1.0 : -1.0)));
+            const auto part = desk.run (512)[0];
+            all.insert (all.end(), part.begin(), part.end());
+            CHECK (desk.engine.getPlayhead() == (juce::int64) (5.0 * kRate + 911.0 * move * (move % 2 == 0 ? 1.0 : -1.0)));    // the bar follows the mouse
+        }
+        if (! late)
+            CHECK (roughest (all) < 0.0003f && level (all) > 0.49f);
+
+        // Let go: over to the new place, softly.
+        desk.engine.seek ((juce::int64) (6.0 * kRate));
+        desk.engine.holdPlayhead (false);
+        const auto over = desk.run (24064)[0];
+        const auto at = desk.engine.getPlayhead();
+        CHECK (at > (juce::int64) (6.4 * kRate) && at < (juce::int64) (6.6 * kRate));
+        CHECK (level ({ over.end() - 4800, over.end() }) < 0.3f && level ({ over.end() - 4800, over.end() }) > 0.2f);
+        if (! late)
+            CHECK (roughest (over) < 0.004f);
+
+        // Every jump on its own, without anything held (a marker, a key): soft too, wherever in the sound it falls.
+        all.clear();
+        for (int jump = 0; jump < 40; ++jump)
+        {
+            desk.engine.seek ((juce::int64) (1.0 * kRate + 1237.0 * jump));
+            const auto part = desk.run (1024)[0];
+            all.insert (all.end(), part.begin(), part.end());
+        }
+        if (! late)
+            CHECK (roughest (all) < 0.004f);
+    }
+
+    // Stopped, it goes there at once, held or not.
+    desk.session->stopTransport();
+    desk.run (4096);
+    desk.engine.holdPlayhead (true);
+    desk.engine.seek (12345);
+    desk.run (256);
+    CHECK (desk.engine.getPlayhead() == 12345);
+    desk.engine.holdPlayhead (false);
+}
+
 void testSidechain (const juce::File& folder)
 {
     Desk desk (folder, "Sidechain");
@@ -514,9 +585,9 @@ void testPrinting (const juce::File& folder)
     CHECK (exportMix (buildMix (session.getProject(), session.getPool(), kRate), kRate, settings, [] (double) { return true; }).result.wasOk());
     CHECK (near (session.getPool().loadFile (file, kRate, error)->buffer.getNumSamples(), 48048, 2));
 
-    // A template has the desk and none of the music.
-    const auto saved = folder.getChildFile (juce::String ("Desk") + Session::kTemplateSuffix);
-    CHECK (session.saveTemplate (saved).wasOk());
+    // A template that keeps nothing has the desk and none of the music.
+    const auto saved = Templates::getFileFor (folder.getChildFile ("Desks"), "Desk");
+    CHECK (session.saveTemplate (folder.getChildFile ("Desks"), "Desk", {}).wasOk());
     Engine engine;
     engine.prepare (kRate, 0);
     Session other (engine);

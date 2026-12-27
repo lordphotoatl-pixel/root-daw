@@ -32,7 +32,7 @@ juce::Component::WindowControlKind withoutSystemButtons (juce::Component::Window
 /** The dark sheet that dialogs are made of, with the open program's light on it. */
 void paintSheet (juce::Graphics&, const juce::Component&);
 
-enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu, plus, power, close, back, forward, keys };
+enum class Icon { toStart, stop, play, record, loop, metronome, save, exportMix, browser, mixer, settings, undo, redo, home, automation, menu, plus, power, close, back, forward, keys, help };
 
 class IconButton : public juce::Button
 {

@@ -8,6 +8,8 @@ static constexpr int kLane = 58;
 
 TakeList::TakeList (Context context) : c (context)
 {
+    setTitle ("Takes");
+    setHelpText ("Everything recorded on this track, kept. Drag across the best parts and they come together in one");
     c.session.addChangeListener (this);
     c.view.addChangeListener (this);
     startTimerHz (30);

@@ -1,4 +1,5 @@
 #include "Export.h"
+#include "Templates.h"
 #include "devices/Plugins.h"
 #include "devices/RootMachines.h"
 #include <cmath>
@@ -331,49 +332,154 @@ void Session::resetFor (Project newProject, const juce::File& file)
     sendChangeMessage();
 }
 
+/** Copies every recording a song uses into a folder, once each, and points the song at the copies. */
+static juce::Result gatherAudio (Project& project, const juce::File& audio)
+{
+    std::map<juce::String, juce::File> copied;
+    const auto bring = [&] (juce::File& file) -> juce::Result
+    {
+        if (file == juce::File() || ! file.existsAsFile() || file.isAChildOf (audio))
+            return juce::Result::ok();
+        auto& target = copied[file.getFullPathName()];
+        if (target == juce::File())
+        {
+            target = audio.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false);
+            if (! file.copyFileTo (target))
+                return juce::Result::fail (file.getFileName() + " couldn't be copied. The disk may be full.");
+        }
+        file = target;
+        return juce::Result::ok();
+    };
+    for (auto& track : project.tracks)
+        for (auto* list : { &track.clips, &track.takes })
+            for (auto& clip : *list)
+                if (! clip.isNotes)
+                    if (const auto result = bring (clip.file); result.failed())
+                        return result;
+    return bring (project.reference);
+}
+
 juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name, const juce::File& fromTemplate)
 {
-    const auto safeName = juce::File::createLegalFileName (name.trim());
-    if (safeName.isEmpty())
-        return juce::Result::fail ("Give the project a name first.");
-
     Project fresh;
     if (fromTemplate == juce::File())
         fresh.addTrack();
     else if (const auto read = Project::fromJson (fromTemplate.loadFileAsString(), fromTemplate.getParentDirectory(), fresh); read.failed())
         return juce::Result::fail ("That template can't be used. " + read.getErrorMessage());
+    return createProject (parentFolder, name, std::move (fresh));
+}
 
-    const auto folder = parentFolder.getChildFile (safeName);
+juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name, Project start)
+{
+    const auto safeName = juce::File::createLegalFileName (name.trim());
+    if (safeName.isEmpty())
+        return juce::Result::fail ("Give the project a name first.");
+    const auto folder = parentFolder.getChildFile (safeName), audio = folder.getChildFile ("Audio");
     if (folder.exists())
         return juce::Result::fail ("There is already a folder called \"" + safeName + "\" there. Choose another name.");
-
-    if (const auto made = folder.getChildFile ("Audio").createDirectory(); made.failed())
+    if (const auto made = audio.createDirectory(); made.failed())
         return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
+    if (const auto gathered = gatherAudio (start, audio); gathered.failed())
+    {
+        folder.deleteRecursively();    // made a moment ago, with nothing in it but copies
+        return gathered;
+    }
 
-    fresh.name = name.trim();
-    resetFor (std::move (fresh), folder.getChildFile (safeName + ".root"));
+    start.name = name.trim();
+    resetFor (std::move (start), folder.getChildFile (safeName + ".root"));
     return save();
 }
 
 static bool writeSafely (const juce::File& file, const juce::String& text);
 
-juce::Result Session::saveTemplate (const juce::File& file)
+juce::Result Session::saveTemplate (const juce::File& templates, const juce::String& name, const std::set<int>& kept)
 {
+    const auto file = Templates::getFileFor (templates, name);
+    const auto folder = file.getParentDirectory();
+    if (juce::File::createLegalFileName (name.trim()).isEmpty())
+        return juce::Result::fail ("Give the template a name first.");
+    if (file == projectFile)
+        return save();    // it's the template itself that's open
+
     capturePlugins();
-    auto bare = project;
-    bare.markers.clear();
-    bare.reference = juce::File();
-    bare.masterAutomation.clear();
-    bare.loopOn = false;
-    for (auto& track : bare.tracks)
+    auto copy = project;
+    copy.name = name.trim();
+    Templates::strip (copy, kept);
+
+    // Finished next to the old one before that goes, so there's always one that works.
+    const auto fresh = templates.getNonexistentChildFile (folder.getFileName() + " (saving)", {}, true);
+    if (const auto made = fresh.getChildFile ("Audio").createDirectory(); made.failed())
+        return juce::Result::fail ("Root can't create a folder there. " + made.getErrorMessage());
+    auto result = gatherAudio (copy, fresh.getChildFile ("Audio"));
+    if (result.wasOk() && ! writeSafely (fresh.getChildFile (file.getFileName()), copy.toJson (fresh)))
+        result = juce::Result::fail ("The template couldn't be saved there. The disk may be full.");
+    if (result.wasOk() && ! removeTemplate (file))
+        result = juce::Result::fail ("The template that's already there couldn't be replaced. Something may be using it.");
+    if (result.wasOk() && ! fresh.moveFileTo (folder))
+        result = juce::Result::fail ("The template couldn't be saved there.");
+    if (result.failed())
+        fresh.deleteRecursively();
+    return result;
+}
+
+bool Session::removeTemplate (const juce::File& file)
+{
+    const bool isFolder = file.hasFileExtension ("root");
+    const auto name = file.getFileNameWithoutExtension();
+    const auto templates = isFolder ? file.getParentDirectory().getParentDirectory() : file.getParentDirectory();
+    for (const auto& gone : { isFolder ? file.getParentDirectory() : file, templates.getChildFile (name + kTemplateSuffix) })    // there may be one from before 0.8.4 too
     {
-        track.clips.clear();
-        track.takes.clear();
-        track.automation.clear();
-        track.mute = track.solo = false;
+        if (! gone.exists() || gone.moveToTrash())
+            continue;
+        const auto aside = templates.getChildFile ("Replaced");    // no bin on this disk
+        if (aside.createDirectory().failed() || ! gone.moveFileTo (aside.getNonexistentChildFile (name, gone.isDirectory() ? "" : kTemplateSuffix, true)))
+            return false;
     }
-    return writeSafely (file, bare.toJson (file.getParentDirectory())) ? juce::Result::ok()
-                                                                       : juce::Result::fail ("The template couldn't be saved there.");
+    return true;
+}
+
+juce::Result Session::renameTemplate (const juce::File& file, const juce::String& name)
+{
+    const bool isFolder = file.hasFileExtension ("root");
+    const auto templates = isFolder ? file.getParentDirectory().getParentDirectory() : file.getParentDirectory();
+    const auto to = Templates::getFileFor (templates, name);
+    if (juce::File::createLegalFileName (name.trim()).isEmpty())
+        return juce::Result::fail ("Give the template a name first.");
+    if (to.getParentDirectory() == file.getParentDirectory())
+        return juce::Result::ok();
+    if (to.getParentDirectory().exists())
+        return juce::Result::fail ("There is already a template with that name.");
+    if (! isFolder)
+        return file.moveFileTo (templates.getChildFile (to.getFileNameWithoutExtension() + kTemplateSuffix)) ? juce::Result::ok() : juce::Result::fail ("It couldn't be renamed.");
+    const auto folder = file.getParentDirectory();
+    if (! folder.moveFileTo (to.getParentDirectory()))
+        return juce::Result::fail ("It couldn't be renamed. Something may be using it.");
+    if (! to.getSiblingFile (file.getFileName()).moveFileTo (to))
+    {
+        to.getParentDirectory().moveFileTo (folder);
+        return juce::Result::fail ("It couldn't be renamed. Something may be using it.");
+    }
+    return juce::Result::ok();
+}
+
+juce::Result Session::addParts (Project from, const std::vector<juce::String>& names, bool replace, int* firstTrack)
+{
+    for (const auto& part : Templates::getParts (from))
+        if (std::find (names.begin(), names.end(), part.name) == names.end())
+            for (const int id : part.tracks)
+                from.findTrack (id)->clips.clear();    // nothing of these is copied
+    for (auto& track : from.tracks)
+        track.takes.clear();
+    from.reference = juce::File();
+    if (const auto gathered = gatherAudio (from, getAudioFolder()); gathered.failed())
+        return gathered;
+
+    std::vector<int> added;
+    edit ([&] (Project& p) { added = Templates::addParts (p, std::move (from), names, replace); });
+    loadProjectAudio();
+    if (firstTrack != nullptr)
+        *firstTrack = added.empty() ? 0 : added.front();
+    return juce::Result::ok();
 }
 
 /** Clips for recordings that were still running when Root closed. Their files are complete to within a second. */
@@ -477,29 +583,8 @@ juce::Result Session::saveCopy (const juce::File& parentFolder, const juce::Stri
     capturePlugins();
     auto copy = project;
     copy.name = name.trim();
-    std::map<juce::String, juce::File> copied;
-    for (auto& track : copy.tracks)
-        for (auto* list : { &track.clips, &track.takes })
-            for (auto& clip : *list)
-            {
-                if (clip.isNotes || ! clip.file.existsAsFile())
-                    continue;
-                auto& target = copied[clip.file.getFullPathName()];
-                if (target == juce::File())
-                {
-                    target = audio.getNonexistentChildFile (clip.file.getFileNameWithoutExtension(), clip.file.getFileExtension(), false);
-                    if (! clip.file.copyFileTo (target))
-                        return juce::Result::fail (clip.file.getFileName() + " couldn't be copied. The disk may be full.");
-                }
-                clip.file = target;
-            }
-    if (copy.reference.existsAsFile())
-    {
-        const auto target = audio.getNonexistentChildFile (copy.reference.getFileNameWithoutExtension(), copy.reference.getFileExtension(), false);
-        if (! copy.reference.copyFileTo (target))
-            return juce::Result::fail (copy.reference.getFileName() + " couldn't be copied. The disk may be full.");
-        copy.reference = target;
-    }
+    if (const auto gathered = gatherAudio (copy, audio); gathered.failed())
+        return gathered;
     return writeSafely (folder.getChildFile (safeName + ".root"), copy.toJson (folder)) ? juce::Result::ok()
                                                                                          : juce::Result::fail ("The copy couldn't be saved. The disk may be full.");
 }

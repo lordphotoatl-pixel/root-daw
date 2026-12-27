@@ -1,4 +1,4 @@
-WORDSMITH BY SHENANIGANZ - ROOT 0.8.3
+WORDSMITH BY SHENANIGANZ - ROOT 0.8.4
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -7,13 +7,26 @@ Windows may warn that the publisher is unknown, because Root isn't signed.
 Choose "More info", then "Run anyway".
 
 FIRST TIME
-1. Name a project and press Create project. "Start from" can begin it with one of your templates.
+1. Name a project and press Create project. Or press Start from a template.
 2. Open Settings (the slider icon, top right) and choose your interface and inputs.
    ASIO gives the shortest delay if your interface has an ASIO driver.
 3. On a track, choose the input, press R to arm it, and check the meter moves.
 4. Press R on the keyboard to record and Space to stop.
 
 The programs are down the left: Root, Kiln, Echo and Stomp. Under them are sounds and files to drag in.
+
+TEMPLATES
+Root comes with 50 songs to start from, in all kinds of styles, with the beats already in them and empty
+tracks ready for a voice. F3 opens them. Listen plays one, Start a new song makes a song of it, and
+Add to this song takes only the parts you tick, in the tempo and key of the song you're in.
+"Save as a template" in the menu by the song's name keeps a song of your own. Tick the tracks whose beats
+and sounds should come back every time. Edit changes a template, also one that came with Root, and
+More puts that one back the way it was.
+
+HELP
+The guide shows you around the first time. Point at anything and it lights up and says what it does.
+F4, or the question mark at the top, turns it on and off. Help on the left (Shift+F1) has a book for each
+program, with a search through all four.
 
 EACH PROGRAM IN ITS OWN WINDOW
 Press the small window next to Kiln, Echo or Stomp on the left, or drag its name out, and it gets a

@@ -34,9 +34,13 @@ Launcher::Launcher (juce::PropertiesFile& s) : settings (s)
 
     create.setColour (juce::TextButton::buttonColourId, Colours::text);
     create.setColour (juce::TextButton::textColourOffId, Colours::ink);
-    create.onClick = [this] { onCreate (getProjectsFolder(), name.getText(), templates[start.getSelectedItemIndex() - 1]); };
-    start.setTooltip ("What the new project begins with. Save one of your songs as a template from its menu");
-    addAndMakeVisible (start);
+    create.onClick = [this] { onCreate (getProjectsFolder(), name.getText()); };
+    create.setTooltip ("An empty song with one track");
+    templates.setTooltip ("50 beats and bands ready to record over, and the ones you've saved. Listen first, and take the parts you want");
+    templates.onClick = [this] { onTemplates(); };
+    addAndMakeVisible (templates);
+    change.setTooltip ("Where new projects are kept");
+    open.setTooltip ("Find a .root file on this computer");
     change.onClick = [this] { chooseFolder(); };
     open.onClick = [this] { chooseProject(); };
     for (auto* button : { &create, &change, &open })
@@ -89,14 +93,6 @@ void Launcher::refresh()
 {
     error.setText ({}, juce::dontSendNotification);
     folderLabel.setText ("Saved in " + getProjectsFolder().getFullPathName(), juce::dontSendNotification);
-
-    templates = getTemplatesFolder().findChildFiles (juce::File::findFiles, false, "*" + juce::String (Session::kTemplateSuffix));
-    templates.sort();
-    start.clear (juce::dontSendNotification);
-    start.addItem ("Start with an empty song", 1);
-    for (int i = 0; i < templates.size(); ++i)
-        start.addItem ("Start from " + templates[i].getFileNameWithoutExtension(), i + 2);
-    start.setSelectedId (1, juce::dontSendNotification);
     recents.clear();
     for (const auto& path : juce::StringArray::fromLines (settings.getValue (kRecent)))
     {
@@ -173,16 +169,17 @@ void Launcher::resized()
     newTitle.setBounds (left.removeFromTop (26));
     left.removeFromTop (12);
     name.setBounds (left.removeFromTop (42));
-    left.removeFromTop (10);
-    start.setBounds (left.removeFromTop (32));
-    left.removeFromTop (12);
-    folderLabel.setBounds (left.removeFromTop (20));
-    left.removeFromTop (16);
+    left.removeFromTop (14);
     auto buttons = left.removeFromTop (38);
     create.setBounds (buttons.removeFromLeft (150));
     buttons.removeFromLeft (10);
-    change.setBounds (buttons.removeFromLeft (140));
-    left.removeFromTop (14);
+    templates.setBounds (buttons.removeFromLeft (juce::jmin (200, buttons.getWidth())));
+    left.removeFromTop (16);
+    auto where = left.removeFromTop (30);
+    change.setBounds (where.removeFromRight (124));
+    where.removeFromRight (10);
+    folderLabel.setBounds (where);
+    left.removeFromTop (12);
     error.setBounds (left);
 
     open.setBounds (area.removeFromBottom (38).removeFromLeft (150));

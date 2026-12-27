@@ -44,6 +44,8 @@ class Divider : public juce::Component
 public:
     explicit Divider (bool upAndDown) : vertical (upAndDown)
     {
+        setTitle ("A divider");
+        setHelpText ("Drag it to give one side more room");
         setMouseCursor (upAndDown ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
         setRepaintsOnMouseActivity (true);
     }

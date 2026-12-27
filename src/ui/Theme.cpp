@@ -184,6 +184,11 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
                 fill.addRectangle (x - 1.4f, 4.5f, 2.8f, 6.5f);
             }
             break;
+        case Icon::help:
+            line.addEllipse (2.8f, 2.8f, 14.4f, 14.4f);
+            line.startNewSubPath (7.7f, 8.0f); line.quadraticTo (7.9f, 5.8f, 10.1f, 5.8f); line.quadraticTo (12.3f, 5.8f, 12.3f, 7.8f); line.quadraticTo (12.3f, 9.2f, 10.7f, 10.0f); line.quadraticTo (10.0f, 10.4f, 10.0f, 11.5f);
+            fill.addEllipse (9.0f, 13.1f, 2.0f, 2.0f);
+            break;
         case Icon::browser:
             line.addRoundedRectangle (2.5f, 4.0f, 15.0f, 12.0f, 1.5f);
             fill.addRectangle (3.2f, 4.7f, 4.6f, 10.6f);

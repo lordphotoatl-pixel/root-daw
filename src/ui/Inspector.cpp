@@ -94,6 +94,8 @@ private:
 //==============================================================================
 Inspector::Inspector (Context context) : c (context), liquid (context), spectrum (context)
 {
+    setTitle ("The chosen track");
+    setHelpText ("Everything about the track you clicked last: volume, pan, where it plays into, and its machines in order from top to bottom");
     addAndMakeVisible (liquid);
     addChildComponent (spectrum);
     name.setFont (font (18.0f, Weight::semibold));

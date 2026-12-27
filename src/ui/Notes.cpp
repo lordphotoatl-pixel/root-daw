@@ -43,7 +43,9 @@ int addNoteClipAt (Context& c, int trackId, double time)
 class NoteEditor::Roll : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Roll (NoteEditor& e) : owner (e), c (e.c)    {}
+    explicit Roll (NoteEditor& e) : owner (e), c (e.c)    {
+        setTitle ("The notes");
+        setHelpText ("Double-click to write a note, drag it to move it and its end to make it longer. High notes are at the top");}
 
     double pixelsPerBeat = 90.0, scroll = 0.0;    // scroll: quarter notes from the start of the song to the left edge
     double gridBeats = 0.25;
