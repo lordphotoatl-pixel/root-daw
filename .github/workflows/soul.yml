@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
-    env: { SOUL_CHROME: /usr/bin/google-chrome }
+    env: { SOUL_CHROME: /usr/bin/google-chrome, SOUL_PATIENCE: '4' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -60,7 +60,7 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: node --test tests/fights.page.test.mjs
       - if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/party.page.test.mjs
+        run: node --test --test-concurrency=1 tests/party.grip.page.test.mjs tests/party.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/party.seats.page.test.mjs tests/party.pad.page.test.mjs
       - if: '!cancelled()'

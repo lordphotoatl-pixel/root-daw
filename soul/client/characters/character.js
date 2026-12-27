@@ -46,7 +46,7 @@ export class Character {
    *  alive: breathing, looking about and small movements nobody asked for. Off where a game says how everybody stands. */
   constructor(look, { smooth = true, alive = true } = {}) {
     this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
-    this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); this.time = Math.random() * 20; this.levels = [null, null, null]; this.height = 1.75; this.playing = new Map(); this.extra = [];
+    this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); this.time = Math.random() * 20; this.levels = [null, null, null]; this.height = 1.75; this.scale = 1; this.playing = new Map(); this.extra = [];
     this.state = { time: this.time, phase: 0, speed: 1, seed: Math.random() * 6 }; this.expression = { blink: 0, talk: 0, smile: 0, brows: 0 }; this.blinkAt = 1 + Math.random() * 3; this.pose = new Pose(); this.turns = BONES.map(() => [0, 0, 0, 1]); this.shifts = { jaw: [0, 0, 0], lipL: [0, 0, 0], lipR: [0, 0, 0], browL: [0, 0, 0], browR: [0, 0, 0] };
     this.bones = BONES.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; }); this.bones.forEach((b, i) => { if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }); this.body.add(this.bones[0]);
     this.skeleton = new THREE.Skeleton(this.bones); this.joints = BONES.map(([, , at]) => at);

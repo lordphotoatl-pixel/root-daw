@@ -54,6 +54,17 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
 
+## New in 0.3.0
+
+| What | Result | How |
+|---|---|---|
+| Hands stay on the cue, the table and the kart's wheel | PASS | `party.grip.page`, `party.grips` |
+| Fighting: rules, two people and one who watches, ten styles, the training room, cotton stuffing | PASS | `fights.rules`, `fights.server`, `fights.feet`, `fights.learning`, `fights.page` |
+| Somebody drawn before their parts have loaded is seen once they have. In 0.2.1 to 0.2.4 they could stay invisible | PASS | `early` |
+| Realistic light and materials, on every setting | PASS, pictures only | drawn without a graphics card |
+| How smoothly that runs on a real graphics card | NOT TESTED | |
+| Fighting between two computers, and the sounds of a hit heard by a person | NOT TESTED | |
+
 ## Security
 
 | What | Result | How |

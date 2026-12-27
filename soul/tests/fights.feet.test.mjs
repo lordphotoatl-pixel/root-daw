@@ -1,11 +1,12 @@
 // Fighters' feet: whatever a body looks like, feet don't slide while it steps about, and don't go through the ground in any move.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DT, watch, lookFor } from './steps.help.mjs';
-import { player } from '../client/sports/people.js';
+import { DT, THREE, watch, lookFor } from './steps.help.mjs';
+import { hipsOf, player } from '../client/sports/people.js';
 import { take } from '../client/sports/moves.js';
 import { BONE } from '../client/characters/rig.js';
-import { fighting, plants, RATE, settle, stand, TURNS } from '../client/fights/moves.js';
+import { hands } from '../client/fights/hands.js';
+import { fighting, gripping, plants, RATE, settle, stand, TURNS } from '../client/fights/moves.js';
 import { Fight, TICK } from '../server/fights/fight.mjs';
 import { GETUP, long, MOVES, PACE, RING, STAY, STYLES } from '../server/fights/rules.mjs';
 const BODIES = [lookFor({}, 'ana'), lookFor({ height: 0, weight: 90 }, 'bo'), lookFor({ height: 100, legs_: 100 }, 'cy')], sizeOf = c => Math.max(0.7, c.scale * c.joints[BONE.thighL][1] / 0.9);
@@ -24,3 +25,10 @@ test('whoever is thrown lies where they landed: the hips don’t move when the g
     const f = new Fight({ players: [{ id: 'a' }, { id: 'b' }] }), [a, b] = f.p; f.phase = 'live'; a.x = b.x = 0; a.z = RING.at - 0.4; b.z = RING.at + 0.4; f.seize(a, kind);
     const hips = () => { const p = fighting({ doing: b.doing, t: b.t, stay: b.stay, clock: 1 }), yaw = b.a + (p.yaw ?? 0), near = p.near ?? 0, z = (p.bz ?? 0) + Math.sin(p.bx ?? 0) * 0.93; return [b.x + Math.sin(b.a) * near + Math.sin(yaw) * z, b.z + Math.cos(b.a) * near + Math.cos(yaw) * z]; };
     let was; while (f.lock) { was = hips(); f.holding(TICK); } assert.equal(b.doing, 'down', kind); const now = hips(); assert.ok(Math.hypot(now[0] - was[0], now[1] - was[1]) < 0.06, `${kind} ${was} ${now}`); } });
+const pairOf = (kind, t, [x, y]) => { const { grab } = MOVES[kind], a = player(x), b = player(y), held = [false, false]; for (let i = 0; i < 40; ++i) [[a, b, ':on', -grab.gap / 2, 0], [b, a, ':in', grab.gap / 2, Math.PI]].forEach(([c, o, end, z, yaw], n) => {
+  const s = { doing: kind + end, t, clock: 1, size: c.scale, lifter: hipsOf(o) / 0.93 }, p = fighting(s); stand(c, p, 0, z, yaw); held[n] = gripping(c, o, s.doing, t); take(c, p, DT, 44); if (n) settle(c, s.doing); hands(c, s, p, held[n] ? c.holds : null); c.group.updateMatrixWorld(true); }); return [a, b]; };
+test('a fist is closed and its wrist is straight when a punch lands', () => { for (const look of BODIES) for (const kind of ['jab', 'cross', 'hook']) { const c = player(look), s = { doing: kind, t: MOVES[kind].wind / 1000 + 0.02, clock: 1 }; for (let i = 0; i < 40; ++i) { const p = fighting(s); take(c, p, DT, 34); hands(c, s, p, null); }
+  for (const g of ['L', 'R']) { const turn = n => 2 * Math.acos(Math.min(1, Math.abs(c.bone(n + g).quaternion.w))); assert.ok(turn('hand') < 0.25, `${kind} wrist ${turn('hand')}`); assert.ok(turn('grip') + turn('gripTip') > 2.9, `${kind} fingers`); } c.dispose(); } });
+test('hands that lift or hold somebody are on them, whoever is the taller', () => { const A = new THREE.Vector3(), B = new THREE.Vector3(); for (const two of [[BODIES[0], BODIES[1]], [BODIES[1], BODIES[2]], [BODIES[2], BODIES[1]]]) for (const [kind, t, side, bone] of [['press', 0.95, 'L', 'chest'], ['slam', 0.6, 'L', 'chest'], ['hip', 0.45, 'L', 'forearmR'], ['shoulder', 0.7, 'L', 'handR'], ['takedown', 0.35, 'L', 'shinR'], ['ankle', 1.2, 'R', 'footR'], ['clinch', 0.6, 'R', 'neck']]) {
+  const [a, b] = pairOf(kind, t, two), far = a.bone('hand' + side).getWorldPosition(A).distanceTo(b.bone(bone).getWorldPosition(B)); assert.ok(far < 0.34, `${kind} ${far.toFixed(2)}`); a.dispose(); b.dispose(); } });
+test('every move really moves: when it lands the body isn’t where it waits', () => { const ready = fighting({ clock: 1 }); for (const [doing, m] of Object.entries(MOVES)) if (!m.grab) { const p = fighting({ doing, t: m.wind / 1000 + 0.01, clock: 1 }), far = ['rx', 're', 'lx', 'le', 'px', 'qx', 'ty', 'tx', 'turn'].reduce((n, k) => n + Math.abs((p[k] ?? 0) - (ready[k] ?? 0)), 0); assert.ok(far > 1, `${doing} ${far}`); } });

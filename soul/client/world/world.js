@@ -32,6 +32,8 @@ export const QUALITY = {
 const RADIUS = 0.24, EYE = 1.62;
 
 const PLACE_OF = { mic: 'booth', console: 'desk', desk: 'desk', guitar: 'band', bass: 'band', amp: 'band' };
+/** The pass that darkens corners would draw glass, steam and name tags as solid boards, so it doesn't see them. */
+const solid = ao => { ao._overrideVisibility = function () { this.scene.traverse(o => { if (o.visible && (o.isPoints || o.isLine || o.isSprite || (o.isMesh && [o.material].flat().some(m => m?.transparent)))) { o.visible = false; this._visibilityCache.push(o); } }); }; };
 
 export class World {
   /** Calls back: onMove(position), onDoor(door), onPerson(id), onItem(index), onPick(point). */
@@ -71,7 +73,7 @@ export class World {
     if (this.quality.bloom) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality.ao ? 0 : 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      if (this.quality.ao) { const ao = new GTAOPass(this.scene, this.camera, 4, 4); ao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.6, thickness: 1, scale: 1.1, samples: 12 }); ao.blendIntensity = 0.85; this.composer.addPass(ao); }
+      if (this.quality.ao) { const ao = new GTAOPass(this.scene, this.camera, 4, 4); ao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.6, thickness: 1, scale: 1.1, samples: 12 }); ao.blendIntensity = 0.85; solid(ao); this.composer.addPass(ao); }
       this.composer.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.45, 0.95));
       this.composer.addPass(finish(new OutputPass()));
       if (this.quality.ao) this.composer.addPass(new SMAAPass());

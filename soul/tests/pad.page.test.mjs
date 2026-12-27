@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import { assert, person, rest, skip, PAD } from './sports.page.mjs';
 
-const plug = page => page.run(PAD), tap = async (page, i, ms = 60) => { await page.run(n => { window.push(n, true); }, i); await rest(ms); await page.run(n => { window.push(n, false); }, i); await rest(60); };
+/** Until the page has looked at the controller, which it does once for every picture it draws: a slow computer can take longer over one than a tap lasts. */
+const seen = page => page.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))');
+const plug = page => page.run(PAD), tap = async (page, i, ms = 60) => { await page.run(n => { window.push(n, true); }, i); await rest(ms); await seen(page); await page.run(n => { window.push(n, false); }, i); await seen(page); await rest(60); };
 const words = page => page.run('document.activeElement?.innerText || document.activeElement?.getAttribute("aria-label") || document.activeElement?.title || ""'), enter = async (page, kind) => { await page.run(k => { soul.app.enter(soul.app.state.places.find(p => p.kind === k).id); }, kind); await page.until(k => soul.app.world?.room?.kind === k && soul.app.ui.page === 'world', 15000, kind); };
 const picture = async (page, name) => { if (process.env.SOUL_PICTURES) await page.picture(`${process.env.SOUL_PICTURES}/pad-${name}.png`); };
 

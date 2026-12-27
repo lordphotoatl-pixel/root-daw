@@ -6,14 +6,14 @@ const noise = (soft, last = 0) => () => last += (random() * 2 - 1 - last) * soft
 const MAKE = {
   swing() { const n = noise(0.32), low = noise(0.07); return made(0.19, t => (n() - low()) * sin(PI * t / 0.19) ** 2 * 0.62); },
   heavy() { const n = noise(0.2), low = noise(0.04); return made(0.3, t => (n() - low()) * sin(PI * t / 0.3) ** 2 * 0.85); },
-  hit() { const n = noise(0.55), a = ring(172, 34), b = ring(88, 24); return made(0.2, t => n() * exp(-t * 88) * 1.1 + a(t) * 0.55 + b(t) * 0.6); },
-  crack() { const n = noise(0.7), m = noise(0.18), a = ring(74, 13), b = ring(150, 26); return made(0.36, t => n() * exp(-t * 74) * 1.15 + m() * exp(-t * 26) * 0.7 + a(t) * 0.85 + b(t) * 0.4); },
+  hit() { const n = noise(0.55), a = ring(150, 30), b = ring(72, 19); return made(0.24, t => n() * exp(-t * 80) * 1.1 + a(t) * 0.55 + b(t) * 0.8); },
+  crack() { const n = noise(0.7), m = noise(0.18), a = ring(56, 9.5), b = ring(128, 22); return made(0.46, t => n() * exp(-t * 66) * 1.2 + m() * exp(-t * 20) * 0.85 + a(t) * 1.05 + b(t) * 0.45); },
   block() { const n = noise(0.22), a = ring(128, 40); return made(0.15, t => n() * exp(-t * 60) * 1.1 + a(t) * 0.5); },
   broken() { const n = noise(0.6), a = ring(410, 13), b = ring(205, 12); return made(0.42, t => n() * exp(-t * 38) * 0.8 + a(t * (1 - t * 0.5)) * 0.35 + b(t) * 0.4); },
   floor() { const n = noise(0.12), a = ring(58, 12), b = ring(96, 20), late = noise(0.3); return made(0.5, t => a(t) * 0.95 + b(t) * 0.4 + n() * exp(-t * 26) * 0.9 + (t > 0.13 ? late() * exp(-(t - 0.13) * 22) * 0.3 : 0)); },
   bell() { const list = [[1046, 3.2, 0.26], [2093, 4.6, 0.14], [2794, 6, 0.1], [4430, 9, 0.05]].map(([hz, f, v]) => [ring(hz, f), v]), n = noise(0.8); return made(1.3, t => list.reduce((s, [r, v]) => s + r(t) * v, 0) + n() * exp(-t * 300) * 0.4); } };
 let context = null; const kept = new Map();
-/** loud is 0 to 1, side -1 (left) to 1. */
+/** loud is 0 to 1, up to 1.5 for a hit; side -1 (left) to 1. */
 export function sound(name, loud = 0.6, side = 0) {
   try {
     context ??= new AudioContext({ latencyHint: 'balanced' }); if (context.state === 'suspended') context.resume();
