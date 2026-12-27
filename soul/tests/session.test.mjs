@@ -37,8 +37,9 @@ const run = (page, name, args) => page.evaluate(([n, x]) => soul.core.do(n, x).t
 /** Where in the song this sound is: gives the offset, in samples, from where it's said to be. */
 function placeOf(sound, claimed, reach = 4000) {
   const n = 6000, start = Math.floor(sound.length / 2), piece = sound.subarray(start, start + n), wide = song(claimed + start - reach, n + reach * 2); let best = 0, at = null, own = 0;
-  for (const s of piece) own += s * s;
-  for (let lag = 0; lag <= reach * 2; ++lag) { let sum = 0, e = 0; for (let i = 0; i < n; i += 3) { sum += piece[i] * wide[lag + i]; e += wide[lag + i] ** 2; } const m = sum / Math.sqrt(own / 3 * e + 1e-12); if (m > best) { best = m; at = lag; } }
+  // Every third sample, the same ones on both sides: otherwise even a perfect copy measures anywhere from 0.983 to 1.02.
+  for (let i = 0; i < n; i += 3) own += piece[i] ** 2;
+  for (let lag = 0; lag <= reach * 2; ++lag) { let sum = 0, e = 0; for (let i = 0; i < n; i += 3) { sum += piece[i] * wide[lag + i]; e += wide[lag + i] ** 2; } const m = sum / Math.sqrt(own * e + 1e-12); if (m > best) { best = m; at = lag; } }
   return { off: at - reach, match: best };
 }
 function readWav(bytes) { const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length); let at = 12, channels = 1, stamp = 0; for (;;) { const id = String.fromCharCode(...bytes.subarray(at, at + 4)), size = v.getUint32(at + 4, true); if (id === 'fmt ') channels = v.getUint16(at + 10, true); if (id === 'bext') stamp = v.getUint32(at + 8 + 338, true); if (id === 'data') { const n = size / 3 / channels, out = new Float32Array(n); for (let i = 0; i < n; ++i) { const p = at + 8 + i * 3 * channels; out[i] = ((bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16)) << 8 >> 8) / 8388608; } return { sound: out, stamp, channels }; } at += 8 + size + (size & 1); } }
