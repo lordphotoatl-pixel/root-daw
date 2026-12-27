@@ -5,10 +5,11 @@ import { load } from '../characters/build.js';
 import { nobody } from '../world/plan.js';
 import { Character } from '../characters/character.js';
 import { BONE } from '../characters/rig.js';
-import { gone, lookFor, player } from '../sports/people.js';
+import { gone, hipsOf, lookFor, player } from '../sports/people.js';
 import { take } from '../sports/moves.js';
 import { aim, fighting, gripping, plants, RATE, settle, stand, TURNS } from './moves.js';
 import { leaning } from './ground.js';
+import { hands } from './hands.js';
 import { APART, choose, DODGE, lockOf, MOVES, PACE, RING } from '../../server/fights/rules.mjs';
 import { sound } from './sounds.js';
 import { Drops, Wounds } from './blood.js';
@@ -102,12 +103,12 @@ export class Bout {
     if (this.world.flat) return; const size = avatar.joints ? max(0.7, avatar.scale * avatar.joints[BONE.thighL][1] / 0.9) : 1, free = one.doing === '' || one.doing === 'guard'; if (free) one.phase += dt * one.speed * RATE / size;
     avatar.tired = clamp(1 - one.wind / 100) * 0.8; avatar.speak?.(this.world.mouths?.get(one.id), this.world.levels?.get(one.id) ?? 0, dt);
     avatar.ground = plants(one.doing, one.t, one.long); avatar.flying = 0;
-    const s = { style: one.style, doing: one.doing, t: one.t, long: one.long || 0.32, stay: one.doing === 'down' ? one.long : undefined, high: one.high, side: one.side, hard: one.hard, speed: one.speed, along: one.along, across: one.across, phase: one.phase, clock: this.clock + one.i * 1.7, tired: clamp((45 - one.wind) / 45), size: avatar.scale ?? 1 }, o = this.fighters[1 - one.i];
+    const s = { style: one.style, doing: one.doing, t: one.t, long: one.long || 0.32, stay: one.doing === 'down' ? one.long : undefined, high: one.high, side: one.side, hard: one.hard, speed: one.speed, along: one.along, across: one.across, phase: one.phase, clock: this.clock + one.i * 1.7, tired: clamp((45 - one.wind) / 45), size: avatar.scale ?? 1 }, o = this.fighters[1 - one.i]; if (o?.avatar.joints) s.lifter = hipsOf(o.avatar) / 0.93;
     const pose = fighting(s), lock = lockOf(one.doing), was = lockOf(one.shown ?? ''), loosed = was && !lock, held = lock || loosed, e2 = 1 - Math.exp(-dt * 13), near = pose.near ?? 0, yaw = pose.yaw ?? 0; one.shown = one.doing;
     // While two are locked together a pose moves the whole body too. What it does then is timed to the other one, so it isn't smoothed.
     one.near = held ? near : mix(one.near ?? 0, near, e2); one.yaw = held ? yaw : mix(one.yaw ?? 0, yaw, e2); pose.fluid = true; if (loosed && avatar.posed) { Object.assign(avatar.posed, { by: pose.by ?? 0, bz: pose.bz ?? 0, bx: pose.bx ?? 0 }); if (avatar.speeds) avatar.speeds.by = avatar.speeds.bz = avatar.speeds.bx = 0; } stand(avatar, one, one.x, one.z, one.a);
-    if (gripping(avatar, o?.avatar, one.doing, one.t)) { /* hands have hold of somebody */ } else if (MOVES[one.doing] && !MOVES[one.doing].grab && o?.avatar.bones && hypot(o.x - one.x, o.z - one.z) < MOVES[one.doing].reach + 0.12 && o.doing !== 'down' && o.doing !== 'out') { o.avatar.bone(MOVES[one.doing].high ? 'head' : 'spine').getWorldPosition(HEAD); HEAD.x -= sin(one.a) * 0.13; HEAD.y += 0.05; HEAD.z -= cos(one.a) * 0.13; aim(avatar, s, HEAD); } else aim(avatar, s, null); leaning(avatar, pose, s.size);
-    take(avatar, pose, dt, free ? 16 : lock ? 44 : 34, this.world.camera.position.distanceTo(avatar.group.position)); if ((TURNS.includes(one.doing) && !avatar.ground) || (lock && !lock.on)) settle(avatar, one.doing);
+    const holding = gripping(avatar, o?.avatar, one.doing, one.t); if (holding) { /* hands have hold of somebody */ } else if (MOVES[one.doing] && !MOVES[one.doing].grab && o?.avatar.bones && hypot(o.x - one.x, o.z - one.z) < MOVES[one.doing].reach + 0.12 && o.doing !== 'down' && o.doing !== 'out') { o.avatar.bone(MOVES[one.doing].high ? 'head' : 'spine').getWorldPosition(HEAD); HEAD.x -= sin(one.a) * 0.13; HEAD.y += 0.05; HEAD.z -= cos(one.a) * 0.13; aim(avatar, s, HEAD); } else aim(avatar, s, null); leaning(avatar, pose, s.size);
+    take(avatar, pose, dt, free ? 16 : lock ? 44 : 34, this.world.camera.position.distanceTo(avatar.group.position)); if ((TURNS.includes(one.doing) && !avatar.ground) || (lock && !lock.on)) settle(avatar, one.doing); if (this.world.camera.position.distanceTo(avatar.group.position) < 14) hands(avatar, s, pose, holding ? avatar.holds : null);
   }
 
   // Where a hit lands: a short bright star, and nothing worse than that ------------------------------------------------

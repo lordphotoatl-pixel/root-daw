@@ -130,11 +130,16 @@ function pair({ kind, on }, t, clock, ready) {
   return p;
 }
 /** What hands take hold of while two are locked together: [this side, the other one's bone], and how firmly. */
-const GRIPS = { slam: { on: [['L', 'chest'], ['R', 'thighR'], 0.16, 0.95] }, press: { on: [['L', 'chest'], ['R', 'thighR'], 0.16, 1.24] }, takedown: { on: [['L', 'shinR'], ['R', 'shinL'], 0.1, 0.6] }, trip: { on: [['L', 'forearmR'], ['R', 'chest'], 0.12, 0.42] }, choke: { on: [['L', 'neck'], ['R', 'neck'], 0.34, 9], in: [['L', 'forearmR'], ['R', 'forearmL'], 0.5, 9] }, ankle: { on: [['L', 'footR'], ['R', 'footR'], 0.72, 9] }, clinch: { on: [['L', 'neck'], ['R', 'neck'], 0.26, 9] }, hip: { on: [['L', 'forearmR'], ['R', 'chest'], 0.1, 0.24] }, shoulder: { on: [['L', 'forearmR'], ['R', 'forearmR'], 0.1, 0.28] } };
+const GRIPS = { slam: { on: [['L', 'chest'], ['R', 'thighR'], 0.16, 0.95] }, press: { on: [['L', 'chest'], ['R', 'thighR'], 0.16, 1.24] }, takedown: { on: [['L', 'shinR'], ['R', 'shinL'], 0.1, 0.6] }, trip: { on: [['L', 'forearmR'], ['R', 'chest'], 0.12, 0.42] }, choke: { on: [['L', 'neck'], ['R', 'neck'], 0.34, 9], in: [['L', 'forearmR'], ['R', 'forearmL'], 0.5, 9] }, ankle: { on: [['L', 'footR'], ['R', 'footR'], 0.72, 9] }, clinch: { on: [['L', 'neck'], ['R', 'neck'], 0.26, 9] }, hip: { on: [['L', 'forearmR'], ['R', 'spine'], 0.1, 0.76], in: [['L', 'chest'], ['R', 'chest'], 0.1, 0.66] }, shoulder: { on: [['L', 'handR'], ['R', 'forearmR'], 0.1, 0.94], in: [['R', 'handL'], ['L', 'chest'], 0.1, 0.9] } };
+/** Which side of what they hold the hands come from, where it isn't straight from the shoulder: out to their own side, on past it, and up. */
+const LIFTS = new Set(['slam', 'press', 'hip', 'shoulder']), FROM = { ankle: [1, -0.35, 0], takedown: [0.75, 0.7, -0.1], press: [0, 0, -1], slam: [0.1, 0.1, -1] };
+/** How thick what's held is there, in metres, and how far fingers close round it. */
+const THICK = { neck: [0.075, 0.75], forearm: [0.045, 1.15], hand: [0.03, 1.15], shin: [0.065, 0.95], foot: [0.015, 0.95], chest: [0.13, 0.35], spine: [0.13, 0.4], thigh: [0.09, 0.6] };
 const HOLD = { L: new Vector3(), R: new Vector3() };
 export function gripping(c, o, doing, t) {
   const lock = lockOf(doing), g = lock && GRIPS[lock.kind]?.[lock.on ? 'on' : 'in']; if (!g || !o?.bones) { if (c.held) { c.reach('L', null, 0); c.reach('R', null, 0); c.held = false; } return !!lock; }
-  const [l, r, from, to] = g, much = soft((t - from) / 0.14) * (1 - soft((t - to) / 0.12)) * 0.9; c.held = true; for (const [side, bone] of [l, r]) { if (much < 0.01) { c.reach(side, null, 0); continue; } o.bone(bone).getWorldPosition(HOLD[side]); if (lock.kind === 'slam' || lock.kind === 'press') HOLD[side].y -= 0.1; if (lock.kind === 'choke' && lock.on) HOLD[side].y += side === 'L' ? -0.1 : 0.02; const v = (c.grips ??= {})[side] ??= new Vector3(); v.copy(HOLD[side]); c.reach(side, v, much); } return true;
+  const [l, r, from, to] = g, much = soft((t - from) / 0.14) * (1 - soft((t - to) / 0.12)) * 0.9; c.held = true; for (const [side, bone] of [l, r]) { if (c.holds?.[side]) c.holds[side].much = 0; if (much < 0.01) { c.reach(side, null, 0); continue; } o.bone(bone).getWorldPosition(HOLD[side]); if (lock.kind === 'choke' && lock.on) HOLD[side].y += side === 'L' ? -0.1 : 0.02; const v = (c.grips ??= {})[side] ??= new Vector3(), [thick, round] = THICK[bone.replace(/[LR]$/, '')]; ((c.holds ??= {})[side] ??= { at: new Vector3() }).at.copy(HOLD[side]); c.holds[side].round = round; c.holds[side].much = much;
+    const way = lock.on && FROM[lock.kind], a = c.group.rotation.y, m = side === 'L' ? 1 : -1; if (way) v.set(cos(a) * m * way[0] + sin(a) * way[1], way[2], -sin(a) * m * way[0] + cos(a) * way[1]).setLength(thick + 0.035).add(HOLD[side]); else { c.bone('arm' + side).getWorldPosition(v); v.lerp(HOLD[side], 1 - min(0.9, (thick + 0.035) / max(0.01, v.distanceTo(HOLD[side])))); } c.reach(side, v, much); } return true;      // the wrist stops short of what's held, so the palm is on it and not in it
 }
 /** Where a body stands and which way it's turned, with what a pose adds when two are locked together. */
 export function stand(c, pose, x, z, a) { const n = pose.near ?? 0; c.group.position.set(x + sin(a) * n, 0, z + cos(a) * n); c.group.rotation.y = a + (pose.yaw ?? 0); }
@@ -145,11 +150,12 @@ function hurt(t, long, high, side, hard, ready = READY) {
   const out = blend(ready, to, m), h = blend(ready, to, head), a = blend(ready, to, arms); for (const k of ['nx', 'ny']) out[k] = h[k]; for (const k of ['rx', 'ry', 'ro', 're', 'lx', 'ly', 'lo', 'le', 'grip', 'fist']) out[k] = a[k]; return out;
 }
 /** What a fighter looks like at one moment.
- *  s: { doing, t: seconds into it, long: how long a stun lasts, high, side, hard, stay, speed, along, across, phase, clock, tired, facing: 1, or -1 for somebody who leads with the right } */
+ *  s: { doing, t: seconds into it, long: how long a stun lasts, high, side, hard, stay, speed, along, across, phase, clock, tired, lifter: how tall whoever lifts them is, 1 for the usual, facing: 1, or -1 for somebody who leads with the right } */
 export function fighting(s) { const pose = shape(s); return s.lefty ? mirrored(pose) : pose; }
 function shape(s) {
   const { doing = '', t = 0, clock = 0, tired = 0 } = s, ready = STANCES[s.style] ?? READY, lock = lockOf(doing), bob = sin(clock * 4.7) * 0.6 + sin(clock * 3.1 + 1.3) * 0.4, drift = sin(clock * 1.27) * 0.6 + sin(clock * 2.03 + 0.7) * 0.4, breath = sin(clock * (2.2 + tired * 3)) * (0.012 + tired * 0.05);
-  if (lock) return pair(lock, t, clock, ready); if (MOVES[doing]) return hitting(doing, t, ready);
+  // Somebody short doesn't lift anybody as high.
+  if (lock) { const p = pair(lock, t, clock, ready); if (!lock.on && s.lifter && p.by > 0.115 && LIFTS.has(lock.kind)) p.by = 0.115 + (p.by - 0.115) * s.lifter; return p; } if (MOVES[doing]) return hitting(doing, t, ready);
   if (doing === 'hit') return hurt(t, s.long ?? 0.32, s.high !== false, s.side ?? 1, s.hard ?? 0.5, ready);
   if (doing === 'down' || doing === 'out') return fallen(t, doing === 'out' ? null : s.stay ?? 1.1, ready, blend, s.size);
   if (doing === 'dazed') { const w = clock * 3.4, out = soft(t / 0.2); return blend(ready, { ...stance(0.13, 0.16, 0.16, 0, -0.2), hz: sin(w) * 0.1, tx: 0.28 + cos(w) * 0.12, tz: sin(w) * 0.22, nx: 0.25 + cos(w) * 0.2, ny: sin(w * 0.8) * 0.4, rx: 0.12, ro: 0.28, re: 0.5, lx: 0.18, lo: 0.3, le: 0.45, grip: 0.3, fist: 0 }, out); }
