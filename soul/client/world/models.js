@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { surface, plain, glow, glass, picture, random } from './textures.js';
 import { arcadeModels } from './arcade.js';
 import { pinballMachine } from './pinball.js';
+import { furnish } from './look/furniture.js';
 import { earnedModels, gold } from './earned.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
@@ -232,6 +233,7 @@ export const models = {
     return { w: 0.5, d: 0.5, h: 1.5, thin: true };
   },
   couch(kit, { c }) {
+    if (furnish(kit, 'sofa', { size: [2.3, 0.84, 0.98], turn: Math.PI, tint: c, much: 9 })) return { w: 2.3, d: 0.95, h: 0.8, seats: [[-0.62, 0.46, 0.12, 0], [0, 0.46, 0.12, 0], [0.62, 0.46, 0.12, 0]] };
     const cloth = c ? surface('cloth', c) : surface('cloth'), w = 2.3;
     kit.box(w, 0.2, 0.92, cloth, 0, 0.12, 0, 0.05); kit.box(w, 0.62, 0.24, cloth, 0, 0.16, -0.36, 0.09);
     for (const x of [-w / 2 + 0.11, w / 2 - 0.11]) kit.box(0.22, 0.46, 0.92, cloth, x, 0.12, 0, 0.08);
@@ -241,6 +243,7 @@ export const models = {
     return { w, d: 0.95, h: 0.8, seats: [[-0.62, 0.46, 0.12, 0], [0, 0.46, 0.12, 0], [0.62, 0.46, 0.12, 0]] };
   },
   armchair(kit, { c }) {
+    if (furnish(kit, 'armchair', { size: [0.84, 0.92, 0.96], turn: Math.PI, tint: c, much: 6 })) return { w: 0.9, d: 0.85, h: 0.8, seats: [[0, 0.46, 0.1, 0]] };
     const hide = c ? surface('leather', c) : surface('leather', '#e0a078');
     kit.box(0.82, 0.2, 0.8, hide, 0, 0.16, 0, 0.06); kit.box(0.78, 0.66, 0.2, hide, 0, 0.24, -0.32, 0.09, -0.16); for (const x of [-0.37, 0.37]) kit.box(0.16, 0.42, 0.78, hide, x, 0.16, 0, 0.07);
     kit.box(0.58, 0.16, 0.6, hide, 0, 0.31, 0.08, 0.06); for (const x of [-0.32, 0.32]) for (const z of [-0.3, 0.3]) kit.tube(0.012, 0.17, surface('walnut'), x, 0, z, 0.022);
@@ -253,7 +256,7 @@ export const models = {
     return { w: 0.55, d: 0.55, h: 0.6, seats: [[0, 0.52, 0.02, 0]] };
   },
   table(kit) {
-    kit.box(1.15, 0.045, 0.62, surface('walnut'), 0, 0.36, 0, 0.018); for (const x of [-0.48, 0.48]) for (const z of [-0.22, 0.22]) kit.rod([x, 0.37, z], [x * 1.1, 0, z * 1.15], 0.014, dark());
+    if (!furnish(kit, 'table', { size: [1.2, 0.403, 0.64], turn: Math.PI / 2 })) { kit.box(1.15, 0.045, 0.62, surface('walnut'), 0, 0.36, 0, 0.018); for (const x of [-0.48, 0.48]) for (const z of [-0.22, 0.22]) kit.rod([x, 0.37, z], [x * 1.1, 0, z * 1.15], 0.014, dark()); }
     kit.box(0.25, 0.025, 0.18, plain('#c9543f', 0.7), -0.22, 0.405, 0.05, 0.003, 0, 0.3); kit.box(0.23, 0.02, 0.17, plain('#e5dfd2', 0.7), -0.21, 0.43, 0.05, 0.003, 0, 0.1);
     kit.add(lathe([[0, 0], [0.03, 0], [0.038, 0.085], [0.034, 0.085], [0.027, 0.008], [0, 0.008]], 24), plain('#e9e6e0', 0.35), 0.25, 0.405, -0.08);
     return { w: 1.2, d: 0.65, h: 0.4 };
@@ -270,6 +273,7 @@ export const models = {
     return { w: 3.4, d: 2.4, h: 0.02, flat: true };
   },
   plant(kit) {
+    if (furnish(kit, 'plant', { size: [0.72, 1.55, 0.76] })) return { w: 0.5, d: 0.5, h: 1.3 };
     kit.add(lathe([[0, 0], [0.15, 0], [0.2, 0.36], [0.18, 0.36], [0.165, 0.3], [0, 0.3]], 32), plain('#d5d0c6', 0.8), 0, 0, 0); kit.tube(0.165, 0.02, plain('#2b211a', 1), 0, 0.3);
     const r = random(5), leaves = [], blade = new THREE.PlaneGeometry(0.2, 0.44, 4, 8), p = blade.attributes.position;
     for (let i = 0; i < p.count; ++i) { const v = p.getY(i) / 0.44 + 0.5, half = Math.sin(Math.PI * Math.min(1, v * 0.92 + 0.06)) ** 0.8; p.setX(i, p.getX(i) * half); p.setZ(i, -0.16 * v * v - Math.abs(p.getX(i)) * 0.35); p.setY(i, v * 0.44); }
@@ -284,8 +288,8 @@ export const models = {
   },
   lamp(kit) {
     kit.tube(0.15, 0.02, dark(), 0, 0, 0, 0.145, 36); kit.tube(0.011, 1.45, plain('#b08d4a', 0.3, 0.9), 0, 0.02);
-    kit.add(lathe([[0.2, 0], [0.14, 0.27], [0.137, 0.27], [0.197, 0]], 36), plain('#f0d9ae', 0.9, 0, { emissive: '#ffb765', emissiveIntensity: 1.6, side: THREE.DoubleSide }), 0, 1.4, 0); kit.add(new THREE.SphereGeometry(0.045, 16, 12), glow('#ffd9a0', 9), 0, 1.5, 0);
-    return { w: 0.4, d: 0.4, h: 1.4, light: { colour: '#ffb870', power: 5, y: 1.5, reach: 4.5 } };
+    kit.add(lathe([[0.2, 0], [0.14, 0.27], [0.137, 0.27], [0.197, 0]], 36), plain('#f0d9ae', 0.9, 0, { emissive: '#ffb765', emissiveIntensity: 0.85, side: THREE.DoubleSide }), 0, 1.4, 0); kit.add(new THREE.SphereGeometry(0.045, 16, 12), glow('#ffd9a0', 5), 0, 1.5, 0);
+    return { w: 0.4, d: 0.4, h: 1.4, light: { colour: '#ffc58c', power: 4, y: 1.5, reach: 4.5 } };
   },
   neon(kit, { accent, c, t }) {
     const colour = c ?? accent, words = (t || 'SOUL').slice(0, 24);
@@ -311,7 +315,7 @@ export const models = {
     }
     return { w: 1.22, d: 0.34, h: 1.9 };
   },
-  panel(kit) { kit.box(1.8, 1.2, 0.055, surface('cloth', '#b9bccb'), 0, 1.0, 0, 0.012); return { w: 1.8, d: 0.08, h: 0, wall: true }; },
+  panel(kit) { for (const x of [-0.61, 0, 0.61]) { kit.box(0.58, 1.2, 0.03, surface('walnut'), x, 1.0, -0.012, 0.004); kit.box(0.55, 1.17, 0.05, surface('cloth', '#c9c3ba'), x, 1.015, 0.008, 0.016); } return { w: 1.8, d: 0.08, h: 0, wall: true }; },
   diffuser(kit) {
     const r = random(23), tones = [surface('oak'), surface('walnut'), surface('oak', '#e8cfa8')], n = 11, m = 13;
     kit.box(1.04, 1.24, 0.02, surface('walnut'), 0, 0.98, 0, 0);

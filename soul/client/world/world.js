@@ -21,6 +21,7 @@ import { lightPeople } from '../characters/light.js';
 import { spotFor } from './playing.js'; import { SWITCHED } from './props.js';
 import { lit, Show, cup } from './props.js';
 import { drawMachine, pinView } from './pinball.js';
+import { RoomLight } from './look/light.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 
 export const QUALITY = {
@@ -46,7 +47,8 @@ export class World {
     this.fill = new THREE.HemisphereLight('#fff', '#2a221c', 0.2);
     this.scene.add(this.fill);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.ray = new THREE.Raycaster();
+    this.ray = new THREE.Raycaster(); this.bounced = new RoomLight(this.renderer, this.scene); this.bounced.onReady = () => this.reflect();
+    if (!ready()) fetchShapes().then(() => { if (ready() && this.kind === 'studio' && !this.editing && !this.table && !this.sport?.busy && !this.off.signal.aborted) this.enter(this.kind, this.layout, false); });
     this.mark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.2, 40), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false }));
     this.mark.rotation.x = -Math.PI / 2;
     this.scene.add(this.mark);
@@ -62,12 +64,12 @@ export class World {
     Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
-    this.composer = null;
+    this.composer = null; this.bounced.allow(this.quality.shadows, this.room?.group);
     if (this.quality.bloom) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality.ao ? 0 : 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       if (this.quality.ao) { const ao = new GTAOPass(this.scene, this.camera, 4, 4); ao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.6, thickness: 1, scale: 1.1, samples: 12 }); ao.blendIntensity = 0.85; this.composer.addPass(ao); }
-      this.composer.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.55, 0.92));
+      this.composer.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.45, 0.95));
       this.composer.addPass(new OutputPass());
       if (this.quality.ao) this.composer.addPass(new SMAAPass());
     }
@@ -91,7 +93,7 @@ export class World {
     this.room?.dispose();
     this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
-    this.scene.add(this.room.group);
+    this.scene.add(this.room.group); this.bounced?.teach(this.room.group);
     this.lightRoom();
     if (spawn) { this.at = { x: this.room.spawn.x + (Math.random() - 0.5) * 0.8, y: 0, z: this.room.spawn.z + (Math.random() - 0.5) * 0.5, a: this.room.spawn.a }; this.yaw = this.flat ? 0 : this.at.a - Math.PI; this.pose = 0; this.seat = this.path = null; this.free(this.at); this.report(true); }
     this.props = null; this.setProps(this.wanted ?? { off: [], tv: {} }); if (videos) this.showVideo(videos);
@@ -102,9 +104,13 @@ export class World {
     this.fill.color.set(mood.sky); this.fill.intensity = mood.ambient * 3.2;
     this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
     // The strongest lights stay on; a weak computer gets fewer of them.
-    const strongest = [...room.lights].sort((a, b) => (b.userData.wantsShadow ? 1000 : 0) + b.intensity * (b.distance || 10) - (a.userData.wantsShadow ? 1000 : 0) - a.intensity * (a.distance || 10));
+    const soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
     strongest.forEach((l, i) => { l.visible = i < quality.lights; if (l.isSpotLight) l.castShadow = quality.shadows && l.userData.wantsShadow; });
-    // What shiny things reflect is the room itself.
+    this.reflect(); this.bounce();
+  }
+  /** What shiny things reflect is the room itself. */
+  reflect() {
+    const { quality } = this, much = this.bounced.uniforms.roomMuch, was = much.value; if (this.bounced.measured) much.value = 1;
     const target = new THREE.WebGLCubeRenderTarget(quality.shadows ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 60, target), hidden = [...this.people.values()].map(p => p.avatar.group).filter(g => g.visible);
     for (const g of hidden) g.visible = false;
     this.mark.visible = false;
@@ -117,7 +123,12 @@ export class World {
     this.environment = lit; this.scene.environment = lit.texture; this.scene.environmentIntensity = 1.5;
     target.dispose();
     for (const g of hidden) g.visible = true;
-    this.mark.visible = true;
+    this.mark.visible = true; much.value = was;
+  }
+  /** Measures how the light bounces in here, once every surface has its picture. */
+  bounce() {
+    const { room } = this, dark = room.items.filter(o => o.isOn === false).map(o => o.key); this.bounced.start(null, ''); if (this.editing) return;
+    arrived().then(() => { if (this.room === room) { this.bounced.uniforms.roomEye.value.set(0, 1.7, 0.6); this.bounced.start(room, JSON.stringify([this.kind, this.kind === 'studio' ? this.layout : 0, dark, ready(), this.qualityName])); } });
   }
   /** Which lamps are off and what the televisions show. */
   setProps(props) {
@@ -437,6 +448,7 @@ export class World {
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
     this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
+    this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark), dt);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
@@ -457,6 +469,6 @@ export class World {
   seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera) { this.camera.fov = 58; this.camera.updateProjectionMatrix(); } this.far = 3; this.wasFirst = false; }
   /** Something new is in the room: the graphics card gets it ready before it's drawn. */
   prepare() { this.warm = this.warming = null; }
-  dispose() { this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  dispose() { this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const turnTo = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };

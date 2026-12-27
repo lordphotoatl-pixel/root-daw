@@ -1,5 +1,6 @@
 // Surfaces, drawn by the program itself: colour, bumps and roughness for wood, brick, cloth and the rest.
 import * as THREE from 'three';
+import { scanned, dress } from './look/surfaces.js'; import { drawCity } from './look/view.js';
 
 export const random = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const SIZE = 512;
@@ -121,11 +122,11 @@ export function surface(name, tint) {
   } else {
     const [kind, colour, second, options, size, more] = SURFACES[name];
     const madeOf = material = new THREE.MeshStandardMaterial(more);
-    pay(() => { madeOf.setValues(maps(kind, colour, second, options)); madeOf.setValues(more); madeOf.needsUpdate = true; });
-    material.userData.metres = size;
+    pay(() => { if (scanned(name)) return dress(madeOf, name); madeOf.setValues(maps(kind, colour, second, options)); madeOf.setValues(more); madeOf.needsUpdate = true; });
+    material.userData.metres = scanned(name)?.metres ?? size;
   }
   material.name = key;
-  material.userData = { ...material.userData, metres: SURFACES[name][4], shared: true };
+  material.userData = { ...material.userData, metres: scanned(name)?.metres ?? SURFACES[name][4], shared: true };
   made.set(key, material);
   return material;
 }
@@ -174,25 +175,4 @@ export function clouds(w, h, seed = 40) {
   return canvas;
 }
 /** The city outside the window, by the light of the room. */
-export const skyline = light => picture('sky ' + light, 2048, 512, (g, w, h) => {
-  if (light === 'overcast') { const c = clouds(1024, 256); g.drawImage(c, 0, 0, w, h); const haze = g.createLinearGradient(0, h * 0.4, 0, h); haze.addColorStop(0, 'rgba(150,166,180,0)'); haze.addColorStop(1, 'rgba(150,166,180,.85)'); g.fillStyle = haze; g.fillRect(0, 0, w, h); }
-  const skies = { day: ['#7fb2dc', '#cfe3ee', '#e9f0f1'], golden: ['#33406e', '#c4708a', '#ffb673'], night: ['#050816', '#0e1738', '#27315c'], neon: ['#0a0418', '#2a0d4a', '#6b1e6d'], focus: ['#0a0e18', '#161d2e', '#2c3750'] }[light] ?? [];
-  const sky = g.createLinearGradient(0, 0, 0, h * 0.85), r = random(77);
-  skies.forEach((c, i) => sky.addColorStop(i / 2, c));
-  if (skies.length) { g.fillStyle = sky; g.fillRect(0, 0, w, h); }
-  const lit = light !== 'day';
-  for (let layer = 0; layer < 3; ++layer) {
-    const far = 2 - layer;
-    for (let x = -40; x < w;) {
-      const bw = 26 + r() * 62, bh = h * (0.18 + r() * 0.34 + layer * 0.07), y = h - bh;
-      g.fillStyle = light === 'overcast' ? `rgb(${62 + far * 38},${74 + far * 38},${86 + far * 38})` : light === 'day' ? `rgb(${120 + far * 38},${140 + far * 34},${158 + far * 30})` : `rgb(${8 + far * 13},${10 + far * 12},${20 + far * 22})`;
-      g.fillRect(x, y, bw, bh);
-      if (r() > 0.75) g.fillRect(x + bw / 2 - 1, y - 24, 2, 24);
-      for (let wy = y + 7; wy < h - 4; wy += 9) for (let wx = x + 4; wx < x + bw - 5; wx += 8) {
-        const on = r();
-        if (lit ? on > (light === 'overcast' ? 0.86 : 0.62) + far * 0.05 : on > 0.4) { g.fillStyle = lit ? `hsla(${on > 0.95 ? 200 : 34 + r() * 14},${80}%,${62 + r() * 22}%,${0.9 - far * 0.25})` : 'rgba(235,245,250,.35)'; g.fillRect(wx, wy, 4, 5); }
-      }
-      x += bw + r() * 9;
-    }
-  }
-});
+export const skyline = light => picture('sky ' + light, 2048, 512, (g, w, h) => drawCity(g, w, h, light));
