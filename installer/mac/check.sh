@@ -138,7 +138,7 @@ ask "key code 20"
 cliclick c:555,214
 ask 'keystroke "AUDelay"'
 sleep 1
-cliclick dc:555,293
+cliclick m:555,290 w:300 c:555,293 w:90 c:555,293
 sleep 6
 picture mac-plugin
 cliclick c:814,706
