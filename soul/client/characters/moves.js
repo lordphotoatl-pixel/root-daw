@@ -29,8 +29,15 @@ const THIGH = 0.41, SHIN = 0.405, SOLE = 0.085;
 /** One leg somewhere in its stride: angles, how far the sole reaches below the hip, and how far in front of it the foot is. */
 const leg = (g, u, big) => { const hip = at(g.hip, u) * big, knee = at(g.knee, u) * (0.35 + 0.65 * big), foot = at(g.foot, u) * big, pitch = hip - knee + foot; return { hip, knee, foot, pitch, reach: THIGH * cos(hip) + SHIN * cos(hip - knee) + SOLE * cos(pitch) + max(0.125 * sin(-pitch), 0.05 * sin(pitch)), ahead: THIGH * sin(hip) + SHIN * sin(hip - knee) }; };
 const WHOLE = THIGH + SHIN + SOLE;
-/** Radians of c.phase for every metre walked, so that a foot on the ground stays where it is. `big`: how long the steps are, 1 is an ordinary walk. */
-export const pace = (kind, big = 1) => { const g = GAIT[kind]; return g.stand * PI * 2 / (leg(g, 0.03, big).ahead - leg(g, g.stand - 0.02, big).ahead); };
+/** Both legs of a walk or a run at one moment, for games that pose bodies their own way: { L, R, dip }, in radians, and how far hips move up or down. phase counts the left foot's heel strike as 0. */
+export const legs = (kind, phase, big = 1) => { const g = GAIT[kind], u = phase / (PI * 2), L = leg(g, u, big), R = leg(g, u + 0.5, big); return { L, R, dip: max(L.reach, R.reach) - WHOLE + (kind === 'run' ? max(0, -cos(phase * 2 + 0.75)) * 0.055 * big : 0) }; };
+/** Radians of c.phase for every metre walked, so that a foot on the ground stays where it is. `big`: how long the steps are, 1 is an ordinary walk.
+ *  It's the heel that stands still first and the ball of the foot after, so the ground covered is counted from whichever is down. */
+const paces = new Map();
+export const pace = (kind, big = 1) => {
+  const key = kind + Math.round(big * 100); let v = paces.get(key); if (v) return v; const g = GAIT[kind], N = 60, ends = l => [[-0.045, 0], [0.1, 0]].map(([z]) => ({ y: -SOLE * cos(l.pitch) + z * sin(l.pitch), z: l.ahead + SOLE * sin(l.pitch) + z * cos(l.pitch) })); let far = 0, was = null;
+  for (let i = 0; i <= N; ++i) { const now = ends(leg(g, 0.02 + (g.stand - 0.04) * i / N, big)); if (was) { const k = now[0].y < now[1].y ? 0 : 1; far += was[k].z - now[k].z; } was = now; }
+  paces.set(key, v = (g.stand - 0.04) * PI * 2 / far); return v; };
 /** How long the steps are at a speed (metres a second). */
 export const stridesAt = (kind, speed) => kind === 'run' ? max(0.75, min(1.25, 0.55 + speed * 0.13)) : max(0.45, min(1.18, 0.5 + speed * 0.38));
 const { min } = Math;

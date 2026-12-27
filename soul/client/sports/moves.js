@@ -1,11 +1,12 @@
 // How bodies move on the court and in the gym. Every animation is worked out here from angles; none is recorded or borrowed.
 // A pose is a handful of numbers. r and l are the right and left arm, p and q the right and left leg: x forward, o outward, e and k the bend.
 import * as THREE from 'three';
+import { legs, pace, stridesAt } from '../characters/moves.js';
 import { plain, surface } from '../world/textures.js';
 import { forSport } from '../characters/look.js';
 import { gone, handAt, hipsOf, lookFor, player, printShirt } from './people.js';
 
-const REST = { hy: 0, hx: 0, hr: 0, hz: 0, tx: 0.03, ty: 0, tz: 0, nx: 0, ny: 0, rx: 0, ry: 0, ro: 0.1, re: 0.22, lx: 0, ly: 0, lo: 0.1, le: 0.22, px: 0, po: 0.05, pk: 0, qx: 0, qo: 0.05, qk: 0, ft: 1, by: 0, bz: 0, bx: 0, turn: 0, grip: 0.25 }, KEYS = Object.keys(REST);
+const REST = { hy: 0, hx: 0, hr: 0, hz: 0, tx: 0.03, ty: 0, tz: 0, nx: 0, ny: 0, rx: 0, ry: 0, ro: 0.1, re: 0.22, lx: 0, ly: 0, lo: 0.1, le: 0.22, px: 0, po: 0.05, pk: 0, qx: 0, qo: 0.05, qk: 0, pf: 0, qf: 0, ft: 1, by: 0, bz: 0, bx: 0, turn: 0, grip: 0.25 }, KEYS = Object.keys(REST), LEGS = new Set(['hy', 'px', 'po', 'pk', 'pf', 'qx', 'qo', 'qk', 'qf', 'ft']);
 const { PI, sin, cos, min, max, abs } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, soft = t => { const c = clamp(t); return c * c * (3 - 2 * c); };
 /** Knees bent by `a`, feet still under the hips. */
 const sink = a => ({ px: a, pk: 2 * a, qx: a, qk: 2 * a, hy: -0.785 * (1 - cos(a)) });
@@ -15,7 +16,9 @@ const blend = (a, b, t) => { const out = {}; for (const k of KEYS) out[k] = mix(
 export function take(c, pose, dt, quick = 14, distance = 0) {
   const now = c.posed ??= { ...REST }, e = 1 - Math.exp(-dt * quick);
   for (const k of ['rx', 'lx']) { const d = now[k] - (pose[k] ?? REST[k]); if (abs(d) > PI) now[k] -= Math.sign(d) * PI * 2; }      // an arm that went right round goes on from there
-  for (const k of KEYS) now[k] = k === 'turn' ? pose.turn ?? 0 : now[k] + ((pose[k] ?? REST[k]) - now[k]) * e;
+  // Legs that are stepping keep time with the ground, so they don't trail behind the pose the way arms may.
+  c.keen = pose.stepping ? min(1, (c.keen ?? 0) + dt * 5) : 0; const legs = max(e, c.keen * c.keen);
+  for (const k of KEYS) now[k] = k === 'turn' ? pose.turn ?? 0 : now[k] + ((pose[k] ?? REST[k]) - now[k]) * (LEGS.has(k) ? legs : e);
   c.state.sport = now; c.body.position.set(0, now.by, now.bz); c.body.rotation.set(now.bx, now.turn, 0); c.update(dt, distance);
 }
 /** Off the machine, and back to how the rest of Soul moves people. */
@@ -27,16 +30,31 @@ const running = (phase, much, lean = 0.16) => {
     rx: -s * 0.85 * much, lx: s * 0.85 * much, re: 0.25 + 1.15 * much, le: 0.25 + 1.15 * much, ro: 0.13, lo: 0.13 };
 };
 
+/** How a court player's legs go at a speed: metres a second, how much of it is forwards (-1 to 1), and how far into a run from a walk. Phase is radians for every metre. */
+const SHUFFLE = 0.2;
+export function stepping(speed, along, runs, size = 1) {
+  const v = speed / size, w = soft((along - 0.4) / 0.15), walk = stridesAt('walk', v), run = stridesAt('run', v), ahead = mix(pace('walk', walk), pace('run', run), runs);
+  return { walk, run, runs, ahead: w, rate: mix(PI / (2 * SHUFFLE), ahead, w) / size };
+}
+/** The legs alone. Forwards they walk or run; any other way they shuffle, each foot standing for half of every step. */
+function footwork(phase, g, along, across, low = 0.3, wide = 0.12) {
+  const out = { stepping: true, ft: 1 }, both = (l, r, dip) => ({ qx: l.hip, qk: l.knee, qf: -l.pitch, px: r.hip, pk: r.knee, pf: -r.pitch, qo: 0.05, po: 0.05, hy: dip });
+  const a = legs('walk', phase, g.walk), b = legs('run', phase, g.run), ahead = blend(both(a.L, a.R, a.dip), both(b.L, b.R, b.dip), g.runs); if (g.ahead >= 1) return { ...out, ...pick(ahead) };
+  const tall = 0.815 * cos(low), one = (u, side) => { u -= Math.floor(u); const stands = u < 0.5, at = SHUFFLE * (stands ? 1 - u * 4 : -cos((u - 0.5) * PI * 2)), up = stands ? 0 : 0.085 * max(0, sin((u - 0.5) * PI * 2)) ** 0.6, f = at * along, s = at * across * side + wide, h = tall - up, o = Math.atan2(s, h), l = min(0.812, hypot(h, s, f)), bend = Math.acos(clamp(l / 0.815, 0, 1)); return { x: Math.asin(clamp(f / l, -1, 1)) + bend, k: bend * 2, o }; };
+  const L = one(phase / (PI * 2), 1), R = one(phase / (PI * 2) + 0.5, -1), shuffle = { ...REST, qx: L.x, qk: L.k, qo: L.o, px: R.x, pk: R.k, po: R.o, hy: tall - 0.815 }; return { ...out, ...pick(blend(shuffle, ahead, g.ahead)) };
+}
+const pick = p => { const out = {}; for (const k of LEGS) out[k] = p[k] ?? REST[k]; return out; }, { hypot } = Math;
+
 /** The same pose with left and right changed over, for the other hand. */
 export function mirrored(p) {
-  const out = { ...p }; for (const [a, b] of [['rx', 'lx'], ['ry', 'ly'], ['ro', 'lo'], ['re', 'le'], ['px', 'qx'], ['po', 'qo'], ['pk', 'qk']]) { out[a] = p[b] ?? REST[b]; out[b] = p[a] ?? REST[a]; }
+  const out = { ...p }; for (const [a, b] of [['rx', 'lx'], ['ry', 'ly'], ['ro', 'lo'], ['re', 'le'], ['px', 'qx'], ['po', 'qo'], ['pk', 'qk'], ['pf', 'qf']]) { out[a] = p[b] ?? REST[b]; out[b] = p[a] ?? REST[a]; }
   for (const k of ['ty', 'tz', 'hr', 'hz', 'ny', 'turn']) if (p[k]) out[k] = -p[k];
   return out;
 }
-/** Legs that go the way somebody's moving, whichever way they face. along: -1 to 1, forwards. across: -1 to 1, to their left. */
-function steps(phase, much, along, across, lean) {
-  const m = running(phase, much, lean * along); if (abs(across) < 0.25) { m.px *= along < 0 ? -0.8 : 1; m.qx *= along < 0 ? -0.8 : 1; return m; }
-  const s = sin(phase), wide = s * 0.3 * much * abs(across); return { ...m, px: m.px * along * 0.8 + 0.12, qx: m.qx * along * 0.8 + 0.12, pk: 0.3 + max(0, -cos(phase)) * 0.6 * much, qk: 0.3 + max(0, cos(phase)) * 0.6 * much, po: 0.14 + wide, qo: 0.14 - wide, hr: 0, tz: -across * 0.08 * much };
+/** A body that goes the way somebody's moving, whichever way they face. along: -1 to 1, forwards. across: -1 to 1, to their left. */
+function steps(phase, much, along, across, lean, g) {
+  const m = running(phase - PI / 2, much, lean * along), way = Math.atan2(across, max(0.3, along)) * g.ahead;      // hips turn to where the legs are going, and shoulders stay where they were
+  return { ...m, ...footwork(phase, g, along, across), hr: m.hr * g.ahead + way, ty: m.ty - way * 0.85, tz: -across * 0.08 * much };
 }
 const between = (u, list) => { let i = 0; while (i < list.length - 2 && u > list[i + 1][0]) ++i; const [a, p] = list[i], [b, q] = list[i + 1]; return blend(p, q, soft((u - a) / (b - a))); };
 
@@ -84,13 +102,13 @@ const LAYUPS = {
 /** What a player looks like at one moment.
  *  s: { doing, t: seconds into it, ideal: seconds a shot takes, speed, back: walking backwards, ball, y, guard, side, phase, clock, after: { what, t } } */
 export function playing(s) {
-  const pace = clamp(s.speed / 5.2), move = s.speed > 0.35 ? steps(s.phase, max(0.3, pace), s.along ?? 1, s.across ?? 0, 0.16) : {}, beat = s.clock * 9.5, bob = max(0, sin(beat));
+  const g = s.gait ?? stepping(s.speed, s.along ?? 1, s.speed > 2.7 ? 1 : 0);
+  const pace = clamp(s.speed / 5.2), move = s.speed > 0.35 ? steps(s.phase, max(0.3, pace), s.along ?? 1, s.across ?? 0, 0.16, g) : {}, beat = s.clock * 9.5, bob = max(0, sin(beat));
   let pose = { ...sink(s.ball ? 0.36 : 0.16), tx: s.ball ? 0.24 : 0.08, nx: s.ball ? -0.16 : 0, ...move };
   if (s.speed <= 0.35 && !s.ball) { pose.hy += sin(s.clock * 2) * 0.006; pose.rx = 0.12; pose.lx = 0.12; pose.re = 0.5; pose.le = 0.5; }
   if (s.ball) Object.assign(pose, { rx: 0.42 + 0.28 * bob, ro: 0.2, re: 0.62 - 0.3 * (1 - bob), lx: 0.55, lo: 0.5, le: 1.15 });      // one hand on the ball, the other keeping people off it
   if (s.guard && !s.ball) {      // low and wide, one hand up and one in the lane
-    const slide = s.speed > 0.35 ? sin(s.phase * 1.1) * 0.2 : 0;
-    pose = { ...sink(0.62), po: 0.34 + slide, qo: 0.34 - slide, tx: 0.34, nx: -0.26, rx: 1.75 + sin(s.clock * 5) * 0.12, ro: 0.42, re: 0.75, lx: 0.75, lo: 1.05 + sin(s.clock * 4) * 0.12, le: 0.35 };
+    pose = { ...sink(0.62), po: 0.34, qo: 0.34, ...(s.speed > 0.35 && footwork(s.phase, { ...g, ahead: 0 }, s.along ?? 1, s.across ?? 0, 0.62, 0.17)), tx: 0.34, nx: -0.26, rx: 1.75 + sin(s.clock * 5) * 0.12, ro: 0.42, re: 0.75, lx: 0.75, lo: 1.05 + sin(s.clock * 4) * 0.12, le: 0.35 };
   }
   const { doing, t = 0, ideal = 0.62 } = s, u = t / ideal;
   if (doing === 'jump') {      // down, up through the legs, and the ball over the forehead

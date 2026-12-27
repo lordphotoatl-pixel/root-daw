@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { nobody } from '../world/plan.js';
 import { Character } from '../characters/character.js';
 import { gone, handAt, kitted, lookFor, player } from './people.js';
-import { BALL, CHEERS, makeBall, playing, take, wearShirt } from './moves.js';
+import { BALL, CHEERS, makeBall, playing, stepping, take, wearShirt } from './moves.js'; import { BONE } from '../characters/rig.js';
 import { COURT, LEAP, SHOTS as TIMES, dunkReach, greenWindow } from '../../server/sports/rules.mjs';
 import { TAP } from '../../server/sports/match.mjs';
 import { sound } from '../world/tablesounds.js';
@@ -137,14 +137,17 @@ export class Game {
   pose(one, dt) {
     const { avatar } = one, px = one.x - (one.px ?? one.x), pz = one.z - (one.pz ?? one.z), going = hypot(px, pz); one.px = one.x; one.pz = one.z;
     if (dt > 0 && going > 0.004 && going < 0.6) { const e = 1 - Math.exp(-dt * 12); one.along = mix(one.along ?? 1, (px * sin(one.a) + pz * cos(one.a)) / going, e); one.across = mix(one.across ?? 0, (px * cos(one.a) - pz * sin(one.a)) / going, e); }
-    one.phase += dt * (3.2 + one.speed * 1.75) * (one.speed > 0.35 ? 1 : 0); if (this.world.flat) return;
+    // Legs turn over as fast as the floor goes by. A walk turns into a run a little at a time.
+    const size = avatar.joints ? max(0.7, avatar.scale * avatar.joints[BONE.thighL][1] / 0.9) : 1, guard = one.guarding ?? one.doing === 'guard', on = one.speed > 0.35; one.runs = clamp((one.runs ?? 0) + (one.speed > (one.runs > 0.5 ? 2.4 : 2.8) ? dt : -dt) * 6);
+    const gait = stepping(one.speed, guard ? -1 : one.along ?? 1, one.runs, size); if (on) one.phase += dt * one.speed * gait.rate; if (this.world.flat) return;
     // At the rim, a body goes up as far as it takes for its own hand to get there: people aren't all one size.
     const rim = RIM.includes(one.doing), lift = rim ? this.lift(avatar) : 1; avatar.tired = 1 - (one.energy ?? 100) / 100; avatar.speak?.(this.world.mouths?.get(one.id), this.world.levels?.get(one.id) ?? 0, dt);
     avatar.group.position.set(one.x, one.y * lift, one.z); avatar.group.rotation.y = one.a;
     const now = performance.now(), shooting = SHOTS.includes(one.doing), ideal = (one.id === this.me && this.meter?.sure && one.doing !== 'oop' ? this.meter.ideal : one.doing === 'oop' ? LEAP * 1000 + 60 : one.ideal ?? TIMES[one.doing]?.ideal ?? 620) / 1000, t = (now - one.since) / 1000;
     if (one.after && (rim || one.doing === 'down')) one.after.at = now + 120; if (one.after && now - one.after.at > (CHEERS.includes(one.after.what) ? 1700 : 700)) one.after = null;
+    avatar.ground = one.y < 0.02 && !rim && one.doing !== 'spin' && one.doing !== 'down'; avatar.flying = on && !guard ? one.runs * gait.ahead : 0;
     this.grab(one, t, ideal); this.dribble(one, t);
-    take(avatar, playing({ doing: one.doing, t, ideal, speed: one.speed, along: one.along, across: one.across, style: one.style, hand: one.hand, ball: one.ball && !shooting, y: one.y, guard: one.guarding ?? one.doing === 'guard', side: one.side ?? 1, phase: one.phase, clock: this.clock + one.number, after: one.after && !shooting && !rim && now >= one.after.at ? { what: one.after.what, t: (now - one.after.at) / 1000 } : null }), dt, rim ? 30 : shooting || one.after ? 24 : 15, this.world.camera.position.distanceTo(avatar.group.position));
+    take(avatar, playing({ doing: one.doing, t, ideal, speed: one.speed, along: one.along, across: one.across, style: one.style, hand: one.hand, ball: one.ball && !shooting, y: one.y, guard, gait, side: one.side ?? 1, phase: one.phase, clock: this.clock + one.number, after: one.after && !shooting && !rim && now >= one.after.at ? { what: one.after.what, t: (now - one.after.at) / 1000 } : null }), dt, rim ? 30 : shooting || one.after ? 24 : 15, this.world.camera.position.distanceTo(avatar.group.position));
   }
   /** How far up feet go so that this person's hand reaches the rim. */
   lift(avatar) { if (!avatar.scale) return 1; const s = avatar.bone('armR'), y = avatar.joints[avatar.bones.indexOf(s)][1] * avatar.scale, long = this.arm(avatar); return clamp(COURT.hoopY + 0.02 - y - long * 0.93, 0.55, 1.6); }

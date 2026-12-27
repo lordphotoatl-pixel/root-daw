@@ -1,6 +1,6 @@
 // People in a room: a character, the name over their head, and what they're doing.
 import * as THREE from 'three';
-import { Character } from '../characters/character.js'; import { pace, stridesAt } from '../characters/moves.js'; import { BONE } from '../characters/rig.js';
+import { Character } from '../characters/character.js'; import { stride } from '../characters/steps.js';
 import { PARTS } from '../characters/look.js';
 export { lookFor } from '../characters/look.js';
 import { emoteOf } from '../characters/emotes.js';
@@ -28,11 +28,11 @@ export class Avatar {
     if (this.double) letGo(this);
     // Steps are as long as the ground covered, so feet don't slide, and people run when they're quick.
     const g = this.group.position, went = this.from ? Math.hypot(g.x - this.from.x, g.z - this.from.z) / Math.max(0.001, dt) : 0; this.from = { x: g.x, z: g.z }; this.speed = (this.speed ?? 0) + (Math.min(6, went) - (this.speed ?? 0)) * (1 - Math.exp(-dt * 10));
-    const running = this.pose === 1 && this.speed > (this.ran ? 2.5 : 2.9), stance = PARTS.stance[c.look.stance] ?? 'idle'; this.ran = running;
+    const stance = PARTS.stance[c.look.stance] ?? 'idle';
     // Steps get longer with speed, bodies lean into bends and into a start, and lean back to stop.
-    { const kind = running ? 'run' : 'walk', st = c.state, turn = this.facing === undefined ? 0 : Math.atan2(Math.sin(this.group.rotation.y - this.facing), Math.cos(this.group.rotation.y - this.facing)) / Math.max(0.001, dt); this.facing = this.group.rotation.y;
-      const quick = 1 - Math.exp(-dt * 7), gain = (this.speed - (this.paced ?? 0)) / Math.max(0.001, dt); this.paced = this.speed; st.big = (st.big ?? 1) + (stridesAt(kind, this.speed / Math.max(0.7, c.scale)) - (st.big ?? 1)) * quick; st.lean = (st.lean ?? 0) + (Math.max(-1, Math.min(1, -turn * this.speed * 0.09)) - (st.lean ?? 0)) * quick; st.push = (st.push ?? 0) + (Math.max(-1, Math.min(1, gain * 0.12)) - (st.push ?? 0)) * quick; st.swagger = { idle: 0.45, crossed: 0.3, nod: 0.8, lean: 1 }[stance] ?? 0.5;
-      if (this.pose === 1) st.phase += Math.max(0.35, this.speed) * dt * pace(kind, st.big) / Math.max(0.7, c.scale * (c.joints[BONE.thighL]?.[1] ?? 0.9) / 0.9); }
+    let running; { const st = c.state, turn = this.facing === undefined ? 0 : Math.atan2(Math.sin(this.group.rotation.y - this.facing), Math.cos(this.group.rotation.y - this.facing)) / Math.max(0.001, dt); this.facing = this.group.rotation.y;
+      running = stride(c, this.speed, dt, { turning: turn, moving: this.pose === 1 }) === 'run'; st.swagger = { idle: 0.45, crossed: 0.3, nod: 0.8, lean: 1 }[stance] ?? 0.5;
+      c.ground = (this.pose === 0 || this.pose === 1 || this.pose === 3) && !emote; c.flying = (c.flying ?? 0) + ((running ? 1 : 0) - (c.flying ?? 0)) * (1 - Math.exp(-dt * 12)); }
     if (this.pose !== this.was) { this.was = this.pose; if (emote) { c.stop(emote.move, 0.01); c.playing.delete(emote.move); this.ends = emote.secs ? c.time + emote.secs : Infinity; c.feel(emote.feel, emote.secs ? emote.secs + 0.4 : 0); } else c.feel('calm'); }
     // Seated at the desk or in a chair, only the top half joins in.
     const grooving = this.music > 0.02 && !this.voice && (sitting || !this.pose || this.playing);
