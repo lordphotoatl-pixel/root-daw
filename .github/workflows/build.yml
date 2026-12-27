@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages]
+        options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages, mac-check]
         default: windows
 
 permissions:
@@ -232,6 +232,23 @@ jobs:
         run: |
           node --test --test-name-pattern='the app answers|the first time|a friend from anywhere' tests/native.test.mjs
           if pgrep -l cloudflared; then echo 'The way in stayed open'; exit 1; fi
+
+  # Tries the newest finished Root download again without building it.
+  mac-check:
+    if: inputs.system == 'mac-check'
+    runs-on: macos-15
+    timeout-minutes: 15
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p out
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.tag_name == "draft-mac")] | max_by(.id).assets[] | select(.name == "Root-Mac-Beta.dmg").id')
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > out/Root-Mac-Beta.dmg
+          shasum -a 256 out/Root-Mac-Beta.dmg
+      - run: installer/mac/check.sh out/Root-Mac-Beta.dmg none out
+      - if: ${{ !cancelled() }}
+        run: gh release create "draft-mac-check-${{ github.run_id }}" $(find out -type f ! -name '*.dmg') --draft --title "Pictures of the Mac check" --notes "Not published."
 
   # Puts new pages about installing into the two finished downloads, without building the programs again.
   mac-pages:

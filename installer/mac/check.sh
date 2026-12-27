@@ -42,6 +42,12 @@ allow
 sleep 3
 running
 picture mac-start
+# The guide says hello on the first start. Escape ends its walk and F4 turns it off.
+osascript -e 'tell application "Root" to activate'
+ask 'key code 53'
+sleep 1
+ask 'key code 118'
+sleep 1
 
 # What Soul finds Root by, which only this person's programs may read.
 remote=~/Library/"Application Support/Shenaniganz/Root/remote.json"
@@ -224,4 +230,6 @@ picture mac-opened
 killall Root
 
 # Plugins, run by the app itself rather than by the tests.
-ROOT_APP="/Applications/Root.app/Contents/Helpers/Root Plugins.app/Contents/MacOS/Root Plugins" "$(find "$build" -name RootTests -type f -perm +111 -print -quit)" "audio units"
+tests=$(find "$build" -name RootTests -type f -perm +111 -print -quit 2>/dev/null || true)
+[ -n "$tests" ] || exit 0
+ROOT_APP="/Applications/Root.app/Contents/Helpers/Root Plugins.app/Contents/MacOS/Root Plugins" "$tests" "audio units"

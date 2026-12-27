@@ -1307,7 +1307,13 @@ public:
             rig.hand.press();
             rig.hand.moveTo (placeOf ("Drums", 3.0));
             rig.hand.moveTo ({ placeOf ("Keys", 3.0).x, lanesAt().getBottom() - 4 });
-            Hand::wait (1200);    // it scrolls down to the end
+            for (int last = -1, still = 0, i = 0; still < 5 && i < 100; ++i)    // it scrolls down to the end
+            {
+                Hand::wait (100);
+                still = rig.state().scrollY == last ? still + 1 : 0;
+                last = rig.state().scrollY;
+            }
+            Hand::wait (300);
             if (! below)
                 rig.hand.moveTo (placeOf ("Band", 3.0));
             else
