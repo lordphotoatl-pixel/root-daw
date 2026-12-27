@@ -16,6 +16,7 @@ import { BoothSound, FRESH } from './sound/booth.js';
 import { JamSound } from './sound/jam.js';
 import { PremiereSound } from './sound/premiere.js';
 import { StageSound } from './sound/stage.js';
+import { PartySound } from './sound/party.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
@@ -28,7 +29,7 @@ export class Core {
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
       music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, toRoot: {}, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
-    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this);
+    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this); this.party = new PartySound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
       changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); },
@@ -98,19 +99,19 @@ export class Core {
     if (this.watching === url) this.watching = null;
   }
   async begin() {
-    const all = await this.api.get('/me');
+    const all = await this.api.get('/me?halls=1');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
     await this.loadWays();
     this.connect(); this.loadFriends(); this.listDevices(); this.sendKept();
   }
   /** What helps two computers find each other. */
   async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
-  async refresh() { const all = await this.api.get('/me'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
+  async refresh() { const all = await this.api.get('/me?halls=1'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
   async loadFriends() { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true }));
     socket.binaryType = 'arraybuffer';
     socket.onmessage = ({ data }) => { if (typeof data !== 'string') return this.cameAround(data); const m = JSON.parse(data); return this.heard[m.t]?.call(this, m); };
     socket.onclose = ({ code }) => {
@@ -188,10 +189,10 @@ export class Core {
       if (m.what === 'frame') return this.emit('frame', m);
       const games = { tables: [], chips: null, record: {}, table: null, ...this.state.games };
       if (m.chips) games.chips = m.chips;
-      if (m.what === 'tables') { games.tables = m.tables; if (m.record) games.record = m.record; if (m.at !== undefined && games.table?.id !== m.at) games.table = null; }
+      if (m.what === 'tables') { games.tables = m.tables; if (m.games) games.games = m.games; if (m.record) games.record = m.record; if (m.at !== undefined && games.table?.id !== m.at) games.table = null; }
       if (m.what === 'table') games.table = { ...m, ends: m.view.until ? m.view.until - m.now + Date.now() : null };
       if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
-      return this.set({ games });
+      this.set({ games }); return this.party.sync();
     },
     props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
     booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); }, club(m) { this.stage.heard(m); },
@@ -214,7 +215,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -423,7 +424,8 @@ export class Core {
 
     enter({ studio }) { this.wants = studio; this.mixer.wake().catch(() => {}); if (this.state.online) this.say({ t: 'enter', studio }); },
     leave() { this.say({ t: 'leave' }); this.leaveRoom(); this.refresh().catch(() => {}); },
-    play(m) { this.say({ ...m, t: 'play' }); },
+    /** The music of a game waits for a click in it, and can be switched off by whoever doesn't want it. */
+    play(m) { if (m.do === 'music') { this.party.turn(!!m.on); return; } if (m.do === 'hear') { this.party.hear(); return; } if (['sit', 'watch', 'act'].includes(m.do)) this.party.allow(); else if (m.do === 'stand') this.party.leave(); this.say({ ...m, t: 'play' }); },
     /** Lamps, the television, something to drink. */
     prop(m) { if (m.do === 'hold') this.drink = m.what; this.say({ ...m, t: 'prop' }); },
     move(at) { this.lastMove = at; this.mixer.listener(at); this.say({ t: 'move', ...at }); },

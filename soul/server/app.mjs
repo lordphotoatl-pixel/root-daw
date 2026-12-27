@@ -72,8 +72,9 @@ export async function createSoul(options = {}) {
   const uploads = path.join(settings.folder, 'uploading');
   await mkdir(uploads, { recursive: true });
   for (const left of await readdir(uploads)) rmSync(path.join(uploads, left), { force: true });
+  // A 'hall' is as public as the others, but newer: only apps that say they know halls are told of them, and an older server on the same data leaves them out.
   for (const space of SPACES)
-    store.run("INSERT OR IGNORE INTO studios (id, owner, kind, name, privacy, created) VALUES (?, NULL, ?, ?, 'public', ?)", space.id, space.kind, space.name, Date.now());
+    store.run("INSERT OR IGNORE INTO studios (id, owner, kind, name, privacy, created) VALUES (?, NULL, ?, ?, ?, ?)", space.id, space.kind, space.name, space.privacy ?? 'public', Date.now());
 
   let closing = false, farServer = null;
   const online = new Map();      // user id -> Set of connections
@@ -131,7 +132,7 @@ export async function createSoul(options = {}) {
     return { ...s, role };
   };
   const hereCount = studioId => rooms.get(studioId)?.here.size ?? 0;
-  const brief = (s, user) => ({ id: s.id, kind: s.kind, name: s.name, privacy: s.privacy, owner: s.owner && nameOf(s.owner), role: roleIn(s, user), here: hereCount(s.id),
+  const brief = (s, user) => ({ id: s.id, kind: s.kind, name: s.name, privacy: s.privacy === 'hall' ? 'public' : s.privacy, owner: s.owner && nameOf(s.owner), role: roleIn(s, user), here: hereCount(s.id),
     light: JSON.parse(s.layout).light, accent: JSON.parse(s.layout).accent });
 
   // Rooms --------------------------------------------------------------------------------------------------------
@@ -146,7 +147,7 @@ export async function createSoul(options = {}) {
     const connection = [...online.get(userId) ?? []].find(c => c.room) ?? [...online.get(userId) ?? []][0];
     if (!connection) return { online: false };
     const room = connection.room, s = room && store.get('SELECT * FROM studios WHERE id = ?', room);
-    return { online: true, status: room ? rooms.get(room)?.here.get(userId)?.status : 'Available', ...(s && s.privacy === 'public' ? { studio: s.id, studioName: s.name } : {}) };
+    return { online: true, status: room ? rooms.get(room)?.here.get(userId)?.status : 'Available', ...(s && ['public', 'hall'].includes(s.privacy) ? { studio: s.id, studioName: s.name } : {}) };
   };
   const tellFriends = userId => { const where = whereabouts(userId); for (const other of friendsOf(userId)) tell(other, { t: 'friend', id: userId, ...where }); };
 
@@ -173,6 +174,7 @@ export async function createSoul(options = {}) {
   }
   function enter(connection, studioId) {
     const user = person(connection.user.id), s = need(studioId, user, 'visitor');
+    if (s.privacy === 'hall' && !connection.halls) refuse(409, `${s.name} needs the newest Soul.`);
     sports.mayEnter(s, user);
     const most = s.kind === 'studio' ? settings.roomSize : settings.publicSize;
     for (const other of online.get(user.id) ?? []) if (other !== connection && other.room) { send(other, { t: 'moved' }); leave(other, true, other.room === s.id); }
@@ -503,8 +505,8 @@ export async function createSoul(options = {}) {
     for (const c of [...online.get(user.id) ?? []]) if (c.token === sha256(token)) c.socket.close(4001);
     return {};
   });
-  route('GET', '/me', ({ user }) => ({ you: { ...card(user), admin: isAdmin(user), via: store.get('SELECT via FROM linked WHERE user = ?', user.id)?.via ?? null, password: !user.guest && store.get('SELECT pass FROM users WHERE id = ?', user.id).pass !== null }, studios: store.all("SELECT * FROM studios WHERE owner = ?1 OR id IN (SELECT studio FROM members WHERE user = ?1) ORDER BY owner = ?1 DESC, created", user.id).map(s => brief(s, user)),
-    places: store.all("SELECT * FROM studios WHERE privacy = 'public' AND kind != 'studio' ORDER BY rowid").map(s => brief(s, user)),
+  route('GET', '/me', ({ user, url }) => ({ you: { ...card(user), admin: isAdmin(user), via: store.get('SELECT via FROM linked WHERE user = ?', user.id)?.via ?? null, password: !user.guest && store.get('SELECT pass FROM users WHERE id = ?', user.id).pass !== null }, studios: store.all("SELECT * FROM studios WHERE owner = ?1 OR id IN (SELECT studio FROM members WHERE user = ?1) ORDER BY owner = ?1 DESC, created", user.id).map(s => brief(s, user)),
+    places: store.all("SELECT * FROM studios WHERE (privacy = 'public' OR privacy = 'hall' AND ?) AND kind != 'studio' ORDER BY rowid", url.searchParams.has('halls') ? 1 : 0).map(s => brief(s, user)),
     open: store.all("SELECT * FROM studios WHERE privacy = 'public' AND kind = 'studio' AND owner != ? ORDER BY created DESC LIMIT 60", user.id).map(s => brief(s, user)).filter(s => s.role),
     blocked: store.all('SELECT other FROM blocks WHERE user = ?', user.id).map(r => ({ id: r.other, name: nameOf(r.other) })) }));
   route('PATCH', '/me', ({ user, body }) => {
@@ -798,7 +800,7 @@ export async function createSoul(options = {}) {
   }, true);
 
   // The arcade's games keep to themselves; this is all they get to touch.
-  const games = createGames({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
+  const games = createGames({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []], give, tracks: () => music.tracks });
   Object.assign(on, games.on);
   // The gym and the court keep to themselves; this is all they get to touch.
   const sports = createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need });
@@ -880,6 +882,7 @@ export async function createSoul(options = {}) {
           if (!user) return ws.close(4001);
           clearTimeout(hurry);
           connection.user = user;
+          connection.halls = m.halls === true;
           connection.token = sha256(m.token);
           if (!online.has(user.id)) online.set(user.id, new Set());
           online.get(user.id).add(connection);

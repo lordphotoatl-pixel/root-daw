@@ -32,7 +32,7 @@ test('every thing in every room', { timeout: 560000 }, async t => {
     }
     assert.deepEqual(wrong, []);
   });
-  for (const kind of ['studio', 'club', 'beats', 'lounge', 'arcade', 'gym', 'court']) await t.test(`the ${kind}`, async () => {
+  for (const kind of ['studio', 'club', 'beats', 'lounge', 'arcade', 'lanes', 'karts', 'gym', 'court']) await t.test(`the ${kind}`, async () => {
     if (kind === 'studio') { const made = await page.run(async () => { const r = await soul.core.api.post('/studios', { name: 'Second', style: 'engineer' }); await soul.app.enter(r.id); return r.id; }); await page.until('the second studio', id => soul.app.room?.studio.id === id && soul.app.world.room.items.length > 10, made); } else await page.run(k => soul.app.enter(soul.app.state.places.find(p => p.kind === k).id), kind); await page.until('the room', k => soul.app.world?.room?.kind === k, kind); await page.run(() => window.back());
     const count = await page.run(() => [soul.app.world.room.things.length, soul.app.world.room.doors.length]), wrong = [];
     for (let i = 0; i < count[0]; ++i) { const [name, said] = await page.run(async n => { const q = soul.app.world.room.things[n]; return [`${q.thing} ${q.key ?? ''}`, await window.use(q)]; }, i); if (said) wrong.push(`${name}: ${said}`); await page.run(() => window.back()); }

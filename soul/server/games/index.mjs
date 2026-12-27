@@ -8,16 +8,27 @@ import { Spades } from './spades.mjs';
 import { Dominoes } from './dominoes.mjs';
 import { Mixdown } from './mixdown.mjs';
 import { Tonk } from './tonk.mjs';
+import { Ceelo } from './ceelo.mjs';
+import { Darts } from './darts.mjs';
+import { Pool } from './pool.mjs';
+import { Bowling } from './bowling.mjs';
+import { Ghostwriter } from './ghostwriter.mjs';
+import { FinishBar } from './finishbar.mjs';
+import { NameSample } from './namesample.mjs';
+import { BeatPads } from './beatpads.mjs';
+import { FlipIt } from './flipit.mjs';
+import { Karts } from './karts.mjs';
 
-export const GAMES_SPACES = [{ id: 'arcade', kind: 'arcade', name: 'Soul Arcade' }];
-const GAMES = { blackjack: Blackjack, poker: Poker, football: Football, pong: Pong, code: Codebreaker, mines: Minefield, spades: Spades, dominoes: Dominoes, mixdown: Mixdown, tonk: Tonk };
+export const GAMES_SPACES = [{ id: 'arcade', kind: 'arcade', name: 'Soul Arcade' }, { id: 'lanes', kind: 'lanes', name: 'Soul Lanes', privacy: 'hall' }, { id: 'karts', kind: 'karts', name: 'Soul Speedway', privacy: 'hall' }];
+const GAMES = { blackjack: Blackjack, poker: Poker, football: Football, pong: Pong, code: Codebreaker, mines: Minefield, spades: Spades, dominoes: Dominoes, mixdown: Mixdown, tonk: Tonk,
+  karts: Karts, pool: Pool, bowling: Bowling, darts: Darts, ceelo: Ceelo, ghost: Ghostwriter, sample: NameSample, bars: FinishBar, pads: BeatPads, flip: FlipIt };
 const free = t => t.hasRoom ?? t.seats.includes(null), places = t => t.places ?? t.constructor.most;
 const TABLES = 16, GRACE = 45000;      // tables in one room, and how long a seat waits for somebody whose connection broke
 
-export function createGames({ store, settings = {}, route, limit, refuse, tell, nameOf, isBlocked, peopleIn }) {
+export function createGames({ store, settings = {}, route, limit, refuse, tell, nameOf, isBlocked, peopleIn, give, tracks }) {
   const chips = new Chips(store), tables = new Map(), seated = new Map(), watching = new Map(), away = new Map();
   let next = 1, closed = false;
-  const make = (room, game) => { const t = new GAMES[game]({ chips, refuse, nameOf, ...settings.games?.[game] }); Object.assign(t, { id: `t${next++}`, room, game, watchers: new Set() }); tables.set(t.id, t); return t; };
+  const make = (room, game) => { const t = new GAMES[game]({ chips, refuse, nameOf, tracks, ...settings.games?.[game] }); Object.assign(t, { id: `t${next++}`, room, game, watchers: new Set() }); tables.set(t.id, t); return t; };
   const people = t => t.seats.filter(s => s && !s.bot && !s.gone).map(s => s.id);
   const brief = t => ({ id: t.id, game: t.game, people: people(t).map(id => ({ id, name: nameOf(id) })), most: places(t), open: free(t), watching: t.watchers.size });
   const list = room => [...tables.values()].filter(t => t.room === room).map(brief);
@@ -58,15 +69,18 @@ export function createGames({ store, settings = {}, route, limit, refuse, tell, 
   }
 
   const play = {
-    list(user, room) { tell(user, { t: 'play', what: 'tables', tables: list(room), chips: chips.of(user), record: chips.record(user), at: (seated.get(user) ?? watching.get(user))?.id ?? null }); const t = seated.get(user) ?? watching.get(user); if (t) show(t, user); },
+    list(user, room) { tell(user, { t: 'play', what: 'tables', games: Object.keys(GAMES), tables: list(room), chips: chips.of(user), record: chips.record(user), at: (seated.get(user) ?? watching.get(user))?.id ?? null }); const t = seated.get(user) ?? watching.get(user); if (t) show(t, user); },
     sit,
     stand: user => stand(user),
     watch(user, room, m) { const t = tables.get(String(m.table)); if (!t || t.room !== room) refuse(404, 'That table is gone.'); if (seated.get(user) === t) return show(t, user); stand(user, true); t.watchers.add(user); watching.set(user, t); tellList(room); return show(t, user); },
-    act(user, room, m) { const t = seated.get(user) ?? refuse(409, 'Sit down first.'); t.act(user, m, Date.now()); if (t.dirty) showAll(t); },
+    /** In some games whoever is watching has a vote as well. */
+    act(user, room, m) { const t = seated.get(user) ?? (watching.get(user)?.crowd ? watching.get(user) : null) ?? refuse(409, 'Sit down first.'); if (seated.get(user) === t) t.act(user, m, Date.now()); else t.crowd(user, m, Date.now()); if (t.dirty) showAll(t); },
     refill(user, room) { if (!chips.refill(user)) refuse(409, 'You can top up once a day, when you have fewer than 1,000 chips.'); play.list(user, room); },
   };
   const on = { play(c, m) { if (typeof m.do !== 'string' || !Object.hasOwn(play, m.do)) refuse(400, 'That didn’t make sense.'); play[m.do](c.user.id, c.room, m); } };
   route('GET', '/games', ({ user }) => ({ chips: chips.of(user.id), record: chips.record(user.id) }));
+  // What a game is playing, for whoever is at its table and only while it plays. Neither the address nor the file says what it is.
+  route('GET', '/games/clip/:clip', ({ req, res, user, params }) => { const t = seated.get(user.id) ?? watching.get(user.id), id = t?.hears?.(user.id, params.clip), track = id && tracks().get(id); if (!track) refuse(404, 'That isn’t playing any more.'); return give(req, res, track.sha, 'clip'); });
 
   const beat = live => () => {
     const now = Date.now();

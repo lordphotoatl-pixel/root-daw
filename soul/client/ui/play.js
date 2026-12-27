@@ -6,7 +6,7 @@ import { quietGames } from './seated.js';
 const DELAY = 90;       // draws a little in the past, so there's always a next position to move towards
 const mix = (a, b, t) => a + (b - a) * t;
 
-class LiveView {
+export class LiveView {
   constructor(canvas, app) {
     this.canvas = canvas; this.app = app; this.of = app.state.games?.table?.id; this.frames = []; this.keys = new Set(); this.off = new AbortController();
     app.live?.end();

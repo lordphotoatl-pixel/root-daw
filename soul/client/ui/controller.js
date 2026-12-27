@@ -13,6 +13,9 @@ const DOES = {
   court: ['Basketball', [['Left stick', 'Move'], ['Right stick', 'Dribble moves'], ['shoot', 'Shoot: hold and let go. Tap for a fake'], ['pass', 'Pass'], ['lob', 'Lob, or jump without the ball'], ['steal', 'Steal, without the ball'], ['sprint', 'Sprint. With it held near the rim, a shot is a dunk'], ['guard', 'Guard'], ['spin', 'Spin'], ['behind', 'Behind the back'], [9, 'Leave the game']]],
   foot: ['Football', [['Left stick', 'Run'], [7, 'Sprint'], [0, 'Pass, or tackle'], [1, 'Shoot: hold for power. Without the ball, slide or head it'], [2, 'Lob'], [3, 'Turn past somebody'], [9, 'Go to the buttons']]],
   table: ['Tables', [['D-pad', 'Go through your cards and choices'], [0, 'Play it'], ['Right stick', 'Look round the table'], [4, 'See the table from above'], [1, 'Back to the room']]],
+  lanes: ['Pool and lanes', [['Left stick', 'Aim. In bowling it moves you across the lane'], ['Right stick', 'Spin on the white ball, or where the bowling ball goes'], [0, 'Hold for how hard or how steady, then let go'], ['D-pad', 'Move the white ball, when it’s in your hand'], [2, 'Curve the bowling ball left'], [3, 'Curve the bowling ball right'], [4, 'See the pool table from above'], [1, 'Back to the room']]],
+  karts: ['Karts', [['Left stick', 'Steer'], [7, 'Go'], [6, 'Brake, or back up'], [0, 'Hold to drift'], [2, 'Use a can'], [3, 'Back on the road'], [9, 'Go to the buttons']]],
+  pads: ['Beat Pads', [[2, 'Kick'], [0, 'Snare, and the buzzer in Name That Sample'], [3, 'Hat'], [1, 'Perc'], [9, 'Go to the buttons']]],
   play: ['Music', [['Any button', 'Plays. The panel shows which one plays what, and you can change them'], [8, 'Put it down']]] };
 
 export class Controller {
@@ -44,7 +47,7 @@ export class Controller {
     if (this.used !== this.using) { this.used = this.using; this.app.change(); }
     this.show(); this.steer(now, dt);
   }
-  rest() { const w = this.app.world; if (w) w.stick = null; const { live } = this.app; if (live?.stick) { live.stick = null; live.sprint = false; live.steer(); } }
+  rest() { const w = this.app.world; if (w) w.stick = null; const { live } = this.app; if (live?.stick) { live.stick = live.look = null; live.gas = live.brake = false; live.sprint = false; live.steer(); } }
 
   // Where the buttons go -----------------------------------------------------------------------------------------
   /** What the controller is for just now. */
@@ -52,16 +55,16 @@ export class Controller {
     const { app } = this, { ui, state } = app; if (!state || state.stage !== 'in' || ui.sheet) return 'menu';
     if (ui.page !== 'world' || !app.room) return 'menu'; if (ui.playing) return 'band'; if (ui.dj) return app.dj.crate ? 'menu' : 'dj'; if (ui.pin) return 'pinball'; if (ui.jam || app.jam.open_ || app.prem.open_ || app.prem.again || app.club.open_ || app.club.picking || ui.editing) return 'menu';
     if (app.sport.active) return 'court'; const table = state.games?.table;
-    if (ui.games) { if (table?.seated && app.live && ['on', 'ready', 'goal'].includes(table.view.phase) && ['football', 'pong'].includes(table.game)) return table.game; return app.tabletop ? 'table' : 'menu'; }
+    if (ui.games) { if (table?.seated && app.live && ['on', 'ready', 'goal'].includes(table.view.phase) && ['football', 'pong'].includes(table.game)) return table.game; if (table?.seated && app.live?.pad && table.view.phase === 'on') return 'party'; return app.tabletop ? 'table' : 'menu'; }
     return 'walk';
   }
   button(i, down) {
-    const { app } = this, { ui } = app, { place } = this; if (i === 5 && !down) app.hold(false); if (place === 'football' && i === 1 && !down) app.live?.letFly?.(); if (place === 'dj') { app.dj?.pad(i, down); return; } if (place === 'pinball') { app.pin.pad(i, down); return; } if (!down) return;
+    const { app } = this, { ui } = app, { place } = this; if (i === 5 && !down) app.hold(false); if (place === 'football' && i === 1 && !down) app.live?.letFly?.(); if (place === 'dj') { app.dj?.pad(i, down); return; } if (place === 'pinball') { app.pin.pad(i, down); return; } if (place === 'party' && !(i === 0 && down && this.chosen()) && app.live.pad(i, down)) return; if (!down) return;
     if (place === 'band') { if (i === 8 && app.band.learning === null && app.band.buttons[8] === undefined) app.through(null); return; } if (place === 'court') return;
     if (place === 'football' && FOOT[i] !== undefined) { app.live.does(FOOT[i]); return; }
     if (i === 8 && ui.sheet?.name !== 'controller') { if (!ui.sheet) this.open(); return; }
     if (ARROWS[i]) { this.go(...ARROWS[i]); return; }
-    if (place === 'walk' || place === 'table' || place === 'football' || place === 'pong') {
+    if (place === 'walk' || place === 'table' || place === 'football' || place === 'pong' || place === 'party') {
       if (i === 5) { app.hold(true); return; } if (i === 9) { this.focus((place === 'walk' ? app.root.querySelector('.nav button.on, .nav button') : app.root.querySelector('.gamesbar button')) ?? this.list()[0]); return; }
     }
     if (place === 'table' && i === 4) { app.tabletop.key({ code: 'KeyC' }); return; }
@@ -117,7 +120,7 @@ export class Controller {
     if (w) { w.stick = place === 'walk' && !this.setup ? { ...stick, run: !!input.buttons[10] || !!w.running2 || input.buttons[7] } : null; if (!stick.x && !stick.y) w.running2 = false; if (place === 'walk' && (stick.x || stick.y) && document.body.classList.contains('padding')) { document.activeElement?.blur?.(); this.mode(false); } }
     if (place === 'walk' && w && !w.flat && (look.x || look.y)) w.turnBy(look.x * dt * 2.7, look.y * dt * 1.5);
     if (place === 'table' && app.tabletop && (look.x || look.y)) app.tabletop.turnBy(look.x * dt * 1.8, look.y * dt * 1.3);
-    const { live } = app; if (live && (place === 'football' || place === 'pong')) { live.stick = stick; live.sprint = !!input.buttons[7]; live.steer(); } else if (live?.stick) this.rest();
+    const { live } = app; if (live && (place === 'football' || place === 'pong')) { live.stick = stick; live.sprint = !!input.buttons[7]; live.steer(); } else if (live && place === 'party') { live.stick = stick; live.look = look; live.gas = !!input.buttons[7]; live.brake = !!input.buttons[6]; } else if (live?.stick) this.rest();
     if (place === 'dj') app.dj?.sticks(stick, look, dt);
     // In menus the left stick does what the D-pad does, one step at a time, and the right one scrolls.
     if ((place === 'menu' && app.ui.sheet?.name !== 'controller') || place === 'table') {

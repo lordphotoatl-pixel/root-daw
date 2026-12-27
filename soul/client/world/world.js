@@ -8,6 +8,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { buildStudio, buildClub, buildBeats, buildLounge, buildArcade } from './rooms.js';
+import { buildLanes, buildSpeedway } from './halls.js';
 import { buildGym, buildCourt } from '../sports/rooms.js';
 import { Avatar, lookFor } from './avatar.js';
 import { Character, DETAIL } from '../characters/character.js';
@@ -91,7 +92,7 @@ export class World {
     if (spawn) this.performing = null;
     const videos = this.video;
     this.room?.dispose();
-    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : buildStudio(layout, { editing: !!this.editing });
+    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'lanes' ? buildLanes() : kind === 'karts' ? buildSpeedway() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
     this.scene.add(this.room.group); this.bounced?.teach(this.room.group);
     this.lightRoom();

@@ -3,12 +3,15 @@ import { h, icon } from './dom.js';
 import { SUIT, WORD, STAR } from './faces.js';
 import { PitchView, PitchView3D, PongView } from './play.js';
 import { TABLES, tableShows } from './tables.js';
+import { PARTY, partyShows } from './party.js';
 import { seatedPanel, seatedAt, soundButton } from './seated.js';
 
+/** What a server has that doesn't say what it has. */
+const FIRST = ['poker', 'blackjack', 'spades', 'dominoes', 'mixdown', 'tonk', 'football', 'pong', 'code', 'mines'];
 const GAMES = {
   poker: { name: 'Poker', more: 'Texas Hold’em for 2 to 6. Computer players can fill the table.' }, blackjack: { name: 'Blackjack', more: 'Up to 5 of you against the dealer.' },
   football: { name: 'Football', more: 'Four a side in a cage, 4 minutes. Computer players fill the gaps.' }, pong: { name: 'Pong', more: 'First to 7, against a friend or the computer.' },
-  code: { name: 'Codebreaker', more: 'Crack the hidden colours in the fewest guesses.' }, mines: { name: 'Minefield', more: 'Clear one field together.' }, ...TABLES };
+  code: { name: 'Codebreaker', more: 'Crack the hidden colours in the fewest guesses.' }, mines: { name: 'Minefield', more: 'Clear one field together.' }, ...TABLES, ...PARTY };
 const COLOURS = [['#d93848', 'Red'], ['#f0b34a', 'Amber'], ['#63d6a2', 'Green'], ['#5aa9e6', 'Blue'], ['#b48ce0', 'Violet'], ['#f2f5f7', 'White']];
 export const count = n => n.toLocaleString('en-US');
 
@@ -22,19 +25,19 @@ export const button = (words, act, more = {}) => h('button', { class: `button ${
 export function gamesPanel(app) {
   app.ui.touch = {};
   const { state, ui } = app, games = state.games ?? { tables: [], record: {} }, { table } = games, close = () => { ui.games = false; app.change(); };
-  const seated = seatedAt(app), show = table && (shows[table.game] ?? tableShows[table.game]);
+  const seated = seatedAt(app), show = table && (shows[table.game] ?? tableShows[table.game] ?? partyShows[table.game]);
   return h('div', { class: `games ${seated ? 'seated' : ''}`, key: 'games', role: 'region', 'aria-label': 'Games' },
-    h('div', { class: 'gamesbar' }, table && button(table.seated ? 'Get up' : 'Stop watching', () => app.play('stand')), h('h2', { class: 'grow cut' }, table ? GAMES[table.game].name : 'Games'), games.chips && h('span', { class: 'soft row', title: 'Play chips can’t be bought, sold or cashed out' }, chips(games.chips.balance), h('span', { class: 'cut', key: 'w' }, table?.game === 'poker' && table.seated ? 'play chips off the table' : 'play chips')), seated && seatedPanel.buttons(app), table?.game === 'football' && soundButton(app), h('button', { class: 'quiet', title: 'Back to the room', 'aria-label': 'Back to the room', onClick: close }, icon('close'))),
+    h('div', { class: 'gamesbar' }, table && button(table.seated ? 'Get up' : 'Stop watching', () => app.play('stand')), h('h2', { class: 'grow cut' }, table ? GAMES[table.game].name : 'Games'), games.chips && h('span', { class: 'soft row', title: 'Play chips can’t be bought, sold or cashed out' }, chips(games.chips.balance), h('span', { class: 'cut', key: 'w' }, table?.game === 'poker' && table.seated ? 'play chips off the table' : 'play chips')), seated && seatedPanel.buttons(app), (table?.game === 'football' || PARTY[table?.game]) && soundButton(app), h('button', { class: 'quiet', title: 'Back to the room', 'aria-label': 'Back to the room', onClick: close }, icon('close'))),
     seated ? seatedPanel(app, table, show(app, table, games)) : table ? h('div', { class: 'gametable', key: table.id }, !table.seated && h('p', { class: 'hint', key: 'look', style: 'text-align:center' }, 'You’re watching.', ' ', (table.view.open ?? table.view.seats.includes(null)) && h('button', { class: 'plainlink', onClick: () => app.play('sit', { game: table.game, table: table.id }) }, 'Take a seat')), show(app, table, games)) : lobby(app, games));
 }
 
 function lobby(app, games) {
-  return h('div', { class: 'page', key: 'lobby' }, h('div', { class: 'cards', style: 'margin-top:0' }, Object.entries(GAMES).map(([id, g]) => {
+  return h('div', { class: 'page', key: 'lobby' }, h('div', { class: 'cards', style: 'margin-top:0' }, Object.entries(GAMES).filter(([id]) => (games.games ?? FIRST).includes(id)).map(([id, g]) => {
     const open = games.tables.filter(t => t.game === id), r = games.record[id];
-    return h('section', { class: 'card game', key: id }, h('b', null, g.name), h('small', null, g.more), r && h('small', { class: 'faint', key: 'r' }, `You’ve won ${r.won} of ${r.played}`),
+    return h('section', { class: 'card game', key: id, 'data-game': id }, h('b', null, g.name), h('small', null, g.more), r && h('small', { class: 'faint', key: 'r' }, `You’ve won ${r.won} of ${r.played}`),
       open.map(t => h('div', { class: 'person', key: t.id }, h('span', { class: 'grow cut' }, t.people.map(p => p.name).join(', '), h('small', null, `${t.people.length} of ${t.most}`)), (t.open ?? t.people.length < t.most) && h('button', { class: 'button small', onClick: () => app.play('sit', { game: id, table: t.id }) }, 'Join'), h('button', { class: 'button small', onClick: () => app.play('watch', { table: t.id }) }, 'Watch'))),
       h('button', { class: `button ${open.length ? '' : 'main'}`, key: 'go', onClick: () => app.play('sit', { game: id, fresh: true }) }, open.length ? 'New table' : 'Play'));
-  })), h('p', { class: 'tip' }, 'Card games and dominoes use play chips only. They can’t be bought, sold, sent to anyone or cashed out.', games.chips?.refill && [' ', h('button', { class: 'plainlink', key: 'fill', onClick: () => app.play('refill') }, 'Top up to 1,000')]));
+  })), h('p', { class: 'tip' }, 'Every game uses play chips only. They can’t be bought, sold, sent to anyone or cashed out.', games.chips?.refill && [' ', h('button', { class: 'plainlink', key: 'fill', onClick: () => app.play('refill') }, 'Top up to 1,000')]));
 }
 
 export const act = (app, move, more) => app.play('act', { move, ...more });

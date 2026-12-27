@@ -262,7 +262,7 @@ export function buildArcade() {
   const play = (game, x, z, words, colour) => room.doors.push({ x, z, to: null, game, words, colour });
   play('poker', -4.4, 2.5, 'Poker', red); play('blackjack', 4.4, 2.2, 'Blackjack', ice); play('football', 0, -1.6, 'Football', gold); play('pong', -6.6, -4.9, 'Pong', red); play('code', -4.8, -4.9, 'Codebreaker', gold); play('mines', 4.8, -4.9, 'Minefield', ice);
   play('spades', -9.7, -0.9, 'Spades', red); play('tonk', -9.7, 4.5, 'Tonk', gold); play('dominoes', 9.7, -0.9, 'Dominoes', ice); play('mixdown', 9.7, 4.5, 'Mixdown', red);
-  room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'));
+  room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'), door(room, 8.0, d - 0.001, Math.PI, 'lanes', 'Soul Lanes', red), door(room, -7.7, d - 0.001, Math.PI, 'karts', 'Soul Speedway', ice));
   room.mood = { ambient: 0.22, sky: '#c3ccd8', exposure: 1.12 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
   room.settle();
   return room;
