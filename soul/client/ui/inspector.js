@@ -59,7 +59,7 @@ async function openWave(app, f, canvas) {
 function toRoot(app, f) {
   const { state, ui } = app, how = state.toRoot?.[markOf(f)], together = f.meta.take ? newest(state.desk.files).filter(o => o.kind === 'take' && o.meta.take === f.meta.take) : [], go = async files => { ui.toRoot = f.id; app.change(); await app.run('sendToRoot', { files: files.map(o => o.id), name: f.name }); ui.toRoot = null; app.change(); };
   return h('div', { key: 'root', style: 'margin-top:8px' }, h('button', { class: 'button wide', disabled: ui.toRoot === f.id || how === 'sending' || how === 'waiting', onClick: () => go([f]) }, mark('root'), how === 'sending' || ui.toRoot === f.id ? 'On its way to Root…' : how === 'waiting' ? 'Waiting for Root to open' : how === 'in' ? 'In Root. Send it again' : 'Send to Root'),
-    together.length > 1 && how !== 'sending' && how !== 'waiting' && h('button', { class: 'button wide', key: 'all', style: 'margin-top:8px', disabled: !!ui.toRoot, onClick: () => go([f, ...together.filter(o => o.id !== f.id)]) }, mark('root'), `Send all ${together.length} sides of this take`),
+    together.length > 1 && how !== 'sending' && how !== 'waiting' && h('button', { class: 'button wide', key: 'all', style: 'margin-top:8px', disabled: !!ui.toRoot, onClick: () => go([f, ...together.filter(o => o.id !== f.id)]) }, mark('root'), `Send all ${together.length} of this take`),
     f.kind === 'take' && f.byId === state.me.id && h('label', { class: 'check', key: 'self', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: !!state.settings.toRoot, onChange: e => app.run('settings', { toRoot: e.target.checked }) }), h('span', null, 'Send what I record by itself')));
 }
 function fileSide(app, f) {
