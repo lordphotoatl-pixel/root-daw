@@ -60,7 +60,7 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: node --test tests/fights.page.test.mjs
       - if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/party.page.test.mjs
+        run: node --test --test-concurrency=1 tests/party.grip.page.test.mjs tests/party.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/party.seats.page.test.mjs tests/party.pad.page.test.mjs
       - if: '!cancelled()'
