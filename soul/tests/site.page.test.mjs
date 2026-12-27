@@ -12,7 +12,7 @@ import { look } from './look.mjs';
 import { Site, appSide } from './site.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), root = mkdtempSync(path.join(tmpdir(), 'soul-site-')), KEY = 'k'.repeat(32), PICTURES = process.env.SOUL_PICTURES, site = new Site(), open = [], rest = ms => new Promise(done => setTimeout(done, ms)); let browser;
-const until = async (what, check, ms = 12000) => { for (const end = Date.now() + ms; ;) { const v = await check(); if (v) return v; if (Date.now() > end) { for (const o of open) console.log(o.name, JSON.stringify(await o.page.run(() => ({ me: soul.app.state.me, stage: soul.app.state.stage, busy: soul.app.ui?.busy, text: document.body.innerText.slice(0, 500), fields: [...document.querySelectorAll('input')].map(i => [i.name, i.type, i.value.length, i.validity.valid]) }))), o.page.problems); if (PICTURES) for (const o of open) await o.page.picture(`${PICTURES}/stuck-${o.who.name}.png`); assert.fail(`waited for ${what}`); } await rest(60); } };
+const until = async (what, check, ms = 12000) => { for (const end = Date.now() + ms; ;) { const v = await check(); if (v) return v; if (Date.now() > end) { if (PICTURES) for (const o of open) await o.page.picture(`${PICTURES}/stuck-${o.who.name}.png`); assert.fail(`waited for ${what}`); } await rest(60); } };
 before(async () => { await site.listen(); browser = await launch(); });
 after(async () => { await browser.close(); for (const o of open) { o.app.close(); await o.soul.close(); } await site.close(); rmSync(root, { recursive: true, force: true }); });
 

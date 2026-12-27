@@ -276,8 +276,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
-    permissions: { contents: write }
-    env: { SOUL_WEBKIT: 1, SOUL_PICTURES: '${{ github.workspace }}/pages', GH_TOKEN: '${{ github.token }}' }
+    env: { SOUL_WEBKIT: 1 }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -290,15 +289,11 @@ jobs:
       - name: Every page
         run: |
           failed=
-          mkdir -p "$SOUL_PICTURES"
-          for page in site; do   # TRY
+          for page in site party rooms rewards jam premieres club dj band hands programs games games.tables; do
             echo "== $page"
             timeout 900 node --test --test-timeout=880000 tests/$page.page.test.mjs || failed="$failed $page"
           done
           [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
-      - name: Keep the pictures as a draft
-        if: always()
-        run: ls "$SOUL_PICTURES"/* >/dev/null 2>&1 && gh release create "draft-webkit-${{ github.run_id }}" "$SOUL_PICTURES"/* --draft --title "Pictures of the pages in WebKit" --notes "Not published." || true
 
   windows:
     if: github.event_name == 'pull_request' || inputs.system == 'windows'
