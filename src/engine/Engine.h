@@ -82,6 +82,8 @@ public:
     bool isPlaying() const                   { return playing; }
     void seek (juce::int64 sample)           { seekRequest = juce::jmax ((juce::int64) 0, sample); }
     juce::int64 getPlayhead() const;
+    /** While the playhead is being dragged, the song plays on from where it was. It goes to the new place once it's let go. */
+    void holdPlayhead (bool held)            { playheadHeld = held; }
 
     /** Clicks for this many samples before the playhead starts to move. */
     void setCountIn (juce::int64 samples)    { countInRequest = samples; }
@@ -122,6 +124,10 @@ public:
     std::atomic<bool>   hearReference { false };
     std::atomic<float>  referenceGain { 1.0f };       // to bring it to the mix's level
     std::atomic<juce::int64> referencePosition { 0 }; // in samples. Set it to go somewhere else
+
+    /** Plays something once, past the song, whether that plays or not. Null fades out what's playing. Message thread. */
+    void playPreview (AudioDataPtr);
+    bool isPreviewing() const                         { return previewing; }
 
     static double samplesPerBeat (double rate, double tempo, int unit)
     {
@@ -167,14 +173,24 @@ private:
     std::bitset<128> keysHeld, keysSustained;
     bool pedal = false;
 
+    // Something to listen to outside the song. The audio thread trades the next one in once the old one has faded, and never lets one go itself.
+    juce::SpinLock previewLock;
+    AudioDataPtr previewNext, previewNow;
+    bool previewWaiting = false;                      // there's a next one, or silence
+    std::atomic<bool> previewing { false };
+    int previewAt = 0;
+    float previewGain = 0.0f;
+    void addPreview (int numSamples) noexcept;
+
     // Transport
-    std::atomic<bool> playing { false }, countingIn { false };
+    std::atomic<bool> playing { false }, countingIn { false }, playheadHeld { false };
     std::atomic<juce::int64> playhead { 0 }, seekRequest { -1 }, countInRequest { -1 };
 
     // Audio thread only
     juce::int64 position = 0, fadeOffset = 0, countInLeft = 0, countInPosition = 0;
     bool  wasPlaying = false;
     float ramp = 0.0f, referenceShare = 0.0f;
+    float jumpGain = 1.0f;                           // goes down before a jump in the middle of playing, and up again after it
     double clickPhase = 0.0, clickStep = 0.0;
     float clickLevel = 0.0f, clickDecay = 0.999f;
     MixRenderer mixer;

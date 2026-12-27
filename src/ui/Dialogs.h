@@ -25,4 +25,9 @@ void applyRecordingSettings (Context&, juce::PropertiesFile& settings);
 
 void showShortcuts (juce::Component& parent);
 
+/** A window that has to be closed before going on. It deletes itself. */
+void launchDialog (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content);
+/** Closes the one this is in. */
+void closeDialog (juce::Component& inside);
+
 } // namespace root

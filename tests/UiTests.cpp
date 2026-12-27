@@ -15,6 +15,8 @@
 /*  Root itself, with every window it has, used by a real mouse and keyboard. "RootTests ui" runs all of it. Each part can
     run by itself: "RootTests ui kiln". ROOT_UI_REPORT names a file for everything that was pressed and what came of it. */
 
+namespace { void takePicture (const juce::String& name); }
+
 namespace root
 {
 
@@ -37,6 +39,8 @@ struct UiProbe
     static void settings (MainView& v, int page)     { v.showSettings (page); }
     static void exportDialog (MainView& v)           { v.chooseExport(); }
     static void projectMenu (MainView& v)            { v.showProjectMenu(); }
+    static void saveAsTemplate (MainView& v)         { v.saveAsTemplate(); }
+    static HelpPage& help (MainView& v)              { return v.help; }
     static bool exporting (MainView& v)              { return v.exportPanel != nullptr; }
     static void showSide (MainView& v)               { if (! v.sideShown) { v.sideShown = true; v.resized(); } }
     static juce::String message (MainView& v)        { return v.message.isVisible() ? v.message.getText() : juce::String(); }
@@ -267,6 +271,7 @@ struct Rig
         folder.createDirectory();
         Presets::setFolder (folder.getChildFile ("Presets"));
         settings.setValue ("projectsFolder", folder.getChildFile ("Projects").getFullPathName());
+        settings.setValue ("guide", false);    // it has a check of its own
         PluginStore::get().open (folder.getChildFile ("Plugins.xml"));
         juce::LookAndFeel::setDefaultLookAndFeel (&theme);
         juce::MouseEvent::setDoubleClickTimeout (220);
@@ -340,6 +345,23 @@ struct Rig
             std::cout << "  FAILED: " << what << std::endl;
             say ("FAILED: " + what);
         }
+    }
+    void comeToFront()
+    {
+        auto& v = view();
+        // Menus and dialogs close by themselves in a program that isn't in front, and the news of being in front can get lost.
+        for (int i = 0; i < 20 && ! juce::Process::isForegroundProcess(); ++i)
+        {
+            if (i % 5 == 0)
+                say ("    (Root isn't in front, so it's called there)");
+            juce::Process::makeForegroundProcess();
+            if (i > 0)
+                hand.click (v.localPointToGlobal (juce::Point<int> (v.getWidth() / 3, 14)));
+            v.getTopLevelComponent()->toFront (true);
+            Hand::wait (100);
+        }
+        hand.click (v.localPointToGlobal (juce::Point<int> (v.getWidth() / 3, 14)));    // the keyboard goes to the window that was clicked
+        Hand::wait (100);
     }
     bool expect (bool good, const juce::String& what)
     {
@@ -524,17 +546,7 @@ public:
     void reset()
     {
         auto& view = rig.view();
-        // Menus and dialogs close by themselves in a program that isn't in front, and the news of being in front can get lost.
-        for (int i = 0; i < 20 && ! juce::Process::isForegroundProcess(); ++i)
-        {
-            if (i % 5 == 0)
-                rig.say ("    (Root isn't in front, so it's called there)");
-            juce::Process::makeForegroundProcess();
-            if (i > 0)
-                rig.hand.click (view.localPointToGlobal (juce::Point<int> (view.getWidth() / 3, 14)));
-            view.getTopLevelComponent()->toFront (true);
-            Hand::wait (100);
-        }
+        rig.comeToFront();
         for (int i = 0; i < 4 && ! menus().empty(); ++i)
         {
             juce::PopupMenu::dismissAllActiveMenus();
@@ -1114,6 +1126,7 @@ private:
 };
 
 
+
 //==============================================================================
 /** Whole pieces of work, done with the mouse and the keyboard, and what should have come of them. */
 class Jobs
@@ -1185,6 +1198,44 @@ public:
     void root (int dock)    { UiProbe::putAllBack (view); UiProbe::show (view, App::root); UiProbe::song (view).showDock (dock); rig.state().automationShown.clear(); }
 
     //==========================================================================
+    void poorButton()
+    {
+        begin ("The Poor button", [this] { UiProbe::putAllBack (view); UiProbe::show (view, App::echo); select ("Voice", true); });
+        forEach (view, [&] (juce::Component& c)    // it's beside the takes, not the machines
+        {
+            if (auto* s = dynamic_cast<Switch*> (&c); s != nullptr && s->isShowing() && s->getIdealWidth() < 260 && s->onChosen && s->getChosen() == 1)
+                s->onChosen (0);
+        });
+        Hand::wait (60);
+        const auto poor = [this] { const DeviceState* found = nullptr; for (const auto& d : track ("Voice").devices) if (d.type == "echo.poor") found = &d; return found; };
+        juce::Button* button = nullptr;
+        forEach (view, [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->isShowing() && b->getButtonText() == "Poor") button = b; });
+        want (button != nullptr && poor() == nullptr, "it's there, and off");
+        if (button == nullptr)
+            return;
+        const auto before = rig.json();
+        const auto at = button->getScreenBounds().getCentre();
+        rig.hand.click (at);
+        Hand::wait (80);
+        want (poor() != nullptr && track ("Voice").devices.front().type == "echo.poor" && button->getToggleState(), "one press puts it first on the voice");
+        takePicture ("poor");
+        rig.hand.click (at.translated (4, 0));
+        Hand::wait (80);
+        want (poor() != nullptr && poor()->bypass && ! button->getToggleState(), "the next lets the voice go around it");
+        rig.hand.click (at);
+        Hand::wait (80);
+        want (poor() != nullptr && ! poor()->bypass && button->getToggleState(), "and one more brings it back");
+        rig.engine().play();
+        Hand::wait (600);
+        want (rig.engine().isPlaying(), "the song plays through it");
+        rig.engine().stop();
+        for (int i = 0; i < 3; ++i)
+            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (rig.json() == before, "Ctrl+Z takes it away again");
+        walker.again();
+    }
+
+    //==========================================================================
     void timeline()
     {
         begin ("Clips", [this] { root (0); });
@@ -1205,6 +1256,80 @@ public:
         const double fade = clip().fadeIn;
         rig.hand.drag (placeOf ("Voice", fade + 5.0 / 60.0, 0.16f), placeOf ("Voice", fade + 1.0, 0.16f));
         want (clip().fadeIn > fade + 0.4, "the fade can be dragged (" + juce::String (clip().fadeIn) + ")");
+        walker.again();
+
+        // One that isn't on the grid goes straight down without sliding in time.
+        rig.session().edit ([&] (Project& p) { p.findTrack (rig.trackId ("Voice"))->clips[0].start = 0.37; });
+        Hand::wait (60);
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Guitar", 3.0).translated (2, 0));
+        want (track ("Voice").clips.empty() && near (track ("Guitar").clips[0].start, 0.37, 1.0e-6), "straight down it stays where it is in time (" + juce::String (track ("Guitar").clips[0].start) + ")");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        // Its edge catches the edge of another clip, off the grid.
+        rig.session().edit ([&] (Project& p) { auto copy = p.findTrack (rig.trackId ("Voice"))->clips[0]; copy.id = p.nextId++; copy.length = 1.13; copy.start = 9.0; p.placeClip (*p.findTrack (rig.trackId ("Voice")), copy); });
+        Hand::wait (60);
+        const double end = clip().end();
+        rig.hand.drag (placeOf ("Voice", 9.6), placeOf ("Voice", end + 0.6).translated (4, 0));
+        want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, end, 1.0e-6) && near (clip().end(), end, 1.0e-6), "it joins on to the clip before it exactly (" + juce::String (track ("Voice").clips.back().start) + " to " + juce::String (end) + ")");
+        // Nothing happens to the song until it's let go.
+        const auto still = rig.json();
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.press();
+        rig.hand.moveTo (placeOf ("Voice", 3.5));
+        rig.hand.moveTo (placeOf ("Guitar", 4.5));
+        Hand::wait (60);
+        want (rig.json() == still, "the song waits until the mouse lets go");
+        takePicture ("dragging a clip");
+        rig.hand.moveTo (placeOf ("Voice", 3.5));
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.letGo();
+        want (rig.json() == still, "dragged back to where it was, nothing has changed");
+        // At the edge of the window it goes on by itself.
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.press();
+        rig.hand.moveTo (placeOf ("Voice", 4.0));
+        auto* lanes = named ("Timeline::Lanes");
+        rig.hand.moveTo (lanes->getScreenBounds().getTopRight().translated (-4, placeOf ("Voice", 4.0).y - lanes->getScreenY()));
+        const double shown = rig.state().scrollSeconds;
+        Hand::wait (900);
+        want (rig.state().scrollSeconds > shown + 0.5, "at the edge the song moves along (" + juce::String (rig.state().scrollSeconds) + ")");
+        const double far = rig.state().scrollSeconds;
+        rig.hand.letGo();
+        want (track ("Voice").clips.back().start > far, "and the clip lands there (" + juce::String (track ("Voice").clips.back().start) + ")");
+        walker.again();
+
+        // A group can't hold clips, so it stays on the last track that can. Further down there's a new track for it.
+        const auto lanesAt = [&] { return named ("Timeline::Lanes")->getScreenBounds(); };
+        for (const bool below : { false, true })
+        {
+            const int tracks = (int) rig.project().tracks.size();
+            const auto song = rig.json();
+            rig.hand.moveTo (placeOf ("Keys", 3.0));
+            rig.hand.press();
+            rig.hand.moveTo (placeOf ("Drums", 3.0));
+            rig.hand.moveTo ({ placeOf ("Keys", 3.0).x, lanesAt().getBottom() - 4 });
+            Hand::wait (1200);    // it scrolls down to the end
+            if (! below)
+                rig.hand.moveTo (placeOf ("Band", 3.0));
+            else
+                takePicture ("dragging to a new track");
+            rig.hand.letGo();
+            const auto& p = rig.project();
+            if (! below)
+                want ((int) p.tracks.size() == tracks && track ("Band").clips.empty() && track ("Keys").clips.empty() && track ("Drums").clips.size() == 1 && near (track ("Drums").clips[0].start, 0.0, 1.0e-6),
+                      "over a group it lands on the last track before it");
+            else
+                want ((int) p.tracks.size() == tracks + 1 && p.tracks.back().clips.size() == 1 && p.tracks.back().hasInstrument() && track ("Keys").clips.empty(), "below the last track it gets one of its own, with its instrument");
+            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+            want (rig.json() == song, "and one Ctrl+Z undoes all of it");
+            walker.again();
+        }
+
+        // While the song plays.
+        rig.engine().play();
+        Hand::wait (200);
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Voice", 5.0));
+        want (rig.engine().isPlaying() && near (clip().start, 2.0, 0.15), "a clip moves while the song plays (" + juce::String (clip().start) + ")");
+        rig.engine().stop();
         walker.again();
 
         rig.hand.click (placeOf ("Voice", 7.0));
@@ -1842,6 +1967,446 @@ private:
 //==============================================================================
 using namespace root;
 
+namespace
+{
+/** A picture of the whole screen, if pictures are wanted. */
+void takePicture (const juce::String& name)
+{
+    if (const auto shots = juce::SystemStats::getEnvironmentVariable ("ROOT_UI_SHOTS", {}); shots.isNotEmpty())
+       #if JUCE_LINUX
+        juce::ignoreUnused (std::system (("import -window root '" + shots + "/" + name + ".png'").toRawUTF8()));
+       #else
+        juce::ignoreUnused (name);
+       #endif
+}
+
+juce::Component* findNamed (juce::Component& in, const juce::String& name)
+{
+    juce::Component* found = nullptr;
+    forEach (in, [&] (juce::Component& c)
+    {
+        const auto* button = dynamic_cast<juce::Button*> (&c);
+        if (found == nullptr && c.isShowing() && (c.getName() == name || c.getTitle() == name || (button != nullptr && button->getButtonText() == name)))
+            found = &c;
+    });
+    return found;
+}
+
+bool waitFor (const std::function<bool()>& done, int most = 4000)
+{
+    for (int i = 0; i < most / 20 && ! done(); ++i)
+        Hand::wait (20);
+    return done();
+}
+
+/** Saving a beat as a template, listening, starting songs from it, taking parts, changing and putting back, all with the mouse. */
+juce::Component* findIn (juce::Component* window, const juce::String& name)    { return window != nullptr ? findNamed (*window, name) : nullptr; }
+
+void tryTemplates (Rig& rig)
+{
+    rig.comeToFront();
+    auto& view = rig.view();
+    using K = juce::KeyPress;
+    const auto top = [] { return juce::Component::getCurrentlyModalComponent(); };
+    const auto press = [&] (const juce::String& name)
+    {
+        auto* window = top();
+        auto* c = window != nullptr ? findNamed (*window, name) : nullptr;
+        if (! rig.expect (c != nullptr, "There's a " + name + " in the window"))
+            return false;
+        rig.hand.click (c->getScreenBounds().getCentre());
+        Hand::wait (150);
+        return true;
+    };
+    const auto closed = [&] { return waitFor ([&] { return top() == nullptr; }); };
+    UiProbe::putAllBack (view);
+    UiProbe::show (view, App::root);
+    const int beats = (int) rig.project().findTrack (rig.trackId ("Drums"))->clips[0].notes.size();
+    rig.expect (beats == 16, "The song has a beat");
+
+    // Save it. Voice has a recording and no instrument, so it's left out by itself; the beat isn't.
+    UiProbe::saveAsTemplate (view);
+    rig.expect (waitFor ([] { return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr; }), "The name can be typed straight away");
+    Hand::wait (100);
+    takePicture ("save template");
+    rig.hand.key ('a', juce::ModifierKeys::commandModifier);
+    rig.hand.type ("night shift");
+    Hand::wait (200);
+    press ("Save template");
+    rig.expect (closed(), "The save window closes");
+    Hand::wait (600);    // the window manager needs a moment to hand the keyboard back
+    const auto folder = UiProbe::launcher (view).getTemplatesFolder();
+    rig.expect (Templates::getFileFor (folder, "night shift").existsAsFile(), "The template is there");
+
+    // Start a song from it, twice. The beat is there both times.
+    for (int turn = 0; turn < 2; ++turn)
+    {
+        rig.hand.key (K::F3Key);
+        rig.expect (waitFor ([&] { return top() != nullptr; }), "F3 opens the templates");
+        Hand::wait (300);
+        if (auto* search = findIn (top(), "Search the templates"))
+            rig.hand.click (search->getScreenBounds().getCentre());
+        rig.hand.type ("night");
+        Hand::wait (300);
+        takePicture ("templates own");
+        if (turn == 0)
+        {
+            press ("Listen");
+            rig.expect (waitFor ([&] { return rig.engine().isPreviewing(); }, 20000), "Listen plays it");
+            Hand::wait (400);
+            rig.expect (PretendDevice::loudest.load() > 0.01f, "and it can be heard");
+        }
+        press ("Start a new song");
+        rig.expect (waitFor ([&] { return dynamic_cast<juce::AlertWindow*> (top()) != nullptr; }), "It asks for a name");
+        rig.expect (! rig.engine().isPreviewing(), "and what was playing has stopped");
+        rig.hand.type ("song " + juce::String (turn + 1));
+        rig.hand.key (K::returnKey);
+        Hand::wait (400);
+        if (auto* save = top() != nullptr ? findNamed (*top(), "Don't save") : nullptr)
+        {
+            rig.hand.click (save->getScreenBounds().getCentre());
+            Hand::wait (300);
+        }
+        rig.expect (waitFor ([&] { return rig.project().name == "song " + juce::String (turn + 1); }), "The new song is open");
+        const auto* drums = rig.project().findTrack (rig.trackId ("Drums"));
+        const auto* voice = rig.project().findTrack (rig.trackId ("Voice"));
+        rig.expect (drums != nullptr && drums->clips.size() == 1 && (int) drums->clips[0].notes.size() == beats, "The beat came along");
+        rig.expect (voice != nullptr && voice->clips.empty() && rig.project().tracks[0].armed, "The voice's track is empty, and the first empty track is ready to record");
+        // What's done to the song mustn't reach the template.
+        rig.session().edit ([&] (Project& p) { p.findTrack (rig.trackId ("Drums"))->clips.clear(); });
+        rig.session().save();
+    }
+
+    // One that comes with Root: take its drums into this song.
+    rig.hand.key (K::F3Key);
+    waitFor ([&] { return top() != nullptr; });
+    Hand::wait (300);
+    takePicture ("templates");
+    if (auto* search = findIn (top(), "Search the templates"))
+        rig.hand.click (search->getScreenBounds().getCentre());
+    rig.hand.type (Templates::getBuiltIn()[3].name);
+    Hand::wait (300);
+    press ("Tick none");
+    press ("Drums");
+    takePicture ("templates drums");
+    const auto before = rig.json();
+    const double tempo = rig.project().bpm;
+    press ("Add to this song");
+    rig.expect (closed(), "The window closes");
+    rig.expect (waitFor ([&] { return rig.json() != before; }), "The drums are in the song");
+    rig.expect (std::abs (rig.project().bpm - tempo) < 1.0e-9, "The song kept its tempo");
+    Hand::wait (300);
+    takePicture ("drums added");
+    rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+    rig.expect (waitFor ([&] { return rig.json() == before; }), "One undo takes them out again");
+
+    // Change one that comes with Root, and put it back.
+    const auto name = Templates::getBuiltIn()[5].name;
+    const auto find = [&]
+    {
+        rig.hand.key (K::F3Key);
+        waitFor ([&] { return top() != nullptr; });
+        Hand::wait (200);
+        if (auto* search = findIn (top(), "Search the templates"))
+            rig.hand.click (search->getScreenBounds().getCentre());
+        rig.hand.type (name);
+        Hand::wait (300);
+    };
+    find();
+    press ("Edit");
+    Hand::wait (300);
+    if (auto* save = top() != nullptr ? findNamed (*top(), "Don't save") : nullptr)
+        rig.hand.click (save->getScreenBounds().getCentre());
+    rig.expect (waitFor ([&] { return rig.session().isTemplate() && rig.project().name == name; }), "Edit opens the template itself");
+    Hand::wait (300);
+    takePicture ("editing a template");
+    rig.session().edit ([] (Project& p) { p.bpm = 99.0; });
+    rig.hand.key ('s', juce::ModifierKeys::commandModifier);
+    Hand::wait (300);
+    const auto isChanged = [&]
+    {
+        for (const auto& t : Templates::getAll (folder))
+            if (t.name == name)
+                return t.isChanged() && std::abs (t.bpm - 99.0) < 1.0e-6;
+        return false;
+    };
+    rig.expect (isChanged(), "Saving changes the template");
+
+    // Auto mix is tucked away: only the Mix Bus's own menu has it, and three keys at once.
+    int offers = 0;
+    juce::Point<int> bus;
+    std::vector<juce::Point<int>> strips;
+    forEach (view, [&] (juce::Component& c) { if (typeOf (c).contains ("ChannelStrip") && c.isShowing()) strips.push_back (c.getScreenBounds().getTopLeft() + juce::Point<int> (8, 14)); });
+    for (const auto at : strips)
+    {
+        rig.hand.click (at, Hand::right);
+        Hand::wait (150);
+        for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+            forEach (*juce::Desktop::getInstance().getComponent (i), [&] (juce::Component& c)
+            {
+                if (auto* handler = c.getAccessibilityHandler(); handler != nullptr && handler->getRole() == juce::AccessibilityRole::menuItem && handler->getTitle().startsWith ("Auto mix"))
+                {
+                    ++offers;
+                    bus = c.getScreenBounds().getCentre();
+                }
+            });
+        if (offers == 1 && bus != juce::Point<int>())
+        {
+            takePicture ("auto mix menu");
+            break;
+        }
+        rig.hand.key (K::escapeKey);
+        Hand::wait (80);
+    }
+    const auto unmixed = rig.json();
+    if (rig.expect (offers == 1, "The Mix Bus's menu has Auto mix"))
+    {
+        Hand::wait (500);    // a menu ignores clicks in its first moments
+        rig.hand.click (bus);
+        rig.expect (waitFor ([&] { return UiProbe::exporting (view); }), "It starts listening");
+        Hand::wait (700);
+        takePicture ("auto mix");
+        rig.expect (waitFor ([&] { return ! UiProbe::exporting (view); }, 180000), "Auto mix gets done");
+        rig.expect (rig.json() != unmixed, "It mixed the song");
+        rig.say ("    " + UiProbe::message (view));
+        Hand::wait (300);
+        takePicture ("auto mixed");
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+        rig.expect (waitFor ([&] { return rig.json() == unmixed; }), "One undo puts the mix back");
+    }
+    rig.hand.key ('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+    rig.expect (waitFor ([&] { return UiProbe::exporting (view); }), "Ctrl+Shift+M starts it too");
+    if (auto* cancel = findNamed (view, "Cancel"))
+        rig.hand.click (cancel->getScreenBounds().getCentre());
+    rig.expect (waitFor ([&] { return ! UiProbe::exporting (view); }, 20000), "Cancel stops it");
+    rig.expect (rig.json() == unmixed, "and nothing has changed");
+    UiProbe::close (view);
+    Hand::wait (300);
+    takePicture ("launcher");
+    if (auto* start = findNamed (view, "Start from a template"))
+        rig.hand.click (start->getScreenBounds().getCentre());
+    rig.expect (waitFor ([&] { return top() != nullptr; }), "The first screen opens the templates too");
+    Hand::wait (300);
+    takePicture ("templates on the first screen");
+    rig.expect (findIn (top(), "Add to this song") == nullptr, "Without a song there's nothing to add to");
+    if (auto* search = findIn (top(), "Search the templates"))
+        rig.hand.click (search->getScreenBounds().getCentre());
+    rig.hand.type (name);
+    Hand::wait (300);
+    press ("More");
+    rig.hand.key (K::downKey);
+    rig.hand.key (K::returnKey);
+    rig.expect (waitFor ([&] { return ! isChanged(); }), "Put back the original brings it back");
+    if (auto* search = findIn (top(), "Search the templates"))
+        rig.hand.click (search->getScreenBounds().getCentre());
+    rig.hand.key (K::escapeKey);
+    rig.expect (closed(), "Escape closes the templates, also from the search box");
+    Hand::wait (300);
+    rig.hand.key (K::F3Key);
+    rig.expect (waitFor ([&] { return top() != nullptr; }), "The keys work on the first screen right after a window closes");
+    rig.hand.key (K::escapeKey);
+    closed();
+}
+
+/** The guide: it comes by itself the first time, walks through, and has something to say about every control there is. */
+/** What Soul sends lands in the open song by itself, or in a new one, and never twice. */
+void tryInbox (Rig& rig)
+{
+    rig.comeToFront();
+    auto& view = rig.view();
+    UiProbe::putAllBack (view);
+    UiProbe::show (view, App::root);
+    const auto inbox = rig.folder.getChildFile ("Inbox");
+    const auto post = [&] (const juce::String& id, bool inSong = false)
+    {
+        const auto its = inbox.getChildFile (id + ".part");
+        its.createDirectory();
+        writeWav (its.getChildFile ("take.wav"), sine (330.0, 48000.0, 3.0), 48000.0);
+        writeWav (its.getChildFile ("beat.wav"), sine (110.0, 48000.0, 4.0), 48000.0);
+        its.getChildFile ("send.json").replaceWithText (R"({"version":1,"id":")" + id + R"(","inSong":)" + (inSong ? "true" : "false") + R"(,"from":"Soul","name":"Beat Room jam","bpm":92,"key":"A minor","parts":[{"file":"take.wav","name":"Soul take","start":0.5,"kind":"vocals"},{"file":"beat.wav","name":"Soul beat","start":0}]})");
+        its.moveFileTo (inbox.getChildFile (id));
+        return inbox.getChildFile (id);
+    };
+    const auto before = rig.json();
+    const int tracks = (int) rig.project().tracks.size();
+    view.takeFrom (inbox);
+    auto sent = post ("one");
+    rig.expect (waitFor ([&] { return (int) rig.project().tracks.size() == tracks + 2; }), "What Soul sends lands in the open song");
+    rig.expect (waitFor ([&] { return ! sent.exists(); }), "and the inbox is empty again");
+    Hand::wait (400);
+    takePicture ("from Soul");
+    rig.say ("    " + UiProbe::message (view));
+    rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+    rig.expect (waitFor ([&] { return rig.json() == before; }), "One undo takes it out again");
+    sent = post ("one");
+    rig.expect (waitFor ([&] { return ! sent.exists(); }) && rig.json() == before, "The same one doesn't come in twice");
+
+    // The playhead is in bar 3 now: a jam begins there, and a take sung to this song goes where it was sung.
+    const auto comesInAt = [&] (const juce::String& id, bool inSong, double start, const char* what)
+    {
+        rig.engine().seek ((juce::int64) (5.0 * rig.engine().getSampleRate()));
+        Hand::wait (200);
+        post (id, inSong);
+        rig.expect (waitFor ([&] { return (int) rig.project().tracks.size() == tracks + 2; }) && std::abs (rig.project().tracks[(size_t) tracks].clips[0].start - start) < 1.0e-6, what);
+        rig.say ("    " + UiProbe::message (view));
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+        rig.expect (waitFor ([&] { return rig.json() == before; }), "and undo takes it out");
+    };
+    const double bar = rig.project().secondsPerBar();
+    comesInAt ("jam", false, std::floor (5.0 / bar) * bar + 0.5, "A jam begins at the playhead's bar");
+    comesInAt ("sung", true, 0.5, "A take sung to the song keeps its place");
+    rig.session().save();
+    UiProbe::close (view);
+    Hand::wait (300);
+    sent = post ("two");
+    rig.expect (waitFor ([&] { return view.isProjectOpen() && rig.project().name.startsWith ("Beat Room jam"); }), "Without a song open it starts one");
+    rig.expect (rig.project().tracks.size() == 2 && std::abs (rig.project().bpm - 92.0) < 1.0e-9 && rig.project().key == 9, "with its tracks, tempo and key");
+    Hand::wait (500);
+    takePicture ("new song from Soul");
+    view.takeFrom ({});
+}
+
+void tryGuide (Rig& rig, const juce::File& song)
+{
+    rig.comeToFront();
+    auto& view = rig.view();
+    using K = juce::KeyPress;
+    UiProbe::close (view);
+    rig.settings.setValue ("guideSeen", "");
+    rig.settings.setValue ("guide", true);
+    Guide::setOn (true);
+    rig.expect (waitFor ([&] { return view.guide.isWalking(); }), "The guide starts by itself on the first screen");
+    Hand::wait (300);
+    takePicture ("guide 1");
+    const auto pressIn = [&] (const char* name)
+    {
+        auto* c = findNamed (view.guide, name);
+        if (rig.expect (c != nullptr, juce::String ("The guide has a ") + name))
+            rig.hand.click (c->getScreenBounds().getCentre());
+        Hand::wait (200);
+    };
+    pressIn ("Next");
+    takePicture ("guide 2");
+    pressIn ("Next");
+    pressIn ("Next");
+    pressIn ("Done");
+    rig.expect (! view.guide.isWalking(), "Done ends it");
+    Hand::wait (600);
+    rig.expect (! view.guide.isWalking(), "It doesn't come back by itself");
+    view.openProject (song);
+    rig.expect (waitFor ([&] { return view.guide.isWalking(); }), "A song has a walk of its own, the first time");
+    for (int i = 1; i <= 6; ++i)
+    {
+        Hand::wait (250);
+        takePicture ("guide song " + juce::String (i));
+        rig.hand.key (K::returnKey);
+    }
+    rig.expect (waitFor ([&] { return ! view.guide.isWalking(); }), "Enter goes through it");
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+    {
+        UiProbe::show (view, app);
+        rig.expect (waitFor ([&] { return view.guide.isWalking(); }), juce::String (lookOf (app).name) + " has one too");
+        Hand::wait (250);
+        takePicture (juce::String ("guide ") + lookOf (app).name);
+        rig.hand.key (K::escapeKey);
+        rig.expect (waitFor ([&] { return ! view.guide.isWalking(); }), "Escape leaves it");
+    }
+
+    // Every control on every screen, one by one: what would it say?
+    juce::StringArray silent;
+    int spoken = 0;
+    const auto look = [&] (const juce::String& screen)
+    {
+        Hand::wait (200);
+        forEach (view, [&] (juce::Component& c)
+        {
+            if (! c.isShowing() || c.getWidth() < 6 || c.getHeight() < 6 || &c == &view || view.guide.isParentOf (&c) || &c == &view.guide || dynamic_cast<juce::TooltipWindow*> (&c) != nullptr)
+                return;
+            bool takes = false, under = false;
+            c.getInterceptsMouseClicks (takes, under);
+            if (! takes)
+                return;
+            // What only holds other things, and what everybody knows how to use, may keep quiet.
+            for (const char* quiet : { "TitleBar", "TransportBar", "Sidebar", "SongPage", "KilnPage", "EchoPage", "StompPage", "Timeline", "Mixer", "NoteEditor", "MasterView", "PitchEditor", "Rack", "Rack::Content", "Component", "Switch", "ScrollBar" })
+                if (typeOf (c) == quiet)
+                    return;
+            const auto words = Guide::explain (c, view);
+            if ((words.name + words.text).isNotEmpty())
+                ++spoken;
+            else
+            {
+                juce::String path;
+                for (auto* p = &c; p != nullptr && p != &view; p = p->getParentComponent())
+                    path = typeOf (*p) + (path.isEmpty() ? "" : " > ") + path;
+                silent.addIfNotAlreadyThere (screen + ": " + path + " \"" + nameOf (c) + "\"");
+            }
+        });
+    };
+    UiProbe::show (view, App::root);
+    for (int dock = 0; dock < 3; ++dock)
+    {
+        UiProbe::song (view).showDock (dock);
+        look ("Root " + juce::String (dock));
+    }
+    UiProbe::song (view).showDock (0);
+    for (const auto app : { App::kiln, App::echo, App::stomp })
+    {
+        UiProbe::show (view, app);
+        look (lookOf (app).name);
+    }
+    for (const auto& line : silent)
+        std::cout << "  nothing to say: " << line << std::endl;
+    rig.expect (silent.isEmpty(), "The guide has something to say about everything");
+    std::cout << "  The guide explains " << spoken << " controls" << std::endl;
+
+    // Pointing at something lights it up.
+    UiProbe::show (view, App::root);
+    Hand::wait (200);
+    if (auto* loop = findNamed (view, "Export"))
+        rig.hand.moveTo (loop->getScreenBounds().getCentre());
+    Hand::wait (400);
+    takePicture ("guide points");
+    rig.hand.key (K::F4Key);
+    rig.expect (waitFor ([] { return ! Guide::isOn(); }), "F4 turns it off");
+    Hand::wait (200);
+    rig.expect (! view.guide.isVisible(), "and it's gone");
+
+    // Help
+    rig.hand.key (K::F1Key, juce::ModifierKeys::shiftModifier);
+    auto* search = &UiProbe::help (view);
+    rig.expect (waitFor ([&] { return search->isShowing(); }), "Shift+F1 opens Help");
+    Hand::wait (300);
+    takePicture ("help");
+    rig.hand.click (search->getSearch()->getScreenBounds().getCentre());
+    rig.hand.type ("latency");
+    Hand::wait (300);
+    takePicture ("help search");
+    rig.hand.key (K::escapeKey);
+    rig.expect (waitFor ([&] { return ! search->isShowing(); }), "Escape closes Help from its search box");
+    rig.hand.key (K::F1Key, juce::ModifierKeys::shiftModifier);
+    rig.expect (waitFor ([&] { return search->isShowing(); }), "and the keys work right away");
+    if (auto* echo = findNamed (view, "Echo"))
+        rig.hand.click (echo->getScreenBounds().getCentre());
+    rig.expect (waitFor ([&] { return ! search->isShowing() && view.getApp() == App::echo; }), "A program in the side bar takes its place");
+    if (auto* its = findNamed (view, "Help"))
+        rig.hand.click (its->getScreenBounds().getCentre());
+    rig.expect (waitFor ([&] { return search->isShowing(); }), "Help is in the side bar");
+    for (const auto app : { App::root, App::kiln, App::echo, App::stomp })
+        search->open (app);
+    takePicture ("help Stomp");
+    search->open (App::kiln, "More effects");
+    Hand::wait (200);
+    takePicture ("help Kiln");
+    rig.hand.key (K::escapeKey);
+    rig.expect (waitFor ([&] { return ! search->isShowing(); }), "Escape closes it");
+    rig.hand.key (K::F1Key);
+    Hand::wait (400);
+    takePicture ("keys");
+    rig.hand.key (K::escapeKey);
+}
+
+} // namespace
+
 int testUi (const juce::File& folder, const juce::StringArray& only)
 {
     Rig rig (folder.getChildFile ("ui"));
@@ -1923,12 +2488,24 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
         walker.visit ("The keys", [&] { showShortcuts (view); Hand::wait (150); });
         walker.visit ("The launcher", [&] { UiProbe::close (view); Hand::wait (150); });
     }
+    if (wanted ("templates"))
+        tryTemplates (rig);
+    if (wanted ("inbox"))
+    {
+        tryInbox (rig);
+        view.openProject (song);
+    }
+    if (wanted ("guide"))
+        tryGuide (rig, song);
     if (wanted ("apart"))
         walker.visit ("Separate windows", [&] { if (UiProbe::apart (view, App::kiln) == nullptr) { UiProbe::takeAllOut (view); Hand::wait (300); } select ("Voice", true); }, 5);
     Jobs jobs (rig, walker);
+    if (wanted ("jobs") || only.contains ("timeline"))
+        jobs.timeline();
+    if (wanted ("jobs") || only.contains ("poor"))
+        jobs.poorButton();
     if (wanted ("jobs"))
     {
-        jobs.timeline();
         jobs.notes();
         jobs.pitch();
         jobs.record();

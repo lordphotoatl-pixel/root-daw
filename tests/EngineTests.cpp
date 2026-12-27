@@ -97,7 +97,10 @@ static void testPlaybackAndExport (const juce::File& folder)
 
     // Loop: position wraps to the exact sample.
     session.adjust ([] (Project& p) { p.loopOn = true; p.loopStart = 0.5; p.loopEnd = 0.51; });
+    session.stopTransport();
+    device.run (2);
     engine.seek (24000);
+    engine.play();
     out = device.run (4);
     CHECK (engine.getPlayhead() == 24000);
     CHECK (near (out.getSample (0, 480 + 50), tone.getSample (0, 50), 0.0001));
@@ -352,6 +355,27 @@ int main (int argc, char** argv)
         return failures == 0 ? 0 : 1;
     }
 
+    if (argc > 2 && arguments[1] == "levels")       // how loud every part of every template is
+    {
+        const auto place = juce::File::getCurrentWorkingDirectory().getChildFile (arguments[2]);
+        arguments[3] == "sounds" ? playSounds (place) : measureTemplates (place, arguments[3]);
+        folder.deleteRecursively();
+        return 0;
+    }
+    if (argc > 1 && arguments[1] == "catalogue")    // every machine with its settings, for writing templates and presets
+    {
+        for (const auto& device : deviceCatalogue())
+        {
+            std::cout << device.id << " | " << device.name << " | " << (device.kind == DeviceKind::instrument ? "instrument" : device.kind == DeviceKind::notes ? "notes" : "effect")
+                      << " | " << device.module << "/" << device.section << "/" << device.category << " | octave " << device.octave << " | " << device.blurb << " |";
+            for (const auto& param : device.params)
+                std::cout << " " << param.id << "=" << param.initial << (param.text ? "(" + param.text (param.initial) + ")" : juce::String());
+            std::cout << std::endl;
+        }
+        folder.deleteRecursively();
+        return 0;
+    }
+
     const std::pair<const char*, std::function<void()>> tests[] = {
         { "resampler",           [&] { testResampler(); } },
         { "project editing",     [&] { testProjectEditing(); } },
@@ -365,6 +389,7 @@ int main (int argc, char** argv)
         { "note machines",       [&] { testNoteMachines(); } },
         { "notes",               [&] { testNotes (folder); } },
         { "echo",                [&] { testEcho (folder); } },
+        { "poor",                [&] { testPoor (folder); } },
         { "pitch editor",        [&] { testPitchEditor (folder); } },
         { "takes",               [&] { testTakes (folder); } },
         { "stomp",               [&] { testStomp(); } },
@@ -377,9 +402,13 @@ int main (int argc, char** argv)
         { "backups",             [&] { testBackups (folder); } },
         { "loudness",            [&] { testLoudness (folder); } },
         { "mastering",           [&] { testMastering (folder); } },
+        { "templates",           [&] { testTemplates (folder); } },
+        { "moving clips",        [&] { testMovingClips (folder); } },
+        { "auto mix",            [&] { testAutoMix (folder); } },
         { "recovery",            [&] { testRecovery (folder); } },
         { "presets",             [&] { testPresets (folder); } },
         { "graph",               [&] { testGraph(); } },
+        { "playhead",            [&] { testDraggingThePlayhead (folder); } },
         { "sidechain",           [&] { testSidechain (folder); } },
         { "vcas",                [&] { testVcas (folder); } },
         { "direct outs",         [&] { testDirectOuts (folder); } },
@@ -400,6 +429,7 @@ int main (int argc, char** argv)
         { "bridge",              [&] { testBridge (folder); } },
         { "bridge plugin",       [&] { testBridgePlugin(); } },
         { "remote",              [&] { testRemote (folder); } },
+        { "inbox",               [&] { testInbox (folder); } },
         { "thread handover",     [&] { testThreadHandover (folder); } },
     };
     for (const auto& [name, test] : tests)

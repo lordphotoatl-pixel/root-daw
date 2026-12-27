@@ -144,6 +144,7 @@ public:
         : deviceId (state.id), info (deviceInfo), c (context), size (panelSize), style (makeStyle (deviceInfo)), stepRow (style.accent, deviceInfo.stepNames)
     {
         setName (info.name);
+        setHelpText (info.blurb.isNotEmpty() ? info.blurb : info.category);
         for (size_t i = 0; i < info.params.size() && ! info.plugin; ++i)
         {
             auto knob = std::make_unique<Knob> (info.params[i], style.accent);
@@ -1075,6 +1076,8 @@ Catalogue::~Catalogue()
 
 Catalogue::Catalogue (const juce::String& moduleId) : module (moduleId)
 {
+    setTitle ("The machines");
+    setHelpText ("Search by name or by what it does. Double-click one, or drag it onto the track, to use it");
     PluginStore::get().addChangeListener (this);
     plugins.setTooltip ("Find VST3 plugins on this computer");
     plugins.onClick = [this] { onPlugins(); };
@@ -1603,10 +1606,13 @@ void Rack::resized()
 Feature::Feature (Context context, std::function<bool (const DeviceInfo&)> which, const juce::String& text, std::vector<std::pair<juce::String, juce::String>> offers)
     : c (context), fits (std::move (which)), invitation (text)
 {
+    setTitle ("Up close");
+    setHelpText (text);
     for (const auto& [type, label] : offers)
     {
         jassert (findDevice (type) != nullptr);
         auto button = std::make_unique<juce::TextButton> (label);
+        button->setTooltip (findDevice (type)->name + ". " + findDevice (type)->blurb);
         button->onClick = [this, type = type]
         {
             const int target = c.view.selectedTrack;

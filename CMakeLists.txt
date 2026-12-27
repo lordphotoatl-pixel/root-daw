@@ -6,7 +6,7 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
 
-project(Root VERSION 0.8.3 LANGUAGES C CXX)
+project(Root VERSION 0.8.5 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)
@@ -106,8 +106,11 @@ set(ROOT_ENGINE_SOURCES
     src/engine/Engine.cpp
     src/engine/Bridge.cpp
     src/engine/Remote.cpp
+    src/engine/Inbox.cpp
     src/engine/Project.cpp
     src/engine/Session.cpp
+    src/engine/Templates.cpp
+    src/engine/AutoMix.cpp
     src/engine/VoicePitch.cpp
     src/engine/Export.cpp
     src/engine/Loudness.cpp
@@ -120,6 +123,7 @@ set(ROOT_ENGINE_SOURCES
     src/devices/Instruments.cpp
     src/devices/WestFold.cpp
     src/devices/EchoMachines.cpp
+    src/devices/Poor.cpp
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
     src/devices/NoteMachines.cpp
@@ -136,6 +140,9 @@ set(ROOT_UI_SOURCES
     src/ui/Typing.cpp
     src/ui/Controls.cpp
     src/ui/Dialogs.cpp
+    src/ui/TemplateWindow.cpp
+    src/ui/Guide.cpp
+    src/ui/Help.cpp
     src/ui/PluginWindows.cpp
     src/ui/Launcher.cpp
     src/ui/TransportBar.cpp
@@ -183,7 +190,9 @@ juce_add_binary_data(RootAssets SOURCES
 juce_add_binary_data(RootData HEADER_NAME RootData.h NAMESPACE RootData SOURCES
     assets/data/kiln-effects.json
     assets/data/kiln-instruments.json
-    assets/data/more-machines.json)
+    assets/data/more-machines.json
+    assets/data/templates.json
+    assets/data/help.json)
 
 juce_add_gui_app(Root
     PRODUCT_NAME "Root"
@@ -249,7 +258,8 @@ target_link_libraries(RootBridge PRIVATE juce::juce_audio_utils PUBLIC juce::juc
 option(ROOT_BUILD_TESTS "Build the engine tests" ON)
 if(ROOT_BUILD_TESTS)
     juce_add_console_app(RootTests PRODUCT_NAME "RootTests")
-    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/RecoveryTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/RemoteTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
+    target_sources(RootTests PRIVATE ${ROOT_ENGINE_SOURCES} tests/EngineTests.cpp tests/DeviceTests.cpp tests/NoteTests.cpp tests/EchoTests.cpp tests/StompTests.cpp tests/MixTests.cpp tests/MasteringTests.cpp tests/TemplateTests.cpp tests/RecoveryTests.cpp tests/PluginTests.cpp tests/GraphTests.cpp tests/RoutingTests.cpp tests/BridgeTests.cpp tests/RemoteTests.cpp
+        tests/InboxTests.cpp tests/MagnetTests.cpp tests/Hand.cpp tests/UiTests.cpp ${ROOT_UI_SOURCES})
     target_include_directories(RootTests PRIVATE src)
     target_compile_definitions(RootTests PRIVATE ${ROOT_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(RootTests PRIVATE

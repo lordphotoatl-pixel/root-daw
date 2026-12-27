@@ -85,6 +85,7 @@ public:
         sayIfNoDevice (error);
        #endif
         window->view->letOthersIn (Remote::getUsualFile());
+        window->view->takeFrom (Inbox::getUsualFolder());
         anotherInstanceStarted (toOpen.isNotEmpty() ? toOpen : commandLine);
         if (firstTime)
             PluginStore::get().scan (false);

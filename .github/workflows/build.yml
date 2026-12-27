@@ -390,7 +390,7 @@ jobs:
           $env:ROOT_UI_REPORT = "$pwd/ui-report.txt"
           $env:ROOT_UI_SHOTS = "$pwd/shots"
           $test = Get-ChildItem build -Recurse -Filter RootTests.exe | Select-Object -First 1
-          & $test.FullName ui jobs keys dialogs sizes apart machines-echo
+          & $test.FullName ui jobs keys sizes templates guide
           exit $LASTEXITCODE
       - name: Keep what it found with the draft
         if: github.event_name == 'pull_request' && !cancelled()

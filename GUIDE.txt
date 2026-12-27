@@ -1,4 +1,4 @@
-WORDSMITH BY SHENANIGANZ - ROOT 0.8.3
+WORDSMITH BY SHENANIGANZ - ROOT 0.8.5
 The recording stage, Kiln, Echo and Stomp
 
 Run Root-Setup.exe to install Root. It adds Root to the Start menu, and double-clicking a
@@ -7,13 +7,26 @@ Windows may warn that the publisher is unknown, because Root isn't signed.
 Choose "More info", then "Run anyway".
 
 FIRST TIME
-1. Name a project and press Create project. "Start from" can begin it with one of your templates.
+1. Name a project and press Create project. Or press Start from a template.
 2. Open Settings (the slider icon, top right) and choose your interface and inputs.
    ASIO gives the shortest delay if your interface has an ASIO driver.
 3. On a track, choose the input, press R to arm it, and check the meter moves.
 4. Press R on the keyboard to record and Space to stop.
 
 The programs are down the left: Root, Kiln, Echo and Stomp. Under them are sounds and files to drag in.
+
+TEMPLATES
+Root comes with 50 songs to start from, in all kinds of styles, with the beats already in them and empty
+tracks ready for a voice. F3 opens them. Listen plays one, Start a new song makes a song of it, and
+Add to this song takes only the parts you tick, in the tempo and key of the song you're in.
+"Save as a template" in the menu by the song's name keeps a song of your own. Tick the tracks whose beats
+and sounds should come back every time. Edit changes a template, also one that came with Root, and
+More puts that one back the way it was.
+
+HELP
+The guide shows you around the first time. Point at anything and it lights up and says what it does.
+F4, or the question mark at the top, turns it on and off. Help on the left (Shift+F1) has a book for each
+program, with a search through all four.
 
 EACH PROGRAM IN ITS OWN WINDOW
 Press the small window next to Kiln, Echo or Stomp on the left, or drag its name out, and it gets a
@@ -48,11 +61,19 @@ Go around switches the whole chain off and on again, to hear what it does.
 Hold on the keyboard lets notes ring on, and Touch sets how hard they're played.
 Recordings stay dry, so you can change your mind about effects later.
 
+FROM SOUL
+Press Send to Root in Soul and it's here by itself, a new track for each part, all in step, from the bar the
+playhead is in. A take sung to the song playing in Root goes exactly where you sang it. With no song open it
+starts a new one. If Root is closed, it comes in when you open Root. Undo takes it out again. Nothing comes in
+while you record.
+
 VOCALS (ECHO)
 Open Echo (4). The voice is at the top, with every sung note. Drag a note up or down to move it.
    The sliders above it set how much of the voice's own movement stays, and its throat (deeper or brighter).
 Voice: every slider a singer reaches for first. Moving one puts its machine on the track.
    Set the song's key at the top of the window and the tuning follows it.
+Poor: one press for a cheap microphone. It takes out hiss, hum and room, mends a boxy or dull sound and
+   evens out the level. Give it a few seconds of singing to learn the microphone.
 Takes: everything recorded on the track. Drag across the best part of a take to use it.
 Machines: the whole chain the voice goes through, with every knob.
 To record several takes, turn the loop on (L) and record. Every round is kept as a take.
@@ -182,7 +203,9 @@ Ctrl+D          Duplicate the notes      Q              Snap them to the grid
 
 MOUSE
 Drag a clip to move it, its edges to trim it, and the dots in its top corners to fade it.
-Hold Alt to ignore the grid. Drag along the top of the ruler to set the loop.
+It catches the grid, the edges of other clips and the playhead. Hold Alt to move it freely.
+Drag it to the edge of the window and the song moves along. Below the last track it gets a new one.
+Drag along the top of the ruler to set the loop.
 Ctrl+click clips, or drag a box around them from an empty spot, to work on several at once.
 Drag a track by its number to move it. Double-click its name to rename it. Right-click tracks and clips for more.
 

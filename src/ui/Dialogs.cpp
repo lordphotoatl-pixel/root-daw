@@ -43,19 +43,28 @@ private:
     void timerCallback() override
     {
         if (hasKeyboardFocus (true) || ++asked > 32)
+        {
             stopTimer();
+            // What's to be typed in first says so by its name. It's got all of its text chosen, so typing replaces it.
+            if (auto* content = getContentComponent(); content != nullptr && hasKeyboardFocus (false))
+                if (auto* first = dynamic_cast<juce::TextEditor*> (content->findChildWithID ("first")))
+                {
+                    first->grabKeyboardFocus();
+                    first->selectAll();
+                }
+        }
         else if (isCurrentlyModal() && juce::Process::isForegroundProcess())
             toFront (true);
     }
     int asked = 0;
 };
 
-static void launch (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
+void launchDialog (juce::Component& parent, const juce::String& title, std::unique_ptr<juce::Component> content)
 {
     new Dialog (parent, title, std::move (content));    // deletes itself once it's closed
 }
 
-static void closeDialog (juce::Component& inside)
+void closeDialog (juce::Component& inside)
 {
     if (auto* window = inside.findParentComponentOfClass<juce::DialogWindow>())
         window->exitModalState (0);
@@ -249,7 +258,7 @@ private:
 
 void showExportOptions (juce::Component& parent, juce::PropertiesFile& settings, const Project& project, double rate, std::function<void (ExportPlan)> then)
 {
-    launch (parent, "Export " + project.name, std::make_unique<ExportOptions> (settings, project, rate, std::move (then)));
+    launchDialog (parent, "Export " + project.name, std::make_unique<ExportOptions> (settings, project, rate, std::move (then)));
 }
 
 //==============================================================================
@@ -541,7 +550,7 @@ void showSettingsWindow (juce::Component& parent, Context& c, juce::PropertiesFi
     tabs->addTab ("Look", juce::Colours::transparentBlack, new LookPage (settings), true);
     tabs->addTab ("About Root", juce::Colours::transparentBlack, new AboutPage(), true);
     tabs->setCurrentTabIndex (page);
-    launch (parent, "Settings", std::make_unique<Pages> (std::move (tabs)));
+    launchDialog (parent, "Settings", std::make_unique<Pages> (std::move (tabs)));
 }
 
 //==============================================================================
@@ -609,7 +618,7 @@ private:
                                       { "Ctrl+R", "Rename it" }, { "Ctrl+Shift+D", "Duplicate it" }, { "Ctrl+Delete", "Delete it" }, { "Ctrl+T, G", "New track, new group" } } },
               { "Clips and notes", { { "S", "Split at the playhead" }, { "Ctrl+C, X, V", "Copy, cut, paste" }, { "Ctrl+D", "Duplicate" }, { "Ctrl+A", "Select all" }, { "Delete", "Delete" }, { "Arrows", "Move the chosen notes" }, { "Q", "Notes onto the grid" }, { "Alt+drag", "Ignore the grid" } } } },
             { { "Windows", { { "F5 to F8", "Root, Kiln, Echo, Stomp" }, { "Shift+F6 to F8", "Take it out, or put it back" }, { "F9", "All side by side, or all in one" }, { "F11", "Fill the screen" }, { "Ctrl+W", "Close this window or the song" }, { "Ctrl+B", "Side bar" }, { "Ctrl+M", "Mixer and notes" }, { "1 to 5", "Mixer, Notes, Kiln, Echo, Stomp" }, { "6", "Mastering" } } },
-              { "The project", { { "Ctrl+Z, Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" }, { "Ctrl+F", "Find a machine" }, { "F10", "Menu" }, { "Ctrl+P", "Settings" }, { "F1", "These pages" }, { "F2", "Play from the keyboard" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "F", "See the whole song" } } } }
+              { "The project", { { "Ctrl+Z, Y", "Undo, redo" }, { "Ctrl+S", "Save" }, { "Ctrl+E", "Export" }, { "Ctrl+F", "Find a machine" }, { "F10", "Menu" }, { "Ctrl+P", "Settings" }, { "F1", "These pages. Shift: help" }, { "F3", "Templates" }, { "F4", "Guide on or off" }, { "F2", "Play from the keyboard" }, { "+ and -", "Zoom" }, { "Ctrl+wheel", "Zoom at the mouse" }, { "F", "See the whole song" } } } }
         }};
         int x = 28;
         for (const auto& column : columns)
@@ -688,7 +697,7 @@ private:
 
 void showShortcuts (juce::Component& parent)
 {
-    launch (parent, "Keyboard shortcuts", std::make_unique<ShortcutList>());
+    launchDialog (parent, "Keyboard shortcuts", std::make_unique<ShortcutList>());
 }
 
 } // namespace root

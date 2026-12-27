@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Cursor.h"
+#include "Guide.h"
 #include "Magnets.h"
 #include "Theme.h"
 #include <functional>
@@ -68,6 +69,8 @@ public:
     static constexpr int kEdge = 9;    // of the background, round the window
     /** Where the keyboard is. */
     ControlCursor controls { *this };
+    /** Says what everything is. */
+    Guide guide { *this };
 
 protected:
     void setApp (App now)    { program = now; }

@@ -58,6 +58,7 @@ GlassView::GlassView (App app) : program (app)
 {
     setWantsKeyboardFocus (true);
     settle.then = [this] { coarse = false; repaint(); };
+    addChildComponent (guide);
     for (const auto side : { magnets::left, magnets::top, magnets::right, magnets::bottom })
     {
         auto& dot = dots[(size_t) side];
@@ -99,7 +100,11 @@ void GlassView::placePoints()
     }
 }
 
-void GlassView::resized()    { placePoints(); }
+void GlassView::resized()
+{
+    placePoints();
+    guide.setBounds (getLocalBounds());
+}
 
 void GlassView::paint (juce::Graphics& g)
 {
@@ -109,6 +114,7 @@ void GlassView::paint (juce::Graphics& g)
 
 void GlassView::hideStrayTooltip()
 {
+    tooltips.setMillisecondsBeforeTipAppears (Guide::isOn() ? 1 << 30 : 500);    // the guide says the same, and more
     const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
     if (tooltips.isVisible() && (under == nullptr || under->getPeer() != getPeer()))
         tooltips.hideTip();

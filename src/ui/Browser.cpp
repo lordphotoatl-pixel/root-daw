@@ -6,6 +6,8 @@ namespace root
 Browser::Browser (Context context)
     : c (context), filter (context.session.getPool().getWildcard(), "*", "Audio files")
 {
+    setTitle ("Sounds and files");
+    setHelpText ("Drag a sound onto a track, or double-click it to add it at the playhead");
     scanner.startThread (juce::Thread::Priority::low);
 
     places.setTooltip ("Where to look for audio files");

@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Help.h"
 #include "Launcher.h"
 #include "Pages.h"
 #include "PluginWindows.h"
 #include "Programs.h"
 #include "RemoteDesk.h"
+#include "engine/Inbox.h"
 #include "Sidebar.h"
+#include "TemplateWindow.h"
 #include "TransportBar.h"
 #include "Typing.h"
 #include <map>
@@ -35,6 +38,8 @@ public:
     bool isProjectOpen() const    { return open; }
     /** Lets Soul, on this computer, see and press what's open here. */
     void letOthersIn (const juce::File& file);
+    /** Looks there for what other programs send, and puts it in the song that's open, or in a new one. */
+    void takeFrom (const juce::File& folder)    { inbox = folder; }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -46,6 +51,7 @@ public:
 private:
     friend struct UiProbe;       // the tests, which look at what the mouse did
     class ExportPanel;
+    class MixPanel;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void enableNewMidiInputs();
@@ -63,6 +69,14 @@ private:
     void globalFocusChanged (juce::Component*) override;
     void showStage (bool projectOpen);
     void showApp (App);
+    /** The books, in place of the open page or the first screen. */
+    void showHelp (App, const juce::String& chapter = {});
+    void closeHelp();
+    void setGuide (bool on);
+    /** Walks through what's on the screen now. */
+    void walkThrough();
+    /** Which screen this is, to walk through each of them once. */
+    juce::String getScreen() const;
     void openPart (int page);
     void placeMessage();
     void repaintGlass (bool live);
@@ -90,6 +104,12 @@ private:
     void startExport (const struct ExportPlan& plan, const juce::File& file);
     void showSettings (int page = 0);
     void showProjectMenu();
+    void chooseTemplate();
+    /** Listens to the song and sets levels, places, EQ and compression. Tucked away: Ctrl+Shift+M, or the Mix Bus's own menu. */
+    void autoMix();
+    void saveAsTemplate();
+    void startFrom (const juce::File& folder, const juce::String& name, const Project& start);
+    void editTemplate (const TemplateInfo&);
     void showOpened (const juce::Result& result, const juce::File& file);
 
     juce::AudioDeviceManager& devices;
@@ -107,9 +127,11 @@ private:
     KilnPage kiln { context };
     EchoPage echo { context };
     StompPage stomp { context };
+    HelpPage help;
     const std::array<Page*, 4> pages { &song, &kiln, &echo, &stomp };
     Timeline& timeline = song.timeline;
     PluginWindows pluginWindows { context };
+    bool helpShown = false;
     bool open = false, sideShown = true, wasRecording = false;
     std::optional<App> wanted;               // the program to open the next song in
 
@@ -118,11 +140,14 @@ private:
     std::array<std::unique_ptr<ProgramWindow>, 4> apart;     // the first, Root itself, never is
     bool pulling = false;                                    // one is being dragged out of the side bar
 
-    std::unique_ptr<ExportPanel> exportPanel;
+    std::unique_ptr<juce::Component> exportPanel;    // or auto mix, while it listens
     bool asking = false;                         // about unsaved work: one question at a time
     std::unique_ptr<juce::FileChooser> chooser;
 
     std::unique_ptr<RemoteDesk> remote;
+    juce::File inbox;
+    int inboxTicks = 0;                          // until it's looked into again
+    void openInbox();
 
     juce::Label message;
     int messageTicks = 0;

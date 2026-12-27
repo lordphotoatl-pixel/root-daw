@@ -1,4 +1,5 @@
 #include "Testing.h"
+#include "engine/Templates.h"
 #include "devices/RootMachines.h"
 #include <cstdlib>
 #include <new>
@@ -148,6 +149,146 @@ void makeLate (Project& p, int track)
 }
 
 //==============================================================================
+/** Dragging the playhead while the song plays: it plays on without a crackle, and goes to the new place when it's let go. */
+void testDraggingThePlayhead (const juce::File& folder)
+{
+    Desk desk (folder, "Dragging");
+    juce::AudioBuffer<float> hum (1, (int) (8.0 * kRate));
+    for (int n = 0; n < hum.getNumSamples(); ++n)
+        hum.setSample (0, n, 0.5f * std::sin ((float) (juce::MathConstants<double>::twoPi * 110.0 * n / kRate)) * (n < 4 * kRate ? 1.0f : 0.5f));
+    const int id = desk.add (hum);
+    const auto roughest = [] (const std::vector<float>& sound)
+    {
+        float most = 0.0f;                // how sharply the sound bends: a click is a sudden bend, whatever its size
+        for (size_t n = 2; n < sound.size(); ++n)
+            most = juce::jmax (most, std::abs (sound[n] - 2.0f * sound[n - 1] + sound[n - 2]));
+        return most;
+    };
+
+    for (const bool late : { false, true })
+    {
+        if (late)                          // a machine that has to look ahead, so that the track is played early
+        {
+            const int device = desk.addDevice (id, "echo.tune");
+            CHECK (device != 0);
+        }
+        desk.playFrom (0.0, 48000);
+
+        // Held and moved, as the mouse does it. The song goes on from where it was, as if nothing happened.
+        desk.engine.holdPlayhead (true);
+        std::vector<float> all;
+        for (int move = 0; move < 60; ++move)
+        {
+            desk.engine.seek ((juce::int64) (5.0 * kRate + 911.0 * move * (move % 2 == 0 ? 1.0 : -1.0)));
+            const auto part = desk.run (512)[0];
+            all.insert (all.end(), part.begin(), part.end());
+            CHECK (desk.engine.getPlayhead() == (juce::int64) (5.0 * kRate + 911.0 * move * (move % 2 == 0 ? 1.0 : -1.0)));    // the bar follows the mouse
+        }
+        if (! late)
+            CHECK (roughest (all) < 0.0003f && level (all) > 0.49f);
+
+        // Let go: over to the new place, softly.
+        desk.engine.seek ((juce::int64) (6.0 * kRate));
+        desk.engine.holdPlayhead (false);
+        const auto over = desk.run (24064)[0];
+        const auto at = desk.engine.getPlayhead();
+        CHECK (at > (juce::int64) (6.4 * kRate) && at < (juce::int64) (6.6 * kRate));
+        CHECK (level ({ over.end() - 4800, over.end() }) < 0.3f && level ({ over.end() - 4800, over.end() }) > 0.2f);
+        if (! late)
+            CHECK (roughest (over) < 0.004f);
+
+        // Every jump on its own, without anything held (a marker, a key): soft too, wherever in the sound it falls.
+        all.clear();
+        for (int jump = 0; jump < 40; ++jump)
+        {
+            desk.engine.seek ((juce::int64) (1.0 * kRate + 1237.0 * jump));
+            const auto part = desk.run (1024)[0];
+            all.insert (all.end(), part.begin(), part.end());
+        }
+        if (! late)
+            CHECK (roughest (all) < 0.004f);
+    }
+
+    // Stopped, it goes there at once, held or not.
+    desk.session->stopTransport();
+    desk.run (4096);
+    desk.engine.holdPlayhead (true);
+    desk.engine.seek (12345);
+    desk.run (256);
+    CHECK (desk.engine.getPlayhead() == 12345);
+    desk.engine.holdPlayhead (false);
+}
+
+/** Clips are moved, trimmed and swapped while the song plays. That mustn't click. */
+void testMovingClips (const juce::File& folder)
+{
+    Desk desk (folder, "Moving", 256);
+    auto& session = *desk.session;
+    const int track = desk.add (sine (220.0, kRate, 12.0, 0.5f));
+    desk.engine.play();
+    desk.run (4800);
+    // How sharply a wave bends from one sample to the next. A click bends it far more than a tone ever does.
+    const auto roughest = [] (const std::vector<float>& heard)
+    {
+        float worst = 0.0f;
+        for (size_t n = 2; n < heard.size(); ++n)
+            worst = juce::jmax (worst, std::abs (heard[n] - 2.0f * heard[n - 1] + heard[n - 2]));
+        return worst;
+    };
+    const float calm = roughest (desk.run (9600)[0]);
+    const auto during = [&] (const char* what, const std::function<void (Clip&, int)>& change)
+    {
+        std::vector<float> all;
+        for (int i = 0; i < 24; ++i)
+        {
+            session.adjust ([&] (Project& p) { change (p.findTrack (track)->clips[0], i); });
+            const auto heard = desk.run (2048)[0];
+            all.insert (all.end(), heard.begin(), heard.end());
+        }
+        const float worst = roughest (all);
+        std::cout << "    " << what << ": " << worst / calm << " times as rough as the tone itself\n";
+        return worst;
+    };
+    CHECK (during ("moving a clip", [] (Clip& c, int i) { c.start = 0.00131 * (i + 1); }) < calm * 3.0f);
+    CHECK (during ("slipping it", [] (Clip& c, int i) { c.offset = 0.00173 * (i % 7); }) < calm * 3.0f);
+    CHECK (during ("taking it away and back", [] (Clip& c, int i) { c.start = i % 2 == 0 ? 11.0 : 0.0; }) < calm * 3.0f);
+    CHECK (during ("turning it up and down", [] (Clip& c, int i) { c.start = 0.0; c.gainDb = i % 2 == 0 ? -12.0f : 0.0f; }) < calm * 3.0f);
+    CHECK (desk.allocated == 0);
+
+    // Where one recording is laid over another there's no hole and no click, whether they have more to give there or not.
+    // (The tone's file begins at full speed out of silence. That start alone is 35 times as rough as the tone, and belongs to the recording.)
+    const auto join = [&] (const char* what, double firstOffset, double secondOffset, double firstLength, float limit)
+    {
+        session.adjust ([&] (Project& p)
+        {
+            auto& clips = p.findTrack (track)->clips;
+            auto one = clips[0], two = one;
+            one.start = 0.0;
+            one.offset = firstOffset;
+            one.length = firstLength;
+            one.gainDb = 0.0f;
+            two = one;
+            two.id = p.nextId++;
+            two.start = 1.0;
+            two.offset = secondOffset;
+            two.length = 12.0 - secondOffset;
+            clips = { one };
+            p.placeClip (*p.findTrack (track), two);
+        });
+        desk.engine.seek ((juce::int64) (0.9 * kRate));
+        desk.run (4096);
+        const auto heard = desk.run (9600)[0];
+        float quietest = 1.0f;
+        for (size_t at = 0; at + 256 < heard.size(); at += 32)
+            quietest = juce::jmin (quietest, juce::FloatVectorOperations::findMaximum (heard.data() + at, 256));
+        std::cout << "    " << what << ": quietest " << quietest << ", " << roughest (heard) / calm << " times as rough\n";
+        CHECK (quietest > 0.18f && roughest (heard) < calm * limit);
+    };
+    join ("two that go on beyond the cut", 0.0, 2.001, 6.0, 6.0f);
+    join ("the second from its very beginning", 3.0007, 0.0, 6.0, 38.0f);
+    join ("the first to its very end", 11.0, 4.0011, 1.0, 6.0f);
+}
+
 void testSidechain (const juce::File& folder)
 {
     Desk desk (folder, "Sidechain");
@@ -514,9 +655,9 @@ void testPrinting (const juce::File& folder)
     CHECK (exportMix (buildMix (session.getProject(), session.getPool(), kRate), kRate, settings, [] (double) { return true; }).result.wasOk());
     CHECK (near (session.getPool().loadFile (file, kRate, error)->buffer.getNumSamples(), 48048, 2));
 
-    // A template has the desk and none of the music.
-    const auto saved = folder.getChildFile (juce::String ("Desk") + Session::kTemplateSuffix);
-    CHECK (session.saveTemplate (saved).wasOk());
+    // A template that keeps nothing has the desk and none of the music.
+    const auto saved = Templates::getFileFor (folder.getChildFile ("Desks"), "Desk");
+    CHECK (session.saveTemplate (folder.getChildFile ("Desks"), "Desk", {}).wasOk());
     Engine engine;
     engine.prepare (kRate, 0);
     Session other (engine);

@@ -158,11 +158,15 @@ void KilnPage::resized()
 //==============================================================================
 int findPlaceInVoice (const std::vector<DeviceState>& chain, const juce::String& type)
 {
-    int at = type == "echo.tune" ? 0 : 1000;
+    int at = type == "echo.tune" || type == "echo.poor" ? 0 : 1000;
     if (at == 0)
         for (const auto& device : chain)
             if (const auto* other = findDevice (device.type); other != nullptr && other->kind != DeviceKind::effect)
                 ++at;
+    if (type == "echo.tune")    // a clean voice is easier to tune
+        for (int i = 0; i < (int) chain.size(); ++i)
+            if (chain[(size_t) i].type == "echo.poor")
+                at = juce::jmax (at, i + 1);
     if (type != "echo.space")
         for (int i = 0; i < (int) chain.size(); ++i)
             if (chain[(size_t) i].type == "echo.space")
@@ -172,6 +176,8 @@ int findPlaceInVoice (const std::vector<DeviceState>& chain, const juce::String&
 
 VoicePanel::VoicePanel (Context context) : c (context)
 {
+    setTitle ("The voice");
+    setHelpText ("One slider for each part of the vocal sound: tuning, cleaning, body, harmonies and space. Moving one adds the machine it needs");
     const auto add = [this] (const char* name, const char* type, const char* param, bool always = false)
     {
         auto row = std::make_unique<Row>();
@@ -210,6 +216,11 @@ VoicePanel::VoicePanel (Context context) : c (context)
         addAndMakeVisible (slider);
         rows.push_back (std::move (row));
     };
+    addAndMakeVisible (poor);
+    poor.setTitle ("Poor");
+    poor.setTooltip ("For a cheap microphone. One press takes out hiss, hum and room, mends a boxy or dull sound and evens out the level. Press again to hear it without");
+    poor.setColour (juce::TextButton::buttonOnColourId, Colours::echo.withAlpha (0.75f));
+    poor.onClick = [this] { pressPoor(); };
     add ("Tuning", "echo.tune", "amount", true);
     add ("Speed", "echo.tune", "speed", true);
     add ("Human", "echo.tune", "human");
@@ -245,9 +256,32 @@ VoicePanel::~VoicePanel()
     c.session.removeChangeListener (this);
 }
 
+void VoicePanel::pressPoor()
+{
+    const int track = c.view.selectedTrack;
+    const auto* chain = c.session.getProject().findChain (track);
+    if (chain == nullptr)
+        return c.session.onMessage ("Pick a track first.");
+    for (const auto& device : *chain)
+        if (device.type == "echo.poor")
+            return (void) c.session.edit ([track, id = device.id] (Project& p)
+            {
+                if (auto* devices = p.findChain (track))
+                    for (auto& d : *devices)
+                        if (d.id == id)
+                            d.bypass = ! d.bypass;
+            });
+    if ((int) chain->size() >= Project::kMaxDevices)
+        return c.session.onMessage ("That's the most one track can hold: " + juce::String (Project::kMaxDevices) + " machines.");
+    const int at = findPlaceInVoice (*chain, "echo.poor");
+    c.session.edit ([&] (Project& p) { p.addDevice (track, "echo.poor", at); });
+}
+
 void VoicePanel::refresh()
 {
     const auto* chain = c.session.getProject().findChain (c.view.selectedTrack);
+    poor.setEnabled (chain != nullptr);
+    poor.setToggleState (chain != nullptr && std::any_of (chain->begin(), chain->end(), [] (const DeviceState& d) { return d.type == "echo.poor" && ! d.bypass; }), juce::dontSendNotification);
     for (auto& row : rows)
     {
         if (row->slider.isMouseButtonDown())
@@ -299,7 +333,7 @@ void VoicePanel::paint (juce::Graphics& g)
 {
     g.setColour (Colours::text);
     g.setFont (font (16.0f, Weight::semibold));
-    g.drawText ("Voice", 2, 0, getWidth() - 4, 24, juce::Justification::centredLeft, true);
+    g.drawText ("Voice", 2, 0, getWidth() - 90, 24, juce::Justification::centredLeft, true);
     for (const auto& row : rows)
     {
         if (! row->slider.isVisible())
@@ -316,7 +350,7 @@ void VoicePanel::paint (juce::Graphics& g)
 void VoicePanel::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromTop (28);
+    poor.setBounds (area.removeFromTop (28).removeFromRight (74).withTrimmedBottom (4));
     // Everything in two columns when there's room, or just what's reached for most.
     const bool all = getWidth() >= 420;
     const int each = (int) rows.size() / 2, height = juce::jlimit (18, 30, area.getHeight() / each);
