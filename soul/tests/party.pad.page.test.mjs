@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { assert, person, rest, skip, soul, PAD } from './sports.page.mjs';
 import { look } from './look.mjs';
 
-const tap = async (page, i, ms = 60) => { await page.run(n => { window.push(n, true); }, i); await rest(ms); await page.run(n => { window.push(n, false); }, i); await rest(60); }, table = game => [...soul.games.tables.values()].find(t => t.game === game && t.seats.some(s => s && !s.bot));
+const seen = page => page.run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))'), tap = async (page, i, ms = 60) => { await page.run(n => { window.push(n, true); }, i); await rest(ms); await seen(page); await page.run(n => { window.push(n, false); }, i); await seen(page); await rest(60); }, table = game => [...soul.games.tables.values()].find(t => t.game === game && t.seats.some(s => s && !s.bot));
 const stick = (page, x, y, look) => page.run((a, b, r) => { window.pad.axes[r ? 2 : 0] = a; window.pad.axes[r ? 3 : 1] = b; }, x, y, !!look), until = async (what, ask, ms = 12000) => { const end = Date.now() + ms; for (;;) { const got = ask(); if (got) return got; if (Date.now() > end) throw new Error(`never came: ${what}`); await rest(50); } };
 /** Sits down at a new table, starts it against computer players with A alone, and hands back the server's table. */
 const play = async (name, game, options = {}) => {
