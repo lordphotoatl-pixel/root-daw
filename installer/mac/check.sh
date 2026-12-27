@@ -77,7 +77,6 @@ picture mac-song
 ls ~/Documents/"Root Projects" | grep -q Beta || { echo "The new song wasn't made"; exit 1; }
 
 # Closing a window leaves Root in front, and not the program behind it.
-. "$(dirname "$0")/tries.sh"
 infront() {
   sleep 2
   local front=$(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')
@@ -134,12 +133,37 @@ picture mac-keys
 ask 'key code 53'
 sleep 1
 
+# A machine from the list, by double clicks from quick to slow. cliclick's own come too far apart to count as one.
+cat > /tmp/twice.swift <<'END'
+import CoreGraphics
+import Foundation
+let words = CommandLine.arguments.dropFirst().compactMap { Double($0) }, source = CGEventSource(stateID: .hidSystemState)    // x, y, and the milliseconds from press to press
+for n in 1...2 { for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+    let event = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: CGPoint(x: words[0], y: words[1]), mouseButton: .left)!
+    event.setIntegerValueField(.mouseEventClickState, value: Int64(n))
+    event.post(tap: .cghidEventTap)
+    usleep(UInt32((kind == .leftMouseDown ? 0.35 : 0.65) * words[2] * 1000))
+} }
+END
+swiftc -o /tmp/twice /tmp/twice.swift
+ask 'key code 20'
+sleep 1
+for pace in 100 200 300; do
+    cliclick m:555,290 w:300
+    /tmp/twice 555 293 $pace
+    sleep 2
+    picture "mac-double-click-$pace"
+    ask 'keystroke "z" using command down'
+    sleep 1
+done
+
 # A plugin, and its own window.
 ask "key code 20"
 cliclick c:555,214
 ask 'keystroke "AUDelay"'
 sleep 1
-cliclick m:555,290 w:300 c:555,293 w:90 c:555,293
+cliclick m:555,290 w:300
+/tmp/twice 555 293 150
 sleep 6
 picture mac-plugin
 cliclick c:814,706
