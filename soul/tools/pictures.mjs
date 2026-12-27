@@ -14,7 +14,7 @@ const { outputFiles } = await build({ stdin: { contents: `
   window.go = (kind, style, light, cam, people) => { w.enter(kind, { ...startingLayout(style), light }); w.setPeople([who('me', '', 0, 0, 0, 0, {}), ...people.map((p, i) => who('p' + i, '', ...p))], 'me'); for (const p of w.people.values()) p.avatar.tag.visible = false; Object.assign(w.at, { x: cam.x, z: cam.z, a: 0, y: 0 }); w.free = () => {}; w.yaw = cam.yaw; w.pitch = cam.pitch ?? 0.1; w.first = true; w.camera.fov = cam.fov ?? 62; w.camera.updateProjectionMatrix(); w.frames = 0; };`, resolveDir: soul }, bundle: true, format: 'esm', write: false });
 const server = http.createServer((q, r) => { if (q.url === '/w.js') { r.setHeader('content-type', 'text/javascript'); return r.end(outputFiles[0].text); } r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas><script type=module src=/w.js></script>'); }).listen(0);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-// The same clay people who sit at the card tables.
+// The same people who sit at the card tables.
 const A = 'Dex 4', B = 'Otis 2', C = 'Mira 3';
 const studio = { x: -0.9, z: 3.1, yaw: -0.1, pitch: 0.12 }, at = { width: 560, height: 460 };
 const shots = [

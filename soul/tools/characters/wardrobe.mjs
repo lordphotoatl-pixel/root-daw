@@ -95,7 +95,7 @@ export const CHAIN = {
   mic: () => charm(1.176, (x, y, z) => Math.min(egg(x, y, z, 0, -0.014, 0, 0.0112, 0.0122, 0.0112) + 0.0006 * Math.sin(x * 1100) * Math.sin(y * 1100), ring(x, y, z, 0, -0.0235, 0, 0.0082, 0.0082, 0.0022), rod(x, y, z, 0, -0.024, 0, 0, -0.06, 0, 0.0068, 0.0044)), 5, 0.0032),
 };
 // Piercings go into the places body.mjs names.
-const HEADBOX = [-0.13, 1.5, -0.06, 0.13, 1.67, 0.15], around = (c, r) => [-Math.abs(c[0]) - r, c[1] - r, c[2] - r, Math.abs(c[0]) + r, c[1] + r, c[2] + r];
+const HEADBOX = [-0.135, 1.5, -0.06, 0.135, 1.69, 0.15], around = (c, r) => [-Math.abs(c[0]) - r, c[1] - r, c[2] - r, Math.abs(c[0]) + r, c[1] + r, c[2] + r];
 const hoop = (c, R, t, [nx, ny, nz]) => { const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; return (x, y, z, s = 1) => { const a = x * s - c[0], b = y - c[1], d = z - c[2], n = a * nx + b * ny + d * nz; return len(Math.sqrt(Math.max(0, a * a + b * b + d * d - n * n)) - R, n) - t; }; };
 const leftOnly = f => (x, y, z) => f(x, y, z), pair = f => (x, y, z) => f(Math.abs(x), y, z), L = SPOTS.lobe;
 export const PIERCED = {
@@ -109,7 +109,7 @@ export const PIERCED = {
   lipring: () => { const c = SPOTS.lip; return [p((x, y, z) => hoop([-c[0], c[1] + 0.004, c[2] - 0.001], 0.0066, 0.0012, [0.96, 0, -0.28])(x, y, z), 0.0009, 5, [-c[0] - 0.012, c[1] - 0.008, c[2] - 0.012, -c[0] + 0.012, c[1] + 0.016, c[2] + 0.012])]; },
 };
 /** Rings on fingers, as sculpted: [finger, side, big stone]. */
-export const RINGS = { rings: () => { const ONE = 0.5, all = [[0, 1, 0], [1, 1, 1], [3, 1, 0], [1, -1, 0], [2, -1, 1]].map(([i, s, big]) => { const [z0, from, , r] = FINGERS[i]; return (x, y, z) => { if (x * s < 0.5) return 0.05; const [a, o] = armAt(x, y), u = a - ONE - from - 0.021, v = z - z0 - 0.004 + 0.012, q = len(o, v), d = len(q - r - 0.0008, u) - 0.0021; return big ? join(d, box(u, o, v, 0, r + 0.0032, 0, 0.0048, 0.002, 0.0048, 0.001), 0.001) : d; }; }); return [p((x, y, z) => Math.min(...all.map(f => f(x, y, z))), 0.0013, 5, [-0.68, 0.86, -0.07, 0.68, 0.99, 0.05])]; } };
+export const RINGS = { rings: () => { const ONE = 0.5, all = [[0, 1, 0], [1, 1, 1], [3, 1, 0], [1, -1, 0], [2, -1, 1]].map(([i, s, big]) => { const [z0, from, , r] = FINGERS[i]; return (x, y, z) => { if (x * s < 0.5) return 0.05; const [a, o] = armAt(x, y), u = a - ONE - from - 0.021, v = z - z0 - 0.004 + 0.012, d = Math.max(Math.abs(skin(x, y, z) - 0.0012) - 0.0016, Math.abs(u) - 0.0026, Math.abs(v) - r * 1.35) - 0.0008; return big ? join(d, box(u, o, v, 0, r * 1.36 + 0.0028, 0, 0.0056, 0.0024, 0.0056, 0.001), 0.001) : d; }; }); return [p((x, y, z) => Math.min(...all.map(f => f(x, y, z))), 0.0013, 5, [-0.68, 0.86, -0.07, 0.68, 0.99, 0.05])]; } };
 /** Carried or tied on. */
 export const CARRIED = {
   belt: () => [p((x, y, z) => pad(Math.abs(form(x, y, z) - 0.014) - 0.0024, Math.abs(y - 0.982) - 0.0165, 0.001), 0.0034, 3, [-0.2, 0.94, -0.17, 0.2, 1.02, 0.18]), (() => { let z0 = 0.2; while (form(0, 0.982, z0) > 0.018) z0 -= 0.0005; return p((x, y, z) => { const e = Math.max(Math.abs(x) - 0.024, Math.abs(y - 0.982) - 0.019), d = Math.max(Math.abs(e + 0.003) - 0.0034, Math.abs(z - z0) - 0.0024); return Math.min(d, Math.max(Math.abs(x) - 0.0022, Math.abs(y - 0.982) - 0.016, Math.abs(z - z0 - 0.001) - 0.002)) - 0.0008; }, 0.0018, 5, [-0.04, 0.95, z0 - 0.015, 0.04, 1.01, z0 + 0.015]); })()],

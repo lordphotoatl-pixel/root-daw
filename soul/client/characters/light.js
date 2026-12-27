@@ -12,7 +12,7 @@ export const lit = (skin, glints) => `{ vec3 toEye = normalize( vViewPosition ),
   outgoingLight *= mix( uUnder, 1.0, smoothstep( -0.85, 0.25, high ) );
   outgoingLight += diffuseColor.rgb * uFront * saturate( ( dot( normal, normalize( vec3( -0.45, 0.62, 0.66 ) ) ) + 0.45 ) / 1.45 );
   outgoingLight += mix( vec3( 0.12 ), diffuseColor.rgb, 0.85 ) * mix( uEdgeA, uEdgeB, smoothstep( -0.35, 0.35, normal.x ) ) * edge * ( 0.35 + 0.65 * saturate( high * 0.6 + 0.55 ) ) * 2.2;${skin ? '\n  outgoingLight += diffuseColor.rgb * vec3( 0.5, 0.12, 0.06 ) * pow( 1.0 - facing, 2.0 ) * 0.35 * dot( uFront + uEdgeA, vec3( 0.5 ) );' : ''}${glints ? '' : `
-  // Right under a lamp, clay goes bright and not white.
+  // Right under a lamp, felt goes bright and not white.
   float most = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); if ( most > 0.42 ) outgoingLight *= ( 0.42 + 0.46 * ( 1.0 - exp( ( 0.42 - most ) / 0.62 ) ) ) / most;`} }
 #include <opaque_fragment>`;
 

@@ -18,7 +18,7 @@ export function spotFor(item) { let [x, z, a, y, pose] = STANDS[item.k] ?? PLAYA
 /** Where each piece of the kit is, seen from the stool: across (left is plus), up, ahead, and the hand that plays it. The right hand crosses over to the hats, as most drummers do. */
 const PIECES = { [KIT.snare]: [0.05, 0.672, 0.43, 'L'], [KIT.rim]: [0.13, 0.685, 0.36, 'L'], [KIT.clap]: [0.02, 0.672, 0.47, 'L'], [KIT.closed]: [0.37, 0.94, 0.56, 'R'], [KIT.open]: [0.35, 0.945, 0.54, 'R'], [KIT.high]: [0.21, 0.835, 0.76, ''], [KIT.mid]: [-0.19, 0.845, 0.76, ''], [KIT.low]: [-0.53, 0.612, 0.42, 'R'], [KIT.crash]: [0.36, 1.13, 0.7, 'L'], [KIT.ride]: [-0.47, 1.06, 0.6, 'R'] };
 /** Where the keys are for whoever stands or sits there: how high, how far ahead, and where a note is across. */
-const BOARD = { piano: [0.727, 0.395, note => -(note - 64.5) / 87 * 1.24], synth: [0.959, 0.405, note => -max(-0.55, min(0.55, (note - 60) / 52))] };
+const BOARD = { piano: [0.727, 0.422, note => -(note - 64.5) / 87 * 1.24], synth: [0.959, 0.418, note => -max(-0.55, min(0.55, (note - 60) / 52))] };
 const REST = { piano: [0.2, 0.73, 0.4], synth: [0.17, 0.96, 0.4], drums: [0.09, 0.672, 0.43], dj: [0.16, 1, 0.42], pinball: [0.37, 0.86, 0.36] }, REACH = 0.3, UP = V(0, 1, 0), PICK = new THREE.Quaternion().setFromUnitVectors(UP, V(0, 0, 1));
 
 /** What the rest of the body does: leans in over the work, looks down at it, sits with knees apart, and keeps time with a foot. */

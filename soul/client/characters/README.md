@@ -1,10 +1,10 @@
 # Characters
 
-Everyone in Soul, in rooms and in games, is one of these. Sculpted by the scripts in `tools/characters`: no outside models, textures or animations, so there's nothing to license.
+Everyone in Soul, in rooms and in games, is one of these. Sculpted by the scripts in `tools/characters`. The body under the clothes comes from MakeHuman's own base mesh and grown-up shapes (`mpfb2`, CC0, free for anything), read by `tools/characters/fit.py` into `person.bin` and `bends.bin`; no code of theirs is used. Heads, hands, feet, hair and clothes are ours. No outside textures or animations.
 
 The one exception is `people.js`, which can show ready-made models. The list of them in `look.js` is empty, so everyone is made here and the creator has no People page. Add only models that may be given away under AGPLv3.
 
-Everyone is clay (`ARTS.clay` in `rig.js`): big heads, short legs, smooth movement. Stitches, ribs, zip teeth, strands and finger marks are drawn by `clay.js` on the graphics card and cost no triangles. They're left out far away and at low quality.
+Everyone is a soft hand puppet (`BUILT` in `rig.js`): a foam head with a mouth that opens all the way across, a ball nose, big eyes, mittens. Lips stay close to a person's own skin: wide bright lips on a dark face are an old racist cartoon. Felt, stitches, ribs, zip teeth and strands are drawn by `stuff.js` on the graphics card and cost no triangles. They're left out far away and at low quality.
 
 Games rely on these names, so keep them: `levels`, `level(1).geometry` with material group 1 as cloth, `joints`, `bones`, `scale`, `body`, `skeleton`, `state`, `reach`, `palm`, `bone`, `addMove`, `lookFor`, `load`.
 
@@ -23,7 +23,7 @@ c.update(dt, camera.position.distanceTo(c.group.position));   // the distance pi
 c.dispose();
 ```
 
-Moves are written for ordinary proportions. On a clay body, arms grow by up to about a third as they rise past the big head, so a ball held up high still clears it. A hand led by `reach` keeps its ordinary length.
+Moves are written for ordinary proportions. Heads are a little bigger than that, so keep hands about 3 cm clear of them.
 
 People move on every frame. `new Character(look, { smooth: false })` gives the older stop-motion look, twelve times a second. People also breathe, blink, look about and fidget by themselves; a game that drives the whole body makes them with `{ alive: false }`.
 

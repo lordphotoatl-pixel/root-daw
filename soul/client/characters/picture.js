@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Character, ready } from './character.js';
 import { load } from './build.js';
 import { meet } from './people.js';
-import { BONE, ARTS, artOf } from './rig.js';
+import { BONE, BUILT } from './rig.js';
 
 const KEY = [-0.52, 0.55, 0.66], RIM = [0.62, 0.35, -0.7], out = new Float32Array(1024).map((_, i) => { const v = i / 1023 * 1.6; return 255 * Math.pow(Math.min(1, v * (2.51 * v + 0.35) / (v * (2.43 * v + 0.59) + 0.14)), 1 / 2.2); });
 const M = new THREE.Matrix4(), scratch = { z: null };
@@ -53,5 +53,5 @@ function next() {
 }
 /** How high the middle of the face is, in metres. */
 /** How much bigger than life this head is. */
-export const headSize = one => one.look.who ? 1 : 1 + (ARTS[artOf(one.look)]?.head ?? 0);
+export const headSize = one => one.look.who ? 1 : 1 + BUILT.head;
 export const headHeight = one => ready(one.look) && one.joints ? (one.joints[BONE.head][1] + 0.075 * headSize(one)) * one.scale : 1.6;
