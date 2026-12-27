@@ -91,10 +91,11 @@ Object.assign(TOPS, {
 });
 export const skirt = (at, flare, waist, wave) => (x, y, z) => {
   const t = clamp((waist - y) / (waist - at)), a = Math.atan2(x, z), pleat = Math.sin(a * 18 + Math.sin(a * 3) * 0.7) * wave * t * 0.55, open = Math.pow(t, 0.8), rx = 0.117 + step(0, 0.095, waist - y) * 0.041 + flare * open + pleat, rz = 0.086 + step(0, 0.095, waist - y) * 0.034 + flare * open * 0.95 + pleat, k = Math.hypot(x / rx, (z + 0.006) / rz), d = (k - 1) * Math.min(rx, rz) * 0.93;
-  return Math.max(d, y - waist - 0.02, at - 0.02 - y);
+  // The hips push a narrow skirt out, never through it.
+  return Math.max(join(d, leg(x, y, z) - 0.0085, 0.025), y - waist - 0.02, at - 0.02 - y);
 };
 /** Trousers and shorts, over the legs and hips. */
-export const lower = (x, y, z) => { let d = join(torso(x, y, z, 0.06), leg(x, y, z), 0.045); return y < 0.16 ? join(d, rod(Math.abs(x), y, z, 0.103, 0.15, -0.012, 0.104, 0.0, -0.01, 0.034, 0.036), 0.03) : d; };
+export const lower = (x, y, z) => { let d = leg(x, y, z); return y < 0.16 ? join(d, rod(Math.abs(x), y, z, 0.103, 0.15, -0.012, 0.104, 0.0, -0.01, 0.034, 0.036), 0.03) : d; };
 // Below the crotch the two legs of the cloth stay apart, however wide they are.
 // `gap` is measured before the cloth's own thickness is added, so thick cloth needs more of it.
 export const straight = (r1, r2, gap = 0.0185) => (x, y, z) => meet(join(lower(x, y, z), Math.max(rod(Math.abs(x), y, z, 0.092, 0.84, -0.002, 0.108, 0.02, -0.004, r1, r2), 0 - y), 0.03), gap - Math.abs(x) - Math.max(0, y - (gap > 0.02 ? 0.735 : 0.79)) * 1.2, 0.02);

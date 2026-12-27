@@ -17,6 +17,7 @@ export async function launch() {
           await inner.mouse.move(p.x, p.y);
           if (p.type === 'mousePressed') await inner.mouse.down(); else if (p.type === 'mouseReleased') await inner.mouse.up(); else if (p.type === 'mouseWheel') await inner.mouse.wheel(p.deltaX ?? 0, p.deltaY ?? 0);
         },
+        'Input.insertText': p => inner.keyboard.insertText(p.text),
         'Input.dispatchKeyEvent': p => p.type === 'keyUp' ? inner.keyboard.up(p.code) : inner.keyboard.down(p.code),
       };
       const say = (method, params) => { if (!did[method]) throw new Error(`webkit.mjs doesn’t know ${method}`); return did[method](params); };

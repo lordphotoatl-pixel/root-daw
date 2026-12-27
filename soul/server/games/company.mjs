@@ -4,7 +4,7 @@
 import { randomInt } from 'node:crypto';
 
 const TURN_TIME = 45000, READY_TIME = 60000, IDLE = 3;
-const BOTS = ['Dex', 'Mira', 'Otis', 'June', 'Cass', 'Theo'];
+const BOTS = ['Dex', 'Mira', 'Otis', 'June', 'Cass', 'Theo', 'Nova', 'Reese', 'Wes'];
 export const STAKES = [0, 10, 50, 100];
 
 export class Company {

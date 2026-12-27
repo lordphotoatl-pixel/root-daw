@@ -12,15 +12,15 @@ import { TOPS, BOTTOMS, SHOES } from './clothes.mjs';
 import { HAIR, BEARDS, BROWS, LASHES } from './hair.mjs';
 import { EXTRAS, teeth, tongue } from './extras.mjs';
 import { OVERS, MORETOPS, MOREBOTTOMS, MORESHOES, CHAIN, PIERCED, RINGS, CARRIED } from './wardrobe.mjs';
-import { EYE, BONE, REST } from '../../client/characters/rig.js';
+import { BONE, REST, seam } from '../../client/characters/rig.js';
 const here = path.dirname(fileURLToPath(import.meta.url)), cache = path.join(here, '..', '..', 'node_modules', '.characters'), target = path.join(here, '..', '..', 'client', 'characters', 'shapes.js');
 const wrist = REST[BONE.handL], onHands = (x, y) => (Math.abs(x) - wrist[0]) * 0.72 - (y - wrist[1]) * 0.69;
 /** name: [pieces, triangles near, mid, far, where to keep more detail] */
 const PARTS = {
-  head: [() => [{ f: skin, box: [-0.13, 1.44, -0.14, 0.13, 1.79, 0.15], cell: 0.0014, tag: 0, keep: (x, y) => y > NECKLINE - 0.002 }], 13000, 3600, 900, (x, y, z) => { const X = Math.abs(x); return z > 0.05 && y > 1.505 && y < 1.645 && X < 0.078 ? (Math.hypot(X - EYE[0], (y - EYE[1]) * 1.2) < 0.026 || Math.hypot(x * 0.7, y - 1.5295) < 0.022 ? 6 : 3) : X > 0.08 && y < 1.64 && y > 1.55 ? 1.7 : 0.8; }],
-  body: [() => [{ f: skin, box: [-0.56, -0.01, -0.16, 0.56, 1.47, 0.18], cell: 0.0055, tag: 0, keep: (x, y) => y < NECKLINE + 0.002 && (onHands(x, y) < 0.001 || Math.abs(x) < 0.4) }], 7000, 2600, 800],
+  head: [() => [{ f: skin, box: [-0.135, 1.44, -0.14, 0.135, 1.79, 0.15], cell: 0.0017, tag: 0, keep: (x, y) => y > NECKLINE - 0.002 }], 12000, 3400, 900, (x, y, z) => { const X = Math.abs(x); return z > 0 && X < 0.1 && Math.abs(y - seam(X)) < 0.022 ? 4 : z > 0.09 && Math.hypot(x, y - 1.584) < 0.034 ? 3 : X > 0.1 ? 1.7 : 1; }],
+  body: [() => [{ f: skin, box: [-0.56, -0.01, -0.16, 0.56, 1.47, 0.18], cell: 0.0055, tag: 0, keep: (x, y) => y < NECKLINE + 0.002 && (onHands(x, y) < 0.001 || Math.abs(x) < 0.4) }], 7600, 2700, 800, (x, y) => y > 1.415 ? 5 : 1],
   hands: [() => [{ f: skin, box: [-0.72, 0.84, -0.08, 0.72, 1.06, 0.1], cell: 0.0024, tag: 0, keep: (x, y) => onHands(x, y) > -0.003 && Math.abs(x) > 0.4 }], 5200, 1700, 420],
-  mouth: [() => [{ f: teeth, box: [-0.03, 1.525, 0.06, 0.03, 1.55, 0.105], cell: 0.0014, tag: 2 }, { f: tongue, box: [-0.02, 1.51, 0.05, 0.02, 1.53, 0.1], cell: 0.0016, tag: 6 }], 500, 0, 0],
+  mouth: [() => [{ f: teeth, box: [-0.05, 1.525, 0.05, 0.05, 1.555, 0.12], cell: 0.0014, tag: 2 }, { f: tongue, box: [-0.05, 1.5, 0.0, 0.05, 1.545, 0.11], cell: 0.0022, tag: 6 }], 1100, 400, 0],
   ...group('top', { ...TOPS, ...MORETOPS }, 6500, 2300, 650), ...group('bottom', { ...BOTTOMS, ...MOREBOTTOMS }, 4800, 1700, 480), ...group('shoes', { ...SHOES, ...MORESHOES }, 7000, 1700, 340), ...group('over', OVERS, 7500, 2500, 700), ...group('hair', HAIR, 8000, 2600, 700), ...group('beard', BEARDS, 1800, 600, 160), ...group('brows', BROWS, 1100, 300, 60), ...group('lashes', LASHES, 900, 0, 0), ...group('extra', EXTRAS, 1900, 600, 140), ...group('chain', CHAIN, 2600, 500, 110), ...group('pierced', PIERCED, 420, 110, 0), ...group('carried', CARRIED, 2200, 600, 160), 'extra.rings': [RINGS.rings, 2600, 500, 0],
 };
 // Things with more to them than others of their kind.
@@ -28,6 +28,8 @@ for (const [n, near, mid] of [['extra.cuban', 5200, 700], ['extra.layers', 8600,
 function group(name, list, ...counts) { return Object.fromEntries(Object.entries(list).map(([k, make]) => [k === name ? k : `${name}.${k}`, [make, ...counts]])); }
 const isSkin = n => ['head', 'body', 'hands', 'mouth'].includes(n), wears = Object.keys(PARTS).filter(n => /^(top|bottom|shoes|over)\./.test(n));
 
+// Skin next to an armhole or a neckline stays: arms swing, and it shows.
+const AROUND = [[-0.034, 0, 0], [0.034, 0, 0], [0, -0.03, 0], [0, 0.03, 0], [0.024, 0.02, 0], [-0.024, 0.02, 0]];
 const SIDES = [[-0.014, 0], [0.014, 0], [0, -0.012], [0, 0.012]];
 function make(name) {
   const [pieces, ...rest] = PARTS[name], care = rest[3], list = pieces(), meshes = list.map(p => { let m = surface(p.f, p.box, p.cell, p.slack); if (p.keep) m = only(m, p.keep); if (p.clip) m = snip(m, p.clip); return m; }), all = meshes.reduce((n, m) => n + m.tri.length / 3, 0);
@@ -45,7 +47,7 @@ function make(name) {
         // How much sky a spot can see: dark in folds, under chins and collars.
         let dark = 0; for (const [h, w] of [[0.005, 0.5], [0.012, 0.45], [0.028, 0.4], [0.06, 0.32]]) { const a = x + g[0] * h, b = y + g[1] * h, c = z + g[2] * h; let d = f(a, b, c); if (!isSkin(name)) d = Math.min(d, form(a, b, c), skull(a, b, c)); else d = Math.min(d, skin(a, b, c)); dark += w * Math.max(0, Math.min(1, (h - d) / h)); }
         out.shade.push(Math.max(0.12, 1 - dark * (isSkin(name) ? 0.5 : 0.62)));
-        const bits = [0, 0]; if (hides) hides.forEach((fs, k) => { if (fs && Math.min(...fs.map(q => q(x + g[0] * 0.003, y + g[1] * 0.003, z + g[2] * 0.003))) < 0 && !(under || wears[k].startsWith('over') ? SIDES.some(([a, b]) => Math.min(...fs.map(q => q(x + a, y + b, z))) > 0.004) : [-1, 1].some(e => Math.min(...fs.map(q => q(x, y + e * (wears[k].startsWith('bottom') ? 0.045 : 0.016), z))) > 0.004))) bits[k >> 5] |= 1 << (k & 31); }); out.hide.push(bits.map(v => v >>> 0));
+        const bits = [0, 0]; if (hides) hides.forEach((fs, k) => { const below = name === 'body' && { 'bottom.skirt': 0.7, 'bottom.mini': 0.75, 'bottom.denimskirt': 0.71, 'bottom.slitskirt': 0.72 }[wears[k]]; if (below && Math.abs(x) < 0.24 && y < 0.975 && y > below) { bits[k >> 5] |= 1 << (k & 31); return; } const long = name === 'body' && /^bottom\.(jeans|joggers|baggy|bigjeans|trackpants|leather|flares|shorts|court)/.exec(wears[k]); if (long && Math.abs(x) < 0.24 && y < 0.93 && y > (/shorts|court/.test(long[1]) ? 0.585 : 0.2)) { bits[k >> 5] |= 1 << (k & 31); return; } if (fs && Math.min(...fs.map(q => q(x + g[0] * 0.003, y + g[1] * 0.003, z + g[2] * 0.003))) < 0 && !(under || wears[k].startsWith('over') ? SIDES.some(([a, b]) => Math.min(...fs.map(q => q(x + a, y + b, z))) > 0.004) : wears[k].startsWith('top') && y > 1.2 && AROUND.some(([a, b, c]) => Math.min(...fs.map(q => q(x + a, y + b, z + c))) > 0.004) || [-1, 1].some(e => Math.min(...fs.map(q => q(x, y + e * (wears[k].startsWith('bottom') ? 0.045 : 0.016), z))) > 0.004))) bits[k >> 5] |= 1 << (k & 31); }); out.hide.push(bits.map(v => v >>> 0));
       }
       for (const t of r.tri) out.tri.push(base + t);
       for (const e of list[i].rims ?? []) {
@@ -85,7 +87,7 @@ if (isMainThread) {
   names.sort((a, b) => (b === 'body') - (a === 'body') || (b === 'hands') - (a === 'hands') || (b.startsWith('hair')) - (a.startsWith('hair')));
   const went = [], one = () => new Promise((done, fail) => { const w = new Worker(new URL(import.meta.url)); const next = () => { const n = names.shift(); if (n) w.postMessage(n); else w.terminate().then(done); }; w.on('message', m => { writeFileSync(path.join(cache, m.name), m.bytes); went.push(`${m.name} ${(m.ms / 1000).toFixed(1)}s`); next(); }); w.on('error', fail); next(); });
   await Promise.all(Array.from({ length: Math.min(names.length, Number(process.env.SOUL_CORES) || Math.max(1, availableParallelism() - 4)) }, one));
-  const places = {}, all = []; let at = 0; for (const n of Object.keys(PARTS)) { const b = readFileSync(path.join(cache, n)); places[n] = [at, b.length]; all.push(b); at += b.length; }
+  const places = {}, all = [readFileSync(path.join(here, 'bends.bin'))]; let at = all[0].length; places.bends = [0, at]; for (const n of Object.keys(PARTS)) { const b = readFileSync(path.join(cache, n)); places[n] = [at, b.length]; all.push(b); at += b.length; }
   const text = deflateRawSync(Buffer.concat(all), { level: 9 }).toString('base64');
   writeFileSync(target, `// Made by tools/characters/bake.mjs. Don't edit.\nexport const WEARS = ${JSON.stringify(wears)};\nexport const PLACES = ${JSON.stringify(places)};\nexport default '${text}';\n`);
   console.log(went.join(', ')); console.log(`${(text.length / 1e6).toFixed(2)} MB in ${((Date.now() - began) / 1000).toFixed(1)} s`);

@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createSoul } from '../server/app.mjs';
 import { Far } from '../server/far.mjs';
+import { numberOf } from '../server/passes.mjs';
+import { Site } from './site.mjs';
 import { Api, readInvite } from '../client/api.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), folder = mkdtempSync(path.join(tmpdir(), 'soul-far-')), log = path.join(folder, 'log'), KEY = 'k'.repeat(32);
@@ -19,11 +21,12 @@ const wait = ms => new Promise(done => setTimeout(done, ms)), until = async (wha
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } }, pids = () => readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => Number(l.split(' ')[0]));
 const ask = async (port, method, where, { token, body, headers } = {}) => { const res = await fetch(`http://127.0.0.1:${port}/api${where}`, { method, headers: { ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body) }); return { status: res.status, body: await res.json().catch(() => null) }; };
 const sign = (port, name, more = {}, headers) => ask(port, 'POST', '/signup', { body: { name, password: 'correct horse', ...more }, headers });
+const site = new Site();
 before(async () => {
-  soul = await createSoul({ folder, tunnel: options.program, hostKey: KEY, far: { check: options.check }, maxFile: 100e6, client: path.join(here, '..', 'client') });
+  await site.listen(); soul = await createSoul({ folder, passes: { site: site.address }, tunnel: options.program, hostKey: KEY, far: { check: options.check }, maxFile: 100e6, client: path.join(here, '..', 'client') });
   near = await soul.listen(0, '127.0.0.1'); far = await soul.farPort(); owner = (await sign(near, 'Host')).body;
 });
-after(async () => { await soul.close(); await until('every program ending', () => pids().every(p => !alive(p))); rmSync(folder, { recursive: true, force: true }); });
+after(async () => { await soul.close(); await site.close(); await until('every program ending', () => pids().every(p => !alive(p))); rmSync(folder, { recursive: true, force: true }); });
 const invite = async (role = 'artist') => (await ask(near, 'POST', `/studios/${owner.home}/invites`, { token: owner.token, body: { role } })).body.code;
 
 test('only the person at this computer can open the way in, and never from outside', async () => {
@@ -44,6 +47,17 @@ test('from outside, nobody makes an account without an invite', async () => {
   const code = await invite(), friend = await sign(far, 'Friend', { join: code }); assert.equal(friend.status, 200); assert.equal((await ask(far, 'POST', '/invites/accept', { token: friend.body.token, body: { code } })).status, 200);
   assert.equal((await ask(far, 'POST', '/guest', { body: { name: 'Ana', code } })).status, 200); assert.equal((await ask(far, 'GET', '/hello')).body.invited, true); assert.equal((await ask(near, 'GET', '/hello')).body.invited, undefined);
   const page = await fetch(`http://127.0.0.1:${far}/`); assert.equal(page.status, 200); assert.match(await page.text(), /<title>Soul/);
+});
+test('with Google or Discord from outside: new people need an invite, and a pass is only good for the link it was made for', async () => {
+  const host = { 'x-soul-host': KEY }, p = site.someone('Farah'), last = { exp: Math.floor(Date.now() / 1000) + 300 }, pass = to => site.pass(p, to, { exp: --last.exp }), go = (port, pass, more, ip = '203.0.113.99') => ask(port, 'POST', '/pass', { body: { pass, ...more }, headers: { 'cf-connecting-ip': ip, host: 'made-up-9.trycloudflare.com', 'x-forwarded-host': 'made-up-9.trycloudflare.com' } });
+  assert.equal((await go(far, pass(numberOf('https://made-up-9.trycloudflare.com')))).status, 401, 'while there is no link, nobody can have used one');
+  await ask(near, 'POST', '/far', { body: { on: true }, headers: host }); const { url } = await until('the address', async () => { const r = (await ask(near, 'POST', '/far', { body: {}, headers: host })).body; return r.state === 'on' && r; }), good = numberOf(url);
+  assert.equal((await go(far, pass(numberOf(`http://127.0.0.1:${near}`)))).status, 401, 'one made for this computer itself'); assert.equal((await go(near, pass(good))).status, 401, 'one made for the link, used inside');
+  assert.equal((await go(far, pass(numberOf('https://made-up-9.trycloudflare.com')))).status, 401, 'what a request says about its own address means nothing');
+  assert.equal((await go(far, pass(good))).status, 403); assert.equal((await go(far, pass(good), { join: 'A'.repeat(20) })).status, 410);
+  const code = await invite(), into = await go(far, pass(good), { join: code }); assert.equal(into.status, 200); assert.equal(into.body.you.name, 'Farah'); assert.equal((await ask(far, 'POST', '/invites/accept', { token: into.body.token, body: { code } })).status, 200);
+  const again = await go(far, pass(good)); assert.equal(again.status, 200, 'whoever has an account here needs no new invite'); assert.equal(again.body.you.id, into.body.you.id);
+  await ask(near, 'POST', '/far', { body: { on: false }, headers: host }); await until('it ending', () => pids().every(x => !alive(x)));
 });
 test('people from outside are told apart by the address Cloudflare gives, and nobody nearer can pretend', async () => {
   const code = await invite(), from = ip => ({ 'cf-connecting-ip': ip }); let last;

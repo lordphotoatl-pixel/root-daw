@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { surface, plain, glow, glass, picture, random } from './textures.js';
 import { arcadeModels } from './arcade.js';
+import { partyModels } from './partymodels.js';
 import { pinballMachine } from './pinball.js';
+import { furnish } from './look/furniture.js'; import { photo } from './look/surfaces.js';
 import { earnedModels, gold } from './earned.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
@@ -87,6 +89,13 @@ function screenOnFoot(kit, x, y, z, w, h, texture, ry = 0) {
   kit.rod([sx, y - 0.13, sz], [sx, y + h * 0.5, sz], 0.016, dark());
   kit.box(0.24, 0.01, 0.17, dark(), sx, y - 0.135, sz, 0.004, 0, ry);
 }
+
+/** A linen lampshade with the bulb behind it: brightest at its height, the weave showing through. */
+const shade = () => {
+  if (!screens.has('shade')) { const map = picture('shade', 512, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); for (const [at, c] of [[0, '#8f5a2a'], [0.3, '#d99a58'], [0.62, '#ffd9a0'], [0.85, '#e0a566'], [1, '#a56a35']]) l.addColorStop(at, c); g.fillStyle = l; g.fillRect(0, 0, w, h); const r = random(5); for (let i = 0; i < 1500; ++i) { g.fillStyle = `rgba(${r() > 0.5 ? '255,235,200' : '60,30,10'},${0.05 + r() * 0.09})`; if (r() > 0.5) g.fillRect(r() * w, r() * h, 1, 20 + r() * 90); else g.fillRect(r() * w, r() * h, 20 + r() * 90, 1); } });
+    const m = new THREE.MeshStandardMaterial({ color: '#f0dcb8', emissive: '#fff', emissiveMap: map, emissiveIntensity: 1.15, roughness: 0.95, side: THREE.DoubleSide, normalMap: photo('linen-n', '#8080ff', { times: [5, 1.4] }) }); m.userData.metres = 1; screens.set('shade', m); }
+  return screens.get('shade');
+};
 
 export const models = {
   console(kit, { accent }) {
@@ -232,6 +241,7 @@ export const models = {
     return { w: 0.5, d: 0.5, h: 1.5, thin: true };
   },
   couch(kit, { c }) {
+    if (furnish(kit, 'sofa', { size: [2.3, 0.84, 0.98], turn: Math.PI, tint: c, much: 9 })) return { w: 2.3, d: 0.95, h: 0.8, seats: [[-0.62, 0.46, 0.12, 0], [0, 0.46, 0.12, 0], [0.62, 0.46, 0.12, 0]] };
     const cloth = c ? surface('cloth', c) : surface('cloth'), w = 2.3;
     kit.box(w, 0.2, 0.92, cloth, 0, 0.12, 0, 0.05); kit.box(w, 0.62, 0.24, cloth, 0, 0.16, -0.36, 0.09);
     for (const x of [-w / 2 + 0.11, w / 2 - 0.11]) kit.box(0.22, 0.46, 0.92, cloth, x, 0.12, 0, 0.08);
@@ -241,35 +251,45 @@ export const models = {
     return { w, d: 0.95, h: 0.8, seats: [[-0.62, 0.46, 0.12, 0], [0, 0.46, 0.12, 0], [0.62, 0.46, 0.12, 0]] };
   },
   armchair(kit, { c }) {
+    if (furnish(kit, 'armchair', { size: [0.84, 0.92, 0.96], turn: Math.PI, tint: c, much: 6 })) return { w: 0.9, d: 0.85, h: 0.8, seats: [[0, 0.46, 0.1, 0]] };
     const hide = c ? surface('leather', c) : surface('leather', '#e0a078');
     kit.box(0.82, 0.2, 0.8, hide, 0, 0.16, 0, 0.06); kit.box(0.78, 0.66, 0.2, hide, 0, 0.24, -0.32, 0.09, -0.16); for (const x of [-0.37, 0.37]) kit.box(0.16, 0.42, 0.78, hide, x, 0.16, 0, 0.07);
     kit.box(0.58, 0.16, 0.6, hide, 0, 0.31, 0.08, 0.06); for (const x of [-0.32, 0.32]) for (const z of [-0.3, 0.3]) kit.tube(0.012, 0.17, surface('walnut'), x, 0, z, 0.022);
     return { w: 0.9, d: 0.85, h: 0.8, seats: [[0, 0.46, 0.1, 0]] };
   },
   stool(kit) {       // an office chair
-    kit.box(0.5, 0.09, 0.48, surface('leather'), 0, 0.44, 0, 0.04); kit.box(0.46, 0.6, 0.07, surface('leather'), 0, 0.58, -0.24, 0.032, -0.12);
+    // Ribbed leather slung between two polished rails, that run up from the seat into the back in one line.
+    const line = new THREE.CatmullRomCurve3([[0, 0.5, 0.27], [0, 0.508, 0.14], [0, 0.492, -0.04], [0, 0.495, -0.17], [0, 0.56, -0.245], [0, 0.72, -0.262], [0, 0.92, -0.285], [0, 1.1, -0.335]].map(p => new THREE.Vector3(...p))), hide = surface('leather'), turn = new THREE.Vector3();
+    for (let i = 0, n = 21; i < n; ++i) { const p = line.getPointAt((i + 0.5) / n); line.getTangentAt((i + 0.5) / n, turn); kit.box(0.47, 0.034, 0.047, hide, 0, p.y - 0.017, p.z, 0.016, Math.atan2(-turn.y, turn.z)); }
+    for (const x of [-0.245, 0.245]) { kit.add(new THREE.TubeGeometry(line, 40, 0.0105, 10), chrome(), x); const arm = new THREE.CatmullRomCurve3([[x, 0.5, 0.15], [x * 1.12, 0.6, 0.17], [x * 1.14, 0.69, 0.1], [x * 1.14, 0.695, -0.1], [x * 1.05, 0.66, -0.25]].map(p => new THREE.Vector3(...p))); kit.add(new THREE.TubeGeometry(arm, 28, 0.009, 8), chrome()); kit.box(0.045, 0.02, 0.24, hide, x * 1.14, 0.694, 0, 0.009); }
+    kit.rod([-0.245, 0.47, -0.02], [0.245, 0.47, -0.02], 0.012, chrome()); kit.box(0.16, 0.035, 0.2, dark(), 0, 0.435, 0, 0.012);
     kit.tube(0.025, 0.32, chrome(), 0, 0.12); for (let i = 0; i < 5; ++i) { const a = i * 1.2566; kit.rod([0, 0.12, 0], [Math.cos(a) * 0.29, 0.07, Math.sin(a) * 0.29], 0.014, chrome()); kit.add(new THREE.SphereGeometry(0.028, 12, 10), rubber(), Math.cos(a) * 0.29, 0.03, Math.sin(a) * 0.29); }
-    for (const x of [-0.27, 0.27]) { kit.box(0.05, 0.03, 0.28, rubber(), x, 0.68, -0.02, 0.013); kit.rod([x, 0.46, -0.05], [x, 0.69, -0.05], 0.012, dark()); }
     return { w: 0.55, d: 0.55, h: 0.6, seats: [[0, 0.52, 0.02, 0]] };
   },
   table(kit) {
-    kit.box(1.15, 0.045, 0.62, surface('walnut'), 0, 0.36, 0, 0.018); for (const x of [-0.48, 0.48]) for (const z of [-0.22, 0.22]) kit.rod([x, 0.37, z], [x * 1.1, 0, z * 1.15], 0.014, dark());
-    kit.box(0.25, 0.025, 0.18, plain('#c9543f', 0.7), -0.22, 0.405, 0.05, 0.003, 0, 0.3); kit.box(0.23, 0.02, 0.17, plain('#e5dfd2', 0.7), -0.21, 0.43, 0.05, 0.003, 0, 0.1);
+    if (!furnish(kit, 'table', { size: [1.2, 0.403, 0.64], turn: Math.PI / 2 })) { kit.box(1.15, 0.045, 0.62, surface('walnut'), 0, 0.36, 0, 0.018); for (const x of [-0.48, 0.48]) for (const z of [-0.22, 0.22]) kit.rod([x, 0.37, z], [x * 1.1, 0, z * 1.15], 0.014, dark()); }
+    // Two books, their pages set back between the covers, and a small plant.
+    for (const [colour, w, d, y, tall, turn] of [['#7d2f2a', 0.26, 0.19, 0.405, 0.03, 0.3], ['#26313a', 0.23, 0.165, 0.436, 0.024, 0.08]]) { const c = plain(colour, 0.62); kit.box(w, 0.003, d, c, -0.24, y, 0.05, 0, 0, turn); kit.box(w, 0.003, d, c, -0.24, y + tall - 0.003, 0.05, 0, 0, turn); kit.box(w - 0.012, tall - 0.006, d - 0.01, plain('#d9d0bd', 0.95), -0.24, y + 0.003, 0.05, 0, 0, turn); kit.box(0.004, tall, d, c, -0.24 - Math.cos(turn) * w / 2, y, 0.05 + Math.sin(turn) * w / 2, 0, 0, turn); }
+    furnish(kit, 'succulent', { size: [0.15, 0.21, 0.155], x: 0.42, y: 0.403, z: 0.1 });
     kit.add(lathe([[0, 0], [0.03, 0], [0.038, 0.085], [0.034, 0.085], [0.027, 0.008], [0, 0.008]], 24), plain('#e9e6e0', 0.35), 0.25, 0.405, -0.08);
     return { w: 1.2, d: 0.65, h: 0.4 };
   },
   rug(kit, { accent, c }) {
     const base = c ?? accent, key = 'rug ' + base;
-    const texture = picture(key, 512, 360, (g, w, h) => {
+    const texture = picture(key, 1536, 1080, (g, w, h) => {
+      g.scale(3, 3); w /= 3; h /= 3;
       const dark_ = new THREE.Color(base).multiplyScalar(0.22), mid = new THREE.Color(base).lerp(new THREE.Color('#8c8478'), 0.55).multiplyScalar(0.6);
       g.fillStyle = '#' + dark_.getHexString(); g.fillRect(0, 0, w, h); g.strokeStyle = '#' + mid.getHexString(); g.lineWidth = 7; g.strokeRect(20, 20, w - 40, h - 40); g.lineWidth = 2; g.strokeRect(34, 34, w - 68, h - 68);
       for (let x = 60; x < w - 40; x += 49) for (let y = 62; y < h - 40; y += 47) { g.beginPath(); g.moveTo(x, y - 17); g.lineTo(x + 18, y); g.lineTo(x, y + 17); g.lineTo(x - 18, y); g.closePath(); g.stroke(); }
+      // Wool isn't one colour: every tuft is a little lighter or darker, and it wears in patches.
+      g.setTransform(1, 0, 0, 1, 0, 0); const r = random(77), all = g.getImageData(0, 0, 1536, 1080), p = all.data; for (let y = 0; y < 1080; ++y) { const row = 0.94 + r() * 0.12; for (let x = 0; x < 1536; ++x) { const i = (y * 1536 + x) * 4, k = row * (0.8 + r() * 0.4) * (1 + 0.07 * Math.sin(x / 130 + 2 * Math.sin(y / 170))); p[i] *= k; p[i + 1] *= k; p[i + 2] *= k; } } g.putImageData(all, 0, 0);
     });
-    if (!screens.has(key)) { const m = new THREE.MeshStandardMaterial({ map: texture, normalMap: surface('rug').normalMap, roughness: 1 }); m.userData.metres = 1; screens.set(key, m); }
+    if (!screens.has(key)) { const m = new THREE.MeshStandardMaterial({ map: texture, normalMap: photo('carpet-n', '#8080ff', { times: [7, 5] }), normalScale: new THREE.Vector2(2.2, 2.2), roughness: 1 }); m.userData.metres = 1; screens.set(key, m); }
     kit.box(3.4, 0.012, 2.4, plain('#1a1a1e', 1), 0, 0, 0, 0); kit.face(3.4, 2.4, screens.get(key), 0, 0.0135, 0, -Math.PI / 2);
     return { w: 3.4, d: 2.4, h: 0.02, flat: true };
   },
   plant(kit) {
+    if (furnish(kit, 'plant', { size: [0.72, 1.55, 0.76] })) return { w: 0.5, d: 0.5, h: 1.3 };
     kit.add(lathe([[0, 0], [0.15, 0], [0.2, 0.36], [0.18, 0.36], [0.165, 0.3], [0, 0.3]], 32), plain('#d5d0c6', 0.8), 0, 0, 0); kit.tube(0.165, 0.02, plain('#2b211a', 1), 0, 0.3);
     const r = random(5), leaves = [], blade = new THREE.PlaneGeometry(0.2, 0.44, 4, 8), p = blade.attributes.position;
     for (let i = 0; i < p.count; ++i) { const v = p.getY(i) / 0.44 + 0.5, half = Math.sin(Math.PI * Math.min(1, v * 0.92 + 0.06)) ** 0.8; p.setX(i, p.getX(i) * half); p.setZ(i, -0.16 * v * v - Math.abs(p.getX(i)) * 0.35); p.setY(i, v * 0.44); }
@@ -284,8 +304,8 @@ export const models = {
   },
   lamp(kit) {
     kit.tube(0.15, 0.02, dark(), 0, 0, 0, 0.145, 36); kit.tube(0.011, 1.45, plain('#b08d4a', 0.3, 0.9), 0, 0.02);
-    kit.add(lathe([[0.2, 0], [0.14, 0.27], [0.137, 0.27], [0.197, 0]], 36), plain('#f0d9ae', 0.9, 0, { emissive: '#ffb765', emissiveIntensity: 1.6, side: THREE.DoubleSide }), 0, 1.4, 0); kit.add(new THREE.SphereGeometry(0.045, 16, 12), glow('#ffd9a0', 9), 0, 1.5, 0);
-    return { w: 0.4, d: 0.4, h: 1.4, light: { colour: '#ffb870', power: 5, y: 1.5, reach: 4.5 } };
+    kit.add(lathe([[0.2, 0], [0.14, 0.27], [0.137, 0.27], [0.197, 0]], 36), shade(), 0, 1.4, 0, 0, 0, 0, true); for (const [r, y] of [[0.2, 1.4], [0.1385, 1.67]]) kit.add(new THREE.TorusGeometry(r, 0.004, 8, 48), plain('#b08d4a', 0.3, 0.9), 0, y, 0, Math.PI / 2); kit.add(new THREE.SphereGeometry(0.045, 16, 12), glow('#ffd9a0', 5), 0, 1.5, 0);
+    return { w: 0.4, d: 0.4, h: 1.4, light: { colour: '#ffc58c', power: 4, y: 1.5, reach: 4.5 } };
   },
   neon(kit, { accent, c, t }) {
     const colour = c ?? accent, words = (t || 'SOUL').slice(0, 24);
@@ -311,7 +331,7 @@ export const models = {
     }
     return { w: 1.22, d: 0.34, h: 1.9 };
   },
-  panel(kit) { kit.box(1.8, 1.2, 0.055, surface('cloth', '#b9bccb'), 0, 1.0, 0, 0.012); return { w: 1.8, d: 0.08, h: 0, wall: true }; },
+  panel(kit) { for (const x of [-0.61, 0, 0.61]) { kit.box(0.58, 1.2, 0.03, surface('walnut'), x, 1.0, -0.012, 0.004); kit.box(0.55, 1.17, 0.05, surface('cloth', '#c9c3ba'), x, 1.015, 0.008, 0.016); } return { w: 1.8, d: 0.08, h: 0, wall: true }; },
   diffuser(kit) {
     const r = random(23), tones = [surface('oak'), surface('walnut'), surface('oak', '#e8cfa8')], n = 11, m = 13;
     kit.box(1.04, 1.24, 0.02, surface('walnut'), 0, 0.98, 0, 0);
@@ -442,7 +462,7 @@ function guitarOnStand(kit, colour, isBass) {
 
 /** Builds one thing. Gives its group and what the room needs to know about it. */
 export function build(item, accent) {
-  const kit = new Kit(), info = (models[item.k] ?? earnedModels[item.k] ?? arcadeModels[item.k])(kit, { accent, c: item.c, t: item.t, f: item.f, stage: item.stage });
+  const kit = new Kit(), info = (models[item.k] ?? earnedModels[item.k] ?? arcadeModels[item.k] ?? partyModels[item.k])(kit, { accent, c: item.c, t: item.t, f: item.f, stage: item.stage });
   kit.group.position.set(item.x, 0, item.z);
   kit.group.rotation.y = item.r;
   return { group: kit.group, info };

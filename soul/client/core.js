@@ -2,6 +2,7 @@
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
 import { Api, readInvite } from './api.js';
 import { onMac } from './bridge.js';
+import { SiteLine } from './site.js';
 import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
 import { MusicSender } from './sound/send.js';
@@ -15,6 +16,7 @@ import { BoothSound, FRESH } from './sound/booth.js';
 import { JamSound } from './sound/jam.js';
 import { PremiereSound } from './sound/premiere.js';
 import { StageSound } from './sound/stage.js';
+import { PartySound } from './sound/party.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
@@ -27,7 +29,7 @@ export class Core {
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
       music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, toRoot: {}, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
-    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this);
+    this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this); this.party = new PartySound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
       voice: (id, track) => this.mixer.voice(id, track), music: (id, bytes) => { if (this.person(id)?.media.daw) this.mixer.packet(id, bytes); },
       changed: () => this.linesChanged(), closed: id => { this.mixer.person(id).voice?.stop(); this.mixer.person(id).early = null; this.mixer.stopMusic(id); this.linesChanged(); },
@@ -37,6 +39,7 @@ export class Core {
     this.root = new ToRoot(this); this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
     this.ownSong = new SongClock();
     this.offset = 0; this.retry = 0; this.wants = null;
+    this.site = new SiteLine(this);
     if (bridge) this.wireBridge();
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.listDevices());
     setInterval(() => this.tick(), 100); setInterval(() => this.lips(), 33);
@@ -55,7 +58,7 @@ export class Core {
   async start() {
     const saved = await this.store.load().catch(() => ({})) ?? {};
     this.set({ settings: { ...DEFAULTS, ...saved.settings } });
-    this.applySettings();
+    this.applySettings(); if (!this.looked) { this.looked = true; this.site.look(); }
     this.tokens = { ...saved.tokens };
     await this.hostAgain(saved);
     this.api = new Api(this.server || this.state.settings.server || location.origin);
@@ -96,19 +99,19 @@ export class Core {
     if (this.watching === url) this.watching = null;
   }
   async begin() {
-    const all = await this.api.get('/me');
+    const all = await this.api.get('/me?halls=1');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
     await this.loadWays();
     this.connect(); this.loadFriends(); this.listDevices(); this.sendKept();
   }
   /** What helps two computers find each other. */
   async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
-  async refresh() { const all = await this.api.get('/me'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
+  async refresh() { const all = await this.api.get('/me?halls=1'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
   async loadFriends() { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true }));
     socket.binaryType = 'arraybuffer';
     socket.onmessage = ({ data }) => { if (typeof data !== 'string') return this.cameAround(data); const m = JSON.parse(data); return this.heard[m.t]?.call(this, m); };
     socket.onclose = ({ code }) => {
@@ -186,10 +189,10 @@ export class Core {
       if (m.what === 'frame') return this.emit('frame', m);
       const games = { tables: [], chips: null, record: {}, table: null, ...this.state.games };
       if (m.chips) games.chips = m.chips;
-      if (m.what === 'tables') { games.tables = m.tables; if (m.record) games.record = m.record; if (m.at !== undefined && games.table?.id !== m.at) games.table = null; }
+      if (m.what === 'tables') { games.tables = m.tables; if (m.games) games.games = m.games; if (m.record) games.record = m.record; if (m.at !== undefined && games.table?.id !== m.at) games.table = null; }
       if (m.what === 'table') games.table = { ...m, ends: m.view.until ? m.view.until - m.now + Date.now() : null };
       if (m.what === 'closed' && games.table?.id === m.id) { games.table = null; if (m.why) this.tell(m.why); }
-      return this.set({ games });
+      this.set({ games }); return this.party.sync();
     },
     props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
     booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); }, club(m) { this.stage.heard(m); },
@@ -212,7 +215,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -362,8 +365,8 @@ export class Core {
       if (api.base === before && this.state.stage === 'in') return api.base;
       this.save(); if (this.state.stage === 'in') { this.leaveRoom(); const s = this.socket; this.socket = null; s?.close(); clearTimeout(this.again); }
       api.token = this.tokens[api.base] ?? null; this.api = api; this.server = '';
-      this.set({ me: null, online: false, friends: [], studios: [], settings: { ...this.state.settings, server: api.base, ...(before && before !== api.base && !before.endsWith('trycloudflare.com') && { before }) } });
-      if (api.token) await this.begin().catch(error => { if (error.status !== 401) throw error; api.token = null; }); if (!api.token) this.set({ stage: 'sign-in' });
+      this.set({ stage: 'start', me: null, online: false, friends: [], studios: [], settings: { ...this.state.settings, server: api.base, ...(before && before !== api.base && !before.endsWith('trycloudflare.com') && { before }) } });
+      if (api.token) await this.begin().catch(error => { if (error.status !== 401) { this.set({ stage: 'sign-in' }); throw error; } api.token = null; }); if (!api.token) this.set({ stage: 'sign-in' });
       this.save(); return api.base;
     },
     /** Uses an invite: a code for this server, or a whole link, which may be for another one. */
@@ -375,6 +378,8 @@ export class Core {
       }
       if (this.state.stage === 'in') return this.can.accept.call(this, { code: it.code });
       if (name) return this.can.guest.call(this, { code: it.code, name });
+      // Whoever signed in with Google or Discord is known everywhere, so there's nothing to fill in.
+      if (this.state.site.in) try { return await this.can.siteEnter.call(this, { join: it.code, make: true }); } catch (error) { this.tell(error.message, 'bad'); }
       return { signIn: it.code };
     },
     /** Makes an invite and gives back its link. `far` is for people anywhere, `near` for people on the same network. */
@@ -394,6 +399,19 @@ export class Core {
       return now;
     },
     async signup(form) { const r = await this.api.post('/signup', form); this.api.token = r.token; this.save(); await this.begin(); return { home: r.home }; },
+    /** Google or Discord. Without a server yet, the studio is made on this computer. */
+    async siteIn({ way }) { return await this.site.signIn(way) ? this.can.siteEnter.call(this, {}) : null; },
+    /** An invite for a friend who isn't in Soul now: a day, for whoever they send it to. */
+    async siteInvite() { const { me, studios } = this.state, own = studios.find(s => s.owner === me.name); if (!own) throw new Error('You need a studio of your own first.'); const base = this.api.base === this.hosted?.local ? (await this.can.far.call(this, { on: true })).url : this.api.base, { code } = await this.api.post(`/studios/${own.id}/invites`, { role: 'artist', hours: 24, uses: 1 }); return { link: `${base}/#join=${code}` }; },
+    siteBack() { return this.site.back(); }, siteOut() { return this.site.signOut(); }, siteDo({ do: what, ...more }) { return this.site.do(what, more); },
+    async siteEnter({ join, make, role, name }) {
+      if (this.bridge && !this.server && !this.state.settings.server) { const on = await this.can.host.call(this); await this.can.server.call(this, { url: on.local }); if (this.state.stage === 'in') return {}; }
+      if (name && name !== this.state.site.me?.name) await this.site.ask('settings', { with: { name } });
+      const r = await this.site.show({ join, make, role }); if (r.unknown) return r;
+      this.api.token = r.token; this.save(); await this.begin(); if (join) { await this.can.accept.call(this, { code: join }); return {}; } return { home: r.home };
+    },
+    /** From now on Google or Discord opens the account that's signed in here too. */
+    async siteAdd({ way }) { if (way && !this.state.site.in && !await this.site.signIn(way)) return false; await this.site.show({ add: true }); await this.refresh(); return true; },
     async login(form) { const r = await this.api.post('/login', form); this.api.token = r.token; this.save(); await this.begin(); },
     look({ code }) { return this.api.post('/invites/look', { code }); },
     async guest({ code, name }) { const r = await this.api.post('/guest', { code, name, role: 'Artist' }); this.api.token = r.token; this.save(); await this.begin(); return this.can.accept.call(this, { code }); },
@@ -406,7 +424,8 @@ export class Core {
 
     enter({ studio }) { this.wants = studio; this.mixer.wake().catch(() => {}); if (this.state.online) this.say({ t: 'enter', studio }); },
     leave() { this.say({ t: 'leave' }); this.leaveRoom(); this.refresh().catch(() => {}); },
-    play(m) { this.say({ ...m, t: 'play' }); },
+    /** The music of a game waits for a click in it, and can be switched off by whoever doesn't want it. */
+    play(m) { if (m.do === 'music') { this.party.turn(!!m.on); return; } if (m.do === 'hear') { this.party.hear(); return; } if (['sit', 'watch', 'act'].includes(m.do)) this.party.allow(); else if (m.do === 'stand') this.party.leave(); this.say({ ...m, t: 'play' }); },
     /** Lamps, the television, something to drink. */
     prop(m) { if (m.do === 'hold') this.drink = m.what; this.say({ ...m, t: 'prop' }); },
     move(at) { this.lastMove = at; this.mixer.listener(at); this.say({ t: 'move', ...at }); },
@@ -687,6 +706,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks', 'pin', 'gym', 'game', 'stage']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks', 'pin', 'gym', 'game', 'stage', 'atDoor', 'letIn']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

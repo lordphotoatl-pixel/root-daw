@@ -31,7 +31,7 @@ addMove('floored', (p, t) => { const k = rise(t, 0, 0.12) * (1 - rise(t, 0.62, 0
 addMove('beaten', (p, t) => { const b = sin(t * 2.6) * 0.02; p.shift(0, -0.06, -0.05); p.turn('spine', 0.42 + b); p.turn('chest', 0.28); p.turn('head', 0.2); p.both('thigh', -0.42, 0.05, 0.06); p.both('shin', 0.5); p.both('foot', -0.1); p.both('arm', -0.62, 0, 0.06); p.both('forearm', -0.25); });
 
 const flat = (geometry, material, x, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); return m; };
-function sign(words, own) {
+export function sign(words, own) {
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d'), font = '600 40px Inter, "Segoe UI", system-ui, sans-serif'; g.font = font; const w = canvas.width = Math.ceil(g.measureText(words).width) + 48; canvas.height = 64;
   g.font = font; g.textBaseline = 'middle'; g.fillStyle = own ? 'rgba(217,56,72,.9)' : 'rgba(20,27,33,.7)'; g.beginPath(); g.roundRect(1, 1, w - 2, 62, 31); g.fill(); g.fillStyle = '#fff'; g.fillText(words, 24, 34);
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, depthTest: false, toneMapped: false, fog: false })); s.scale.set(w / 64 * 0.6, 0.6, 1); s.renderOrder = 5; return s;

@@ -13,13 +13,16 @@ import { createSoul } from '../server/app.mjs';
 import { song } from './companion.mjs';
 import { steer } from './steer.mjs';
 import { Root } from './root.mjs';
+import { Site } from './site.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
 const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
-// On a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
-const note = mac && process.env.SOUL_ROOT ? path.join(homedir(), 'Library', 'Application Support', 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
-const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+// On Windows and a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
+const usual = (mac || windows) && !!process.env.SOUL_ROOT;
+const note = usual ? path.join(...(mac ? [homedir(), 'Library', 'Application Support'] : [process.env.APPDATA]), 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
+const site = await new Site().listen(), opened = path.join(folder, 'opened'); site.open = false;      // a stand-in for the website, which offers nothing until its own test
+const env = { ...process.env, SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(usual ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -76,7 +79,7 @@ before(async () => {
 after(async () => {
   daw?.kill(); app?.kill();
   for (const [what, close] of [['the app’s window', () => inner?.close()], ['the browser', () => browser?.close()], ['the server', () => soul?.close()]]) await within(`closing ${what}`, 10000, Promise.resolve(close())).catch(e => console.log(`  ${e.message}`));
-  await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
+  await site.close(); await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
   setTimeout(() => process.exit(), 5000).unref();
 });
 
@@ -90,6 +93,18 @@ test('the app answers its own page and nobody else', async () => {
 test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
   const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
   await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet)).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
+});
+test('Google or Discord: the browser opens, the app keeps the login to itself, and the server here lets that person in', async () => {
+  const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click()), who = site.someone('Nova'), says = words => until(`“${words}”`, () => a.evaluate(w => document.body.innerText.includes(w), words)), kept = path.join(folder, 'settings', 'site.dat');
+  const page = async () => { const url = await until('the browser opening', () => existsSync(opened) && readFileSync(opened, 'utf8')); rmSync(opened); return url; };
+  site.open = true; await a.evaluate(() => soul.core.site.look()); await press('Continue with Discord'); const first = await page(), door = new URL(first).searchParams.get('port'); await says('Finish in your browser');
+  await press('Go back'); await says('Continue with Google'); await until('its door closing', () => fetch(`http://127.0.0.1:${door}/`).then(() => false, () => true)); assert.equal(existsSync(kept), false);
+  await press('Continue with Discord'); const url = await page(), port = new URL(url).searchParams.get('port');
+  assert.equal((await fetch(`http://127.0.0.1:${port}/favicon.ico`)).status, 404); assert.match(await (await fetch(`http://127.0.0.1:${port}/?code=${'x'.repeat(32)}`)).text(), /didn't work/, 'a made-up code gets nobody in, and the door stays open for the real one');
+  assert.match(await site.browse(url, who), /You're signed in/); await until('being in', () => a.evaluate(() => soul.core.state.stage === 'in')); assert.equal(await a.evaluate(() => soul.core.state.me.name), 'Nova'); assert.equal(await a.evaluate(() => soul.core.state.me.via), 'discord');
+  const [token] = [...site.tokens.keys()]; assert.equal(await a.evaluate(t => JSON.stringify([soul.core.state, soul.core.tokens]).includes(t), token), false); assert.ok(existsSync(kept)); if (!windows) assert.equal(statSync(kept).mode & 0o077, 0, 'only this person can read it');
+  await until('the list', () => a.evaluate(() => soul.core.state.site.me?.name === 'Nova')); await assert.rejects(a.evaluate(() => soul.core.bridge.ask('site', { do: 'anything' })), /too old/);
+  await run(a, 'siteOut'); assert.equal(existsSync(kept), false); await until('the website forgetting it', () => site.tokens.size === 0); await run(a, 'logout'); site.open = false; await a.evaluate(() => soul.core.site.look()); await says('Make my studio');
 });
 // SOUL_FAR=1 is over the real internet: the link leads out to Cloudflare and back to this computer.
 test('a friend from anywhere comes in through the link, is heard, and hears the DAW, also when there’s no direct line', { skip: !process.env.SOUL_FAR }, async () => {
@@ -140,7 +155,7 @@ test('Root is found when it opens, shows its panels at the desk, does what it’
 // SOUL_ROOT is a real Root, and SOUL_ROOT_SONG one of its songs: then the panels are tried with the program itself.
 test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, async () => {
   const run_ = (...more) => { const p = spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }); return p; }, state = () => a.evaluate(() => soul.core.state.programs), press = (what, inside = '.remote') => a.evaluate(([w, i]) => [...document.querySelectorAll(`${i} button`)].find(b => b.getAttribute('aria-label') === w || b.title === w).click(), [what, inside]);
-  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const real = run_(process.env.SOUL_ROOT_SONG);
+  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const song = path.join(mkdtempSync(path.join(folder, 'song-')), 'check.root'); writeFileSync(song, readFileSync(process.env.SOUL_ROOT_SONG)); const real = run_(song);   // a copy, or Root asks about what an earlier test left unsaved
   try {
     const s = await until('Root with its song', async () => { const p = await state(); return p?.open && p.state?.song && p; }, 60000); console.log(`  open: ${JSON.stringify(s.state.open)}, song ${JSON.stringify(s.state.song)}, tracks ${s.state.root.tracks.map(t => t.name).join(', ')}`);
     await until('the panels', () => a.evaluate(() => !!document.querySelector('.p-root'))); const [first] = s.state.root.tracks;
@@ -168,6 +183,7 @@ test('recordings and beats go to Root, whole and lined up, and Soul sees that th
   // One that Root can't read comes back with its reason.
   await press('In Root. Send it again'); s = await one('one more'); const failed = path.join(inbox, 'Failed', path.basename(s.at)); mkdirSync(path.dirname(failed), { recursive: true }); renameSync(s.at, failed); writeFileSync(path.join(failed, 'error.txt'), 'It is too long.');
   await until('hearing why', () => a.evaluate(() => document.getElementById('toasts').textContent.includes('Root couldn\'t read it. It is too long.'))); await until('being able to try again', () => a.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === 'Send to Root' && !e.disabled)));
+  rmSync(path.join(inbox, 'Failed'), { recursive: true });
   // A beat goes part by part.
   await a.evaluate(() => { const n = (step, row, len, vel) => [step, row, len, vel], { core } = soul; core.set({ jam: { ...core.state.jam, name: 'Rain', bpm: 92, swing: 0, key: 9, mode: 'minor', parts: [{ id: '1', kind: 'drums', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 1, 115), n(8, 1, 1, 115)] }, { id: '2', kind: 'bass', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 4, 115)] }, { id: '3', kind: 'piano', sound: 0, bars: 1, level: 0.8, mute: true, notes: [n(0, 0, 4, 115)] }] } }); });
   await run(a, 'sendToRoot', { beat: true, name: 'Rain/../ é\n' }); s = await one('the beat'); assert.equal(s.bpm, 92); assert.equal(s.key, 'A minor'); assert.deepEqual(s.parts.map(p => [p.name, p.kind, p.start]), [['Drums', 'drums', 0], ['Bass', 'instrument', 0]]); for (const p of s.parts) { const w = sound(path.join(s.at, p.file)); let loud = 0; for (let i = w.length - 2_000_000; i < w.length - 1_000_000; i += 3) loud = Math.max(loud, Math.abs(w.readIntLE(i, 3))); assert.ok(loud > 100000, `${p.name} can be heard`); } await take(s);
@@ -180,7 +196,7 @@ test('recordings and beats go to Root, whole and lined up, and Soul sees that th
   assert.deepEqual(readdirSync(inbox).filter(n => n.endsWith('.part')), []); await a.evaluate(() => { soul.core.set({ toRoot: {}, jam: null }); soul.app.go('world'); });
 });
 test('the real Root takes in a beat and a take, each on tracks of its own at the right place', { skip: !process.env.SOUL_ROOT || !process.env.SOUL_ROOT_INBOX }, async () => {
-  const projects = path.join(folder, 'Documents', 'Root Projects'), inbox = path.join(path.dirname(note), 'Inbox'), start = (...more) => spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }), marks = () => a.evaluate(() => Object.values(soul.core.state.toRoot));
+  const projects = path.join(usual ? homedir() : folder, 'Documents', 'Root Projects'), inbox = path.join(path.dirname(note), 'Inbox'), start = (...more) => spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }), marks = () => a.evaluate(() => Object.values(soul.core.state.toRoot));
   const songs = () => existsSync(projects) ? readdirSync(projects, { recursive: true }).filter(n => n.endsWith('.root') && !n.includes('Backups')).map(n => path.join(projects, n)) : [], read = at => JSON.parse(readFileSync(at, 'utf8')), names = () => a.evaluate(() => soul.core.state.programs?.state?.root?.tracks.map(t => t.name) ?? []);
   await a.evaluate(() => { const n = (step, row, len, vel) => [step, row, len, vel], { core } = soul; soul.app.world.placeNow = () => 'desk'; core.set({ toRoot: {}, jam: { ...core.state.jam, name: 'Rain', bpm: 92, swing: 0, key: 9, mode: 'minor', parts: [{ id: '1', kind: 'drums', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 1, 115), n(8, 1, 1, 115)] }, { id: '2', kind: 'bass', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 4, 115)] }] } }); });
   // Sent while Root is closed: it goes in when Root opens, as a new song.
@@ -189,10 +205,13 @@ test('the real Root takes in a beat and a take, each on tracks of its own at the
     await until('the beat being in Root', async () => !readdirSync(inbox).some(n => n.startsWith('soul-')), 60000); await until('its tracks in the panel', async () => (await names()).join() === 'Drums,Bass', 20000); assert.equal(await a.evaluate(() => soul.core.state.programs.state.song.bpm), 92);
     // A take made to a song goes to its place in it, and one without a song to where Root is.
     const send = more => a.evaluate(m => { const { core } = soul, c = core.root, n = 48000 * 2, b = new DataView(new ArrayBuffer(44 + n * 2)), T = (at, x) => [...x].forEach((v, i) => b.setUint8(at + i, v.charCodeAt(0))); T(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); T(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 48000, true); b.setUint32(28, 96000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); T(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; ++i) b.setInt16(44 + i * 2, 9000 * Math.sin(i / 20), true); return c.send({ name: m.name, bpm: 92, parts: [{ name: `${m.name}.wav`, blob: new Blob([b]), start: m.start, kind: 'vocals', mark: m.name }] }).then(() => 0); }, more);
-    await send({ name: 'Hook', start: 12.5 }); await until('the take', async () => (await names()).includes('Hook')); await until('Soul knowing it', async () => (await marks()).every(m => m === 'in')); await wait(1500);
+    await send({ name: 'Hook', start: 12.5 }); await until('the take', async () => (await names()).includes('Hook')); await until('Soul knowing it', async () => (await marks()).every(m => m === 'in'));
+    // Root keeps a copy of what isn't saved yet, which says where everything is.
+    const clips = await until('all three in Root’s own copy', () => { const [at] = songs(); if (!at) return; const copy = path.join(path.dirname(at), 'Backups', `${path.basename(at, '.root')} (not saved).root`); for (const f of [at, copy]) try { const t = read(f).tracks; if (t.some(x => x.name === 'Hook')) return Object.fromEntries(t.map(x => [x.name, x.clips.map(c => c.start)])); } catch {} }, 90000);
+    console.log(`  in Root: ${JSON.stringify(clips)}`); assert.deepEqual(clips, { Drums: [0], Bass: [0], Hook: [12.5] });
   } finally { real.kill(); }
   await until('Root closing', async () => !(await a.evaluate(() => soul.core.state.programs))?.open);
-  const [at] = songs(); assert.equal(songs().length, 1, songs().join()); const clips = Object.fromEntries(read(at).tracks.map(t => [t.name, t.clips.map(c => c.start)])); console.log(`  ${path.basename(at)}: ${JSON.stringify(clips)}`); if (Object.keys(clips).length === 3) assert.deepEqual(clips, { Drums: [0], Bass: [0], Hook: [12.5] });
+  assert.equal(songs().length, 1, songs().join());
   assert.ok(!existsSync(path.join(inbox, 'Failed'))); await a.evaluate(() => { delete soul.app.world.placeNow; soul.core.set({ toRoot: {}, jam: null }); });
 });
 test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
@@ -222,10 +241,10 @@ test('every room, every game and the character creator, in the app’s own windo
   await a.evaluate(() => soul.app.sheet('look')); await text(() => document.querySelector('.creator canvas')?.width > 100); for (const tab of ['Face', 'Hair', 'Clothes', 'Extras', 'Body']) { await within(tab, 20000, a.getByRole('tab', { name: tab }).click()); await wait(200); }
   await press('Surprise me'); await press('Save'); await text(() => !document.querySelector('.creator')); await until('the new look on the other side', () => b.evaluate(() => { const p = soul.core.state.room.people.find(p => p.id !== soul.core.state.me.id); return p?.avatar && JSON.stringify(p.avatar) !== '{}'; }));
   const mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0)));
-  for (const kind of ['club', 'beats', 'lounge', 'arcade', 'gym', 'court']) {
+  for (const kind of ['club', 'beats', 'lounge', 'arcade', 'lanes', 'karts', 'gym', 'court']) {
     for (const p of [a, b]) await p.evaluate(k => soul.app.enter(soul.core.state.places.find(p => p.kind === k).id), kind); for (const p of [a, b]) await until(`the ${kind}`, () => p.evaluate(k => soul.app.world?.room?.kind === k && soul.core.state.room.people.length === 2, kind));
     await run(a, 'sendDaw', { source: mix }); await until(`music in the ${kind}`, () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await wait(1000); const before = await lost();
-    if (kind === 'arcade') { await a.evaluate(() => soul.app.openGames()); const names = await until('the games', () => a.evaluate(() => { const all = [...document.querySelectorAll('.game > b')].map(b => b.innerText); return all.length && all; })); assert.equal(names.length, 10);
+    if (kind === 'arcade') { await a.evaluate(() => soul.app.openGames()); const names = await until('the games', () => a.evaluate(() => { const all = [...document.querySelectorAll('.game > b')].map(b => b.innerText); return all.length && all; })); assert.equal(names.length, 20);
       for (const [i, name] of names.entries()) { await a.evaluate(n => [...document.querySelectorAll('.game')][n].querySelector('button').click(), i); await until(name, () => a.evaluate(() => !!soul.core.state.games.table)); await wait(400); await press('Get up'); await until(`getting up from ${name}`, () => a.evaluate(() => !soul.core.state.games.table && !!document.querySelector('.game'))); } await a.evaluate(() => { soul.app.ui.games = false; soul.app.change(); }); }
     if (kind === 'gym') { await press('Squats'); await press('Easy'); await until('a workout', () => a.evaluate(() => !!soul.app.sport.workout)); await wait(1500); await press('Stop'); await wait(200); if (await a.evaluate(() => !!soul.app.ui.sheet)) await within('stopping', 20000, a.locator('.sheet .button.main').click()); await until('the end of it', () => a.evaluate(() => !soul.app.sport.workout)); }
     if (kind === 'court') { await press('Shoot around'); await until('the ball', () => a.evaluate(() => !!soul.app.sport.game?.mine)); await a.keyboard.down('w'); await wait(1500); await a.keyboard.up('w'); await press('Leave game'); await within('leaving', 20000, a.locator('.sheet .button.main').click()); await until('leaving the court', () => a.evaluate(() => !soul.app.sport.active)); }

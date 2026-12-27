@@ -6,10 +6,11 @@ export const ACTIONS = {
   steal: ['Steal', 'free'], jump: ['Jump, block, rebound', 'free'], guard: ['Guard, hold', 'free'], sprint: ['Sprint, hold', 'both'],
   up: ['Move up', 'both'], down: ['Move down', 'both'], left: ['Move left', 'both'], right: ['Move right', 'both'] };
 export const GYM = { press: ['Lift: press and let go', 'gym'], stepLeft: ['Left foot', 'gym'], stepRight: ['Right foot', 'gym'] };
+export const FIGHT = { punch: ['Punch. Again and again for a combo', 'fight'], kick: ['Kick', 'fight'], heavy: ['Heavy hit or grab', 'fight'], block: ['Block, hold. With a button: three more moves', 'fight'], dodge: ['Dodge, which way you push', 'fight'], switch: ['Switch to your next style', 'fight'] };
 export const DEFAULTS = {
-  keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', shoot: 'KeyJ', pass: 'KeyK', lob: 'KeyL', crossover: 'KeyU', behind: 'KeyI', spin: 'KeyO', stepback: 'KeyM', hesitation: 'KeyN', jump: 'KeyJ', steal: 'KeyK', guard: 'KeyL', press: 'KeyJ', stepLeft: 'KeyA', stepRight: 'KeyD' },
-  mouse: { shoot: 0, pass: 2, lob: 1, jump: 0, steal: 2, press: 0 },
-  pad: { shoot: 2, pass: 0, lob: 3, jump: 3, steal: 2, guard: 6, sprint: 7, behind: 4, spin: 5, crossover: null, stepback: null, hesitation: null, press: 0, stepLeft: 4, stepRight: 5 },
+  keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', shoot: 'KeyJ', pass: 'KeyK', lob: 'KeyL', crossover: 'KeyU', behind: 'KeyI', spin: 'KeyO', stepback: 'KeyM', hesitation: 'KeyN', jump: 'KeyJ', steal: 'KeyK', guard: 'KeyL', press: 'KeyJ', stepLeft: 'KeyA', stepRight: 'KeyD', punch: 'KeyJ', kick: 'KeyK', heavy: 'KeyL', block: 'ShiftLeft', dodge: 'Space', switch: 'KeyI' },
+  mouse: { shoot: 0, pass: 2, lob: 1, jump: 0, steal: 2, press: 0, punch: 0, kick: 2, heavy: 1 },
+  pad: { shoot: 2, pass: 0, lob: 3, jump: 3, steal: 2, guard: 6, sprint: 7, behind: 4, spin: 5, crossover: null, stepback: null, hesitation: null, press: 0, stepLeft: 4, stepRight: 5, punch: 2, kick: 1, heavy: 3, block: 7, dodge: 0, switch: 5 },
   flicks: true, dead: 0.18, vibration: true, sounds: true, camera: 'behind' };
 const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick', 'Right stick', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Xbox'], PLAY = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS', 'Touchpad'];
 export const isPlayStation = id => /054c|playstation|dualsense|dualshock|^wireless controller/i.test(id ?? '');

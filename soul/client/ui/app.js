@@ -13,6 +13,7 @@ import { clouds } from '../world/textures.js';
 import { pages, worldPage } from './pages.js';
 import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
+import { letIn } from './site.js';
 import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 import { Programs } from './programs.js';
@@ -55,6 +56,8 @@ export class App {
   async start() {
     const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
     if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
+    // The room is there a moment before its files are. Whoever opens another page in between stays on it.
+    let shown = null, from = null; core.on('state', part => { if ('room' in part && part.room?.studio.id !== shown) { shown = part.room?.studio.id; from = this.ui.page; } });
     core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join) { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
@@ -65,8 +68,10 @@ export class App {
     core.on('spoke', m => this.world?.felt(m.from, m.text));
     core.on('said', m => { this.world?.felt(m.from, m.text); this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
     core.on('knock', m => this.toast(`${m.name} is at the door`, 'note', [['Let in', () => this.run('answer', { id: m.id, open: true })], ['Not now', () => this.run('answer', { id: m.id, open: false })]]));
+    core.on('atDoor', m => this.toast(`${m.name} wants to come into your studio`, 'note', [['Let in', () => this.run('siteDo', { do: 'letin', id: m.id, yes: true })], ['Not now', () => this.run('siteDo', { do: 'letin', id: m.id, yes: false })]]));
+    core.on('letIn', l => this.toast(`${l.name} let you in`, 'note', [['Go in', () => letIn(this, l)], ['Later', () => {}]]));
     core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`));
-    core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
+    core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; if (this.ui.page === from) this.go('world'); this.enterWorld(); } this.change(); });
     core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
     addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });
@@ -161,7 +166,7 @@ export class App {
     if (!on || this.tabletop) return; if (this.tooMuch) { this.toast('3D needs a graphics card while sound is running, so here’s the table from above.'); this.setView('plan'); return; }
     try { this.tabletop = new Tabletop(this.world, on.game, on.view, this.state.me.id, touchOf(this)); this.tabletop.of = on.id; } catch (error) { console.warn(error); this.ui.flatTables = true; this.toast('This computer can’t draw the 3D table, so here it is from above.'); this.change(); }
   }
-  through(door) { if (!door) { this.band.close(); this.dj.close(); this.pin.close(); this.jam.close(); this.club.down(); } else if (door.use) this.props.use(door); else if (door.thing === 'turntable') this.dj.open(door); else if (door.thing) this.band.open(door); else if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else this.enter(this.state.places.find(p => p.kind === door.to).id); }
+  through(door) { if (!door) { this.band.close(); this.dj.close(); this.pin.close(); this.jam.close(); this.club.down(); } else if (door.use) this.props.use(door); else if (door.thing === 'turntable') this.dj.open(door); else if (door.thing) this.band.open(door); else if (door.game) this.openGames(door.game); else if (door.station) this.sport.near(door); else if (!door.to) { this.run('leave'); this.go('home'); } else if (door.to === 'home') { const own = this.state.studios.find(s => s.role === 'owner'); if (own) this.enter(own.id); else this.toast('Make an account to have a studio of your own.'); } else { const to = this.state.places.find(p => p.kind === door.to); if (to) this.enter(to.id); else this.toast(`This server doesn’t have ${door.words ?? 'that room'} yet.`); } }
   showScreen() { const track = this.core.screenTrack(); if (track === this.shown) return; this.shown = track; if (this.video) { this.video.pause(); this.video.srcObject = null; this.video = null; } if (track) { this.video = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, srcObject: new MediaStream([track]) }); this.video.play().catch(() => {}); } this.world?.showVideo(this.video ?? null); this.change(); }
   startEditing() { if (!this.world) return; this.band.close(); this.dj.close(); this.pin.close(); this.jam.close(); this.ui.editing = structuredClone(this.room.studio.layout); this.ui.touched = false; this.ui.right = true; this.world.startEditing(this.ui.editing); this.change(); }
   async stopEditing(keep) { const { editing } = this.ui; if (keep) { const ok = await this.core.do('changeStudio', { id: this.room.studio.id, layout: editing }).then(() => true, error => { this.toast(error.message, 'bad'); return false; }); if (!ok) return undefined; } this.ui.editing = null; if (!this.world || !this.room) return this.change(); const layout = keep ? editing : this.room.studio.layout; this.layoutOf = JSON.stringify(layout); this.world.stopEditing(layout); this.world.setPeople(this.room.people, this.state.me.id); return this.change(); }
@@ -188,7 +193,7 @@ export class App {
   songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
 
   // Drawing the window -------------------------------------------------------------------------------------------
-  change() { if (!this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; this.render(); }); } }
+  change() { const near = this.ui.page === 'friends' && !!this.state?.site?.in; if (near !== !!this.watching) { this.watching = near; this.core.do('siteDo', { do: 'watch', on: near }).catch(() => {}); } if (!this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; this.render(); }); } }
   render() {
     const { state, ui } = this;
     if (!state) return draw(this.root, h('div', { class: 'window' }, h('div', { class: 'empty', style: 'grid-row:3' }, h('b', null, 'Waiting for the Soul window'), 'It holds your session, and this view shows it.')));
@@ -241,7 +246,7 @@ export class App {
       ] : [h('button', { class: 'button', key: 'j', onClick: () => this.sheet('join') }, icon('link', 16), 'Use an invite'), !state.me.guest && h('button', { class: 'button main', key: 'n', onClick: () => this.sheet('new') }, icon('plus', 16), 'New studio')]);
   }
   nav(page) {
-    const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length;
+    const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length + (state.site?.in ? state.site.asks.length + state.site.knocks.length + state.site.let.length : 0);
     return h('div', { class: 'nav' }, NAV.filter(n => (n[2] ?? 0) <= level && (n[0] !== 'history' || this.rank >= 3) && (!['friends', 'rewards'].includes(n[0]) || !state.me.guest)).map(([id, name]) => [id === 'settings' && h('hr', { key: 'line' }), h('button', { key: id, title: name, class: page === id ? 'on' : '', 'aria-current': page === id ? 'page' : null, onClick: () => this.go(id) }, icon(NAVICON[id] ?? (id === 'projects' ? 'project' : id)), h('span', null, name), id === 'friends' && asked > 0 && h('i', { class: 'badge', style: 'font-style:normal' }, asked))]));
   }
   fold(id, name, more, ...inside) { const shut = this.ui.folds[id]; return [h('button', { key: 'f' + id, class: `fold ${shut ? 'shut' : ''}`, 'aria-expanded': shut ? 'false' : 'true', onClick: () => { this.ui.folds[id] = !shut; this.change(); } }, icon('down', 13), h('span', { class: 'cut' }, name), h('small', null, more)), !shut && h('div', { class: 'in', key: 'i' + id }, inside)]; }

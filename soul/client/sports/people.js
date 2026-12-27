@@ -13,7 +13,7 @@ addMove('ballAndGym', (p, t, s) => {
   p.shift(0, n.hy, 0); turn(p, 'hips', n.hx, n.hr, n.hz); for (const b of ['spine', 'chest']) turn(p, b, n.tx / 2, n.ty / 2, n.tz / 2); for (const b of ['neck', 'head']) p.turn(b, n.nx / 2, n.ny / 2);
   for (const [g, x, y, o, e, hip, out, knee, tip] of [['R', n.rx, n.ry, n.ro, n.re, n.px, n.po, n.pk, n.pf], ['L', n.lx, n.ly, n.lo, n.le, n.qx, n.qo, n.qk, n.qf]]) {
     const w = SIDE[g], f = -w * n.grip; turn(p, `arm${g}`, -x, y * w, o * w); p.turn(`forearm${g}`, -e); turn(p, `thigh${g}`, -hip, 0, out * w); p.turn(`shin${g}`, knee); p.turn(`foot${g}`, (hip - knee) * n.ft + (1 - n.ft) * 0.5 + tip);
-    p.turn(`index${g}`, 0, 0, f * 1.35); p.turn(`indexTip${g}`, 0, 0, f * 1.2); p.turn(`grip${g}`, 0, 0, f * 1.45); p.turn(`gripTip${g}`, 0, 0, f * 1.25); p.turn(`thumb${g}`, -0.25 * n.grip, 0, f * 0.6); } });
+    p.turn(`index${g}`, 0, 0, f * 1.35); p.turn(`indexTip${g}`, 0, 0, f * 1.2); p.turn(`grip${g}`, 0, 0, f * 1.45); p.turn(`gripTip${g}`, 0, 0, f * 1.25); p.turn(`thumb${g}`, -0.25 * n.grip + n.fist * 1.5, w * n.fist * 0.9, f * (0.6 - n.fist * 0.8)); if (n.fist) p.turn(`thumbTip${g}`, n.fist * 0.4, w * n.fist * 0.9, f * n.fist * -0.4); } });
 
 /** Somebody to play with. Their body is theirs; how well they play has nothing to do with it. */
 export function player(look, name = '') { const c = new Character(look, { alive: false }); c.change('ballAndGym', { fade: 0.01 }); if (name) { c.tag = nameTag(name); c.group.add(c.tag); } return c; }

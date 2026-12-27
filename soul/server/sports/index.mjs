@@ -6,8 +6,9 @@ import { Games } from './games.mjs';
 import { Tournaments, MARKS, PATTERNS } from './tournaments.mjs';
 import { command, HELP } from './admin.mjs';
 import { ATTRIBUTES, rankOf, levelOf } from './rules.mjs';
+import { createFights, FIGHT_SPACES } from '../fights/index.mjs';
 
-export const SPORTS_SPACES = [{ id: 'gym', kind: 'gym', name: 'Soul Gym' }, { id: 'court', kind: 'court', name: 'Soul Court' }];
+export const SPORTS_SPACES = [{ id: 'gym', kind: 'gym', name: 'Soul Gym' }, { id: 'court', kind: 'court', name: 'Soul Court' }, ...FIGHT_SPACES];
 
 /** Who may use the court. There's no payment here: `grant` is where one would plug in, once pricing is agreed. */
 export function makeAccess(store, first = 'free') {
@@ -20,7 +21,7 @@ export function makeAccess(store, first = 'free') {
 
 export function createSports({ store, settings, route, limit, refuse, tell, nameOf, isAdmin, isBlocked, text, audit, need }) {
   migrate(store);
-  const progress = new Progress(store, { tell, seasonDays: settings.sports?.seasonDays ?? 90 }), access = makeAccess(store, settings.sports?.court ?? 'free'), workouts = new Map();
+  const progress = new Progress(store, { tell, seasonDays: settings.sports?.seasonDays ?? 90 }), access = makeAccess(store, settings.sports?.court ?? 'free'), workouts = new Map(), fights = createFights({ store, tell, nameOf, refuse, isBlocked, limit });
   let tournaments;
   const games = new Games({ store, progress, refuse, nameOf, send: tell, blocked: isBlocked, ended: (g, winner) => tournaments.ended(g, winner) });
   tournaments = new Tournaments({ store, progress, games, refuse, nameOf, text, tell, mayPlay: access.may });
@@ -82,6 +83,7 @@ export function createSports({ store, settings, route, limit, refuse, tell, name
   const on = {
     gym(c, m) { if (Object.hasOwn(lift, m.do)) lift[m.do](c.user, m); },
     game(c, m, p) {
+      if (m.do === 'fight') { fights.on(c.user.id, m); return; }
       if (!Object.hasOwn(play, m.do)) refuse(400, 'That didn’t make sense.');
       if (!['input', 'act'].includes(m.do)) { court(c.user); if (c.user.guest && m.ranked) refuse(403, 'Make an account to play ranked games.'); }
       play[m.do](c.user.id, m);
@@ -91,10 +93,10 @@ export function createSports({ store, settings, route, limit, refuse, tell, name
   let due = 0, beating; const beat = () => { const now = Date.now(), on = games.all.size || games.queue.size; if (!on) games.last = now; else if (now >= due) { due = Math.max(due + 1000 / 30, now - 1000 / 30); games.step(); } beating = setTimeout(beat, on ? 8 : 40); beating.unref(); }; beat();
   const timers = [setInterval(() => { tournaments.tick(); progress.season(); }, settings.sports?.tick ?? 5000)];
   timers.forEach(t => t.unref());
-  return { on, progress, games, tournaments, access, help: HELP,
+  return { on, progress, games, fights, tournaments, access, help: HELP,
     /** Called as people go into and out of rooms. */
     mayEnter(s, user) { if (s.kind === 'court') court(user); },
-    entered(s, user) { if (s.kind === 'court') games.back(user.id); },
-    left(s, user, gone) { workouts.delete(user); if (s === 'court') { if (gone) games.dropped(user); else games.quit(user); } },
-    close() { clearTimeout(beating); timers.forEach(clearInterval); } };
+    entered(s, user) { if (s.kind === 'court') games.back(user.id); fights.entered(s, user); },
+    left(s, user, gone) { workouts.delete(user); if (s === 'court') { if (gone) games.dropped(user); else games.quit(user); } fights.left(s, user, gone); },
+    close() { fights.close(); clearTimeout(beating); timers.forEach(clearInterval); } };
 }

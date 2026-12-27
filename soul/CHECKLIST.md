@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.2.4
+# Release checklist for Soul 0.3.0
 
 As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
@@ -82,7 +82,7 @@ Everything here was run in one or more real pages on one computer, on Linux and 
 |---|---|---|
 | Every page, tab, room, game and small window opens, at three window sizes: nothing cut off, covered, nameless or out of reach | PASS | `screens.page.test.mjs`: 86 things, and the six 3D tables |
 | Everything that opens when somebody walks up to something, at the same three sizes | PASS | `walkup.page.test.mjs`: 74 things. In small windows the instruments, the decks and the jam used to grow over the bars above; now they take the dock's place and scroll |
-| Every thing in all seven rooms, and everything a studio can have, says what it does and does it | PASS | `rooms.page.test.mjs` |
+| Every thing in all nine rooms, and everything a studio can have, says what it does and does it | PASS | `rooms.page.test.mjs` |
 | Pressing things in any order breaks nothing | PASS | `screens.page.test.mjs`, 400 presses, and thousands more with other seeds |
 | Every choice in the character creator works, is kept, and is what others see | PASS | `characters.page.test.mjs`: 178 choices, 22 sliders |
 | Rules and server of every game, the gym and the court | PASS | `npm test` |
@@ -93,6 +93,13 @@ Everything here was run in one or more real pages on one computer, on Linux and 
 | Watching, switching views, looking around, keyboard only, getting up, small windows, a studio with no card table | PASS | `games.seated.page.test.mjs` |
 | DAW sound while people play spades, one of them at the 3D table | PASS | no gaps while playing. Without a graphics card, 3D isn't started while sound is running: on one such Windows computer it had held Soul's window up for over 45 seconds. A computer that is only too slow goes to the plan by itself after about five seconds. `games.sound.test.mjs`, with the stand-in DAW, and `native.test.mjs` |
 | The 3D table at full speed on a real graphics card, and how the slams sound on real speakers | NOT TESTED | |
+| Karts, pool, bowling, darts, cee-lo, Who's the Ghostwriter, Name That Sample, Finish the Bar, Beat Pads, Flip It between two pages, to the end | PASS | `party.page.test.mjs`; the first five again in 3D with `SOUL_3D=1` |
+| The same ten with every number of players each allows, the rest computer players | PASS | `party.seats.page.test.mjs` |
+| No page is sent a song's name, the ghost's word or who wrote a line before it's time | PASS | `party.server.test.mjs`, `party.music.test.mjs` |
+| The ten games with a controller | PASS, simulated | `party.pad.page.test.mjs` |
+| DAW sound while people play the party games | PASS | no gaps beside karts, pool, bowling, darts, cee-lo, Name That Sample, Finish the Bar and Beat Pads, `party.daw.test.mjs` with the stand-in DAW. Who's the Ghostwriter and Flip It weren't measured |
+| Older apps and servers with the two new rooms | PASS | older apps never see Soul Lanes or Soul Speedway, and a new app on an older server only offers the games it has. `party.server.test.mjs`, `party.page.test.mjs` |
+| The party games at full speed on a real graphics card, and their music on real speakers | NOT TESTED | |
 | Basketball between two pages to the final score, HORSE, watching, tournaments, a dropped line | PASS | `npm run test:page` |
 | Workouts, and that machines and mashing don't earn anything | PASS | `npm run test:page` |
 | A whole match each of football and 3 on 3 basketball in 3D with clay characters | PASS | played through once and looked at |

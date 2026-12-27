@@ -1,8 +1,8 @@
 // Hair, hats, beards and brows. Hair is laid as locks that follow the skull and then fall.
 import { join, cut, meet, ball, egg, rod, ring, step, noise, random, clamp, mix, len } from './sdf.mjs';
-import { skull, head, torso, neck, arm } from './body.mjs';
+import { skull, head, torso, neck } from './body.mjs';
 import { gradient } from './mesh.mjs';
-import { armAt, EYE, EYE_R } from '../../client/characters/rig.js';
+import { EYE, EYE_R, LID, seam } from '../../client/characters/rig.js';
 /** Over 0 where there's face, ear or neck instead of hair. */
 export const bare = (x, y, z, { line = 0, ears = 1, nape = 0, side = 0 } = {}) => {
   const X = Math.abs(x), back = y > 1.66 ? mix(0.05, 0.085, clamp((y - 1.66) / 0.03)) : y > 1.6 ? mix(0.03, 0.05, (y - 1.6) / 0.06) : 0.03 - (1.6 - y) * 0.2;
@@ -51,20 +51,23 @@ const falling = (length, { r = 0.0092, wave = 0, seed = 5, gap = 0.012, off = 0.
 };
 const bumps = (list, k = 0.003) => bunch(list.map(([x, y, z, r]) => [x, y, z, x + 1e-4, y, z, r, r]), k);
 
+/** How low a hat comes: just over the brows in front, down to the nape behind. */
+const RIM = z => 1.688 - (0.08 - z) * 0.17;
 /** Hats that change everything about a head: flat-brimmed caps either way round, a durag, a bucket hat. */
 function hats() {
   const Z = (x, y) => Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(Math.max(x, y), 0);
   const crown = (x, y, z) => skull(x, y, z) - 0.013 - step(1.675, 1.745, y) * 0.013, seams = (x, y, z) => { const w = Math.abs(((Math.atan2(x, z + 0.012) / (Math.PI / 3) + 0.5) % 1 + 1) % 1 - 0.5); return crown(x, y, z) + 0.0012 * step(0.03, 0.0, w); };
-  const flat = way => (x, y, z) => { const q = z * way, w = (q - (way > 0 ? 0.07 : 0.085)) / 0.105, curve = (way > 0 ? 1.672 : 1.655) - x * x * 0.9 - (q - 0.09) * (way > 0 ? 0.13 : 0.22); return Math.max(Z(Math.abs(y - curve) - 0.0022, (Math.pow(Math.abs(x / 0.09) ** 2.6 + Math.max(0, w) ** 2.6, 1 / 2.6) - 1) * 0.088), -(skull(x, y, z) - 0.008), 0.02 - q) - 0.0028; };
-  const low = (x, y, z) => Math.max(coat(0.006)(x, y, z), y - 1.675), button = { f: (x, y, z) => egg(x, y, z, 0, 1.7765, -0.014, 0.008, 0.0045, 0.008), box: [-0.02, 1.75, -0.04, 0.02, 1.79, 0.02], cell: 0.002, tag: 4 };
-  const snap = way => [{ f: seams, clip: (x, y, z) => 1.667 - (z + 0.02) * 0.08 * way - y, box: HEAD, cell: 0.0034, tag: 4 }, { f: flat(way), box: way > 0 ? [-0.1, 1.62, 0.02, 0.1, 1.69, 0.2] : [-0.1, 1.58, -0.22, 0.1, 1.68, -0.02], cell: 0.0019, tag: 4 }, button, { f: low, box: HEAD, cell: 0.0032, tag: 0 }];
-  const line = (x, y, z) => 1.676 - (0.085 - z) * 0.22 - step(-0.035, -0.095, z) * 0.085 - y, wrap = (x, y, z) => skull(x, y, z) - 0.0065 - 0.0018 * step(0.004, 0, Math.abs(x)) + 0.0009 * Math.sin((y - z * 0.5) * 260 + noise(x * 20, y * 20, z * 20) * 3) * step(0.02, 0.07, Math.abs(x));
+  const flat = way => (x, y, z) => { const q = z * way, w = (q - (way > 0 ? 0.07 : 0.085)) / 0.105, curve = (way > 0 ? 1.692 : 1.667) - x * x * 0.9 - (q - 0.09) * (way > 0 ? 0.13 : 0.22); return Math.max(Z(Math.abs(y - curve) - 0.0022, (Math.pow(Math.abs(x / 0.09) ** 2.6 + Math.max(0, w) ** 2.6, 1 / 2.6) - 1) * 0.088), -(skull(x, y, z) - 0.008), 0.02 - q) - 0.0028; };
+  const low = (x, y, z) => Math.max(coat(0.006)(x, y, z), y - RIM(z) - 0.008), button = { f: (x, y, z) => egg(x, y, z, 0, 1.7765, -0.014, 0.008, 0.0045, 0.008), box: [-0.02, 1.75, -0.04, 0.02, 1.79, 0.02], cell: 0.002, tag: 4 };
+  const rim0 = (x, y, z) => RIM(z) - y;
+  const snap = way => [{ f: seams, clip: rim0, box: HEAD, cell: 0.0034, tag: 4 }, { f: flat(way), box: way > 0 ? [-0.1, 1.64, 0.02, 0.1, 1.71, 0.2] : [-0.1, 1.59, -0.22, 0.1, 1.69, -0.02], cell: 0.0019, tag: 4 }, button, { f: low, box: HEAD, cell: 0.0032, tag: 0 }];
+  const line = (x, y, z) => 1.698 - (0.085 - z) * 0.3 - step(-0.035, -0.095, z) * 0.085 - y, wrap = (x, y, z) => skull(x, y, z) - 0.0065 - 0.0018 * step(0.004, 0, Math.abs(x)) + 0.0009 * Math.sin((y - z * 0.5) * 260 + noise(x * 20, y * 20, z * 20) * 3) * step(0.02, 0.07, Math.abs(x));
   const tail = (x, y, z) => { const t = clamp((1.58 - y) / 0.19), back = -0.108 - 0.02 * Math.sin(t * 2.2), w = 0.034 + t * 0.022; return Math.max(Math.abs(z - back - Math.cos(x * 130) * 0.0035 * (0.3 + t)) - 0.0024, Math.abs(x) - w, y - 1.59, 1.385 - y + Math.abs(x) * 0.3) - 0.001; };
-  const brim = (x, y, z) => { const d = skull(x, 1.68, z), curve = 1.678 - Math.max(0, d) * 0.62; return Math.max(Z(Math.abs(y - curve) * 0.85 - 0.0018, d - 0.06), -d + 0.003) - 0.0028; }, pail = (x, y, z) => { const d = skull(x, Math.min(y, 1.69), z) - 0.013 + Math.max(0, y - 1.69) * 0.28; return meet(d, y - 1.776, 0.018); };
+  const brim = (x, y, z) => { const d = skull(x, 1.69, z), curve = 1.698 - Math.max(0, d) * 0.55; return Math.max(Z(Math.abs(y - curve) * 0.85 - 0.0018, d - 0.06), -d + 0.003) - 0.0028; }, pail = (x, y, z) => { const d = skull(x, Math.min(y, 1.69), z) - 0.013 + Math.max(0, y - 1.7) * 0.24; return meet(d, y - 1.785, 0.018); };
   return {
     snapback: () => snap(1), backwards: () => snap(-1),
     durag: () => [{ f: wrap, clip: line, box: [-0.13, 1.5, -0.17, 0.13, 1.8, 0.14], cell: 0.0032, tag: 4, rims: [{ clip: line, wide: 0.013, thick: 0.003, tag: 4 }] }, { f: tail, box: [-0.07, 1.36, -0.16, 0.07, 1.61, -0.08], cell: 0.0028, tag: 4 }],
-    bucket: () => [{ f: (x, y, z) => Math.max(pail(x, y, z), 1.672 - y, -skull(x, y, z) - 0.004), box: HEAD, cell: 0.0034, tag: 4 }, { f: brim, box: [-0.19, 1.61, -0.22, 0.19, 1.7, 0.2], cell: 0.0024, tag: 4 }, { f: low, box: HEAD, cell: 0.0032, tag: 0 }],
+    bucket: () => [{ f: (x, y, z) => Math.max(pail(x, y, z), 1.692 - y, -skull(x, y, z) - 0.004), box: HEAD, cell: 0.0034, tag: 4 }, { f: brim, box: [-0.19, 1.63, -0.22, 0.19, 1.72, 0.2], cell: 0.0024, tag: 4 }, { f: low, box: HEAD, cell: 0.0032, tag: 0 }],
   };
 }
 
@@ -109,12 +112,12 @@ export const HAIR = {
   twists() { const q = random(71), rods = []; for (const p of roots(520, { line: 0.002 }, (x, y) => y > 1.655, 6)) { const g = gradient(skull, ...p), s = q(), b = [g[0] + (q() - 0.5) * 0.9, g[1] * 0.8 + 0.1 + (q() - 0.5) * 0.4, g[2] + (q() - 0.4) * 0.9], l = Math.hypot(...b), n = 5, h = (0.034 + s * 0.012) / n; let c = [...p]; for (let i = 0; i < n; ++i) { const e = c.map((v, k) => v + (b[k] / l) * h - (k === 1 ? i * 0.0011 : 0)); rods.push([...c, ...e, i % 2 ? 0.0076 : 0.0062, i % 2 ? 0.0062 : 0.0076]); c = e; } } return one(both(bunch(rods, 0.001), coat((x, y) => 0.0032 + step(1.62, 1.68, y) * 0.009)), HEAD, 0.0027); },
   cap() {
     const crown = (x, y, z) => skull(x, y, z) - 0.0115 - step(1.67, 1.74, y) * 0.004, seams = (x, y, z) => { const a = Math.atan2(x, z + 0.012), w = Math.abs(((a / (Math.PI / 3) + 0.5) % 1 + 1) % 1 - 0.5); return crown(x, y, z) + 0.0011 * step(0.03, 0.0, w); };
-    const brim = (x, y, z) => { const u = x / 0.083, w = (z - 0.07) / 0.105, curve = 1.6655 - x * x * 3.4 - (z - 0.09) * 0.17; return Math.max(Math.abs(y - curve) - 0.0024, (Math.hypot(u, Math.max(0, w)) - 1) * 0.083, -(skull(x, y, z) - 0.008)) - 0.001; };
-    return [{ f: seams, clip: (x, y, z) => 1.664 - (z + 0.02) * 0.1 - y, box: HEAD, cell: 0.0034, tag: 4 }, { f: brim, box: [-0.1, 1.62, 0.02, 0.1, 1.69, 0.2], cell: 0.0026, tag: 4 }, { f: (x, y, z) => egg(x, y, z, 0, 1.767, -0.014, 0.008, 0.0045, 0.008), box: [-0.02, 1.74, -0.04, 0.02, 1.78, 0.02], cell: 0.002, tag: 4 }, { f: (x, y, z) => Math.max(coat(0.006)(x, y, z), y - 1.675), box: HEAD, cell: 0.0032, tag: 0 }];
+    const brim = (x, y, z) => { const u = x / 0.083, w = (z - 0.07) / 0.105, curve = 1.689 - x * x * 3.4 - (z - 0.09) * 0.17; return Math.max(Math.abs(y - curve) - 0.0024, (Math.hypot(u, Math.max(0, w)) - 1) * 0.083, -(skull(x, y, z) - 0.008)) - 0.001; };
+    return [{ f: seams, clip: (x, y, z) => RIM(z) - y, box: HEAD, cell: 0.0034, tag: 4 }, { f: brim, box: [-0.1, 1.62, 0.02, 0.1, 1.71, 0.2], cell: 0.0026, tag: 4 }, { f: (x, y, z) => egg(x, y, z, 0, 1.767, -0.014, 0.008, 0.0045, 0.008), box: [-0.02, 1.74, -0.04, 0.02, 1.78, 0.02], cell: 0.002, tag: 4 }, { f: (x, y, z) => Math.max(coat(0.006)(x, y, z), y - RIM(z) - 0.008), box: HEAD, cell: 0.0032, tag: 0 }];
   },
   beanie() {
-    const d0 = (x, y, z) => skull(x, y, z) - 0.013 - step(1.7, 1.77, y) * 0.012, low = (x, y, z) => 1.655 - (z + 0.02) * 0.22 - y, knit = (x, y, z) => 0.0013 * Math.sin(Math.atan2(x, z + 0.012) * 46);
-    return [{ f: (x, y, z) => Math.max(d0(x, y, z) + knit(x, y, z), low(x, y, z) + 0.0, -skull(x, y, z) - 0.004), box: HEAD, cell: 0.0032, tag: 4 }, { f: (x, y, z) => { const a = Math.abs(d0(x, y, z) - 0.003) - 0.0055 + knit(x, y, z), b = Math.abs(low(x, y, z) + 0.017) - 0.018; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.002; }, box: HEAD, cell: 0.0032, tag: 4 }, { f: (x, y, z) => Math.max(coat(0.006)(x, y, z), y - 1.67), box: HEAD, cell: 0.0032, tag: 0 }];
+    const d0 = (x, y, z) => skull(x, y, z) - 0.013 - step(1.7, 1.77, y) * 0.012, low = (x, y, z) => RIM(z) - 0.012 - y, knit = (x, y, z) => 0.0013 * Math.sin(Math.atan2(x, z + 0.012) * 46);
+    return [{ f: (x, y, z) => Math.max(d0(x, y, z) + knit(x, y, z), low(x, y, z) + 0.0, -skull(x, y, z) - 0.004), box: HEAD, cell: 0.0032, tag: 4 }, { f: (x, y, z) => { const a = Math.abs(d0(x, y, z) - 0.003) - 0.0055 + knit(x, y, z), b = Math.abs(low(x, y, z) + 0.017) - 0.018; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.002; }, box: HEAD, cell: 0.0032, tag: 4 }, { f: (x, y, z) => Math.max(coat(0.006)(x, y, z), y - RIM(z)), box: HEAD, cell: 0.0032, tag: 0 }];
   },
   ...hats(),
   /** A few dozen thick ones, each rolled by hand. */
@@ -136,7 +139,7 @@ export const HAIR = {
   fade() { return one((x, y, z) => { const t = step(1.655, 1.7, y); return Math.max(coat((a, b, c) => 0.0006 + t * 0.0085 + t * 0.0011 * Math.sin(len(a, b - 1.77, c + 0.05) * 420), { line: 0.001 }, 0.006)(x, y, z), 1.652 - y); }, HEAD, 0.003); },
   hightop() { return one((x, y, z) => { const up = clamp((y - 1.68) / 0.11), r = 1 + up * 0.1, d = (Math.pow(Math.abs(x / (0.094 * r)) ** 3 + Math.abs((z + 0.012) / (0.112 * r)) ** 3, 1 / 3) - 1) * 0.095, top = meet(d, y - 1.806 + x * x * 0.8, 0.02) + noise(x * 60, y * 60, z * 60) * 0.0032 + noise(x * 130, y * 130, z * 130) * 0.0018; return Math.max(join(top, coat(0.004)(x, y, z), 0.008), bare(x, y, z, { line: 0.002 }) - 0.002, 1.655 - y, -skull(x, y, z) - 0.006); }, [-0.18, 1.6, -0.18, 0.18, 1.86, 0.16], 0.0033); },
   hijab() {
-    const f = (x, y, z) => { let d = join(skull(x, y, z) - 0.012, egg(Math.abs(x), y, z, 0.085, 1.595, -0.012, 0.034, 0.05, 0.045), 0.03); d = join(d, rod(x, y, z, 0, 1.4, -0.012, 0, 1.52, 0.004, 0.078, 0.074), 0.05); d = join(d, egg(x, y, z, 0, 1.385, 0.0, 0.15, 0.06, 0.098), 0.05); if (y < 1.46) d = Math.max(d, -torso(x, y, z) - 0.004); const g = Math.sin((y * 1.0 + Math.abs(x) * 0.75 - z * 0.35) * 150 + noise(x * 14, y * 14, z * 14) * 2) * 0.0028 * step(1.55, 1.47, y); d -= g; const face = Math.max((len(x / 0.073, (y - 1.592) / 0.104) - 1) * 0.073, 0.02 - z); return Math.max(cut(d, face, 0.008), -skull(x, y, z) - 0.004); };
+    const f = (x, y, z) => { let d = join(skull(x, y, z) - 0.012, egg(Math.abs(x), y, z, 0.092, 1.595, -0.012, 0.042, 0.05, 0.045), 0.03); d = join(d, rod(x, y, z, 0, 1.4, -0.012, 0, 1.52, 0.004, 0.078, 0.074), 0.05); d = join(d, egg(x, y, z, 0, 1.385, 0.0, 0.15, 0.06, 0.098), 0.05); if (y < 1.46) d = Math.max(d, -torso(x, y, z) - 0.004); const g = Math.sin((y * 1.0 + Math.abs(x) * 0.75 - z * 0.35) * 150 + noise(x * 14, y * 14, z * 14) * 2) * 0.0028 * step(1.55, 1.47, y); d -= g; const face = Math.max((len(x / 0.094, (y - 1.585) / 0.118) - 1) * 0.094, 0.02 - z); return Math.max(cut(d, face, 0.008), -skull(x, y, z) - 0.004); };
     return [{ f, box: [-0.2, 1.3, -0.17, 0.2, 1.79, 0.17], cell: 0.0036, tag: 4 }];
   },
 };
@@ -189,23 +192,25 @@ Object.assign(HAIR, {
   },
   /** Waves down, the top half tied up. */
   halfup() { const mask = { line: 0.004, side: -0.003 }, scalp = coat(0.0075, mask), at = [0, 1.768, -0.055], up = bunch(gather(150, mask, at, 0.0085, 61, (x, y, z) => y > 1.68 && z > -0.06), 0.005), down = falling(0.19, { wave: 0.55, r: 0.0102, count: 260, seed: 67, gap: 0, off: 0.012 }), knot = (x, y, z) => { const a = Math.atan2(z - at[2], x); return ball(x, y, z, 0, at[1] + 0.026, at[2], 0.034) + 0.0022 * Math.sin(a * 5 + (y - at[1]) * 140); }; return [{ f: (x, y, z) => Math.min(join(meet(down(x, y, z), y - 1.712 - Math.max(0, -0.05 - z) * 2, 0.022), up(x, y, z), 0.004), knot(x, y, z), scalp(x, y, z)), box: [-0.24, 1.14, -0.24, 0.24, 1.86, 0.2], cell: 0.0033, tag: 0, slack: 1.05 }]; },
-  headband() { const f = (x, y, z) => Math.max(Math.abs(skull(x, y, z) - 0.0095) - 0.0045, Math.abs(y - 1.679 + (0.07 - z) * 0.07) - 0.017) - 0.0014; return [{ f, box: HEAD, cell: 0.003, tag: 4 }]; },
-  bandana() { const low = (x, y, z) => 1.676 - (0.085 - z) * 0.3 - y, f = (x, y, z) => skull(x, y, z) - 0.0085 - 0.0016 * Math.sin((z * 1.2 + Math.abs(x) * 0.4) * 120 + noise(x * 16, y * 16, z * 16) * 2) * step(-0.02, -0.09, z), knot = (x, y, z) => { const X = Math.abs(x), z0 = -0.118; let d = egg(x, y, z, 0, 1.612, z0, 0.013, 0.011, 0.011); d = join(d, Math.max(rod(X, y, z, 0.004, 1.61, z0 - 0.003, 0.03, 1.565, z0 - 0.012, 0.008, 0.02), Math.abs(z - z0 + 0.006 + (1.61 - y) * 0.12) - 0.003), 0.004); return d; }; return [{ f, clip: low, box: [-0.13, 1.5, -0.17, 0.13, 1.8, 0.14], cell: 0.0032, tag: 4, rims: [{ clip: low, wide: 0.011, thick: 0.003, tag: 4 }] }, { f: knot, box: [-0.07, 1.53, -0.17, 0.07, 1.64, -0.09], cell: 0.0026, tag: 4 }]; },
+  headband() { const f = (x, y, z) => Math.max(Math.abs(skull(x, y, z) - 0.0095) - 0.0045, Math.abs(y - 1.703 + (0.07 - z) * 0.16) - 0.0155) - 0.0014; return [{ f, box: HEAD, cell: 0.003, tag: 4 }]; },
+  bandana() { const low = (x, y, z) => 1.698 - (0.085 - z) * 0.4 - y, f = (x, y, z) => skull(x, y, z) - 0.0085 - 0.0016 * Math.sin((z * 1.2 + Math.abs(x) * 0.4) * 120 + noise(x * 16, y * 16, z * 16) * 2) * step(-0.02, -0.09, z), knot = (x, y, z) => { const X = Math.abs(x), z0 = -0.118; let d = egg(x, y, z, 0, 1.612, z0, 0.013, 0.011, 0.011); d = join(d, Math.max(rod(X, y, z, 0.004, 1.61, z0 - 0.003, 0.03, 1.565, z0 - 0.012, 0.008, 0.02), Math.abs(z - z0 + 0.006 + (1.61 - y) * 0.12) - 0.003), 0.004); return d; }; return [{ f, clip: low, box: [-0.13, 1.5, -0.17, 0.13, 1.8, 0.14], cell: 0.0032, tag: 4, rims: [{ clip: low, wide: 0.011, thick: 0.003, tag: 4 }] }, { f: knot, box: [-0.07, 1.53, -0.17, 0.07, 1.64, -0.09], cell: 0.0026, tag: 4 }]; },
 });
-const jawline = (x, y, z) => { const X = Math.abs(x), side = z - 0.03 - (1.6 - y) * 0.1; return Math.max(y - (1.553 + Math.max(0, X - 0.045) * 1.4), -(z - 0.012), 1.468 - y, X > 0.07 ? y - 1.585 : -1) - side * 0; };
-const mouthGap = (x, y, grow = 0) => (len(x / (0.034 + grow), (y - 1.5285) / (0.0195 + grow)) - 1) * 0.0195;
 const fur = (x, y, z) => 0.0011 * Math.sin((y * 3 + Math.abs(x)) * 210 + noise(x * 60, y * 40, z * 60) * 3);
-const beard = (thick, area) => (x, y, z) => { const m = area(x, y, z), s = Math.min(skull(x, y, z), m < 0.02 ? head(x, y, z) : 1); return Math.max(s - 0.0015 - thick * step(0.002, -0.014, m) + fur(x, y, z), m, -skull(x, y, z) - 0.012); };
-const tache = (x, y, z) => { const X = Math.abs(x), d = rod(X, y, z, 0.004, 1.5505, 0.1125, 0.036, 1.538, 0.0935, 0.0058, 0.0028); return d + fur(x, y, z) * 0.6; };
+/** Under the mouth from one ear to the other, with the lips left clear. */
+const jawline = (x, y, z) => { const X = Math.abs(x), top = X < 0.088 ? seam(X) - 0.0195 : mix(seam(0.088) - 0.0195, 1.618, step(0.088, 0.1, X)); return Math.max(y - top, 0.018 - z, 1.462 - y); };
+const beard = (thick, area) => (x, y, z) => { const m = area(x, y, z), s = Math.min(skull(x, y, z), m < 0.02 ? head(x, y, z) : 1); return Math.max(s - 0.0015 - thick * step(0.002, -0.014, m) * (1 - 0.6 * step(1.53, 1.575, y)) + fur(x, y, z), m, -skull(x, y, z) - 0.012); };
+/** Between the nose and the upper lip. */
+const tache = (wide, tall) => beard(0.0095, (x, y, z) => { const X = Math.abs(x), t = clamp(X / wide); return Math.max(Math.abs(y - seam(X) - 0.0235 + t * t * 0.006) - tall * (1 - 0.55 * t * t), X - wide, 0.03 - z); });
+const LOWER = [-0.13, 1.44, -0.02, 0.13, 1.64, 0.15];
 export const BEARDS = {
-  moustache: () => one(tache, [-0.05, 1.51, 0.05, 0.05, 1.575, 0.135], 0.0022),
-  goatee: () => one((x, y, z) => join(tache(x, y, z), beard(0.009, (a, b, c) => Math.max((len(a / 0.027, (b - 1.488) / 0.0245) - 1) * 0.026, 0.03 - c))(x, y, z), 0.003), [-0.06, 1.45, 0.0, 0.06, 1.57, 0.13], 0.0024),
-  /** Edges as neat as if cut with a knife, and the lips left clear. */
-  boxed: () => one((x, y, z) => { const b = beard(0.0088, (a, q, c) => Math.max(jawline(a, q, c), -mouthGap(a, q, 0.003)))(x, y, z), t = rod(Math.abs(x), y, z, 0.002, 1.5515, 0.1115, 0.039, 1.532, 0.088, 0.0056, 0.0056); return join(b, t, 0.006); }, [-0.12, 1.44, -0.02, 0.12, 1.62, 0.13], 0.0026),
-  full: () => one((x, y, z) => { const b = beard(0.0125, (a, q, c) => Math.max(jawline(a, q, c), -mouthGap(a, q)))(x, y, z); return join(b, tache(x, y, z), 0.005); }, [-0.12, 1.44, -0.02, 0.12, 1.62, 0.13], 0.0028),
+  moustache: () => one(tache(0.052, 0.0085), [-0.07, 1.52, 0.03, 0.07, 1.585, 0.15], 0.0022),
+  goatee: () => one((x, y, z) => Math.min(tache(0.044, 0.007)(x, y, z), beard(0.012, (a, b, c) => Math.max((len(a / 0.032, (b - 1.488) / 0.0235) - 1) * 0.026, 0.03 - c))(x, y, z)), [-0.07, 1.44, 0.0, 0.07, 1.585, 0.15], 0.0024),
+  /** Edges as neat as if cut with a knife. */
+  boxed: () => one((x, y, z) => Math.min(beard(0.0095, jawline)(x, y, z), tache(0.06, 0.0066)(x, y, z)), LOWER, 0.0026),
+  full: () => one((x, y, z) => Math.min(beard(0.0165, jawline)(x, y, z), tache(0.066, 0.0095)(x, y, z)), LOWER, 0.0028),
 };
-const browOn = (thick, tall, lift = 0) => one((x, y, z) => { const X = Math.abs(x), t = clamp((X - 0.0135) / 0.052), mid = 1.6345 + lift + 0.0056 * (1 - t) ** 1.5 + Math.sin(Math.min(1, t * 1.25) * 2.2) * 0.0078, h = tall * mix(1, 0.42, t ** 1.6) * (0.34 + 0.66 * step(0, 0.24, t)), a = Math.abs(y - mid) - h, b = Math.abs(X - 0.0395) - 0.026, q = Math.max(a, b), d = Math.min(skull(x, y, z), head(x, y, z)) + 0.0004 + 0.0003 * Math.sin((X * 1.2 + y * 0.8) * 420); return Math.max(d - thick * step(0.002, -0.004, q), q, -d - 0.012); }, [-0.09, 1.61, 0.03, 0.09, 1.67, 0.13], 0.0014);
+const browOn = (thick, tall, lift = 0) => one((x, y, z) => { const X = Math.abs(x), t = clamp((X - 0.0135) / 0.052), mid = 1.679 + lift + 0.0056 * (1 - t) ** 1.5 + Math.sin(Math.min(1, t * 1.25) * 2.2) * 0.0078, h = 1.5 * tall * mix(1, 0.42, t ** 1.6) * (0.34 + 0.66 * step(0, 0.24, t)), a = Math.abs(y - mid) - h, b = Math.abs(X - 0.0395) - 0.026, q = Math.max(a, b), d = Math.min(skull(x, y, z), head(x, y, z)) + 0.0004 + 0.0003 * Math.sin((X * 1.2 + y * 0.8) * 420); return Math.max(d - 2.4 * thick * step(0.002, -0.004, q), q, -d - 0.012); }, [-0.1, 1.65, 0.0, 0.1, 1.73, 0.15], 0.0016);
 export const BROWS = { natural: () => browOn(0.0024, 0.0046), thick: () => browOn(0.003, 0.0066), thin: () => browOn(0.002, 0.0031, 0.002), sculpted: () => browOn(0.0026, 0.0052, 0.003) };
-/** Lashes along the upper lid, longer towards the outside. */
-export const LASHES = { lashes: () => one((x, y, z) => { const X = Math.abs(x); let d = 1; const n = 14, R = EYE_R + 0.0022, at = t => { const a = mix(-1.0, 1.22, t); return [EYE[0] + Math.sin(a) * R, EYE[1] + 0.0004, EYE[2] + Math.cos(a) * R]; }; for (let i = 0; i < n; ++i) { const a = at(i / n), b = at((i + 1) / n), r = mix(0.0006, 0.0015, i / n); d = Math.min(d, rod(X, y, z, ...a, ...b, r, r * 1.05)); } for (const [t, o, u, f] of [[0.8, 0.0026, 0.0022, 0.0034], [0.97, 0.0046, 0.0026, 0.0012]]) { const e = at(t); d = join(d, rod(X, y, z, ...e, e[0] + o, e[1] + u, e[2] + f, 0.0011, 0.0004), 0.0008); } return d; }, [-0.07, 1.605, 0.07, 0.07, 1.62, 0.112], 0.0007, 3) };
-void armAt; void cut;
+/** Lashes along the edge of the upper lid, longer towards the outside. */
+export const LASHES = { lashes: () => one((x, y, z) => { const X = Math.abs(x); let d = 1; const n = 16, R = EYE_R + LID, at = t => { const a = mix(-1.05, 1.3, t); return [EYE[0] + Math.sin(a) * R, EYE[1] + 0.0006, EYE[2] + Math.cos(a) * R]; }; for (let i = 0; i < n; ++i) { const a = at(i / n), b = at((i + 1) / n), r = mix(0.0009, 0.0021, i / n); d = Math.min(d, rod(X, y, z, ...a, ...b, r, r * 1.05)); } for (const [t, o, u, f] of [[0.66, 0.0032, 0.003, 0.0066], [0.82, 0.0062, 0.0036, 0.0046], [0.97, 0.0088, 0.004, 0.0012]]) { const e = at(t); d = join(d, rod(X, y, z, ...e, e[0] + o, e[1] + u, e[2] + f, 0.0016, 0.0006), 0.001); } return d; }, [-0.085, 1.63, 0.07, 0.085, 1.65, 0.13], 0.001, 3) };
+void cut;

@@ -2,32 +2,33 @@
 import * as THREE from 'three';
 import { build, load, loaded } from './build.js';
 import { meet, met, missing, buildPerson, clothesOf } from './people.js';
-import { WORK, PRESS, FINISH } from './clay.js';
-import { BONES, BONE, PARENT, onHand, artOf, ARTS } from './rig.js';
-import { LAMP, LAMPS, lit, footing } from './light.js';
+import { WORK, PRESS, FINISH } from './stuff.js';
+import { BONES, BONE, PARENT, onHand } from './rig.js';
+import { LAMP, LAMPS, lit, footing, stand } from './light.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
-import { Feet } from './steps.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
+import { Feet } from './steps.js'; import { Joints } from './joints.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
 
-const soften = (material, wrap, fuzz, clay) => { material.onBeforeCompile = s => {
+const soften = (material, wrap, fuzz, close) => { material.onBeforeCompile = s => {
   Object.assign(s.uniforms, LAMP); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LAMPS}`).replace('#include <opaque_fragment>', lit(wrap.includes('0.14') || wrap.includes('0.13'), wrap === 'vec3( 0.0 )'));
-  // Light reaches a little past the edge of skin, reddest last; and cloth has a weave when seen close.
+  // Light reaches a little past the edge of soft things; and cloth has a weave when seen close.
   s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance = dotNL * directLight.color;', `float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 soft = ${wrap};\n\tvec3 irradiance = saturate( ( dot( geometryNormal, directLight.direction ) + soft ) / ( 1.0 + soft ) ) * directLight.color;`));
-  if (!fuzz && !clay) return;
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;${clay ? '\nattribute vec3 stuff;\nvarying vec3 vStuff;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;${clay ? 'vStuff = stuff;' : ''}`);
-  if (clay) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PRESS}`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FINISH}`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${clay ? `varying vec3 vStuff;\n${WORK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${clay ? `float high = 0.0, dents = ${clay === 'shiny' ? 'vStuff.x > 17.5 ? 0.25 : 0.0' : 'vStuff.x < 1.5 ? 0.1 : 0.22'}; work( vStuff, vRest, diffuseColor.rgb, high );` : fuzz}`);
-}; material.customProgramCacheKey = () => wrap + fuzz + (clay ? `clay ${clay}` : ''); return material; };
+  if (!fuzz && !close) return;
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;${close ? '\nattribute vec3 stuff;\nvarying vec3 vStuff;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;${close ? 'vStuff = stuff;' : ''}`);
+  if (close) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PRESS}`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FINISH}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${close ? `varying vec3 vStuff;\n${WORK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${close ? `float high = 0.0, dents = 0.05; work( vStuff, vRest, diffuseColor.rgb, high );` : fuzz}`);
+}; material.customProgramCacheKey = () => wrap + fuzz + (close ? 'close' : ''); return material; };
 let materials = null;
 const WEAVE = 'vec3 q = vRest * 2400.0; float close = 1.0 - smoothstep( 0.5, 1.8, max( fwidth( q.x + q.z ), fwidth( q.y ) ) ); diffuseColor.rgb *= 1.0 + 0.16 * close * ( sin( q.x + q.z ) * sin( q.y ) );', STRANDS = 'float s = vRest.x * 900.0 + vRest.z * 700.0 + sin( vRest.y * 60.0 ) * 6.0; diffuseColor.rgb *= 1.0 + 0.05 * ( 1.0 - smoothstep( 0.6, 2.0, fwidth( s ) ) ) * sin( s ) * sin( s * 0.37 );';
-let clays = null;
-const mould = () => clays ??= [
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.74, sheen: 0.12, sheenRoughness: 0.6, sheenColor: '#ffb59c', specularIntensity: 0.45 }), 'vec3( 0.42, 0.14, 0.08 )', '', true),
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.82, sheen: 0.24, sheenRoughness: 0.5, sheenColor: '#8a8d96', specularIntensity: 0.5, side: THREE.DoubleSide }), 'vec3( 0.12 )', '', true),
-  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'vec3( 0.12 )', '', true),
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03 }), 'vec3( 0.0 )', '', 'shiny')];
+let sewn = null;
+/** Seen from nearby: felt with a nap, and every stitch. */
+const puppet = () => sewn ??= [
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 1, sheenRoughness: 0.45, sheenColor: '#8a6a58', specularIntensity: 0.1 }), 'vec3( 0.12 )', '', true),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', '', true),
+  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 'vec3( 0.12 )', '', true),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'vec3( 0.0 )', '', true)];
 const dress = () => materials ??= [
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.52, sheen: 0.18, sheenRoughness: 0.5, sheenColor: '#ffb59c', specularIntensity: 0.55 }), 'vec3( 0.34, 0.13, 0.08 )', ''),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 0.7, sheenRoughness: 0.5, sheenColor: '#8a6a58', specularIntensity: 0.1 }), 'vec3( 0.12 )', ''),
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', WEAVE),
   soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }), 'vec3( 0.12 )', STRANDS),
   new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.08 })];
@@ -41,7 +42,7 @@ export const DETAIL = { high: [5, 14], medium: [2.6, 9], low: [0, 4.5] };
 export class Character {
   static detail = 'medium';
   /** look: from look.js. Add `group` to a scene and call update(dt) before drawing.
-   *  smooth: false moves clay by hand, twelve pictures a second. It belongs to this one on screen, not to the look, so nothing saved changes.
+   *  smooth: false moves them by hand, twelve pictures a second. It belongs to this one on screen, not to the look, so nothing saved changes.
    *  alive: breathing, looking about and small movements nobody asked for. Off where a game says how everybody stands. */
   constructor(look, { smooth = true, alive = true } = {}) {
     this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
@@ -68,10 +69,10 @@ export class Character {
   level(i) {
     if (!this.levels[i]) {
       const person = this.look.who && met(this.look.who), b = person ? buildPerson(this.look, i) : build(this.look, i), g = new THREE.BufferGeometry(), set = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); set('position', b.position, 3); set('normal', b.normal, 3); set('color', b.color, 3); if (person) set('uv', b.uv, 2); else { set('rest', b.rest, 3); set('stuff', b.stuff, 3); } set('skinIndex', b.skinIndex, 4); set('skinWeight', b.skinWeight, 4); g.setIndex(new THREE.BufferAttribute(b.index, 1)); for (const q of b.groups) g.addGroup(q.start, q.count, q.material);
-      this.joints = b.joints; this.hang = b.hang; this.drop = b.drop; this.expression.lid = b.lid ?? 0; this.scale = b.scale; this.height = b.top; this.triangles = b.triangles; this.body.scale.setScalar(b.scale);
+      this.joints = b.joints; this.hang = b.hang; this.drop = b.drop; this.expression.lid = b.lid ?? 0; this.expression.tilt = b.tilt ?? 0; this.scale = b.scale; this.height = b.top; this.triangles = b.triangles; this.body.scale.setScalar(b.scale);
       this.bones.forEach((q, k) => { const p = PARENT[k], a = b.joints[k], o = p < 0 ? [0, 0, 0] : b.joints[p]; q.position.set(a[0] - o[0], a[1] - o[1], a[2] - o[2]); q.userData.at = q.position.clone(); this.skeleton.boneInverses[k].makeTranslation(-a[0], -a[1], -a[2]); });
       const tall = this.height / this.scale; this.target.scale.set(1, tall, 1); this.target.position.y = tall / 2;
-      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : artOf(this.look) === 'clay' && i < 2 && Character.detail !== 'low' ? mould() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
+      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : i < 2 && Character.detail !== 'low' ? puppet() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
     }
     return this.levels[i];
   }
@@ -93,20 +94,21 @@ export class Character {
   update(dt, distance = 0) {
     const s = this.state; s.time = this.time += dt; if (!this.levels[this.shown ?? 1]) return;
     const [near, mid] = DETAIL[Character.detail] ?? DETAIL.medium; this.show(distance < near ? 0 : distance < mid ? 1 : 2);
-    // Far away people move in bigger steps, and clay is moved by hand: twelve pictures a second.
-    this.owed = (this.owed ?? 0) + dt; if (this.owed < (artOf(this.look) === 'clay' && !this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : distance > 7 ? 0.028 : 0)) return; dt = this.owed; this.owed = 0; { const h = Math.max(0, this.group.position.y + this.body.position.y), size = this.scale * (0.95 + h * 0.5); this.foot.position.set(this.body.position.x, 0.013 - this.group.position.y, this.body.position.z); this.foot.scale.set(size, 1, size * 0.8); this.foot.material.opacity = 0.52 * Math.max(0, 1 - h / 1.7); }
+    // Far away people move in bigger steps. Moved by hand, it's twelve pictures a second.
+    this.owed = (this.owed ?? 0) + dt; if (this.owed < (!this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : distance > 7 ? 0.028 : 0)) return; dt = this.owed; this.owed = 0; { const h = Math.max(0, this.group.position.y + this.body.position.y); this.foot.position.set(this.body.position.x, 0.013 - this.group.position.y, this.body.position.z); stand(this.foot, h, this.scale, distance < 14 && this.drawn ? this.soles ??= ['footL', 'toesL', 'footR', 'toesR'].map(n => this.bone(n)) : null); this.drawn = true; }
     const p = this.pose; p.clear(); let whole = 0, over = 0;
     for (const [name, m] of this.playing) { m.t += dt * m.speed; m.left -= dt; if (m.left <= 0) m.to = 0; m.now += (m.to - m.now) * (1 - Math.exp(-dt * 3 / Math.max(0.01, m.fade))); if (!m.to && m.now < 0.004) { this.playing.delete(name); continue; } if (m.whole) whole += m.now; else if (!m.add) over = Math.max(over, m.now); }
     for (const m of this.playing.values()) { p.much = m.whole ? m.now / (whole || 1) : m.now; if (m.whole && over) { this.mask(p, m, s); continue; } p.only = m.only; m.run(p, m.t, s); }
     p.much = 1; p.only = null;
     this.live(p, dt);
-    settle(p, this.hang, this.turns, this.drop);
+    const loose = distance < 14 ? this.loose ??= new Joints() : null; if (loose) loose.pose(p, dt, { busy: this.reaching, yaw: this.group.rotation.y, lying: Math.abs(this.body.rotation.x) > 0.5 }); else this.loose?.forget();
+    settle(p, this.hang, this.turns, this.drop); loose?.shoulders(this.turns);
     for (let i = 0; i < this.bones.length; ++i) { const q = this.turns[i]; this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
     const hips = this.bones[0], leg = this.joints[BONE.thighL][1] / 0.9; hips.position.set(hips.userData.at.x + p.at[0], hips.userData.at.y + p.at[1] * leg, hips.userData.at.z + p.at[2]);
     for (const [n, v] of Object.entries(this.shifts)) { const b = this.bone(n); b.position.set(b.userData.at.x + v[0] * (n.endsWith('R') ? -1 : 1), b.userData.at.y + v[1], b.userData.at.z + v[2]); }
     // Feet that are on the floor stay there. From far away nobody can tell.
     if (this.ground && distance < 14) (this.feet ??= new Feet(this)).update(dt, { flying: this.flying ?? 0 }); else this.feet?.lift();
-    const big = this.look.who ? 0 : ARTS[artOf(this.look)]?.head ?? 0; if (this.grown) { for (const side of ['L', 'R']) { this.bone('arm' + side).scale.setScalar(1); this.bone('hand' + side).scale.setScalar(1); } } this.grown = big > 0.3; if (this.grown) for (const side of ['L', 'R']) if (!this.reaching?.[side]) this.clear(side, 1 + big);
+    if (this.grown) { for (const side of ['L', 'R']) { this.bone('arm' + side).scale.setScalar(1); this.bone('hand' + side).scale.setScalar(1); } this.grown = false; }
     if (this.reaching) for (const side of Object.keys(this.reaching)) { const { long } = this.reaching[side]; if (long > 1) { this.grown = true; this.bone('arm' + side).scale.setScalar(long); this.bone('hand' + side).scale.setScalar(1 / long); } this.bend(side, this.reaching[side]); }
   }
   /** How they feel, for this many seconds; 0 is until something else. feelings.js has the names. */
@@ -125,23 +127,12 @@ export class Character {
     const eye = 1 - Math.exp(-dt * 26), head = 1 - Math.exp(-dt * 5), g = this.gaze, e = this.eyes, much = this.alive ? 1 : 0.35; g[0] += (across * 0.72 - g[0]) * head; g[1] += (up * 0.6 - g[1]) * head;
     e[0] += (Math.max(-0.42, Math.min(0.42, across - g[0] + this.darting[0])) - e[0]) * eye; e[1] += (Math.max(-0.26, Math.min(0.26, up - g[1] + this.darting[1])) - e[1]) * eye;
     p.turn('neck', -g[1] * 0.3 * much, g[0] * 0.35 * much); p.turn('head', -g[1] * 0.7 * much, g[0] * 0.65 * much);
-    faceOf({ blink: f.blink, talk: f.talk, lid: Math.max(0, (f.lid ?? 0) + face.lid * 0.5), smile: Math.max(-1, Math.min(1.3, face.smile + (f.smile ?? 0))), brows: face.brows + (f.brows ?? 0), worry: face.worry, open: face.open, side: face.side, round: f.round ?? 0, stretch: f.stretch ?? 0, look: e }, p, this.shifts);
+    faceOf({ blink: f.blink, talk: f.talk, lid: (f.lid ?? 0) + face.lid * 0.5, tilt: f.tilt ?? 0, smile: Math.max(-1, Math.min(1.3, face.smile + (f.smile ?? 0))), brows: face.brows + (f.brows ?? 0), worry: face.worry, open: face.open, side: face.side, round: f.round ?? 0, stretch: f.stretch ?? 0, look: e }, p, this.shifts);
     // Standing about for a while, people shift, stretch and look round.
     if (this.alive && (this.fidgetAt -= dt) < 0) { this.fidgetAt = 7 + Math.random() * 12; if (this.playing.size === 1 && this.isPlaying('idle')) this.play(FIDGETS[Math.floor(Math.random() * FIDGETS.length)], { only: null, once: 4, over: true, fade: 0.35 }); }
   }
   /** A move for part of the body replaces what the rest would have done there. */
   mask(p, m, s) { const before = p.turns.slice(); m.run(p, m.t, s); for (const o of this.playing.values()) if (o.only) for (const b of o.only) for (let k = b * 3; k < b * 3 + 3; ++k) p.turns[k] = before[k] + (p.turns[k] - before[k]) * (1 - Math.min(1, o.now)); }
-  /** Moves are made for a head of ordinary size. With a bigger one, arms grow a little as they go up past it, so a ball held high is still above the forehead, and then go around it. */
-  clear(side, size) {
-    const head = this.bone('head'), fore = this.bone('forearm' + side), hand = this.bone('hand' + side), arm = this.bone('arm' + side); this.body.updateMatrixWorld(true);
-    const into = v => { head.worldToLocal(v); v.y -= 0.075 * size; return v; }, e = into(fore.getWorldPosition(A)), w = into(hand.getWorldPosition(B)); if (w.y < -0.2 * size) return;
-    const up = Math.min(1, (w.y + 0.2 * size) / (0.25 * size)), long = 1 + (size - 1) * 0.5 * up * up * (3 - 2 * up); arm.scale.setScalar(long); hand.scale.setScalar(1 / long); arm.updateMatrixWorld(true); into(fore.getWorldPosition(A)); into(hand.getWorldPosition(B)); const far = w.distanceTo(e);
-    // The point of the forearm or palm that's deepest inside an egg around the head. The egg is larger for a palm, in front and on top.
-    let deep = 0, k = 1; for (const t of [0.5, 0.75, 1 + 0.08 / far]) { const [rx, ry, rz] = this.egg(size, t > 1, C.copy(w).sub(e).multiplyScalar(t).add(e)), d = 1 - Math.hypot(C.x / rx, C.y / ry, C.z / rz); if (d > deep) { deep = d; k = t; } } if (!deep) return;
-    C.copy(w).sub(e).multiplyScalar(k).add(e); const l = Math.max(0.2, 1 - deep); w.addScaledVector(C, (1 / l - 1) / Math.max(0.7, k)); w.y += 0.075 * size;
-    this.bend(side, { point: head.localToWorld(w), much: 1, elbow: fore.getWorldPosition(new THREE.Vector3()) });
-  }
-  egg(size, palm, at) { const up = palm ? Math.min(1, Math.max(0, at.y / 0.12 + 0.5)) : 0, front = up * Math.min(1, Math.max(0, at.z / 0.1 + 0.5)); return [0.085 * size + 0.045 + 0.02 * up, 0.115 * size + 0.05 + 0.08 * up, 0.1 * size + 0.05 + 0.08 * front]; }
   bend(side, { point, much, elbow: from, out }) {
     const arm = this.bone('arm' + side), fore = this.bone('forearm' + side), hand = this.bone('hand' + side), g = side === 'L' ? 1 : -1; this.group.updateMatrixWorld(true);
     const a = arm.getWorldPosition(new THREE.Vector3()), size = this.group.getWorldScale(new THREE.Vector3()).x * this.scale, long = arm.scale.x, u = fore.position.length() * size * long, l = hand.position.length() * size * long, to = point.clone().sub(a), d = Math.min(u + l - 0.002, Math.max(0.08, to.length())); to.normalize();

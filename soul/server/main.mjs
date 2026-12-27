@@ -19,6 +19,7 @@ async function serve() {
   if (key) { mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'host.key'), key, { mode: 0o600 }); }
   const soul = await createSoul({
     folder, tunnel, hostKey: key, client: env.SOUL_CLIENT ?? path.join(here, '..', 'dist'), open: env.SOUL_SIGNUPS !== 'closed', trustProxy: env.SOUL_TRUST_PROXY === '1',
+    url: /^https?:\/\//.test(env.SOUL_URL ?? '') ? env.SOUL_URL : null, passes: /^http:\/\/127\.0\.0\.1:\d+$/.test(env.SOUL_SITE ?? '') ? { site: env.SOUL_SITE } : {},      // a stand-in for the website, for tests
     sports: { court: env.SOUL_COURT === 'premium' ? 'premium' : 'free', seasonDays: Number(env.SOUL_SEASON_DAYS) > 0 ? Number(env.SOUL_SEASON_DAYS) : 90 },
     maxFile: gigabytes(env.SOUL_MAX_FILE_GB, 1024 ** 3), maxStudio: gigabytes(env.SOUL_MAX_STUDIO_GB, 5 * 1024 ** 3) });
   const port = await soul.listen(Number(env.SOUL_PORT ?? 8787), env.SOUL_HOST ?? '127.0.0.1');

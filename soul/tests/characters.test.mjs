@@ -34,14 +34,14 @@ test('someone ready-made is kept as a number from the list, and only that', () =
   for (const who of [-1, PEOPLE.length, 99, 1.5, '1', null]) assert.equal('who' in clean({ who }), false);
 });
 
-test('clay people are light from afar, and every spot knows what it is made of', async () => {
-  const { stuffOf } = await import('../client/characters/clay.js'), look = lookFor({ wear: 11, style: 24, chain: 4, wrist: 3 }, 'clay'), [near, mid, far] = [0, 1, 2].map(i => build(look, i));
+test('puppets are light from afar, and every spot knows what it is made of', async () => {
+  const { stuffOf } = await import('../client/characters/stuff.js'), look = lookFor({ wear: 11, style: 24, chain: 4, wrist: 3 }, 'felt'), [near, mid, far] = [0, 1, 2].map(i => build(look, i));
   assert.equal(near.stuff.length, near.position.length); assert.ok(near.stuff.every(Number.isFinite));
   assert.ok(near.triangles < 80000); assert.ok(mid.triangles < 24000, `${mid.triangles} in the middle`); assert.ok(far.triangles < 9000, `${far.triangles} far away`);
   assert.equal(mid.groups.find(g => g.material === 1)?.material, 1); assert.deepEqual(stuffOf('head', 0, 1.6).length, 3);
 });
 
-test('clay moves on every frame, or twelve times a second when asked, without touching the look', async () => {
+test('puppets move on every frame, or twelve times a second when asked, without touching the look', async () => {
   await load(); const { Character } = await import('../client/characters/character.js'), look = lookFor({}, 'ana'), before = JSON.stringify(look);
   const moved = c => { c.change('run', { fade: 0.01 }); let n = 0, was = ''; for (let i = 0; i < 60; ++i) { c.state.phase += 0.15; c.update(1 / 60, 5); const now = c.bone('thighL').quaternion.toArray().join(); if (now !== was) ++n; was = now; } return n; };
   const slow = new Character(look, { smooth: false }), quick = new Character(look); assert.ok(moved(slow) <= 13); assert.ok(moved(quick) >= 59); slow.smooth = true; assert.ok(moved(slow) >= 59);
