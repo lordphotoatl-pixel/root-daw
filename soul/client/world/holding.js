@@ -23,9 +23,9 @@ export function frameOf(name, size) {
 }
 export const sizeOf = (p, side) => p.hands.size(side).big * p.c.scale;
 /** Closes a hand round something. at: where it is, u and w: which way it lies, all in the person's own space. */
-export function wear(p, side, name, { at, u, w }, dt, { quick = 24, elbow = null } = {}) {
+export function wear(p, side, name, { at, u, w }, dt, { quick = 24, elbow = null, most } = {}) {
   const size = sizeOf(p, side), g = gripOf(name, size), h = frameOf(name, size), U = u.clone().normalize(), W = w.clone().addScaledVector(U, -w.dot(U)).normalize(), T = U.clone().cross(W).multiplyScalar(side === 'R' ? -1 : 1), t = over(h.u, h.w), way = i => V().addScaledVector(U, h.u[i]).addScaledVector(W, h.w[i]).addScaledVector(T, t[i]);
-  (p.loose ??= {})[side] = false; return p.hands.put(side, { at, fingers: way(0), palm: way(2), part: h.at.map(v => v / size), index: g.index, grip: g.grip, thumb: g.thumb, elbow }, dt, quick);
+  (p.loose ??= {})[side] = false; return p.hands.put(side, { at, fingers: way(0), palm: way(2), part: h.at.map(v => v / size), index: g.index, grip: g.grip, thumb: g.thumb, elbow, most }, dt, quick);
 }
 /** Which way something of the hand points in the world: along the fingers, towards the thumb, out of the palm. */
 export function wayOf(p, side, [a, t, n]) { return V(a, n, side === 'R' ? t : -t).applyQuaternion(p.hands.now[side].q).applyQuaternion(p.group.getWorldQuaternion(new THREE.Quaternion())); }

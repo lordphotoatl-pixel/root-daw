@@ -18,12 +18,12 @@ export class Hands {
   tip(z, name, [a, b]) { const near = Q().setFromAxisAngle(z.bend, a), far = Q().setFromAxisAngle(z.bend, b), end = z.f.clone().multiplyScalar(TIP[name] * z.big).addScaledVector(z.n, PAD * z.big).applyQuaternion(far).add(z[name + 'Tip']).applyQuaternion(near); return end.add(z[name]); }
   /** Any spot of a hand: along the fingers, towards the thumb, out of the palm. */
   spot(z, [a, t, n]) { return z.f.clone().multiplyScalar(a).addScaledVector(z.t, t).addScaledVector(z.n, n).multiplyScalar(z.big); }
-  /** at: a point in the person's own space. part: 'index', 'grip' or a spot of the hand. index, grip: two bends each. thumb: which way it points (along, towards the thumb, out of the palm) and how far its tip bends. */
-  put(side, { at, fingers, palm, part = 'grip', index = [0.4, 0.4], grip = [0.4, 0.4], thumb = [0.75, 0.6, 0.1, 0.2], elbow = null }, dt, quick = 16) {
+  /** at: a point in the person's own space. part: 'index', 'grip' or a spot of the hand. index, grip: two bends each. thumb: which way it points (along, towards the thumb, out of the palm) and how far its tip bends. most: how much longer an arm may get to reach. */
+  put(side, { at, fingers, palm, part = 'grip', index = [0.4, 0.4], grip = [0.4, 0.4], thumb = [0.75, 0.6, 0.1, 0.2], elbow = null, most = 1.1 }, dt, quick = 16) {
     const c = this.avatar.character, { group } = this.avatar, z = this.size(side), k = c.scale, m = this.now[side] ??= { q: facing(fingers, palm), index: [...index], grip: [...grip], thumb: [...thumb], fresh: true }, e = m.fresh ? 1 : 1 - exp(-dt * quick); m.fresh = false;
     m.q.slerp(facing(fingers, palm), e); for (const n of ['index', 'grip', 'thumb']) { const w = { index, grip, thumb }[n]; for (let i = 0; i < w.length; ++i) m[n][i] += (w[i] - m[n][i]) * e; }
     m.turn = m.q.clone().multiply(z.rest); const from = Array.isArray(part) ? this.spot(z, part) : this.tip(z, part, m[part]);
-    m.wrist = at.clone().sub(from.multiplyScalar(k).applyQuaternion(m.turn)); const arm = c.bone('arm' + side), long = (c.bone('forearm' + side).position.length() + c.bone('hand' + side).position.length()) * k, stretch = max(1, min(1.1, group.worldToLocal(arm.getWorldPosition(V())).distanceTo(m.wrist) / long + 0.004));
+    m.wrist = at.clone().sub(from.multiplyScalar(k).applyQuaternion(m.turn)); const arm = c.bone('arm' + side), long = (c.bone('forearm' + side).position.length() + c.bone('hand' + side).position.length()) * k, stretch = max(1, min(most, group.worldToLocal(arm.getWorldPosition(V())).distanceTo(m.wrist) / long + 0.004));
     c.reach(side, group.localToWorld(m.wrist.clone()), 1, stretch); const r = c.reaching[side]; r.out = elbow && elbow.clone().applyQuaternion(group.getWorldQuaternion(Q()));
     return m;
   }
