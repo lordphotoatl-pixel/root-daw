@@ -1,6 +1,8 @@
 // The right side: the session, the people, the chat, or whatever file is chosen.
 import { h, icon, size, clock, ago } from './dom.js';
-import { face } from './app.js';
+import { face, newest } from './app.js';
+import { mark } from './programs.js';
+import { markOf } from '../sound/toroot.js';
 import { earnedAdds } from './rewards.js';
 import { SIZES, LIGHTS, WALLS, FLOORS, ITEMS, rewardFor } from '../../server/layout.mjs';
 
@@ -53,6 +55,13 @@ async function openWave(app, f, canvas) {
     const loudest = Math.max(0.05, ...peaks); g.fillStyle = '#f2606c'; for (let i = 0; i < 84; ++i) { const p = Math.max(...peaks.slice(Math.floor(i * peaks.length / 84), Math.floor((i + 1) * peaks.length / 84))) / loudest, tall = Math.max(2 * s, p * t * 0.82); g.beginPath(); g.roundRect(i * step, (t - tall) / 2, step * 0.6, tall, step * 0.3); g.fill(); }
   } catch { app.waves.set(f.id, { ...kept, failed: true }); app.change(); }
 }
+/** Straight onto a track in Root on this computer, alone or with everybody else's side of the same recording. */
+function toRoot(app, f) {
+  const { state, ui } = app, how = state.toRoot?.[markOf(f)], together = f.meta.take ? newest(state.desk.files).filter(o => o.kind === 'take' && o.meta.take === f.meta.take) : [], go = async files => { ui.toRoot = f.id; app.change(); await app.run('sendToRoot', { files: files.map(o => o.id), name: f.name }); ui.toRoot = null; app.change(); };
+  return h('div', { key: 'root', style: 'margin-top:8px' }, h('button', { class: 'button wide', disabled: ui.toRoot === f.id || how === 'sending' || how === 'waiting', onClick: () => go([f]) }, mark('root'), how === 'sending' || ui.toRoot === f.id ? 'On its way to Root…' : how === 'waiting' ? 'Waiting for Root to open' : how === 'in' ? 'In Root. Send it again' : 'Send to Root'),
+    together.length > 1 && how !== 'sending' && how !== 'waiting' && h('button', { class: 'button wide', key: 'all', style: 'margin-top:8px', disabled: !!ui.toRoot, onClick: () => go([f, ...together.filter(o => o.id !== f.id)]) }, mark('root'), `Send all ${together.length} of this take`),
+    f.kind === 'take' && f.byId === state.me.id && h('label', { class: 'check', key: 'self', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: !!state.settings.toRoot, onChange: e => app.run('settings', { toRoot: e.target.checked }) }), h('span', null, 'Send what I record by itself')));
+}
 function fileSide(app, f) {
   const { state, ui } = app, sound = ['take', 'sound'].includes(f.kind), wave = app.waves.get(f.id), all = state.desk.files.filter(v => v.name === f.name), comments = state.desk.comments.filter(c => c.file === f.id), seconds = wave?.seconds ?? f.meta.seconds ?? 0, here = ui.at?.file === f.id ? ui.at.seconds : null;
   const listen = async () => { if (app.audio && app.audio.of === f.id) { if (app.audio.paused) app.audio.play(); else app.audio.pause(); return app.change(); } app.audio?.pause(); const audio = app.audio = new Audio(URL.createObjectURL(await app.fetchFile(f))); audio.of = f.id; audio.ontimeupdate = () => { ui.at = { file: f.id, seconds: audio.currentTime }; app.change(); }; audio.onpause = audio.onplay = () => app.change(); if (here) audio.currentTime = here; return audio.play().catch(() => app.toast('This kind of file can’t be played here.', 'bad')); }, playing = app.audio?.of === f.id && !app.audio.paused;
@@ -61,7 +70,7 @@ function fileSide(app, f) {
       h('div', { class: 'pair', style: 'margin-top:9px' }, h('button', { class: 'button small', onClick: listen }, icon(playing ? 'stop' : 'play', 14), playing ? 'Pause' : 'Just for me'), app.rank >= 2 && h('button', { class: 'button small', onClick: () => app.run(state.music.kind === 'file' ? 'stopMusic' : 'playFile', { id: f.id, name: f.name }) }, icon('people', 14), state.music.kind === 'file' ? 'Stop' : 'For everyone'))),
     h('section', { key: 'talk' }, h('h3', null, 'Comments'), comments.map(c => h('div', { key: c.id, class: 'person', style: 'align-items:flex-start' }, h('input', { type: 'checkbox', checked: c.done, disabled: app.rank < 2, title: 'Done', style: 'margin-top:4px;accent-color:var(--red)', onChange: e => app.run('desk', { method: 'PATCH', where: `/comments/${c.id}`, body: { done: e.target.checked } }) }), h('span', { class: 'grow', style: `overflow-wrap:anywhere;${c.done ? 'opacity:.55' : ''}` }, c.seconds !== null && h('button', { class: 'plainlink', style: 'margin-right:6px', onClick: () => { ui.at = { file: f.id, seconds: c.seconds }; if (app.audio?.of === f.id) app.audio.currentTime = c.seconds; app.change(); } }, clock(c.seconds)), c.text, h('small', null, `${c.by}, ${ago(c.at)}`)))),
       h('form', { onSubmit: e => { e.preventDefault(); const el = e.target.elements.text; if (el.value.trim()) app.run('desk', { method: 'POST', where: '/comments', body: { file: f.id, text: el.value, ...(here !== null ? { seconds: here } : {}) } }); el.value = ''; } }, h('input', { name: 'text', placeholder: here !== null ? `Comment at ${clock(here)}` : 'Comment', maxlength: 1000, 'aria-label': 'Comment' }))),
-    h('button', { class: 'button main wide', key: 'save', onClick: async () => { try { app.saveFile(await app.fetchFile(f), f.name); } catch (error) { app.toast(error.message, 'bad'); } } }, icon('down2', 16), 'Save to this computer'), (f.byId === state.me.id || app.rank >= 3) && app.rank >= 2 && h('button', { class: 'button wide', key: 'del', style: 'margin-top:8px', onClick: () => app.sheet('deleteFile', { file: f }) }, icon('trash', 16), 'Delete'));
+    h('button', { class: 'button main wide', key: 'save', onClick: async () => { try { app.saveFile(await app.fetchFile(f), f.name); } catch (error) { app.toast(error.message, 'bad'); } } }, icon('down2', 16), 'Save to this computer'), state.app && f.kind !== 'other' && toRoot(app, f), (f.byId === state.me.id || app.rank >= 3) && app.rank >= 2 && h('button', { class: 'button wide', key: 'del', style: 'margin-top:8px', onClick: () => app.sheet('deleteFile', { file: f }) }, icon('trash', 16), 'Delete'));
 }
 
 // Rearranging ----------------------------------------------------------------------------------------------------------

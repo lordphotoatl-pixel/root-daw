@@ -30,6 +30,8 @@ In the 3D view, card games and dominoes are played sitting at the table. `client
 
 `server/music/` keeps what people make together: `jam` (the desks of the Beat Room and the shelf of beats), `premieres` (the lounge), `club` (open mic and battles) and `rewards` (what was done counts on the server, with a limit a day, so a page can't claim anything). Everybody hears the same moment because each page works from the server's clock and its own copy of the sound, not from a stream. `client/sound/instruments.js` and `deck.js` make the instruments and the decks from the notes and moves that are sent.
 
+**Send to Root** puts files in a folder that Root looks in by itself: `Shenaniganz/Root/Inbox/soul-<id>/` in the person's application data, with `send.json` for what's in it (`native/Inbox.*`, `client/sound/toroot.js`). It's called `.part` until it's complete. Root takes the folder away once it has it, or moves it to `Inbox/Failed` with `error.txt`. It works with Root closed too.
+
 The small panels for Root, Kiln, Echo and Stomp talk to Root on the same computer, through the app, over 127.0.0.1 with Root's own key. A command only ever comes from the click or key of the person sitting there. The server and other players can't send one, and are never sent the key.
 
 ## Building

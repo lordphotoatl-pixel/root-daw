@@ -213,3 +213,4 @@ kbd { font: inherit; font-size: 11.5px; min-width: 19px; padding: 1px 5px; borde
   .p-jam .grid canvas { height: 176px !important; } .p-jam .grid > .saying { display: none; } .p-jam .parts { max-height: 210px; } .p-keep, .p-beats { bottom: 24px; max-height: calc(100% - 34px); overflow: auto; }
   .booth { bottom: 10px; } .booth .three { gap: 8px; } .booth .mid { gap: 8px; } .p-deck { padding: 9px 12px; } .p-deck .wave { height: 32px; margin: 6px 0; } .p-mixer { padding: 9px 14px 5px; } .p-mixer .fad { height: 46px; } .p-mixer .knob { margin-bottom: 4px; } .p-foot { padding: 5px 12px; } .p-crate { bottom: 62px; }
 }
+.button .lg, .from .lg { width: 18px; height: 18px; flex: none; border-radius: 5px; display: inline-grid; place-items: center; background: var(--a); } .button .lg svg, .from .lg svg { width: 12px; height: 12px; }

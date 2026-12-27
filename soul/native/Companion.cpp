@@ -1,4 +1,5 @@
 #include "Companion.h"
+#include "Inbox.h"
 #include "OurFolder.h"
 #include <SoulPages.h>
 
@@ -469,6 +470,13 @@ void Companion::heard (Line from, const juce::String& text)
         saved (m);
         answer (object ({}));
     }
+    else if (what == "toRoot")
+    {
+        const auto wrong = Inbox::finish (m["send"].toString(), m["what"]);
+        from->send (write (wrong.isEmpty() ? object ({ { "re", m["id"] }, { "value", object ({}) } }) : object ({ { "re", m["id"] }, { "error", wrong } })));
+    }
+    else if (what == "inRoot")
+        answer (Inbox::look (m["sends"]));
     else if (what == "host")
         jobs.addJob ([this, from, id = m["id"], only = m["only"].toString()]
         {
@@ -531,7 +539,15 @@ void Companion::gotSound (Line from, const char* data, size_t size)
 LocalServer::Answer Companion::request (const LocalServer::Request& r)
 {
     if (r.method == "POST")
+    {
+        if (r.path == "to-root")
+        {
+            const auto wrong = Inbox::add (r.query["send"], r.query["name"], r.body);
+            const auto text = write (wrong.isEmpty() ? object ({}) : object ({ { "error", wrong } }));
+            return { wrong.isEmpty() ? 200 : 400, "application/json", juce::MemoryBlock (text.toRawUTF8(), text.getNumBytesAsUTF8()), {} };
+        }
         return r.path == "in" ? takeIn (r) : LocalServer::Answer { 404, "text/plain", {}, {} };
+    }
     if (r.path.startsWith ("out/"))
     {
         const juce::ScopedLock l (lock);
