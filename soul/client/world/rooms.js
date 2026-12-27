@@ -4,6 +4,7 @@ import { Kit, build, wrap, mergeAll } from './models.js';
 import { PLAYABLE } from './playing.js';
 import { USES } from './props.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
+import { dressBeats, dressArcade, dressClub, dressLounge } from './look/rooms.js';
 
 export const HALF = { small: [4, 3.5], medium: [5.5, 4.5], large: [7.5, 6] };
 const MOODS = {
@@ -48,7 +49,7 @@ export class Room {
     return one;
   }
   /** Joins everything that stands still into as few pieces as there are surfaces. Tables somebody can sit at stay apart, so they can be cleared. */
-  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'guitar', 'bass', 'lamp', 'neon', 'lava', 'halo', 'disco', 'pinball'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
+  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'guitar', 'bass', 'lamp', 'neon', 'lava', 'halo', 'disco', 'pinball'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } if (this.extra) { this.join(this.extra); this.extra.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
   join(root) {
     this.group.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert(), sets = new Map(), gone = [], whole = new THREE.Group();
@@ -91,12 +92,12 @@ function edges(room, w, d, h) {
 }
 
 /** Floor, walls and ceiling. `gaps` are windows: [side, from, to, low, high]. */
-export function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false } = {}) {
+export function shell(room, w, d, h, wall, floor, { gaps = [], feature, open = false, over = 'ceiling', tint, overTint } = {}) {
   const k = room.fixed, t = 0.2;
   k.box(w * 2, 0.1, d * 2, surface(floor), 0, -0.1, 0, 0);
-  if (!open) k.box(w * 2, 0.1, d * 2, surface('ceiling'), 0, h, 0, 0).castShadow = false;
+  if (!open) k.box(w * 2, 0.1, d * 2, surface(over, overTint), 0, h, 0, 0).castShadow = false;
   const side = (name, length, place) => {
-    const material = surface(name === 'front' && feature ? feature : wall), gap = gaps.find(g => g[0] === name);
+    const material = name === 'front' && feature ? surface(feature) : surface(wall, tint), gap = gaps.find(g => g[0] === name);
     const piece = (from, to, low, high) => { if (to - from > 0.001 && high - low > 0.001) place(from, to, low, high, material); };
     if (!gap) return piece(-length, length, 0, h);
     const [, from, to, low, high] = gap;
@@ -181,7 +182,7 @@ export const rows = (room, list, accent) => { for (const [k, x, z, r = 0, more =
 /** Soul Club: a bar, a stage with a wall of light, places to sit, and doors to everywhere else. */
 export function buildClub() {
   const room = new Room('club'), w = 13, d = 9, h = 4.8, violet = '#e0303f', pink = '#7fb0dc', gold = '#ffb35c', k = room.fixed;
-  shell(room, w, d, h, 'brickWall', 'concreteFloor', { gaps: [['back', -7, 7, 1.1, 3.7]] });
+  shell(room, w, d, h, 'brickWall', 'concreteFloor', { gaps: [['back', -7, 7, 1.1, 3.7]], over: 'walnutFloor', overTint: '#6d625a', tint: '#c4b6b0' });
   const turned = new Room('window'); cityWindow(turned, -7, 7, 1.1, 3.7, 0, 'night', 1.2); turned.group.rotation.y = Math.PI; turned.group.position.z = d; room.group.add(turned.group);
   // The stage and its wall of light, which moves with whatever is playing.
   k.box(9, 0.36, 3.4, surface('walnutFloor'), 0, 0, -d + 1.7, 0.02); k.box(9, 0.02, 0.02, glow(violet, 5), 0, 0.31, -d + 3.41, 0); room.walls.push([-4.5, -d, 4.5, -d + 3.45]);
@@ -208,15 +209,15 @@ export function buildClub() {
   // Rings of light over the middle.
   [[2.3, violet, 0], [1.65, pink, 0.22], [1.0, gold, 0.42]].forEach(([radius, c, up], i) => { const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 8, 96), glow(c, 7)); ring.position.set(0, 3.5 + up, 1); ring.userData.apart = true; room.group.add(ring); room.moving.push(t => ring.rotation.set(Math.PI / 2 + Math.sin(t * 0.3 + i) * 0.16, Math.cos(t * 0.24 + i) * 0.16, 0)); });
   room.light(violet, 40, 0, 3.2, 1, 14); room.spot('#ffd8b0', 90, 0, h - 0.1, 2.2, 0, 1.6, 1.05, true); room.spot('#ffcaa0', 70, -8, h - 0.1, 3, -8.5, 2.5, 0.95, true);
-  rows(room, [['rug', 0, 1.0, 0, { c: '#d93848' }], ['rug', -8.6, 2.6, 0, { c: '#4a6c8f' }], ['couch', -8.6, 5.0, Math.PI], ['couch', -11.4, 2.6, Math.PI / 2, { c: '#5a6b80' }], ['armchair', -6.0, 2.0, -Math.PI / 2], ['armchair', -6.0, 3.3, -Math.PI / 2], ['table', -8.6, 2.6], ['plant', -12.3, 5.2], ['lamp', -11.2, 5.0],
-    ['rug', 4.4, 4.2, 0, { c: '#b04050' }], ['couch', 4.4, 6.4, Math.PI, { c: '#7a4048' }], ['armchair', 2.2, 4.2, Math.PI / 2], ['armchair', 6.6, 4.2, -Math.PI / 2], ['table', 4.4, 4.3], ['plant', 7.7, 6.8], ['pinball', -12.3, -5.0, Math.PI / 2, { accent: pink }], ['pinball', -12.3, -3.9, Math.PI / 2, { accent: '#4fd6c8' }],
+  rows(room, [['couch', -8.6, 5.0, Math.PI], ['couch', -11.4, 2.6, Math.PI / 2, { c: '#5a6b80' }], ['armchair', -6.0, 2.0, -Math.PI / 2], ['armchair', -6.0, 3.3, -Math.PI / 2], ['table', -8.6, 2.6], ['plant', -12.3, 5.2], ['lamp', -11.2, 5.0],
+    ['couch', 4.4, 6.4, Math.PI, { c: '#7a4048' }], ['armchair', 2.2, 4.2, Math.PI / 2], ['armchair', 6.6, 4.2, -Math.PI / 2], ['table', 4.4, 4.3], ['plant', 7.7, 6.8], ['pinball', -12.3, -5.0, Math.PI / 2, { accent: pink }], ['pinball', -12.3, -3.9, Math.PI / 2, { accent: '#4fd6c8' }],
     ['neon', -12.95, 0.2, Math.PI / 2, { t: 'make noise', c: pink }], ['plant', 12.2, 4.0], ['poster', 8.8, 8.96, Math.PI, { t: 'OPEN DECKS' }], ['poster', 9.9, 8.96, Math.PI, { accent: pink, t: 'ALL NIGHT' }]], violet);
   room.put({ k: 'turntable', x: 0, y: 0.36, z: -d + 2.0, r: 0, reach: 1.9 }, violet); room.walls.pop();
   room.put({ k: 'mic', x: -2.3, y: 0.36, z: -d + 2.95, r: 0, stage: true, reach: 1.5 }, violet); room.walls.pop();
   for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { room.put({ k: 'monitor', x, y: 0.36, z: -d + 1.2 + i * 0.9, r: 0, still: true }, violet); room.walls.pop(); }
   room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'),
     door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet), door(room, -w + 0.001, 7.3, Math.PI / 2, 'alley', 'Back Alley', violet));
-  room.mood = { ambient: 0.2, sky: '#a9b6c8', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };
+  dressClub(room); room.mood = { ambient: 0.24, sky: '#d8c3b4', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };
   room.settle();
   return room;
 }
@@ -224,13 +225,12 @@ export function buildClub() {
 /** The Beat Room: stations round a table, for making and playing beats to each other. */
 export function buildBeats() {
   const room = new Room('beats'), w = 8, d = 6.5, h = 3.4, pink = '#e0303f', teal = '#7fb0dc', k = room.fixed;
-  shell(room, w, d, h, 'fabricWall', 'concreteFloor', { feature: 'brickWall' });
+  shell(room, w, d, h, 'plasterWall', 'walnutFloor', { feature: 'brickWall', tint: '#b98f78', over: 'walnutWall', gaps: [['left', -5.5, -2.95, 1.0, 2.55]] });
   for (const [x, z, r] of [[-5.6, -4.2, 0.0], [-1.9, -4.9, 0], [1.9, -4.9, 0], [5.6, -4.2, 0]]) rows(room, [['desk', x, z, r], ['stool', x, z + 1.0, Math.PI + r]], x < 0 ? pink : teal);
-  rows(room, [['rug', 0, 1.1, 0, { c: '#a8323f' }], ['couch', 0, 4.0, Math.PI, { c: '#6b444c' }], ['armchair', -2.6, 1.6, Math.PI / 2], ['armchair', 2.6, 1.6, -Math.PI / 2], ['table', 0, 1.6], ['turntable', -7.5, 1.2, Math.PI / 2], ['shelf', 7.75, 0.2, -Math.PI / 2], ['shelf', 7.75, 1.5, -Math.PI / 2], ['synth', 7.4, -1.6, -Math.PI / 2], ['drums', -5.9, 4.6, 2.4], ['panel', -7.95, -1.6, Math.PI / 2], ['diffuser', 3.2, 6.45, Math.PI], ['diffuser', -3.2, 6.45, Math.PI], ['tv', 0, 6.42, Math.PI], ['plant', 7.4, 5.9], ['neon', 0, -6.46, 0, { t: 'one more take', c: pink }], ['poster', -4.4, -6.45, 0, { t: 'CHOP IT' }], ['poster', 4.4, -6.45, 0, { t: 'FLIP IT', accent: teal }]], pink);
-  for (const [x, z, a, b] of [[-3.5, -2, 7, 0], [3.5, -2, 7, 0], [0, 2.6, 9, 0]]) { k.box(a, 0.04, 0.05, plain('#101115', 0.4), x, h - 0.42, z, 0.006); k.box(a - 0.05, 0.012, 0.035, glow(z > 0 ? '#ffd7ae' : x < 0 ? pink : teal, 6), x, h - 0.433, z, 0); }
-  room.spot('#ffd9c0', 60, -1, h - 0.1, 0.6, 0, 1.4, 1.1, true); room.spot('#ffd0dc', 60, 0, h - 0.1, -2.2, 0, -4.6, 1.15, true); room.light(pink, 16, -4.4, 2.6, -2.4, 9); room.light(teal, 14, 4.4, 2.6, -2.4, 9); room.light('#ffc79a', 9, 0, 2.6, 2.8, 8);
+  rows(room, [['couch', 0, 4.0, Math.PI, { c: '#6b444c' }], ['armchair', -2.6, 1.6, Math.PI / 2], ['armchair', 2.6, 1.6, -Math.PI / 2], ['table', 0, 1.6], ['turntable', -7.5, 1.2, Math.PI / 2], ['shelf', 7.75, 0.2, -Math.PI / 2], ['shelf', 7.75, 1.5, -Math.PI / 2], ['synth', 7.4, -1.6, -Math.PI / 2], ['drums', -5.9, 4.6, 2.4], ['panel', -7.95, -1.6, Math.PI / 2], ['diffuser', 3.2, 6.45, Math.PI], ['diffuser', -3.2, 6.45, Math.PI], ['tv', 0, 6.42, Math.PI], ['plant', 7.4, 5.9], ['neon', 0, -6.46, 0, { t: 'one more take', c: pink }], ['poster', -4.4, -6.45, 0, { t: 'CHOP IT' }], ['poster', 4.4, -6.45, 0, { t: 'FLIP IT', accent: teal }]], pink);
+  room.spot('#ffd9c0', 60, -1, h - 0.1, 0.6, 0, 1.4, 1.1, true); room.spot('#ffd2a8', 60, 0, h - 0.3, -2.2, 0, -4.6, 1.15, true); room.light(pink, 5, 0, 2.3, -5.6, 5);
   room.doors.push(door(room, 5.8, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'));
-  room.mood = { ambient: 0.2, sky: '#c9bfc8', exposure: 1.15 }; room.spawn = { x: 3.9, z: 3.6, a: Math.PI * 0.8 };
+  dressBeats(room); room.mood = { ambient: 0.26, sky: '#ffd9b4', exposure: 1.1 }; room.spawn = { x: 3.9, z: 3.6, a: Math.PI * 0.8 };
   room.settle();
   return room;
 }
@@ -238,12 +238,12 @@ export function buildBeats() {
 /** The Listening Lounge: big speakers, good chairs and not much else. */
 export function buildLounge() {
   const room = new Room('lounge'), w = 7, d = 6, h = 3.4, gold = '#ffb35c';
-  shell(room, w, d, h, 'walnutWall', 'herringboneFloor', {});
+  shell(room, w, d, h, 'walnutWall', 'herringboneFloor', { over: 'walnutFloor', overTint: '#8a7a6c' });
   slats(room, -3.4, 3.4, -d, 0.1, h - 0.02, gold, 4); cloud(room, 0, 0.4, 5.4, 3.2, h, gold, 3);
-  rows(room, [['rug', 0, 1.0, 0, { c: '#a86a3a' }], ['monitor', -2.4, -4.9, 0.32], ['monitor', 2.4, -4.9, -0.32], ['turntable', 0, -5.2], ['armchair', -1.5, 1.6, Math.PI], ['armchair', 0, 1.9, Math.PI], ['armchair', 1.5, 1.6, Math.PI], ['armchair', -3.3, 0.4, Math.PI * 0.72], ['armchair', 3.3, 0.4, -Math.PI * 0.72], ['couch', 0, 4.7, Math.PI, { c: '#7a5a48' }], ['table', 0, 0.2], ['shelf', -6.75, -2.6, Math.PI / 2], ['shelf', -6.75, -1.35, Math.PI / 2], ['shelf', -6.75, -0.1, Math.PI / 2], ['piano', 5.2, -3.4, -2.1], ['plant', -6.4, 5.3], ['plant', 6.4, 1.4], ['lamp', -2.2, 4.9], ['lamp', 2.2, 4.9], ['coffee', -6.6, 2.6, Math.PI / 2], ['diffuser', -3.6, 5.94, Math.PI], ['poster', 3.6, 5.95, Math.PI, { t: 'SIDE B' }], ['neon', 6.95, 3.4, -Math.PI / 2, { t: 'listen', c: gold }]], gold);
+  rows(room, [['monitor', -2.4, -4.9, 0.32], ['monitor', 2.4, -4.9, -0.32], ['turntable', 0, -5.2], ['armchair', -1.5, 1.6, Math.PI], ['armchair', 0, 1.9, Math.PI], ['armchair', 1.5, 1.6, Math.PI], ['armchair', -3.3, 0.4, Math.PI * 0.72], ['armchair', 3.3, 0.4, -Math.PI * 0.72], ['couch', 0, 4.7, Math.PI, { c: '#7a5a48' }], ['table', 0, 0.2], ['shelf', -6.75, -2.6, Math.PI / 2], ['shelf', -6.75, -1.35, Math.PI / 2], ['shelf', -6.75, -0.1, Math.PI / 2], ['piano', 5.2, -3.4, -2.1], ['plant', -6.4, 5.3], ['plant', 6.4, 1.4], ['lamp', -2.2, 4.9], ['lamp', 2.2, 4.9], ['coffee', -6.6, 2.6, Math.PI / 2], ['diffuser', -3.6, 5.94, Math.PI], ['poster', 3.6, 5.95, Math.PI, { t: 'SIDE B' }], ['neon', 6.95, 3.4, -Math.PI / 2, { t: 'listen', c: gold }]], gold);
   room.spot('#ffd6a6', 62, 0, h - 0.4, 2.4, 0, 1.0, 1.05, true); room.spot('#ffc98f', 75, 0, h - 0.1, -2.6, 0, -5.4, 0.95, true); room.light(gold, 9, 0, 2.9, -d + 0.8, 7);
   room.doors.push(door(room, w - 0.001, 5.0, -Math.PI / 2, 'club', 'Soul Club', '#e0303f'));
-  room.mood = { ambient: 0.22, sky: '#ffcf9f', exposure: 1.12 }; room.spawn = { x: 4.4, z: 3.2, a: Math.PI * 1.1 };
+  dressLounge(room); room.mood = { ambient: 0.26, sky: '#ffcf9f', exposure: 1.12 }; room.spawn = { x: 4.4, z: 3.2, a: Math.PI * 1.1 };
   room.settle();
   return room;
 }
@@ -251,19 +251,18 @@ export function buildLounge() {
 /** The Soul Arcade: a place at each table or cabinet opens its game. */
 export function buildArcade() {
   const room = new Room('arcade'), w = 12.5, d = 6.5, h = 3.6, red = '#d93848', ice = '#7fb0dc', gold = '#ffb35c', k = room.fixed;
-  shell(room, w, d, h, 'walnutWall', 'concreteFloor', { feature: 'fabricWall' });
-  slats(room, -3.2, 3.2, -d, 0.1, h - 0.02, red, 4);
-  rows(room, [['rug', -4.4, 0.6, 0, { c: '#8f2633' }], ['rug', 4.4, 0.6, 0, { c: '#2d4a5e' }], ['poker', -4.4, 0.6], ['blackjack', 4.4, 0.4], ['football', 0, -3.0], ['cabinet', -6.6, -5.9, 0, { t: 'pong', c: red }], ['cabinet', -4.8, -5.9, 0, { t: 'code', c: gold }], ['cabinet', 4.8, -5.9, 0, { t: 'mines', c: ice }],
-    ['couch', -3.4, 5.6, Math.PI, { c: '#6b444c' }], ['couch', 0.2, 5.6, Math.PI, { c: '#4a5a6b' }], ['table', -1.6, 4.4], ['pinball', 7.4, -5.6, 0, { accent: ice }], ['pinball', 8.6, -5.6, 0, { accent: gold }], ['plant', -11.9, 5.8], ['plant', 11.9, 5.8],
-    ['rug', -9.7, 0, Math.PI / 2, { c: '#3a2a30' }], ['rug', 9.7, 0, Math.PI / 2, { c: '#24343f' }], ['cardtable', -9.7, -2.7, 0, { t: 'spades', c: red }], ['cardtable', -9.7, 2.7, 0, { t: 'tonk', c: gold }], ['cardtable', 9.7, -2.7, 0, { t: 'dominoes', c: ice }], ['cardtable', 9.7, 2.7, 0, { t: 'mixdown', c: red }], ['lamp', -5.6, 5.8], ['neon', 0, -d + 0.1, 0, { t: 'your turn', c: red }], ['poster', -12.45, -0.6, Math.PI / 2, { t: 'ALL IN' }], ['poster', -12.45, 0.6, Math.PI / 2, { t: 'NEXT GOAL', accent: ice }]], red);
-  for (const [x, z, c] of [[-4.4, 0.6, red], [4.4, 0.4, ice], [0, -3.0, gold]]) { k.box(1.9, 0.05, 0.5, plain('#101115', 0.4), x, 2.35, z, 0.02); k.box(1.8, 0.012, 0.4, glow('#ffe3c4', 5), x, 2.338, z, 0); for (const s of [-0.8, 0.8]) k.rod([x + s, 2.4, z], [x + s, h, z], 0.006, plain('#111', 0.5)); k.box(1.92, 0.014, 0.52, glow(c, 4), x, 2.4, z, 0); }
-  room.spot('#ffdcb8', 95, -4.4, h - 0.1, 1.4, -4.4, 0.6, 0.85, true); room.spot('#ffdcb8', 95, 4.4, h - 0.1, 1.2, 4.4, 0.4, 0.85, true); room.spot('#fff0dc', 70, 0, h - 0.1, -2.2, 0, -3.0, 0.8); room.light(red, 14, -5.6, 2.4, -4.8, 7); room.light(ice, 14, 5.4, 2.4, -4.6, 7); room.light(gold, 12, 0, 2.6, 4.2, 9);
-  for (const [x, c] of [[-9.7, red], [9.7, ice]]) { room.spot('#ffdcb8', 75, x, h - 0.1, -1.6, x, -2.7, 0.8); room.spot('#ffdcb8', 75, x, h - 0.1, 3.6, x, 2.7, 0.8); room.light(c, 10, x * 1.18, 2.4, 0, 6); }
+  shell(room, w, d, h, 'plasterWall', 'walnutFloor', { tint: '#b38c74', over: 'walnutWall' });
+  slats(room, -3.2, 3.2, -d, 0.1, h - 0.02, gold, 3);
+  rows(room, [['rug', -4.4, 0.6, 0, { c: '#8f2633' }], ['rug', 4.4, 0.6, 0, { c: '#8a5230' }], ['poker', -4.4, 0.6], ['blackjack', 4.4, 0.4], ['football', 0, -3.0], ['cabinet', -6.6, -5.9, 0, { t: 'pong', c: red }], ['cabinet', -4.8, -5.9, 0, { t: 'code', c: gold }], ['cabinet', 4.8, -5.9, 0, { t: 'mines', c: ice }],
+    ['couch', -3.4, 5.6, Math.PI, { c: '#6b444c' }], ['couch', 0.2, 5.6, Math.PI, { c: '#6b444c' }], ['table', -1.6, 4.4], ['pinball', 7.4, -5.6, 0, { accent: ice }], ['pinball', 8.6, -5.6, 0, { accent: gold }], ['plant', -11.9, 5.8], ['plant', 11.9, 5.8],
+    ['cardtable', -9.7, -2.7, 0, { t: 'spades', c: red }], ['cardtable', -9.7, 2.7, 0, { t: 'tonk', c: gold }], ['cardtable', 9.7, -2.7, 0, { t: 'dominoes', c: ice }], ['cardtable', 9.7, 2.7, 0, { t: 'mixdown', c: red }], ['lamp', -5.6, 5.8], ['neon', 0, -d + 0.1, 0, { t: 'your turn', c: red }], ['poster', -12.45, -0.6, Math.PI / 2, { t: 'ALL IN' }], ['poster', -12.45, 0.6, Math.PI / 2, { t: 'NEXT GOAL', accent: ice }]], red);
+  room.spot('#ffdcb8', 95, -4.4, h - 0.1, 1.4, -4.4, 0.6, 0.85, true); room.spot('#ffdcb8', 95, 4.4, h - 0.1, 1.2, 4.4, 0.4, 0.85, true); room.spot('#ffdcb8', 70, 0, h - 0.3, -2.2, 0, -3.0, 0.8); room.light(red, 7, -5.6, 2.4, -4.8, 6); room.light(gold, 9, 6.6, 2.4, -4.6, 7);
+  for (const x of [-9.7, 9.7]) { room.spot('#ffdcb8', 75, x, h - 0.1, -1.6, x, -2.7, 0.8); room.spot('#ffdcb8', 75, x, h - 0.1, 3.6, x, 2.7, 0.8); }
   const play = (game, x, z, words, colour) => room.doors.push({ x, z, to: null, game, words, colour });
   play('poker', -4.4, 2.5, 'Poker', red); play('blackjack', 4.4, 2.2, 'Blackjack', ice); play('football', 0, -1.6, 'Football', gold); play('pong', -6.6, -4.9, 'Pong', red); play('code', -4.8, -4.9, 'Codebreaker', gold); play('mines', 4.8, -4.9, 'Minefield', ice);
   play('spades', -9.7, -0.9, 'Spades', red); play('tonk', -9.7, 4.5, 'Tonk', gold); play('dominoes', 9.7, -0.9, 'Dominoes', ice); play('mixdown', 9.7, 4.5, 'Mixdown', red);
   room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'), door(room, 8.0, d - 0.001, Math.PI, 'lanes', 'Soul Lanes', red), door(room, -7.7, d - 0.001, Math.PI, 'karts', 'Soul Speedway', ice));
-  room.mood = { ambient: 0.22, sky: '#c3ccd8', exposure: 1.12 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
+  dressArcade(room); room.mood = { ambient: 0.26, sky: '#ffd6ae', exposure: 1.1 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
   room.settle();
   return room;
 }

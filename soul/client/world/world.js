@@ -64,6 +64,8 @@ export class World {
   }
 
   // How much work it does ----------------------------------------------------------------------------------------
+  /** The low setting leaves out what's only there to look good, wall lamps too, so it gets more light from all round instead. */
+  trim() { if (!this.room) return; const { extra, mood } = this.room, bare = extra && this.qualityName === 'low'; if (extra) extra.visible = !bare; if (mood) this.fill.intensity = mood.ambient * (bare ? 7 : 3.2); }
   setQuality(name) {
     if (this.flat) return;
     Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
@@ -78,7 +80,7 @@ export class World {
       this.composer.addPass(finish(new OutputPass()));
       if (this.quality.ao) this.composer.addPass(new SMAAPass());
     }
-    this.size = null;
+    this.trim(); this.size = null;
     if (this.room) this.lightRoom();
   }
   fit() {
@@ -106,7 +108,7 @@ export class World {
   lightRoom() {
     if (this.flat) return;
     const { room, quality } = this, { mood } = room;
-    this.fill.color.set(mood.sky); this.fill.intensity = mood.ambient * 3.2;
+    this.fill.color.set(mood.sky); this.trim();
     this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
     // The strongest lights stay on; a weak computer gets fewer of them.
     const soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
