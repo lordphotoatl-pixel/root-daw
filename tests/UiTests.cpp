@@ -1230,7 +1230,7 @@ public:
         want (rig.engine().isPlaying(), "the song plays through it");
         rig.engine().stop();
         for (int i = 0; i < 3; ++i)
-            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+            rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         want (rig.json() == before, "Ctrl+Z takes it away again");
         walker.again();
     }
@@ -1263,7 +1263,7 @@ public:
         Hand::wait (60);
         rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Guitar", 3.0).translated (2, 0));
         want (track ("Voice").clips.empty() && near (track ("Guitar").clips[0].start, 0.37, 1.0e-6), "straight down it stays where it is in time (" + juce::String (track ("Guitar").clips[0].start) + ")");
-        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        rig.hand.key ('z', juce::ModifierKeys::commandModifier);
         // Its edge catches the edge of another clip, off the grid.
         rig.session().edit ([&] (Project& p) { auto copy = p.findTrack (rig.trackId ("Voice"))->clips[0]; copy.id = p.nextId++; copy.length = 1.13; copy.start = 9.0; p.placeClip (*p.findTrack (rig.trackId ("Voice")), copy); });
         Hand::wait (60);
@@ -1319,7 +1319,7 @@ public:
                       "over a group it lands on the last track before it");
             else
                 want ((int) p.tracks.size() == tracks + 1 && p.tracks.back().clips.size() == 1 && p.tracks.back().hasInstrument() && track ("Keys").clips.empty(), "below the last track it gets one of its own, with its instrument");
-            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+            rig.hand.key ('z', juce::ModifierKeys::commandModifier);
             want (rig.json() == song, "and one Ctrl+Z undoes all of it");
             walker.again();
         }

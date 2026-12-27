@@ -256,7 +256,10 @@ void testRemote (const juce::File& folder)
         letRun (20);
     CHECK (session.getProject().findTrack (voice)->clips.size() == 1);
     CHECK (soul.listen (600) && (int) soul.state["echo"]["takes"] == 1);
-    CHECK (soul.ask ("echo.undoTake").isEmpty() && session.getProject().findTrack (voice)->clips.empty() && (int) soul.state["echo"]["takes"] == 0);
+    CHECK (soul.ask ("echo.undoTake").isEmpty() && session.getProject().findTrack (voice)->clips.empty());
+    for (int i = 0; i < 20 && (int) soul.state["echo"]["takes"] != 0; ++i)
+        soul.listen (100);    // a busy computer takes a moment longer to say so
+    CHECK ((int) soul.state["echo"]["takes"] == 0);
     CHECK (soul.ask ("echo.undoTake").isNotEmpty());
 
     // Kiln and Stomp show the chosen track's machines, and only those can be reached

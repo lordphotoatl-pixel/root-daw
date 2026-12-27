@@ -24,6 +24,7 @@ running() { pgrep -xq Root || { echo "Root closed by itself"; cat ~/Library/Logs
 brew install --quiet displayplacer cliclick
 screen=$(displayplacer list | sed -n 's/^Persistent screen id: //p' | head -1)
 displayplacer "id:$screen res:1920x1080" || displayplacer list | grep 'res:' | tail -20 || true
+trap 'killall Root 2>/dev/null || true' EXIT    # a window left behind covers the next tests
 open /Applications/Root.app
 sleep 12
 running
@@ -61,12 +62,13 @@ if lsof -nP -a -c Root -iTCP -sTCP:LISTEN | tail -n +2 | grep -v 127.0.0.1; then
 # A new song, and every page of it.
 cliclick c:721,433
 ask 'keystroke "Beta"'
-cliclick c:589,564
+cliclick c:589,488
 sleep 3
 allow
 sleep 2
 running
 picture mac-song
+ls ~/Documents/"Root Projects" | grep -q Beta || { echo "The new song wasn't made"; exit 1; }
 
 # Closing a window leaves Root in front, and not the program behind it.
 infront() {
@@ -99,6 +101,7 @@ ask 'keystroke "p" using command down'
 sleep 2
 picture mac-settings
 IFS=', ' read -r x y <<< "$(place Settings)"
+[ -n "$y" ] || { echo "Settings doesn't open"; exit 1; }
 cliclick c:$((x + 22)),$((y + 22)) w:300
 sleep 1
 echo "After the light in Settings: $(windows)"
@@ -158,7 +161,7 @@ sleep 4
 echo "Back again: $(size)"
 
 # Every program in its own window, joined by their magnets.
-cliclick c:299,309
+cliclick c:299,350
 sleep 5
 picture mac-apart
 for name in Root Kiln Echo Stomp; do echo "$name: at $(place $name), $(size $name)"; done
@@ -193,14 +196,16 @@ IFS=', ' read -r x y <<< "$(place Root)"
 cliclick c:$((x + 50)),$((y + 20))
 sleep 4
 picture mac-apart-full
-cliclick c:72,228
+cliclick c:72,268
 sleep 6
 echo "Side by side again: $(windows)"
 for name in Root Kiln Echo Stomp; do echo "$name: at $(place $name), $(size $name)"; done || true
 picture mac-apart-again
 IFS=', ' read -r x y <<< "$(place Root)"
-cliclick c:$((x + 60)),$((y + 163))
+cliclick c:$((x + 60)),$((y + 191))
 sleep 3
+if windows | grep -q Kiln; then cliclick c:$((x + 60)),$((y + 170)); sleep 3; fi    # the rows are lower in a small window
+if windows | grep -q Kiln; then echo "They don't come back together"; picture mac-not-together; exit 1; fi
 echo "All in one: $(windows)"
 picture mac-together
 ask 'keystroke "m" using command down'
