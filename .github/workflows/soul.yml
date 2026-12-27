@@ -37,7 +37,7 @@ jobs:
       # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
-        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
@@ -63,7 +63,7 @@ jobs:
         env: { SOUL_PICTURES: '${{ runner.temp }}/pictures' }
         run: |
           New-Item -ItemType Directory $env:SOUL_PICTURES | Out-Null
-          node --test --test-concurrency=1 tests/screens.page.test.mjs tests/walkup.page.test.mjs
+          node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs
       - name: The character creator
         if: '!cancelled()'
         run: node --test tests/characters.page.test.mjs
@@ -248,12 +248,27 @@ jobs:
         run: |
           Get-Process Soul, SoulTests, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
           node --test tests/native.test.mjs *>&1 | Tee-Object ../two-people-44100.txt; exit $LASTEXITCODE
+      - name: Soul and the newest real Root together
+        if: ${{ !cancelled() && steps.together.outcome == 'success' }}
+        timeout-minutes: 12
+        working-directory: soul
+        env: { SOUL_BROWSER: msedge, SOUL_WEBVIEW: 1, SOUL_ROOT_INBOX: 1, SOUL_NO_CARD: 1, GH_TOKEN: '${{ github.token }}' }
+        run: |
+          Get-Process Soul, SoulTests, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          gh release download draft-2 --pattern Root-Windows.zip --dir ../with-root
+          if ($LASTEXITCODE -ne 0) { throw "Root isn't there" }
+          Expand-Archive ../with-root/Root-Windows.zip ../with-root/Root
+          gh api -H 'Accept: application/vnd.github.raw' 'repos/${{ github.repository }}/contents/tests/check.root?ref=claude/glass-ui' | Set-Content ../with-root/check.root
+          $env:SOUL_ROOT = (Get-ChildItem ../with-root/Root -Recurse -Filter Root.exe | Select-Object -First 1).FullName
+          $env:SOUL_ROOT_SONG = (Get-Item ../with-root/check.root).FullName
+          "Root $((Get-Item $env:SOUL_ROOT).VersionInfo.ProductVersion)"
+          node --test tests/native.test.mjs *>&1 | Tee-Object ../with-root.txt; exit $LASTEXITCODE
       - name: Keep what those tests said with the draft
         if: '!cancelled()'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = Get-Item two-people.txt, two-people-44100.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item two-people.txt, two-people-44100.txt, with-root.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           if ($files) { gh release upload soul-draft $files --clobber }
 
   # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.

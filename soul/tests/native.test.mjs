@@ -18,10 +18,11 @@ import { Site } from './site.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
 const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
-// On a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
-const note = mac && process.env.SOUL_ROOT ? path.join(homedir(), 'Library', 'Application Support', 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
+// On Windows and a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
+const usual = (mac || windows) && !!process.env.SOUL_ROOT;
+const note = usual ? path.join(...(mac ? [homedir(), 'Library', 'Application Support'] : [process.env.APPDATA]), 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
 const site = await new Site().listen(), opened = path.join(folder, 'opened'); site.open = false;      // a stand-in for the website, which offers nothing until its own test
-const env = { ...process.env, SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+const env = { ...process.env, SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(usual ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -194,7 +195,7 @@ test('recordings and beats go to Root, whole and lined up, and Soul sees that th
   assert.deepEqual(readdirSync(inbox).filter(n => n.endsWith('.part')), []); await a.evaluate(() => { soul.core.set({ toRoot: {}, jam: null }); soul.app.go('world'); });
 });
 test('the real Root takes in a beat and a take, each on tracks of its own at the right place', { skip: !process.env.SOUL_ROOT || !process.env.SOUL_ROOT_INBOX }, async () => {
-  const projects = path.join(folder, 'Documents', 'Root Projects'), inbox = path.join(path.dirname(note), 'Inbox'), start = (...more) => spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }), marks = () => a.evaluate(() => Object.values(soul.core.state.toRoot));
+  const projects = path.join(usual ? homedir() : folder, 'Documents', 'Root Projects'), inbox = path.join(path.dirname(note), 'Inbox'), start = (...more) => spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }), marks = () => a.evaluate(() => Object.values(soul.core.state.toRoot));
   const songs = () => existsSync(projects) ? readdirSync(projects, { recursive: true }).filter(n => n.endsWith('.root') && !n.includes('Backups')).map(n => path.join(projects, n)) : [], read = at => JSON.parse(readFileSync(at, 'utf8')), names = () => a.evaluate(() => soul.core.state.programs?.state?.root?.tracks.map(t => t.name) ?? []);
   await a.evaluate(() => { const n = (step, row, len, vel) => [step, row, len, vel], { core } = soul; soul.app.world.placeNow = () => 'desk'; core.set({ toRoot: {}, jam: { ...core.state.jam, name: 'Rain', bpm: 92, swing: 0, key: 9, mode: 'minor', parts: [{ id: '1', kind: 'drums', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 1, 115), n(8, 1, 1, 115)] }, { id: '2', kind: 'bass', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 4, 115)] }] } }); });
   // Sent while Root is closed: it goes in when Root opens, as a new song.
