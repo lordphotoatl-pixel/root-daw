@@ -200,7 +200,9 @@ jobs:
           (cd out && zip -qr pages.zip pages && rm -r pages) || true
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true
           gh release delete draft-soul-mac --yes 2>/dev/null || true
-          gh release create draft-soul-mac $(find out -type f) --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+          gh release create draft-soul-mac out/*.dmg --draft --title "Draft of Soul's Mac beta" --notes "Not published. For looking over."
+          # The download is safe by now. GitHub sometimes says a file is there twice, which mustn't lose it.
+          for f in $(find out -type f ! -name '*.dmg'); do gh release upload draft-soul-mac "$f" --clobber || true; done
 
   soul-far:
     if: inputs.system == 'soul-far'
