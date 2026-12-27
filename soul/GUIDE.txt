@@ -58,6 +58,16 @@ GYM AND BASKETBALL
   U I O M N dribble. Tap J for a fake. Sprint at the rim and shoot to dunk. Without the ball: J jumps, K steals, L guards. Esc leaves.
 - Every key and button can be changed under Gym & court, Controls. Court sounds can be turned off there too.
 
+FIGHTING
+- The Back Alley and the Training Room are next to the gym, and under "Gym & court". Both are free, and it's all just for fun.
+- W A S D to move, J to punch, K to kick, L for a heavy hit or a grab. Hold Left Shift to block; with J, K or L it throws
+  three more moves. Space dodges, and I changes to your next style. Esc leaves. A controller works too.
+- There are ten styles, and you can bring three. Hits that land teach you a style, which opens more of its moves. Nobody hits
+  harder or lasts longer for it.
+- In the Training Room you practise on a dummy, spar with the computer, or fight one after another. In the alley you get in
+  line or call somebody out, and they can say no.
+- Blood and bruises only show if you say you're 18 or older, and you can turn them off.
+
 GOOD TO KNOW
 - Wear headphones when your microphone is on.
 - Your microphone starts off. Hold Space to talk, or pick open microphone in Settings. A key that works while your DAW is in

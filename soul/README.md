@@ -32,6 +32,8 @@ A name and password work on one Soul server. Google and Discord work on all of t
 
 Ten party games share `server/games/party.mjs` or `company.mjs`: go-karts, pool, bowling, darts, cee-lo, Who's the Ghostwriter, Name That Sample, Finish the Bar, Beat Pads and Flip It. `client/play/` holds what the server and the page both need: how a kart drives, how balls roll and how dice fall. The server works out every result with it, and the page only shows the same thing sooner. A song's name and the ghost's word stay on the server until they're revealed. `client/ui/party.js` is their screens, `client/ui/venues.js` the flat pictures and all the controls, `client/world/venue.js` and `race.js` the 3D. `client/sound/party.js` plays the beats and samples, and stops and lets go of everything when a game ends or somebody leaves. Songs come from the players' own crates, are played only to the people in that game, and aren't kept on their computers. The beats and words in `server/games/made/` were made for Soul.
 
+The Back Alley and the Training Room are in `client/fights/` and `server/fights/`: the server decides every hit, and `client/fights/ground.js` and `flow.js` make the movement. `client/world/look/` is what makes rooms look real: scanned materials, light that bounces, and shadows traced in the background.
+
 Soul Lanes and Soul Speedway (`client/world/halls.js`) are kept as `hall` rooms. The server only tells apps about them that say they know them, so an older app never ends up in a room it can't draw, and an older server on the same data leaves them out.
 
 ## Making music together

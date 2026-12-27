@@ -4,7 +4,7 @@ import { build, load, loaded } from './build.js';
 import { meet, met, missing, buildPerson, clothesOf } from './people.js';
 import { WORK, PRESS, FINISH } from './stuff.js';
 import { BONES, BONE, PARENT, onHand } from './rig.js';
-import { LAMP, LAMPS, lit, footing } from './light.js';
+import { LAMP, LAMPS, lit, footing, stand } from './light.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
 import { Feet } from './steps.js'; import { Joints } from './joints.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
@@ -95,7 +95,7 @@ export class Character {
     const s = this.state; s.time = this.time += dt; if (!this.levels[this.shown ?? 1]) return;
     const [near, mid] = DETAIL[Character.detail] ?? DETAIL.medium; this.show(distance < near ? 0 : distance < mid ? 1 : 2);
     // Far away people move in bigger steps. Moved by hand, it's twelve pictures a second.
-    this.owed = (this.owed ?? 0) + dt; if (this.owed < (!this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : distance > 7 ? 0.028 : 0)) return; dt = this.owed; this.owed = 0; { const h = Math.max(0, this.group.position.y + this.body.position.y), size = this.scale * (0.95 + h * 0.5); this.foot.position.set(this.body.position.x, 0.013 - this.group.position.y, this.body.position.z); this.foot.scale.set(size, 1, size * 0.8); this.foot.material.opacity = 0.52 * Math.max(0, 1 - h / 1.7); }
+    this.owed = (this.owed ?? 0) + dt; if (this.owed < (!this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : distance > 7 ? 0.028 : 0)) return; dt = this.owed; this.owed = 0; { const h = Math.max(0, this.group.position.y + this.body.position.y); this.foot.position.set(this.body.position.x, 0.013 - this.group.position.y, this.body.position.z); stand(this.foot, h, this.scale, distance < 14 && this.drawn ? this.soles ??= ['footL', 'toesL', 'footR', 'toesR'].map(n => this.bone(n)) : null); this.drawn = true; }
     const p = this.pose; p.clear(); let whole = 0, over = 0;
     for (const [name, m] of this.playing) { m.t += dt * m.speed; m.left -= dt; if (m.left <= 0) m.to = 0; m.now += (m.to - m.now) * (1 - Math.exp(-dt * 3 / Math.max(0.01, m.fade))); if (!m.to && m.now < 0.004) { this.playing.delete(name); continue; } if (m.whole) whole += m.now; else if (!m.add) over = Math.max(over, m.now); }
     for (const m of this.playing.values()) { p.much = m.whole ? m.now / (whole || 1) : m.now; if (m.whole && over) { this.mask(p, m, s); continue; } p.only = m.only; m.run(p, m.t, s); }

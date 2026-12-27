@@ -29,9 +29,21 @@ if (a > 0 && b > a) THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, a
 
 		` + chunk.slice(b);
 
-let blot = null;
-/** The dark spot where somebody stands. It's there even on a computer that draws no shadows. */
+const ACROSS = 1.7; let blot = null;
+/** The dark spot where somebody stands: a wide soft one, and a small dark one under each foot, which is what makes people stand on a floor and not over it. It's there even on a computer that draws no shadows. */
 export function footing() {
-  if (!blot) { const n = 64, data = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; ++i) { const d = Math.hypot(i % n - 31.5, Math.floor(i / n) - 31.5) / 31.5, k = Math.max(0, 1 - d); data[i * 4 + 3] = 255 * k * k * (3 - 2 * k); } const map = new THREE.DataTexture(data, n, n); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; blot = { map, shape: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) }; }
-  const m = new THREE.Mesh(blot.shape, new THREE.MeshBasicMaterial({ color: '#000', map: blot.map, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.renderOrder = 1; m.raycast = () => {}; return m;
+  blot ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const at = { much: { value: 0 }, wide: { value: 0.5 }, left: { value: new THREE.Vector3(0.1, 0, 0) }, right: { value: new THREE.Vector3(-0.1, 0, 0) } };
+  const m = new THREE.Mesh(blot, new THREE.ShaderMaterial({ uniforms: at, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    vertexShader: 'varying vec2 spot; void main() { spot = position.xz * ' + ACROSS + '; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
+    fragmentShader: `varying vec2 spot; uniform float much, wide; uniform vec3 left, right;
+      float soft( float d, float r ) { float k = max( 0., 1. - d / r ); return k * k * ( 3. - 2. * k ); }
+      void main() { float a = ( 1. - .62 * soft( length( spot * vec2( 1., 1.1 ) ), wide ) ) * ( 1. - left.z * soft( distance( spot, left.xy ), .38 ) ) * ( 1. - right.z * soft( distance( spot, right.xy ), .38 ) ); gl_FragColor = vec4( 0., 0., 0., ( 1. - a ) * much ); }` }));
+  m.scale.set(ACROSS, 1, ACROSS); m.renderOrder = 1; m.raycast = () => {}; return m;
+}
+const spot = new THREE.Vector3(), other = new THREE.Vector3();
+/** Puts it under somebody: h is how high up their body is. Close by it follows their feet as they walk. */
+export function stand(foot, h, size, bones) {
+  const u = foot.material.uniforms; u.much.value = Math.max(0, 1 - h / 1.7); u.wide.value = Math.min(ACROSS / 2, size * (0.8 + h * 0.3)); if (!bones) { u.left.value.z = u.right.value.z = 0; return; }
+  foot.updateWorldMatrix(true, false); for (const [v, ankle, toes] of [[u.left.value, bones[0], bones[1]], [u.right.value, bones[2], bones[3]]]) { spot.setFromMatrixPosition(ankle.matrixWorld).add(other.setFromMatrixPosition(toes.matrixWorld)).multiplyScalar(0.5); foot.worldToLocal(spot); v.set(spot.x * ACROSS, spot.z * ACROSS, 0.85 * Math.max(0, 1 - Math.max(0, spot.y - 0.09 * size) / 0.35)); }
 }
