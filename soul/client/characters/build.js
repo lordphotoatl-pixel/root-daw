@@ -40,6 +40,8 @@ function part(name, level) {
   for (let i = 0; i < n; ++i) {
     // A collar moves with the shoulders all the way up, not suddenly with the head.
     const X = pos[i * 3], Y = pos[i * 3 + 1], Z = pos[i * 3 + 2]; weigh(X, lies && Math.abs(X) < 0.25 ? Math.min(Y, 1.46 - Z * 0.5) : Y, Z, kind, w);
+    // The underside of a long coat's sleeve is close to where its skirt would be, and must not be pulled by the hips when an arm goes up.
+    if (/^(over|top)\./.test(name) && Math.abs(X) > 0.38 && Y > 0.9 && w.some((b, k) => k % 2 === 0 && (b === BONE.hips || b === BONE.thighL || b === BONE.thighR) && w[k + 1] > 0.2)) w.splice(0, w.length, BONE[X > 0 ? 'forearmL' : 'forearmR'], 1);
     const best = []; for (let k = 0; k < w.length; k += 2) { const same = best.find(b => b[0] === w[k]); if (same) same[1] += w[k + 1]; else best.push([w[k], w[k + 1]]); }
     // Collars and chains lie on the shoulders, however long the neck and big the head is.
     if (lies) for (const b of best) if (b[0] === BONE.head || b[0] === BONE.jaw || b[0] === BONE.neck) b[0] = name === 'top.rollneck' ? BONE.neck : BONE.chest;

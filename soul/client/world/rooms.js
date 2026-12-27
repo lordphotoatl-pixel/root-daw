@@ -5,6 +5,7 @@ import { PLAYABLE } from './playing.js';
 import { USES } from './props.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
 import { dressBeats, dressArcade, dressClub, dressLounge } from './look/rooms.js';
+import { putMachine } from '../street/rooms.js';
 
 export const HALF = { small: [4, 3.5], medium: [5.5, 4.5], large: [7.5, 6] };
 const MOODS = {
@@ -264,5 +265,5 @@ export function buildArcade() {
   room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'), door(room, 8.0, d - 0.001, Math.PI, 'lanes', 'Soul Lanes', red), door(room, -7.7, d - 0.001, Math.PI, 'karts', 'Soul Speedway', ice), door(room, -10.3, d - 0.001, Math.PI, 'casino', 'Soul Casino', gold));
   dressArcade(room); room.mood = { ambient: 0.26, sky: '#ffd6ae', exposure: 1.1 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
   room.settle();
-  return room;
+  return putMachine(room);
 }

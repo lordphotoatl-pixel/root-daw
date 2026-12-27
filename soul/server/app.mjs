@@ -15,7 +15,7 @@ import { SOUNDS } from '../client/sound/instruments.js';
 import { createGames, GAMES_SPACES } from './games/index.mjs';
 import { createSports, SPORTS_SPACES } from './sports/index.mjs';
 import { createMusic } from './music/index.mjs';
-import { createProps } from './props.mjs';
+import { createProps } from './props.mjs'; import { createStreet } from './street/index.mjs';
 import { createPinball } from './pinball.mjs';
 import { Far } from './far.mjs';
 import { Passes } from './passes.mjs';
@@ -166,7 +166,7 @@ export async function createSoul(options = {}) {
     if (!room.here.size && !room.knocks.size) rooms.delete(studioId);
     games.left(studioId, connection.user.id, gone);
     sports.left(studioId, connection.user.id, gone);
-    music.left(studioId, connection.user.id); props.left(studioId, !rooms.has(studioId)); pinball.left(studioId, connection.user.id);
+    music.left(studioId, connection.user.id); props.left(studioId, !rooms.has(studioId)); pinball.left(studioId, connection.user.id); street.left(studioId, connection.user.id);
     if (!quietly) tellFriends(connection.user.id);
   }
   function roomOf(studioId) {
@@ -185,7 +185,7 @@ export async function createSoul(options = {}) {
       now: Date.now(), knocks: RANK[s.role] >= RANK.editor ? [...room.knocks.values()] : [] });
     // Asking twice isn't leaving and coming back: that would hang up everyone's lines to them.
     const already = room.here.get(user.id);
-    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); music.entered(s, user); props.entered(s.id, m => send(connection, m)); pinball.entered(s.id, m => send(connection, m)); return; }
+    if (already?.connection === connection && already.role === s.role) { connection.user = already.user = user; tellThem(); games.entered(s, user); sports.entered(s, user); music.entered(s, user); props.entered(s.id, m => send(connection, m)); pinball.entered(s.id, m => send(connection, m)); street.entered(s.id, user.id); return; }
     leave(connection, true, connection.room === s.id); rooms.set(s.id, room);
     connection.room = s.id;
     connection.user = user;
@@ -197,7 +197,7 @@ export async function createSoul(options = {}) {
     sports.entered(s, user);
     music.entered(s, user);
     props.entered(s.id, m => send(connection, m));
-    pinball.entered(s.id, m => send(connection, m));
+    pinball.entered(s.id, m => send(connection, m)); street.entered(s.id, user.id);
     tellFriends(user.id);
   }
   /** Someone's role changed or was taken away: what they're doing there has to follow. */
@@ -814,6 +814,9 @@ export async function createSoul(options = {}) {
   Object.assign(on, props.on);
   const pinball = createPinball({ store, limit, refuse, tell, tellRoom, nameOf, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
   Object.assign(on, pinball.on);
+  // Tico Rico and the vending machine: who may see them is kept with the account.
+  const street = createStreet({ store, route, limit, refuse, tell, tellRoom, presence, chips: games.chips, hereIn: studioId => [...rooms.get(studioId)?.here.values() ?? []], kindOf: studioId => studio(studioId).kind });
+  Object.assign(on, street.on);
 
   // The outside --------------------------------------------------------------------------------------------------
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
@@ -951,7 +954,7 @@ export async function createSoul(options = {}) {
       timers.forEach(clearInterval);
       games.close();
       sports.close();
-      music.close();
+      music.close(); street.close();
       for (const ws of sockets.clients) ws.terminate();
       for (const one of [server, farServer]) if (one) await new Promise(done => { one.close(done); one.closeAllConnections(); });
       await new Promise(done => setTimeout(done, 20));

@@ -25,11 +25,11 @@ export class Props {
   constructor(app) { this.app = app; this.open = null; }
   /** What to write beside whatever is close by, or nothing. */
   words(q) { return THINGS[q.thing]?.words(this.app, q) || null; }
-  use(q) { const { app } = this, one = THINGS[q.thing]; if (!one || !this.words(q)) return; if (one.card) { this.open = this.open?.key === q.key ? null : q; app.change(); } else one.run(app, q); }
+  use(q) { const { app } = this, one = THINGS[q.thing]; if (!one || !this.words(q)) return; if (one.card) { this.open = this.open?.key === q.key ? null : q; if (this.open) one.open?.(app); app.change(); } else one.run(app, q); }
   close() { if (this.open) { this.open = null; this.app.change(); } }
   /** Walking off puts the card away. */
-  near(q) { if (this.open && q?.key !== this.open.key) this.open = null; }
-  card() { const { app, open } = this; return open && !app.ui.playing && !app.ui.dj && !app.ui.pin && !app.ui.jam && !app.ui.editing && !app.ui.games && !app.sport.busy && h('div', { class: 'remote p-prop long', key: 'prop' }, h('div', { class: 'inside' }, THINGS[open.thing].card(app, open)), h('button', { class: 'open', title: 'Close', 'aria-label': 'Close', onClick: () => this.close() }, icon('close', 15))); }
+  near(q) { if (this.open && !this.open.stays && q?.key !== this.open.key) this.open = null; }
+  card() { const { app, open } = this; return open && !app.ui.playing && !app.ui.dj && !app.ui.pin && !app.ui.jam && !app.ui.editing && !app.ui.games && !app.sport.busy && h('div', { class: `remote p-prop long ${THINGS[open.thing].aside ? 'aside' : ''}`, key: 'prop' }, h('div', { class: 'inside' }, THINGS[open.thing].card(app, open)), h('button', { class: 'open', title: 'Close', 'aria-label': 'Close', onClick: () => this.close() }, icon('close', 15))); }
 }
 /** Other rooms' things are added where they're made. */
 export const thing = (name, what) => { if (what) THINGS[name] = { ...THINGS[name], ...what }; return THINGS[name]; };

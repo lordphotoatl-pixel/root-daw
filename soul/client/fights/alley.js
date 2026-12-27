@@ -3,6 +3,7 @@ import { dressAlley } from '../world/look/rooms.js';
 import * as THREE from 'three';
 import { Room, door, rows } from '../world/rooms.js';
 import { surface, plain, glow, picture, skyline, clouds, random } from '../world/textures.js';
+import { putTico } from '../street/rooms.js';
 import { RING } from '../../server/fights/rules.mjs';
 
 const RED = '#d93848', ICE = '#a9c4d6', WARM = '#ffb35c', { PI, sin, cos } = Math;
@@ -103,5 +104,5 @@ export function buildAlley() {
   room.plan = (g, X, Y, s) => { g.save(); g.translate(X(0), Y(RING.at)); ringLines(g, s, 'rgba(242,245,247,.75)'); g.restore(); };
   dressAlley(room); room.mood = { ambient: 0.3, sky: '#93a9ba', exposure: 1.12 }; room.spawn = { x: 7.0, z: -2.6, a: -1.2 };
   const own = room.dispose.bind(room); room.dispose = () => { room.gone = true; wall.map?.dispose(); wall.alphaMap?.dispose(); wall.dispose(); wire.dispose(); for (const s of steam) s.material.dispose(); for (const f of flames) f.material.dispose(); for (const m of [water, net, far, up]) m.dispose(); own(); };
-  room.settle(); return room;
+  room.settle(); return putTico(room);
 }
