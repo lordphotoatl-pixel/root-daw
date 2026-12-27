@@ -4,7 +4,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { lookup, Resolver } from 'node:dns/promises';
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
@@ -153,6 +153,31 @@ test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, asyn
     const more = (await state()).state; if (more.kiln?.chain[0]) { const m = more.kiln.chain[0]; await run(a, 'program', { do: 'kiln.on', id: m.id, value: !m.on }); await until('a machine switched', async () => (await state()).state.kiln.chain[0].on === !m.on); } if (more.echo) { await run(a, 'program', { do: 'echo.tune', value: 0.5 }); await until('tuning', async () => Math.abs((await state()).state.echo.tune - 0.5) < 0.02); }
   } finally { real.kill(); }
   await until('the panels going with Root', async () => !(await state())?.open); await a.evaluate(() => { delete soul.app.world.placeNow; });
+});
+test('recordings and beats go to Root, whole and lined up, and Soul sees that they arrived', async () => {
+  const inbox = path.join(path.dirname(note), 'Inbox'), there = () => existsSync(inbox) ? readdirSync(inbox).filter(n => /^soul-[0-9a-f]{32}$/.test(n)) : [], press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click()), marks = () => a.evaluate(() => Object.values(soul.core.state.toRoot).filter(Boolean));
+  const one = what => until(what, () => { const [n] = there(); return n && { at: path.join(inbox, n), ...JSON.parse(readFileSync(path.join(inbox, n, 'send.json'), 'utf8')) }; }), take = async s => { rmSync(s.at, { recursive: true }); await until('Soul seeing it arrive', async () => (await marks()).every(m => m === 'in')); };
+  const sound = f => { const b = readFileSync(f); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWAVE'); assert.equal(b.readUInt32LE(4), b.length - 8, 'all of it'); return b; };
+  // Nothing goes by itself until somebody says so.
+  await run(a, 'recordAll', { on: true }); await until('both recording', async () => (await Promise.all([a, b].map(p => p.evaluate(() => soul.core.state.record.on && soul.core.recorder.seconds > 1)))).every(Boolean)); await run(a, 'recordAll', { on: false });
+  const files = await until('both sides on the desk', () => a.evaluate(() => { const t = soul.core.state.desk.files.filter(f => f.kind === 'take'); return t.length === 2 && t; })); assert.equal(files[0].meta.take, files[1].meta.take); await wait(800); assert.deepEqual(there(), []);
+  // The plugin's window and the app show the same buttons. These are the app's.
+  await a.evaluate(id => { soul.app.go('files'); soul.app.ui.file = id; soul.app.ui.right = true; soul.app.change(); }, files.find(f => f.by === 'tone').id); await press('Send to Root'); let s = await one('one side'); assert.equal(s.version, 1); assert.equal(s.from, 'Soul'); assert.equal(path.basename(s.at), `soul-${s.id}`); assert.equal(s.parts.length, 1); assert.match(s.parts[0].name, /^tone take \d+$/); sound(path.join(s.at, s.parts[0].file));
+  await until('the button waiting', () => a.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === 'Waiting for Root to open' && e.disabled))); await take(s); await until('the button saying it’s in', () => a.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === 'In Root. Send it again')));
+  await press('Send all 2 sides of this take'); s = await one('both sides'); assert.equal(s.parts.length, 2); assert.equal(new Set(s.parts.map(p => p.file)).size, 2); for (const p of s.parts) sound(path.join(s.at, p.file)); await take(s);
+  // One that Root can't read comes back with its reason.
+  await press('In Root. Send it again'); s = await one('one more'); const failed = path.join(inbox, 'Failed', path.basename(s.at)); mkdirSync(path.dirname(failed), { recursive: true }); renameSync(s.at, failed); writeFileSync(path.join(failed, 'error.txt'), 'It is too long.');
+  await until('hearing why', () => a.evaluate(() => document.getElementById('toasts').textContent.includes('Root couldn\'t read it. It is too long.'))); await until('being able to try again', () => a.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === 'Send to Root' && !e.disabled)));
+  // A beat goes part by part.
+  await a.evaluate(() => { const n = (step, row, len, vel) => [step, row, len, vel], { core } = soul; core.set({ jam: { ...core.state.jam, name: 'Rain', bpm: 92, swing: 0, key: 9, mode: 'minor', parts: [{ id: '1', kind: 'drums', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 1, 115), n(8, 1, 1, 115)] }, { id: '2', kind: 'bass', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 4, 115)] }, { id: '3', kind: 'piano', sound: 0, bars: 1, level: 0.8, mute: true, notes: [n(0, 0, 4, 115)] }] } }); });
+  await run(a, 'sendToRoot', { beat: true, name: 'Rain/../ é\n' }); s = await one('the beat'); assert.equal(s.bpm, 92); assert.equal(s.key, 'A minor'); assert.deepEqual(s.parts.map(p => [p.name, p.kind, p.start]), [['Drums', 'drums', 0], ['Bass', 'instrument', 0]]); for (const p of s.parts) { const w = sound(path.join(s.at, p.file)); let loud = 0; for (let i = w.length - 2_000_000; i < w.length - 1_000_000; i += 3) loud = Math.max(loud, Math.abs(w.readIntLE(i, 3))); assert.ok(loud > 100000, `${p.name} can be heard`); } await take(s);
+  // With the switch on, a person's own recording goes by itself, and nobody else's does.
+  await run(a, 'settings', { toRoot: true }); await run(a, 'recordAll', { on: true }); await until('recording', () => a.evaluate(() => soul.core.state.record.on && soul.core.recorder.seconds > 1)); await run(a, 'recordAll', { on: false }); s = await one('it going by itself'); assert.equal(s.parts.length, 1); assert.equal(s.parts[0].kind, 'vocals'); assert.match(s.parts[0].name, /^tone take/); await take(s); await wait(1500); assert.deepEqual(there(), []); await run(a, 'settings', { toRoot: false });
+  // What a page may not do.
+  const post = (send, name) => a.evaluate(([x, n]) => fetch(`to-root?${new URLSearchParams({ send: x, name: n })}`, { method: 'POST', body: 'x' }).then(r => r.status), [send, name]), id = 'a'.repeat(32);
+  for (const [send, name] of [[id, '../1.wav'], [id, '1..wav'], [id, 'a.wav'], [id, '1 a.exe'], ['../x', '1 a.wav'], [id, '1 a.wav:x.wav']]) assert.equal(await post(send, name), 400, name);
+  assert.equal(await b.evaluate(() => soul.core.do('sendToRoot', { files: [] }).then(() => 'sent', e => e.message)), 'This needs the Soul app.'); assert.equal(await b.evaluate(() => JSON.stringify(soul.core.state.toRoot)), '{}');
+  assert.deepEqual(readdirSync(inbox).filter(n => n.endsWith('.part')), []); await a.evaluate(() => { soul.core.set({ toRoot: {}, jam: null }); soul.app.go('world'); });
 });
 test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
   const sources = await until('the plugins', () => a.evaluate(() => { const s = soul.core.state.music.sources; return s.length === 2 && s; })); const mix = sources.find(s => s.mode === 'send');

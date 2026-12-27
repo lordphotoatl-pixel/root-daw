@@ -8,6 +8,7 @@ import { MusicSender } from './sound/send.js';
 import { Recorder } from './sound/recorder.js';
 import { SOUNDS, HUSH, midiFile } from './sound/instruments.js';
 import { SongClock } from './sound/take.js';
+import { ToRoot } from './sound/toroot.js';
 import { RATE } from './sound/playbuffer.js';
 import { keep, kept, let_go } from './keep.js';
 import { BoothSound, FRESH } from './sound/booth.js';
@@ -17,14 +18,14 @@ import { StageSound } from './sound/stage.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
-const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over' };
+const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, props: { off: [], tv: {} } };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, toRoot: {}, props: { off: [], tv: {} } };
     this.booth = new BoothSound(this);
     this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
@@ -33,7 +34,7 @@ export class Core {
       around: (kind, ids, bytes) => this.around(kind, ids, bytes), held: id => { const one = this.mixer.people.get(id)?.speech; return one ? Math.min(0.8, one.held + 0.1) : null; } });
     this.voiceSender = new MusicSender(bytes => { const { talking, whisper } = this.state.mic, ids = this.mesh.detours.filter(id => !whisper || id === whisper); return talking && ids.length ? this.around(1, ids, bytes) : 0; }); this.voiceSender.quality = 'voice';
     this.sender = new MusicSender(bytes => this.mesh.music(bytes));
-    this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
+    this.root = new ToRoot(this); this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
     this.ownSong = new SongClock();
     this.offset = 0; this.retry = 0; this.wants = null;
     if (bridge) this.wireBridge();
@@ -561,6 +562,7 @@ export class Core {
       const bpm = made.meta.bpm ?? take.bpm, midi = midiFile(notes.map(([t, ...e]) => [t - first / RATE, ...e]).filter(([t, , v]) => t > -0.12 || !v), { bpm, name: title, drums: take.kind === 'drums' });
       const sound = { id: crypto.randomUUID(), user: me.id, studio: take.studio, name: `${title}.wav`, meta: { bpm, ...made.meta, take: Math.random().toString(36).slice(2, 10) }, file: made.file }, score = { ...sound, id: crypto.randomUUID(), name: `${title}.mid`, meta: { bpm, seconds: made.seconds, who }, file: midi };
       for (const one of [sound, score]) { this.setTake(one, { state: 'waiting' }); await keep(one).catch(() => this.tell('This computer couldn’t keep a copy of that.', 'bad')); }
+      this.root.own(sound, take.kind === 'drums' ? 'drums' : 'instrument');
       this.tell(take.studio === this.state.room?.studio.id ? 'Saved in Files, as sound and as MIDI' : 'Saved in your own studio’s files, as sound and as MIDI'); this.sendKept();
     },
 
@@ -597,6 +599,7 @@ export class Core {
       const one = { id: crypto.randomUUID(), user: who.id, studio: recording.studio, name: title + '.wav', meta: { ...made.meta, take: recording.take }, file: made.file };
       this.setTake(one, { state: 'waiting' });
       await keep(one).catch(() => this.tell('This computer couldn’t keep a copy of the take.', 'bad'));
+      this.root.own(one, 'vocals');
       this.sendKept();
     },
     async measure() { await this.mixer.wake(); const d = await this.recorder.measure(this.state.settings.micDevice); if (d === null) throw new Error('Soul didn’t hear itself. Hold the microphone against your headphones and turn them up a little.'); this.can.settings.call(this, { ownDelay: d }); return d; },
@@ -639,6 +642,8 @@ export class Core {
         return r;
       } finally { const { [title]: _, ...rest } = this.state.busy; this.set({ busy: rest }); }
     },
+    /** Files from the desk, or the beat on the desks, onto tracks of their own in Root on this computer. */
+    async sendToRoot({ files, beat, name }) { if (!this.bridge) throw new Error('This needs the Soul app.'); return beat ? this.root.beat(name) : this.root.files(files, name); },
     /** Puts a version in a folder of its own on this computer, and opens it in Root if that's here. */
     async openProject({ project, revision, number, name }) {
       if (!this.bridge) throw new Error('This needs the Soul app.');
