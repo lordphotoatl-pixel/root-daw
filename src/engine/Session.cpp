@@ -494,6 +494,43 @@ juce::Result Session::addParts (Project from, const std::vector<juce::String>& n
     return juce::Result::ok();
 }
 
+juce::Result Session::addTracks (Project from, double at, int* firstTrack)
+{
+    if (const auto gathered = gatherAudio (from, getAudioFolder()); gathered.failed())
+        return gathered;
+    int first = 0;
+    edit ([&] (Project& p)
+    {
+        const double faster = p.bpm / from.bpm;    // notes are counted in beats
+        for (auto& other : from.tracks)
+        {
+            auto& track = p.addTrack (other.name);
+            first = first != 0 ? first : track.id;
+            track.devices = std::move (other.devices);
+            for (auto& device : track.devices)
+            {
+                device.id = p.nextId++;
+                device.sidechain = 0;
+            }
+            for (auto& clip : other.clips)
+            {
+                clip.id = p.nextId++;
+                clip.start += at;
+                for (auto& note : clip.notes)
+                {
+                    note.start *= faster;
+                    note.length *= faster;
+                }
+                p.placeClip (track, std::move (clip));
+            }
+        }
+    });
+    loadProjectAudio();
+    if (firstTrack != nullptr)
+        *firstTrack = first;
+    return juce::Result::ok();
+}
+
 /** Clips for recordings that were still running when Root closed. Their files are complete to within a second. */
 static void addInterruptedTakes (Project& project, const juce::var& list, const juce::File& folder)
 {

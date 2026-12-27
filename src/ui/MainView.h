@@ -6,6 +6,7 @@
 #include "PluginWindows.h"
 #include "Programs.h"
 #include "RemoteDesk.h"
+#include "engine/Inbox.h"
 #include "Sidebar.h"
 #include "TemplateWindow.h"
 #include "TransportBar.h"
@@ -37,6 +38,8 @@ public:
     bool isProjectOpen() const    { return open; }
     /** Lets Soul, on this computer, see and press what's open here. */
     void letOthersIn (const juce::File& file);
+    /** Looks there for what other programs send, and puts it in the song that's open, or in a new one. */
+    void takeFrom (const juce::File& folder)    { inbox = folder; }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -142,6 +145,9 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     std::unique_ptr<RemoteDesk> remote;
+    juce::File inbox;
+    int inboxTicks = 0;                          // until it's looked into again
+    void openInbox();
 
     juce::Label message;
     int messageTicks = 0;

@@ -62,6 +62,7 @@ public:
             window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
                                          + (error.isNotEmpty() ? "\n" + error : juce::String()));
         window->view->letOthersIn (Remote::getUsualFile());
+        window->view->takeFrom (Inbox::getUsualFolder());
         anotherInstanceStarted (commandLine);
         if (firstTime)
             PluginStore::get().scan (false);

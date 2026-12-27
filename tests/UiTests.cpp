@@ -2172,6 +2172,48 @@ void tryTemplates (Rig& rig)
 }
 
 /** The guide: it comes by itself the first time, walks through, and has something to say about every control there is. */
+/** What Soul sends lands in the open song by itself, or in a new one, and never twice. */
+void tryInbox (Rig& rig)
+{
+    rig.comeToFront();
+    auto& view = rig.view();
+    UiProbe::putAllBack (view);
+    UiProbe::show (view, App::root);
+    const auto inbox = rig.folder.getChildFile ("Inbox");
+    const auto post = [&] (const juce::String& id)
+    {
+        const auto its = inbox.getChildFile (id + ".part");
+        its.createDirectory();
+        writeWav (its.getChildFile ("take.wav"), sine (330.0, 48000.0, 3.0), 48000.0);
+        writeWav (its.getChildFile ("beat.wav"), sine (110.0, 48000.0, 4.0), 48000.0);
+        its.getChildFile ("send.json").replaceWithText (R"({"version":1,"id":")" + id + R"(","from":"Soul","name":"Beat Room jam","bpm":92,"key":"A minor","parts":[{"file":"take.wav","name":"Soul take","start":0.5,"kind":"vocals"},{"file":"beat.wav","name":"Soul beat","start":0}]})");
+        its.moveFileTo (inbox.getChildFile (id));
+        return inbox.getChildFile (id);
+    };
+    const auto before = rig.json();
+    const int tracks = (int) rig.project().tracks.size();
+    view.takeFrom (inbox);
+    auto sent = post ("one");
+    rig.expect (waitFor ([&] { return (int) rig.project().tracks.size() == tracks + 2; }), "What Soul sends lands in the open song");
+    rig.expect (waitFor ([&] { return ! sent.exists(); }), "and the inbox is empty again");
+    Hand::wait (400);
+    takePicture ("from Soul");
+    rig.say ("    " + UiProbe::message (view));
+    rig.hand.key ('z', juce::ModifierKeys::commandModifier);
+    rig.expect (waitFor ([&] { return rig.json() == before; }), "One undo takes it out again");
+    sent = post ("one");
+    rig.expect (waitFor ([&] { return ! sent.exists(); }) && rig.json() == before, "The same one doesn't come in twice");
+    rig.session().save();
+    UiProbe::close (view);
+    Hand::wait (300);
+    sent = post ("two");
+    rig.expect (waitFor ([&] { return view.isProjectOpen() && rig.project().name.startsWith ("Beat Room jam"); }), "Without a song open it starts one");
+    rig.expect (rig.project().tracks.size() == 2 && std::abs (rig.project().bpm - 92.0) < 1.0e-9 && rig.project().key == 9, "with its tracks, tempo and key");
+    Hand::wait (500);
+    takePicture ("new song from Soul");
+    view.takeFrom ({});
+}
+
 void tryGuide (Rig& rig, const juce::File& song)
 {
     rig.comeToFront();
@@ -2396,6 +2438,11 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
     }
     if (wanted ("templates"))
         tryTemplates (rig);
+    if (wanted ("inbox"))
+    {
+        tryInbox (rig);
+        view.openProject (song);
+    }
     if (wanted ("guide"))
         tryGuide (rig, song);
     if (wanted ("apart"))

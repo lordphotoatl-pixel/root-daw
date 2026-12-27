@@ -66,6 +66,8 @@ public:
     static constexpr const char* kTemplateSuffix = ".roottemplate";    // before 0.8.4 a template was a file, without music
     /** Brings parts of another song into this one, in its tempo and key. Can be undone. */
     juce::Result addParts (Project from, const std::vector<juce::String>& names, bool replace, int* firstTrack = nullptr);
+    /** Puts every track of another song on a new track of this one, beginning at a time. They stay in step with each other, whatever tempo this song has. Can be undone. */
+    juce::Result addTracks (Project from, double at, int* firstTrack = nullptr);
 
     //==== Backups =============================================================
     /** While there are unsaved changes, a copy of the project is kept here. It's there after a crash, and gone after saving. */

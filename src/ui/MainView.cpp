@@ -899,6 +899,77 @@ void MainView::letOthersIn (const juce::File& file)
     remote = std::make_unique<RemoteDesk> (context, file, std::move (hooks));
 }
 
+void MainView::openInbox()
+{
+    if (inbox == juce::File() || --inboxTicks > 0)
+        return;
+    inboxTicks = 4;    // once a second
+    // Never in the middle of something: a recording, an export, or a question that's waiting for an answer.
+    if (session.isRecording() || session.isLoading() || exportPanel != nullptr || asking || getNumCurrentlyModalComponents() > 0 || juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+        return;
+    const auto folder = Inbox::findNext (inbox);
+    if (folder == juce::File())
+        return;
+
+    Inbox::Send send;
+    if (const auto result = Inbox::read (folder, send); result.failed())
+    {
+        if (! Inbox::putAside (inbox, folder, result.getErrorMessage()))
+            inboxTicks = 240;
+        return showMessage ("Something that was sent to Root couldn't be used. " + result.getErrorMessage() + " It's kept in " + inbox.getChildFile ("Failed").getFullPathName());
+    }
+    auto taken = juce::StringArray::fromLines (settings.getValue ("inboxTaken"));
+    if (taken.contains (send.id))    // it's here already, and only couldn't be cleared away
+    {
+        if (! Inbox::remove (inbox, folder))
+            inboxTicks = 240;
+        return;
+    }
+
+    const int parts = (int) send.song.tracks.size();
+    juce::Result result = juce::Result::ok();
+    if (open)
+    {
+        // Where the playhead is, from the beginning of its bar.
+        const auto& song = session.getProject();
+        const double bar = 60.0 / song.bpm * 4.0 / song.beatUnit * song.beatsPerBar, at = std::floor (context.playheadSeconds() / bar + 1.0e-6) * bar;
+        int first = 0;
+        result = session.addTracks (std::move (send.song), at, &first);
+        if (result.wasOk())
+        {
+            view.select (first, 0);
+            this->song.timeline.showTrack (song.tracks.back().id);    // all of them, if there's room
+            this->song.timeline.showTrack (first);
+            showMessage (send.name + " came in from " + send.from + ", on " + (parts == 1 ? "a new track" : juce::String (parts) + " new tracks") + " from bar " + juce::String (juce::roundToInt (at / bar) + 1) + ". Undo takes it out again.");
+        }
+    }
+    else
+    {
+        const auto projects = launcher.getProjectsFolder();
+        const auto name = projects.getNonexistentChildFile (juce::File::createLegalFileName (send.name), {}, true).getFileName();
+        result = session.createProject (projects, name, std::move (send.song));
+        if (result.wasOk())
+        {
+            launcher.remember (session.getProjectFile());
+            showStage (true);
+            showMessage (send.name + " came in from " + send.from + ". It's a new song now.");
+        }
+    }
+    if (result.failed())
+    {
+        inboxTicks = 240;    // such as a full disk. It's tried again in a minute
+        return showMessage (send.name + " from " + send.from + " couldn't be brought in. " + result.getErrorMessage());
+    }
+    taken.add (send.id);
+    taken.removeEmptyStrings();
+    if (taken.size() > 300)
+        taken.removeRange (0, taken.size() - 300);
+    settings.setValue ("inboxTaken", taken.joinIntoString ("\n"));
+    settings.saveIfNeeded();
+    if (! Inbox::remove (inbox, folder))
+        inboxTicks = 240;
+}
+
 bool MainView::save()
 {
     const auto result = session.save();
@@ -1082,6 +1153,7 @@ void MainView::timerCallback()
             if (its != nullptr)
                 its->program->repaint();
     }
+    openInbox();
     hideStrayTooltip();
     for (auto& its : apart)
         if (its != nullptr)
