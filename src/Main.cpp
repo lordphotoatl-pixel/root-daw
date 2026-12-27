@@ -71,6 +71,7 @@ public:
 
        #if JUCE_MAC
         window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
+        juce::MouseEvent::setDoubleClickTimeout (mac::doubleClickTime());
         mac::askForInputs ([this] (bool allowed)
         {
             if (window == nullptr)

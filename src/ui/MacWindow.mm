@@ -84,4 +84,6 @@ bool isKeyHeld (char key)
     return std::any_of (held.begin(), held.end(), [key] (const auto& one) { return one.second == key; });
 }
 
+int doubleClickTime()    { return juce::jlimit (200, 1200, (int) ([NSEvent doubleClickInterval] * 1000.0)); }
+
 } // namespace root::mac
