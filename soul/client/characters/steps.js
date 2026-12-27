@@ -40,7 +40,7 @@ export class Feet {
     }
     // The lower foot stands on the floor, whatever the pose thought the height of this body was.
     const [L, R] = this.sides, lowest = max(-0.16, min(0.12, min(L.low, R.low))), off = lowest * (1 - flying * soft((lowest / size - 0.03) / 0.03));      // a run leaves the floor on purpose, but not while a foot is nearly on it
-    this.drop = this.fresh ? off : this.drop + (off - this.drop) * (1 - Math.exp(-dt * 30)); let sunk = this.drop;
+    this.drop = this.fresh || !Number.isFinite(this.drop) ? off : this.drop + (off - this.drop) * (1 - Math.exp(-dt * 30)); let sunk = this.drop;
     for (const s of this.sides) {
       const swung = s.ends[s.now], turned = () => { spin.setFromAxisAngle(UP, s.yaw); return one.copy(s.ends[s.end]).applyQuaternion(spin); }, low = s.low - this.drop, touch = low < (s.down ? 0.032 : 0.02) * size && (still || s.quick < this.speed * (s.down ? 2 : 1.6) + 0.3);
       if (this.fresh) { Object.assign(s, { x: 0, z: 0, yaw: 0, y: 0, step: null, down: false }); }
@@ -65,7 +65,7 @@ export class Feet {
     this.fresh = false;
     // If a leg can't reach, the hips go down a little.
     for (const s of this.sides) { const reach = (s.shin.position.length() + s.foot.position.length()) * size * 0.997, flat = hypot(s.ankle.x + s.x - s.hip.x, s.ankle.z + s.z - s.hip.z), tall = s.hip.y - this.drop - (s.ankle.y - max(s.low, s.down ? s.low : this.drop) + s.y); if (s.down || s.step) { const can = sqrt(max(0, reach * reach - flat * flat)); if (tall > can) sunk = max(sunk, this.drop + min(0.09 * size, tall - can)); } }
-    this.sunk = this.sunk === undefined ? sunk : max(this.drop, this.sunk + (sunk - this.sunk) * (1 - Math.exp(-dt * (sunk > this.sunk ? 40 : 12))));
+    this.sunk = !Number.isFinite(this.sunk) ? sunk : max(this.drop, this.sunk + (sunk - this.sunk) * (1 - Math.exp(-dt * (sunk > this.sunk ? 40 : 12))));
     two.set(0, -this.sunk / size, 0).applyQuaternion(turn.copy(body).invert()); hips.position.add(two);
     for (const s of this.sides) this.bend(s);
   }
