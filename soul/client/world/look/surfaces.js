@@ -19,7 +19,7 @@ export function photo(name, first, { colour = false, upright = true, times } = {
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8; t.needsUpdate = true;
   const image = new Image(), done = new Promise(ready => { image.onload = async () => { await image.decode?.().catch(() => {}); t.dispose(); t.image = image; t.needsUpdate = true; ready(); }; image.onerror = () => ready(); }).finally(() => waiting.delete(done));
-  waiting.add(done); image.src = `/look-${name}.jpg`;
+  waiting.add(done); image.src = new URL(`look-${name}.jpg`, document.baseURI).href;
   if (times) t.repeat.set(...times); files.set(key, t);
   return t;
 }

@@ -6,7 +6,7 @@ let shapes = null, asked = null;
 const made = new Map();
 export const ready = () => !!shapes;
 /** Fetches the shapes, once. Until they're there the plainer furniture stands in. */
-export const fetchShapes = () => asked ??= import(/* its own file, only for the full view */ String('/look-shapes.js')).then(({ head, data }) => {
+export const fetchShapes = () => asked ??= import(/* its own file, only for the full view */ new URL('look-shapes.js', document.baseURI).href).then(({ head, data }) => {
   const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer;
   for (const { parts } of Object.values(head)) for (const q of parts) {
     const p = new Uint16Array(bytes, q.p, q.count * 3), g = q.geometry = new THREE.BufferGeometry();
