@@ -1,4 +1,5 @@
 // Draws the room and the people in it, and moves you around. It knows nothing about networks or sound.
+import { Trail } from './trail.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -158,7 +159,7 @@ export class World {
     one.zone = p.zone; one.look = look; one.hold = p.hold ?? null; if (one.avatar.character) one.avatar.hold = one.hold; one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
   }
   removePerson(id) { const one = this.people.get(id); if (one) { one.avatar.dispose(); this.people.delete(id); } }
-  movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; Object.assign(one, { tx: x, ty: y, tz: z, ta: a, pose, zone }); if (Math.hypot(x - one.x, z - one.z) > 4) Object.assign(one, { x, y, z, a }); }
+  movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; one.zone = zone; (one.trail ??= new Trail(one)).add(performance.now(), { x, y, z, a, pose }); }
   positions() { return [...this.people].map(([id, p]) => ({ id, x: id === this.me ? this.at.x : p.x, z: id === this.me ? this.at.z : p.z, zone: id === this.me ? this.zone : p.zone })); }
 
   // Getting about ------------------------------------------------------------------------------------------------
@@ -411,7 +412,7 @@ export class World {
     for (const [id, p] of this.people) {
       const self = id === this.me, g = p.avatar.group;
       if (self) Object.assign(p, this.at, { pose: this.pose });
-      else { const e = 1 - Math.exp(-dt * 9); p.x += (p.tx - p.x) * e; p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; p.a += turnTo(p.a, p.ta) * e; }
+      else if (p.trail) p.trail.follow(performance.now(), p, dt);
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
       g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);

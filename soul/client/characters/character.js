@@ -6,7 +6,7 @@ import { WORK, PRESS, FINISH } from './clay.js';
 import { BONES, BONE, PARENT, onHand, artOf, ARTS } from './rig.js';
 import { LAMP, LAMPS, lit, footing } from './light.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
-import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
+import { Feet } from './steps.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
 
 const soften = (material, wrap, fuzz, clay) => { material.onBeforeCompile = s => {
@@ -104,6 +104,8 @@ export class Character {
     for (let i = 0; i < this.bones.length; ++i) { const q = this.turns[i]; this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
     const hips = this.bones[0], leg = this.joints[BONE.thighL][1] / 0.9; hips.position.set(hips.userData.at.x + p.at[0], hips.userData.at.y + p.at[1] * leg, hips.userData.at.z + p.at[2]);
     for (const [n, v] of Object.entries(this.shifts)) { const b = this.bone(n); b.position.set(b.userData.at.x + v[0] * (n.endsWith('R') ? -1 : 1), b.userData.at.y + v[1], b.userData.at.z + v[2]); }
+    // Feet that are on the floor stay there. From far away nobody can tell.
+    if (this.ground && distance < 14) (this.feet ??= new Feet(this)).update(dt, { flying: this.flying ?? 0 }); else this.feet?.lift();
     const big = this.look.who ? 0 : ARTS[artOf(this.look)]?.head ?? 0; if (this.grown) { for (const side of ['L', 'R']) { this.bone('arm' + side).scale.setScalar(1); this.bone('hand' + side).scale.setScalar(1); } } this.grown = big > 0.3; if (this.grown) for (const side of ['L', 'R']) if (!this.reaching?.[side]) this.clear(side, 1 + big);
     if (this.reaching) for (const side of Object.keys(this.reaching)) { const { long } = this.reaching[side]; if (long > 1) { this.grown = true; this.bone('arm' + side).scale.setScalar(long); this.bone('hand' + side).scale.setScalar(1 / long); } this.bend(side, this.reaching[side]); }
   }

@@ -1,7 +1,7 @@
 // Football in 3D: the cage, eight characters and a ball, put where the server says they are. It decides nothing: who has the ball,
 // how fast anyone is and whether it's a goal all come from the match. Characters are used only as client/characters/README.md describes.
 import * as THREE from 'three';
-import { Character, load, lookFor, addMove } from '../characters/character.js';
+import { Character, load, lookFor, addMove } from '../characters/character.js'; import { stride } from '../characters/steps.js';
 import { forSport } from '../characters/look.js';
 import { picture, plain, glow, clouds } from './textures.js';
 import { sound } from './tablesounds.js';
@@ -111,7 +111,8 @@ export class Pitch {
       this.lean(man, what, (now - (man.from ?? 0)) / 1000, dt);
       if (what && what !== 5) { /* the whole body's busy */ } else if (won) c.change(won.team === man.team ? 'cheer' : 'beaten');
       // A kick or a tackle has the whole body for its moment. Running on top would hide it.
-      else if (now < man.acting) c.state.phase += dt * 6; else if (man.v > 3.4) { c.change('run'); c.state.phase += dt * (6 + man.v * 1.25); } else if (man.v > 0.5) { c.change('walk'); c.state.phase += dt * (3 + man.v * 3); } else c.change(man.keeper || on ? 'ready' : 'idle');
+      else if (now < man.acting) c.state.phase += dt * 6; else { const kind = stride(c, man.v, dt, { moving: man.v > 0.5 }); c.change(man.v > 0.5 ? kind : man.keeper || on ? 'ready' : 'idle'); }
+      c.ground = !what && !won && now >= (man.acting ?? 0); c.flying = c.state.ran ? 1 : 0;
       c.feel(won ? won.team === man.team ? 'hyped' : 'sad' : 'focus');
       // The lens is long, so people look nearer than they are.
       c.update(dt, this.camera.position.distanceTo(c.group.position) * 0.55);

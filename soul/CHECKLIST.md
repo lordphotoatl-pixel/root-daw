@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.2.2
+# Release checklist for Soul 0.2.3
 
 As of 2026-12-26. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
@@ -111,6 +111,7 @@ All between two or three real pages on one computer.
 |---|---|---|
 | Piano, synth, guitar, bass and drums: in tune, played with keys, mouse, a simulated controller and simulated MIDI, heard by everybody in the room, recorded into the studio's files | PASS | `instruments.test.mjs`, `band.page.test.mjs` |
 | Hands reach the keys, strings, sticks, decks and flippers on four different bodies | PASS | `hands.page.test.mjs`. It can't tell whether hands look right; that was looked at, close up |
+| Feet stay where they're put: walking, running, stopping, turning, backing up and guarding, in rooms, on the court and on the football pitch | PASS | `steps.test.mjs`; looked at frame by frame, on slim and wide bodies |
 | The DJ booth: own tracks, scratching with two keys, cue, tempo, the mixer, a controller, handing over | PASS | `dj.page.test.mjs` |
 | Jams at the desks of the Beat Room, heard at the same moment, kept as WAV and MIDI, handed on and picked up | PASS | `jam.test.mjs`, `jam.page.test.mjs` |
 | Premieres: together, with reactions and comments, now or planned, and heard again | PASS | `premieres.test.mjs`, `premieres.page.test.mjs` |
