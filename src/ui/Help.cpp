@@ -258,6 +258,7 @@ HelpPage::HelpPage()
     search.setTextToShowWhenEmpty ("Search all four books", Colours::faint);
     search.setTitle ("Search the help");
     search.onTextChange = [this] { filter(); };
+    search.onEscapeKey = [this] { onClose(); };
     chapters.setRowHeight (34);
     chapters.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     chapters.setTitle ("Chapters");

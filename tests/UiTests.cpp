@@ -1196,6 +1196,12 @@ public:
     void poorButton()
     {
         begin ("The Poor button", [this] { UiProbe::putAllBack (view); UiProbe::show (view, App::echo); select ("Voice", true); });
+        forEach (view, [&] (juce::Component& c)    // it's beside the takes, not the machines
+        {
+            if (auto* s = dynamic_cast<Switch*> (&c); s != nullptr && s->isShowing() && s->getIdealWidth() < 260 && s->onChosen && s->getChosen() == 1)
+                s->onChosen (0);
+        });
+        Hand::wait (60);
         const auto poor = [this] { const DeviceState* found = nullptr; for (const auto& d : track ("Voice").devices) if (d.type == "echo.poor") found = &d; return found; };
         juce::Button* button = nullptr;
         forEach (view, [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->isShowing() && b->getButtonText() == "Poor") button = b; });
@@ -1983,13 +1989,15 @@ void tryTemplates (Rig& rig)
 
     // Save it. Voice has a recording and no instrument, so it's left out by itself; the beat isn't.
     UiProbe::saveAsTemplate (view);
-    Hand::wait (300);
+    rig.expect (waitFor ([] { return dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr; }), "The name can be typed straight away");
+    Hand::wait (100);
     takePicture ("save template");
     rig.hand.key ('a', juce::ModifierKeys::commandModifier);
     rig.hand.type ("night shift");
     Hand::wait (200);
     press ("Save template");
     rig.expect (closed(), "The save window closes");
+    Hand::wait (600);    // the window manager needs a moment to hand the keyboard back
     const auto folder = UiProbe::launcher (view).getTemplatesFolder();
     rig.expect (Templates::getFileFor (folder, "night shift").existsAsFile(), "The template is there");
 
@@ -2116,6 +2124,7 @@ void tryTemplates (Rig& rig)
     const auto unmixed = rig.json();
     if (rig.expect (offers == 1, "The Mix Bus's menu has Auto mix"))
     {
+        Hand::wait (500);    // a menu ignores clicks in its first moments
         rig.hand.click (bus);
         rig.expect (waitFor ([&] { return UiProbe::exporting (view); }), "It starts listening");
         Hand::wait (700);
@@ -2151,8 +2160,15 @@ void tryTemplates (Rig& rig)
     rig.hand.key (K::downKey);
     rig.hand.key (K::returnKey);
     rig.expect (waitFor ([&] { return ! isChanged(); }), "Put back the original brings it back");
+    if (auto* search = findIn (top(), "Search the templates"))
+        rig.hand.click (search->getScreenBounds().getCentre());
     rig.hand.key (K::escapeKey);
-    rig.expect (closed(), "Escape closes the templates");
+    rig.expect (closed(), "Escape closes the templates, also from the search box");
+    Hand::wait (300);
+    rig.hand.key (K::F3Key);
+    rig.expect (waitFor ([&] { return top() != nullptr; }), "The keys work on the first screen right after a window closes");
+    rig.hand.key (K::escapeKey);
+    closed();
 }
 
 /** The guide: it comes by itself the first time, walks through, and has something to say about every control there is. */
@@ -2271,6 +2287,10 @@ void tryGuide (Rig& rig, const juce::File& song)
     rig.hand.type ("latency");
     Hand::wait (300);
     takePicture ("help search");
+    rig.hand.key (K::escapeKey);
+    rig.expect (waitFor ([&] { return ! search->isShowing(); }), "Escape closes Help from its search box");
+    rig.hand.key (K::F1Key, juce::ModifierKeys::shiftModifier);
+    rig.expect (waitFor ([&] { return search->isShowing(); }), "and the keys work right away");
     if (auto* echo = findNamed (view, "Echo"))
         rig.hand.click (echo->getScreenBounds().getCentre());
     rig.expect (waitFor ([&] { return ! search->isShowing() && view.getApp() == App::echo; }), "A program in the side bar takes its place");

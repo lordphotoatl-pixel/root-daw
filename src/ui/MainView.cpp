@@ -1101,7 +1101,7 @@ void MainView::timerCallback()
     // shortcuts would do nothing until the next click.
     const auto* focused = getCurrentlyFocusedComponent();
     auto& active = getActiveView();
-    if (open && (focused == nullptr || focused == active.getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
+    if ((focused == nullptr || focused == active.getTopLevelComponent()) && getNumCurrentlyModalComponents() == 0 && juce::Process::isForegroundProcess())
         active.grabKeyboardFocus();
 }
 
@@ -1147,7 +1147,7 @@ void MainView::globalFocusChanged (juce::Component* focused)
         typist.releaseAll();
 
     // After typing in a box, give the keyboard back to the shortcuts.
-    if (focused == nullptr && open)
+    if (focused == nullptr)
     {
         juce::Component::SafePointer<MainView> safe (this);
         juce::MessageManager::callAsync ([safe]

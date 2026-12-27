@@ -212,6 +212,7 @@ public:
         search.setTextToShowWhenEmpty ("Search 50 templates and your own", Colours::faint);
         search.setTitle ("Search the templates");
         search.onTextChange = [this] { filter(); };
+        search.onEscapeKey = [this] { closeDialog (*this); };    // the box keeps the key to itself otherwise
         search.onReturnKey = [this] { if (! shown.empty()) list.selectRow (0); };
         genre.setTooltip ("Show one kind of music");
         genre.onChange = [this] { filter(); };
@@ -545,6 +546,7 @@ public:
         name.setTitle ("Name of the template");
         name.setComponentID ("first");
         name.onTextChange = [this] { update(); };
+        name.onEscapeKey = [this] { closeDialog (*this); };
         name.onReturnKey = [this] { save.triggerClick(); };
         const auto kept = Templates::suggestKept (project);
         for (const auto& track : project.tracks)
