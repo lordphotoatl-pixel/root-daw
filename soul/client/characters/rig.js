@@ -150,7 +150,7 @@ function face(x, y, z, g, kind, o) {
   const chin = step(1.522, 1.485, y) * step(0.0, 0.05, z) * on; dy -= chin * t.chin * 0.014; dz += chin * t.chin * 0.006;
   if (z > 0.02 && kind !== 'hair') {
     // The whole ball grows from where it sits on the face.
-    const n = step(0.034, 0.024, Math.hypot(ax, (y - 1.584) * 1.15, Math.min(0, z - 0.112))) * step(0.1, 0.112, z), size = 1 + t.nose * 0.3 - g.f * 0.08, out = 1 + t.noseLong * 0.42 - g.f * 0.06;
+    const n = step(0.034, 0.024, Math.hypot(ax, (y - 1.584) * 1.15, Math.min(0, z - 0.112))) * step(0.098, 0.109, z), size = 1 + t.nose * 0.3 - g.f * 0.08, out = 1 + t.noseLong * 0.42 - g.f * 0.06;
     dx += x * n * (size - 1); dy += (y - 1.584) * n * (size - 1) + n * step(0.112, 0.135, z) * t.noseUp * 0.008; dz += Math.max(0, z - 0.108) * n * (out * (0.6 + size * 0.4) - 1);
     const m = y - seam(ax), lips = step(0.026, 0.012, Math.abs(m)) * step(0.02, 0.05, z); dy += m * lips * t.lips * 0.42; dz += lips * t.lips * 0.0032; dx += x * step(0.05, 0.02, Math.abs(m)) * t.mouth * 0.07 * step(0.0, 0.03, z);
   }

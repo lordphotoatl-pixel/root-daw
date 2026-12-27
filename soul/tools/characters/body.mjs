@@ -41,7 +41,7 @@ export function foot(x, y, z) {
   return Math.max(d, 0.001 - y);
 }
 /** The soft shape inside the head, without ears, nose or mouth. Hair and hats sit on it. */
-export const skull = (x, y, z) => join(egg(x, y, z, 0, 1.64, -0.008, 0.099, 0.108, 0.1), egg(x, y, z, 0, 1.553, 0.022, 0.104, 0.066, 0.094), 0.06);
+export const skull = (x, y, z) => join(egg(x, y, z, 0, 1.64, -0.008, 0.099, 0.108, 0.1), egg(x, y, z, 0, 1.553, 0.013, 0.104, 0.066, 0.094), 0.06);
 /** How far the mouth goes to the sides, and back. */
 export const MOUTH = 0.08;
 /** One soft shape that opens all the way across, a ball for a nose, and flat round ears. The eyes are balls of their own, sunk in halfway. */
@@ -51,13 +51,13 @@ export function head(x, y, z) {
   if (z > -0.01 && y < 1.6) {
     // Two lips rolled over the edge, ending in a soft corner, and the slot between them.
     const u = Math.abs(y - seam(X)), end = Math.max(0, X - MOUTH + 0.006); d = join(d, Math.hypot(d * 0.95, (u - 0.0068) * (end ? 0.8 : 1), end) - 0.0048, 0.005);
-    d = cut(d, Math.max(u - 0.0022, X - MOUTH, 0.012 - z), 0.0025); d = cut(d, egg(X, y - seam(X) + 1.5295, z, 0, 1.5295, 0.045, 0.078, 0.017, 0.058), 0.002);
+    d = cut(d, Math.max(u - 0.0022, X - MOUTH, 0.012 - z), 0.0025); d = cut(d, egg(X, y - seam(X) + 1.5295, z, 0, 1.5295, 0.037, 0.078, 0.017, 0.058), 0.002);
   }
-  d = join(d, egg(X, y, z, 0, 1.584, 0.118, 0.022, 0.0185, 0.0195), 0.003);
+  d = join(d, egg(X, y, z, 0, 1.585, 0.117, 0.0235, 0.02, 0.0235), 0.003);
   return y < 1.56 ? join(d, neck(x, y, z), 0.012) : d;
 }
 /** Where things go on this head. */
-export const SPOTS = { lobe: [0.119, 1.572, -0.008], rim: i => [0.1185, 1.613 - i * 0.0085, -0.018 + i * 0.001], wing: [0.0175, 1.58, 0.128], septum: [0, 1.5665, 0.1265], brow: [0.05, 1.68, 0.07], lip: [0.022, 1.514, 0.118], lips: X => [X, seam(X), 0.12] };
+export const SPOTS = { lobe: [0.119, 1.572, -0.008], rim: i => [0.1185, 1.613 - i * 0.0085, -0.018 + i * 0.001], wing: [0.0188, 1.58, 0.13], septum: [0, 1.566, 0.1285], brow: [0.05, 1.68, 0.07], lip: [0.022, 1.514, 0.109], lips: X => [X, seam(X), 0.111] };
 /** A soft hand: four fingers sewn side by side, and a thumb. The bones inside are still those of a whole hand. */
 const mitt = (() => {
   const p = [], T = [onHand(0.018, 0.02, 0.006), onHand(0.055, 0.052, 0.012), onHand(0.088, 0.066, 0.017)], W = REST[BONE.handL];

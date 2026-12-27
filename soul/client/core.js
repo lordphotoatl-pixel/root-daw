@@ -2,6 +2,7 @@
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
 import { Api, readInvite } from './api.js';
 import { onMac } from './bridge.js';
+import { SiteLine } from './site.js';
 import { loudest, Mixer } from './sound/mixer.js';
 import { Mesh } from './sound/mesh.js';
 import { MusicSender } from './sound/send.js';
@@ -37,6 +38,7 @@ export class Core {
     this.root = new ToRoot(this); this.recorder = new Recorder(this.mixer); this.bandRecorder = new Recorder(this.mixer); this.played = [];
     this.ownSong = new SongClock();
     this.offset = 0; this.retry = 0; this.wants = null;
+    this.site = new SiteLine(this);
     if (bridge) this.wireBridge();
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.listDevices());
     setInterval(() => this.tick(), 100); setInterval(() => this.lips(), 33);
@@ -55,7 +57,7 @@ export class Core {
   async start() {
     const saved = await this.store.load().catch(() => ({})) ?? {};
     this.set({ settings: { ...DEFAULTS, ...saved.settings } });
-    this.applySettings();
+    this.applySettings(); if (!this.looked) { this.looked = true; this.site.look(); }
     this.tokens = { ...saved.tokens };
     await this.hostAgain(saved);
     this.api = new Api(this.server || this.state.settings.server || location.origin);
@@ -362,8 +364,8 @@ export class Core {
       if (api.base === before && this.state.stage === 'in') return api.base;
       this.save(); if (this.state.stage === 'in') { this.leaveRoom(); const s = this.socket; this.socket = null; s?.close(); clearTimeout(this.again); }
       api.token = this.tokens[api.base] ?? null; this.api = api; this.server = '';
-      this.set({ me: null, online: false, friends: [], studios: [], settings: { ...this.state.settings, server: api.base, ...(before && before !== api.base && !before.endsWith('trycloudflare.com') && { before }) } });
-      if (api.token) await this.begin().catch(error => { if (error.status !== 401) throw error; api.token = null; }); if (!api.token) this.set({ stage: 'sign-in' });
+      this.set({ stage: 'start', me: null, online: false, friends: [], studios: [], settings: { ...this.state.settings, server: api.base, ...(before && before !== api.base && !before.endsWith('trycloudflare.com') && { before }) } });
+      if (api.token) await this.begin().catch(error => { if (error.status !== 401) { this.set({ stage: 'sign-in' }); throw error; } api.token = null; }); if (!api.token) this.set({ stage: 'sign-in' });
       this.save(); return api.base;
     },
     /** Uses an invite: a code for this server, or a whole link, which may be for another one. */
@@ -375,6 +377,8 @@ export class Core {
       }
       if (this.state.stage === 'in') return this.can.accept.call(this, { code: it.code });
       if (name) return this.can.guest.call(this, { code: it.code, name });
+      // Whoever signed in with Google or Discord is known everywhere, so there's nothing to fill in.
+      if (this.state.site.in) try { return await this.can.siteEnter.call(this, { join: it.code, make: true }); } catch (error) { this.tell(error.message, 'bad'); }
       return { signIn: it.code };
     },
     /** Makes an invite and gives back its link. `far` is for people anywhere, `near` for people on the same network. */
@@ -394,6 +398,19 @@ export class Core {
       return now;
     },
     async signup(form) { const r = await this.api.post('/signup', form); this.api.token = r.token; this.save(); await this.begin(); return { home: r.home }; },
+    /** Google or Discord. Without a server yet, the studio is made on this computer. */
+    async siteIn({ way }) { return await this.site.signIn(way) ? this.can.siteEnter.call(this, {}) : null; },
+    /** An invite for a friend who isn't in Soul now: a day, for whoever they send it to. */
+    async siteInvite() { const { me, studios } = this.state, own = studios.find(s => s.owner === me.name); if (!own) throw new Error('You need a studio of your own first.'); const base = this.api.base === this.hosted?.local ? (await this.can.far.call(this, { on: true })).url : this.api.base, { code } = await this.api.post(`/studios/${own.id}/invites`, { role: 'artist', hours: 24, uses: 1 }); return { link: `${base}/#join=${code}` }; },
+    siteBack() { return this.site.back(); }, siteOut() { return this.site.signOut(); }, siteDo({ do: what, ...more }) { return this.site.do(what, more); },
+    async siteEnter({ join, make, role, name }) {
+      if (this.bridge && !this.server && !this.state.settings.server) { const on = await this.can.host.call(this); await this.can.server.call(this, { url: on.local }); if (this.state.stage === 'in') return {}; }
+      if (name && name !== this.state.site.me?.name) await this.site.ask('settings', { with: { name } });
+      const r = await this.site.show({ join, make, role }); if (r.unknown) return r;
+      this.api.token = r.token; this.save(); await this.begin(); if (join) { await this.can.accept.call(this, { code: join }); return {}; } return { home: r.home };
+    },
+    /** From now on Google or Discord opens the account that's signed in here too. */
+    async siteAdd({ way }) { if (way && !this.state.site.in && !await this.site.signIn(way)) return false; await this.site.show({ add: true }); await this.refresh(); return true; },
     async login(form) { const r = await this.api.post('/login', form); this.api.token = r.token; this.save(); await this.begin(); },
     look({ code }) { return this.api.post('/invites/look', { code }); },
     async guest({ code, name }) { const r = await this.api.post('/guest', { code, name, role: 'Artist' }); this.api.token = r.token; this.save(); await this.begin(); return this.can.accept.call(this, { code }); },
@@ -687,6 +704,6 @@ export function serveRemotes(core, bridge) {
     if (m.do) return core.do(m.do, m.args).then(value => say({ re: m.id, value }), error => say({ re: m.id, error: error.message }));
     return undefined;
   };
-  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks', 'pin', 'gym', 'game', 'stage']) core.on(name, value => bridge.views && say({ name, value }));
+  for (const name of ['state', 'moves', 'levels', 'toast', 'said', 'spoke', 'knock', 'asked', 'entered', 'lines', 'frame', 'sports', 'programs', 'played', 'midi', 'mouths', 'decks', 'wantsDecks', 'pin', 'gym', 'game', 'stage', 'atDoor', 'letIn']) core.on(name, value => bridge.views && say({ name, value }));
   bridge.on.views = ({ count }) => { bridge.views = count; };
 }

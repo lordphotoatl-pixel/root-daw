@@ -13,13 +13,15 @@ import { createSoul } from '../server/app.mjs';
 import { song } from './companion.mjs';
 import { steer } from './steer.mjs';
 import { Root } from './root.mjs';
+import { Site } from './site.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '..', 'dist'), folder = mkdtempSync(path.join(tmpdir(), 'soul-native-')), windows = process.platform === 'win32', mac = process.platform === 'darwin';
 const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursive: true }).filter(f => path.basename(f) === name && !f.includes('CMakeFiles') && !f.includes('.vst3') && !f.includes('.component') && statSync(path.join(process.env.SOUL_BUILD, f)).isFile()); assert.ok(all.length, `${name} isn’t built`); return path.join(process.env.SOUL_BUILD, all[0]); };
 // On a Mac both programs go by the person's real folder, whatever HOME says, so there Soul has to find Root's note by itself.
 const note = mac && process.env.SOUL_ROOT ? path.join(homedir(), 'Library', 'Application Support', 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
-const env = { ...process.env, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+const site = await new Site().listen(), opened = path.join(folder, 'opened'); site.open = false;      // a stand-in for the website, which offers nothing until its own test
+const env = { ...process.env, SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(mac && process.env.SOUL_ROOT ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -76,7 +78,7 @@ before(async () => {
 after(async () => {
   daw?.kill(); app?.kill();
   for (const [what, close] of [['the app’s window', () => inner?.close()], ['the browser', () => browser?.close()], ['the server', () => soul?.close()]]) await within(`closing ${what}`, 10000, Promise.resolve(close())).catch(e => console.log(`  ${e.message}`));
-  await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
+  await site.close(); await wait(300); try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log(`  ${e.message}`); }
   setTimeout(() => process.exit(), 5000).unref();
 });
 
@@ -90,6 +92,18 @@ test('the app answers its own page and nobody else', async () => {
 test('the first time: nobody has a server, so Soul asks, and runs one on this computer', async () => {
   const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click());
   await press('Make my studio'); await until('the question which server', () => a.evaluate(() => soul.app.ui.sheet?.name === 'server')); await press('Start it'); await until('the server being used', () => a.evaluate(() => /:8787$/.test(soul.core.state.settings.server) && !soul.app.ui.sheet)).catch(async e => { throw new Error(`${e.message}\nThe window says: ${await a.evaluate(() => document.querySelector('.sheet')?.innerText)}`); });
+});
+test('Google or Discord: the browser opens, the app keeps the login to itself, and the server here lets that person in', async () => {
+  const press = name => within(name, 20000, a.getByRole('button', { name, exact: true }).first().click()), who = site.someone('Nova'), says = words => until(`“${words}”`, () => a.evaluate(w => document.body.innerText.includes(w), words)), kept = path.join(folder, 'settings', 'site.dat');
+  const page = async () => { const url = await until('the browser opening', () => existsSync(opened) && readFileSync(opened, 'utf8')); rmSync(opened); return url; };
+  site.open = true; await a.evaluate(() => soul.core.site.look()); await press('Continue with Discord'); const first = await page(), door = new URL(first).searchParams.get('port'); await says('Finish in your browser');
+  await press('Go back'); await says('Continue with Google'); await until('its door closing', () => fetch(`http://127.0.0.1:${door}/`).then(() => false, () => true)); assert.equal(existsSync(kept), false);
+  await press('Continue with Discord'); const url = await page(), port = new URL(url).searchParams.get('port');
+  assert.equal((await fetch(`http://127.0.0.1:${port}/favicon.ico`)).status, 404); assert.match(await (await fetch(`http://127.0.0.1:${port}/?code=${'x'.repeat(32)}`)).text(), /didn't work/, 'a made-up code gets nobody in, and the door stays open for the real one');
+  assert.match(await site.browse(url, who), /You're signed in/); await until('being in', () => a.evaluate(() => soul.core.state.stage === 'in')); assert.equal(await a.evaluate(() => soul.core.state.me.name), 'Nova'); assert.equal(await a.evaluate(() => soul.core.state.me.via), 'discord');
+  const [token] = [...site.tokens.keys()]; assert.equal(await a.evaluate(t => JSON.stringify([soul.core.state, soul.core.tokens]).includes(t), token), false); assert.ok(existsSync(kept)); if (!windows) assert.equal(statSync(kept).mode & 0o077, 0, 'only this person can read it');
+  await until('the list', () => a.evaluate(() => soul.core.state.site.me?.name === 'Nova')); await assert.rejects(a.evaluate(() => soul.core.bridge.ask('site', { do: 'anything' })), /too old/);
+  await run(a, 'siteOut'); assert.equal(existsSync(kept), false); await until('the website forgetting it', () => site.tokens.size === 0); await run(a, 'logout'); site.open = false; await a.evaluate(() => soul.core.site.look()); await says('Make my studio');
 });
 // SOUL_FAR=1 is over the real internet: the link leads out to Cloudflare and back to this computer.
 test('a friend from anywhere comes in through the link, is heard, and hears the DAW, also when there’s no direct line', { skip: !process.env.SOUL_FAR }, async () => {

@@ -3,6 +3,7 @@ import { emotesPanel } from './emotes.js';
 import { h, icon, size, ago, clock } from './dom.js';
 import { newest, face, RANK } from './app.js';
 import { onMac } from '../bridge.js';
+import { siteFriends, siteSettings } from './site.js';
 import { gamesPanel } from './games.js';
 import { bandPanel } from './instrument.js';
 import { djPanels } from './dj.js';
@@ -107,7 +108,7 @@ function friends(app) {
   const { state } = app, add = e => { e.preventDefault(); const el = e.target.elements.name; app.core.do('friend', { name: el.value }).then(() => { app.toast('Asked them'); el.value = ''; }, error => app.toast(error.message, 'bad')); };
   const one = f => h('div', { class: 'person', key: f.id, style: 'padding:10px 0;border-bottom:1px solid var(--line)' }, face(f), h('span', { class: 'grow' }, h('b', { style: 'font-weight:500' }, f.name), h('small', null, !f.accepted ? f.asked ? 'Hasn’t answered yet' : 'Wants to be friends' : f.online ? `${f.status}${f.studioName ? ` in ${f.studioName}` : ''}` : 'Offline')), !f.accepted && !f.asked && h('button', { class: 'button small main', onClick: () => app.run('friend', { id: f.id }) }, 'Accept'), f.studio && h('button', { class: 'button small', onClick: () => app.enter(f.studio) }, 'Go there'), h('button', { class: 'button small', onClick: () => app.run('unfriend', { id: f.id }) }, f.accepted ? 'Remove' : f.asked ? 'Take back' : 'No thanks'));
   const sorted = [...state.friends].sort((a, b) => (a.accepted - b.accepted) || (b.online ?? 0) - (a.online ?? 0));
-  return [top('Friends'), h('div', { class: 'page' }, h('div', { class: 'form' }, h('form', { class: 'row', onSubmit: add, style: 'margin-bottom:18px' }, h('input', { name: 'name', placeholder: 'Add someone by their exact name', 'aria-label': 'Name' }), h('button', { class: 'button' }, 'Add')), sorted.map(one), !sorted.length && h('div', { class: 'empty' }, h('b', null, 'Nobody yet'), 'Add someone by name, or meet people in the Soul Club.'),
+  return [top('Friends'), h('div', { class: 'page' }, state.site?.in && siteFriends(app), h('div', { class: 'form', key: 'here' }, state.site?.in && h('h2', { key: 'hh', style: 'margin-top:26px' }, 'Friends on just this server'), !state.site?.in && state.site?.open && h('p', { class: 'hint', key: 'more', style: 'margin-bottom:14px' }, 'Find friends wherever their studios are: sign in with Google or Discord under ', h('button', { type: 'button', class: 'plainlink', onClick: () => app.go('settings') }, 'Settings'), '.'), h('form', { class: 'row', key: 'add', onSubmit: add, style: 'margin-bottom:18px' }, h('input', { name: 'name', placeholder: 'Add someone by their exact name', 'aria-label': 'Name' }), h('button', { class: 'button' }, 'Add')), sorted.map(one), !sorted.length && h('div', { class: 'empty', key: 'nobody' }, h('b', null, 'Nobody yet'), 'Add someone by name, or meet people in the Soul Club.'),
     state.blocked.length > 0 && [h('h2', { key: 'h' }, 'Blocked'), state.blocked.map(b => h('div', { class: 'person', key: b.id }, h('span', { class: 'grow' }, b.name), h('button', { class: 'button small', onClick: () => app.run('block', { id: b.id, on: false }) }, 'Unblock')))]))];
 }
 function settings(app) {
@@ -123,7 +124,7 @@ function settings(app) {
     h('h2', null, 'Controller'), h('p', { class: 'hint' }, app.pads.on ? 'Connected. It walks, looks round, plays and goes through every screen.' : 'Walk, look round and play with an Xbox, PlayStation or other controller.'), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'button', onClick: () => app.pads.open() }, app.pads.on ? 'Try it or change it' : 'Add a controller')),
     h('h2', null, '3D view'), select('quality', 'Detail', [['low', 'Low, for laptops and working beside a DAW'], ['medium', 'Medium'], ['high', 'High']]), h('p', { class: 'hint' }, 'The Plan view in a studio uses no graphics card at all.'),
     h('h2', null, 'This server'), h('p', { class: 'hint' }, state.settings.server || location.origin), state.app && h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'button', onClick: () => app.sheet('server') }, 'Use another server')), state.me.admin && h('button', { class: 'button', style: 'margin-top:8px', onClick: () => app.sheet('reports') }, 'Reports from people'),
-    h('h2', null, 'Account'), h('div', { class: 'row' }, h('button', { class: 'button', onClick: () => app.run('logout') }, 'Sign out'), h('button', { class: 'button', onClick: () => app.sheet('delete') }, 'Delete my account'))))];
+    siteSettings(app), h('h2', null, 'Account'), h('div', { class: 'row' }, h('button', { class: 'button', onClick: () => app.run('logout') }, 'Sign out'), h('button', { class: 'button', onClick: () => app.sheet('delete') }, 'Delete my account'))))];
 }
 export const pages = { home, files, board, notes, projects, history: historyPage, friends, settings, sports: sportsPage, rewards: rewardsPage, world: () => null };
 export { RANK };

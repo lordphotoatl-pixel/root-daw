@@ -477,6 +477,11 @@ void Companion::heard (Line from, const juce::String& text)
     }
     else if (what == "inRoot")
         answer (Inbox::look (m["sends"]));
+    else if (what == "site")
+        site.ask (m, [from, id = m["id"]] (const juce::var& value, const juce::String& wrong)
+        {
+            from->send (write (object ({ { "re", id }, { wrong.isNotEmpty() ? "error" : "value", wrong.isNotEmpty() ? juce::var (wrong) : value } })));
+        });
     else if (what == "host")
         jobs.addJob ([this, from, id = m["id"], only = m["only"].toString()]
         {

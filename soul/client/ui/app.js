@@ -13,6 +13,7 @@ import { clouds } from '../world/textures.js';
 import { pages, worldPage } from './pages.js';
 import { inspector } from './inspector.js';
 import { welcome } from './welcome.js';
+import { letIn } from './site.js';
 import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 import { Programs } from './programs.js';
@@ -65,6 +66,8 @@ export class App {
     core.on('spoke', m => this.world?.felt(m.from, m.text));
     core.on('said', m => { this.world?.felt(m.from, m.text); this.said.push({ ...m, until: Date.now() + 7000 }); this.said = this.said.slice(-4); setTimeout(() => { this.said = this.said.filter(s => s.until > Date.now()); this.change(); }, 7100); this.change(); });
     core.on('knock', m => this.toast(`${m.name} is at the door`, 'note', [['Let in', () => this.run('answer', { id: m.id, open: true })], ['Not now', () => this.run('answer', { id: m.id, open: false })]]));
+    core.on('atDoor', m => this.toast(`${m.name} wants to come into your studio`, 'note', [['Let in', () => this.run('siteDo', { do: 'letin', id: m.id, yes: true })], ['Not now', () => this.run('siteDo', { do: 'letin', id: m.id, yes: false })]]));
+    core.on('letIn', l => this.toast(`${l.name} let you in`, 'note', [['Go in', () => letIn(this, l)], ['Later', () => {}]]));
     core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`));
     core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
     core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
@@ -188,7 +191,7 @@ export class App {
   songText() { const s = this.songNow(); if (!s) return ''; const b = Math.max(0, s.beats); return `${s.playing ? '▶' : '■'}  ${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}   ${Math.floor(s.seconds / 60)}:${(s.seconds % 60).toFixed(1).padStart(4, '0')}   ${s.bpm.toFixed(1)} BPM`; }
 
   // Drawing the window -------------------------------------------------------------------------------------------
-  change() { if (!this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; this.render(); }); } }
+  change() { const near = this.ui.page === 'friends' && !!this.state?.site?.in; if (near !== !!this.watching) { this.watching = near; this.core.do('siteDo', { do: 'watch', on: near }).catch(() => {}); } if (!this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; this.render(); }); } }
   render() {
     const { state, ui } = this;
     if (!state) return draw(this.root, h('div', { class: 'window' }, h('div', { class: 'empty', style: 'grid-row:3' }, h('b', null, 'Waiting for the Soul window'), 'It holds your session, and this view shows it.')));
@@ -241,7 +244,7 @@ export class App {
       ] : [h('button', { class: 'button', key: 'j', onClick: () => this.sheet('join') }, icon('link', 16), 'Use an invite'), !state.me.guest && h('button', { class: 'button main', key: 'n', onClick: () => this.sheet('new') }, icon('plus', 16), 'New studio')]);
   }
   nav(page) {
-    const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length;
+    const { state } = this, level = this.room ? this.rank >= 1 ? 2 : 1 : 0, asked = state.friends.filter(f => !f.accepted && !f.asked).length + (state.site?.in ? state.site.asks.length + state.site.knocks.length + state.site.let.length : 0);
     return h('div', { class: 'nav' }, NAV.filter(n => (n[2] ?? 0) <= level && (n[0] !== 'history' || this.rank >= 3) && (!['friends', 'rewards'].includes(n[0]) || !state.me.guest)).map(([id, name]) => [id === 'settings' && h('hr', { key: 'line' }), h('button', { key: id, title: name, class: page === id ? 'on' : '', 'aria-current': page === id ? 'page' : null, onClick: () => this.go(id) }, icon(NAVICON[id] ?? (id === 'projects' ? 'project' : id)), h('span', null, name), id === 'friends' && asked > 0 && h('i', { class: 'badge', style: 'font-style:normal' }, asked))]));
   }
   fold(id, name, more, ...inside) { const shut = this.ui.folds[id]; return [h('button', { key: 'f' + id, class: `fold ${shut ? 'shut' : ''}`, 'aria-expanded': shut ? 'false' : 'true', onClick: () => { this.ui.folds[id] = !shut; this.change(); } }, icon('down', 13), h('span', { class: 'cut' }, name), h('small', null, more)), !shut && h('div', { class: 'in', key: 'i' + id }, inside)]; }

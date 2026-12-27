@@ -18,6 +18,7 @@ import { createMusic } from './music/index.mjs';
 import { createProps } from './props.mjs';
 import { createPinball } from './pinball.mjs';
 import { Far } from './far.mjs';
+import { Passes } from './passes.mjs';
 
 const DAY = 86400000;
 const id = (bytes = 9) => randomBytes(bytes).toString('base64url');
@@ -64,7 +65,7 @@ class Allowance {
 export async function createSoul(options = {}) {
   const env = process.env;
   const settings = {
-    folder: path.resolve('data'), client: null, maxFile: 1024 ** 3, maxStudio: 5 * 1024 ** 3, maxStudios: 10, roomSize: 12, publicSize: 40, open: true, trustProxy: false, tunnel: null, hostKey: null,
+    folder: path.resolve('data'), client: null, maxFile: 1024 ** 3, maxStudio: 5 * 1024 ** 3, maxStudios: 10, roomSize: 12, publicSize: 40, open: true, trustProxy: false, tunnel: null, hostKey: null, url: null, passes: {},
     admins: (env.SOUL_ADMINS ?? '').split(',').map(n => n.trim().toLowerCase()).filter(Boolean),
     stun: env.SOUL_STUN ? env.SOUL_STUN.split(',') : [], turn: env.SOUL_TURN ? env.SOUL_TURN.split(',') : [], turnSecret: env.SOUL_TURN_SECRET ?? '', ...options };
   const store = openStore(settings.folder);
@@ -79,6 +80,7 @@ export async function createSoul(options = {}) {
   const rooms = new Map();       // studio id -> { here: Map(user id -> presence), transport, knocks: Map }
   const mark = id();             // tells this server from any other
   const far = settings.tunnel ? new Far({ program: settings.tunnel, folder: path.join(settings.folder, 'far'), mark, ...settings.far, changed: now => { if (now.state === 'on') for (const mine of online.values()) for (const c of mine) send(c, { t: 'ice' }); } }) : null;
+  const passes = new Passes(settings.passes);      // for who signs in with Google or Discord
   const allowances = new Map();  // what each address and person may still do
 
   const audit = (studio, by, what, detail = '') => store.run('INSERT INTO audit (studio, by, what, detail, at) VALUES (?, ?, ?, ?, ?)', studio, by, what, String(detail).slice(0, 300), Date.now());
@@ -419,14 +421,50 @@ export async function createSoul(options = {}) {
     if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 200) refuse(400, 'Use a password of at least 8 characters.');
     if (store.get('SELECT 1 FROM users WHERE name = ?', name)) refuse(409, 'That name is taken.');
     const salt = randomBytes(16), pass = salt.toString('hex') + ':' + (await hashPassword(body.password, salt)).toString('hex');
-    const user = id(), home = id(), style = String(body.role ?? '').toLowerCase();
-    try {
-      store.together(() => {
-        store.run('INSERT INTO users (id, name, pass, role, avatar, created) VALUES (?, ?, ?, ?, ?, ?)', user, name, pass, text(body.role, 24), JSON.stringify(cleanAvatar(body.avatar)), Date.now());
-        store.run('INSERT INTO studios (id, owner, name, privacy, layout, created) VALUES (?, ?, ?, ?, ?, ?)', home, user, `${name}’s Studio`, 'private', JSON.stringify(startingLayout(style)), Date.now());
-      });
-    } catch { refuse(409, 'That name is taken.'); }
-    return { token: newToken(user, 30), you: card(person(user)), home };
+    let made; try { made = settle(name, pass, body); } catch { refuse(409, 'That name is taken.'); }
+    return { token: newToken(made.user, 30), you: card(person(made.user)), home: made.home };
+  }, true);
+  /** Somebody new, with a studio of their own. */
+  const settle = (name, pass, { role, avatar }, also) => {
+    const user = id(), home = id();
+    store.together(() => {
+      store.run('INSERT INTO users (id, name, pass, role, avatar, created) VALUES (?, ?, ?, ?, ?, ?)', user, name, pass, text(role, 24), JSON.stringify(cleanAvatar(avatar)), Date.now());
+      store.run('INSERT INTO studios (id, owner, name, privacy, layout, created) VALUES (?, ?, ?, ?, ?, ?)', home, user, `${name}’s Studio`, 'private', JSON.stringify(startingLayout(String(role ?? '').toLowerCase())), Date.now());
+      also?.(user);
+    });
+    return { user, home };
+  };
+  /** The addresses somebody can have typed or clicked to get in the way they did. They come from this server's own knowledge, never from what the request says. */
+  const addressesFor = req => {
+    if (isFar(req)) return far?.now.url ? [new URL(far.now.url).origin] : [];
+    const ip = req.socket.localAddress.replace(/^::ffff:/, ''); return [`http://${ip.includes(':') ? `[${ip}]` : ip}:${req.socket.localPort}`, ...(settings.url ? [new URL(settings.url).origin] : [])];
+  };
+  /** Signing in with Google or Discord. The website has checked who it is; this server only sees its signed note. With a token along, that account gets the sign-in added to it. */
+  route('POST', '/pass', async ({ req, body, token }) => {
+    limit('login ' + address(req), 20, 20 / 600);
+    const who = await passes.read(body.pass, addressesFor(req));
+    if (who === 'offline') refuse(503, 'This server can’t reach shenaiganz.com right now. Try again in a moment.');
+    if (!who) refuse(401, 'That sign-in didn’t work. Try it again.');
+    const already = store.get('SELECT user FROM linked WHERE site = ?', who.id), mine = body.add ? whoHas(token) : null;
+    if (body.add) {
+      if (!mine || mine.guest) refuse(401, 'Sign in first.');
+      if (already && already.user !== mine.id) refuse(409, `That sign-in already belongs to ${nameOf(already.user)} on this server.`);
+      store.run('INSERT OR REPLACE INTO linked (site, user, via) VALUES (?, ?, ?)', who.id, mine.id, who.via); audit(null, mine.id, 'added a way to sign in', who.via);
+      return { you: card(mine) };
+    }
+    if (already) { const user = person(already.user); if (user.banned) refuse(403, 'This account is closed.'); return { token: newToken(user.id, 30), you: card(user) }; }
+    if (isFar(req)) { if (!body.join) refuse(403, 'New people need an invite here. Open the link you were sent.'); findInvite(body.join); }
+    if (!settings.open) refuse(403, 'New accounts are closed on this server.');
+    limit('signup ' + address(req), 5, 5 / 3600);
+    // Whoever already has a studio on this very computer may not want a second one, so the page asks first.
+    if (!body.make && !isFar(req) && store.get('SELECT 1 FROM users LIMIT 1')) return { unknown: true, name: who.name };
+    // Their name, or that name with a number if somebody here has it already.
+    const base = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,23}$/u.test(who.name) ? who.name : 'Player';
+    for (let n = 1; n < 200; ++n) {
+      const name = n === 1 && base !== 'Player' ? base : `${base.slice(0, 19)} ${n === 1 ? 1 : n}`; if (settings.admins.includes(name.toLowerCase()) || store.get('SELECT 1 FROM users WHERE name = ?', name)) continue;
+      const { user, home } = settle(name, null, body, u => store.run('INSERT INTO linked (site, user, via) VALUES (?, ?, ?)', who.id, u, who.via)); return { token: newToken(user, 30), you: card(person(user)), home, fresh: true };
+    }
+    return refuse(409, 'That name is taken.');
   }, true);
   route('POST', '/login', async ({ req, body }) => {
     const name = text(body.name, 24);
@@ -465,7 +503,7 @@ export async function createSoul(options = {}) {
     for (const c of [...online.get(user.id) ?? []]) if (c.token === sha256(token)) c.socket.close(4001);
     return {};
   });
-  route('GET', '/me', ({ user }) => ({ you: { ...card(user), admin: isAdmin(user) }, studios: store.all("SELECT * FROM studios WHERE owner = ?1 OR id IN (SELECT studio FROM members WHERE user = ?1) ORDER BY owner = ?1 DESC, created", user.id).map(s => brief(s, user)),
+  route('GET', '/me', ({ user }) => ({ you: { ...card(user), admin: isAdmin(user), via: store.get('SELECT via FROM linked WHERE user = ?', user.id)?.via ?? null, password: !user.guest && store.get('SELECT pass FROM users WHERE id = ?', user.id).pass !== null }, studios: store.all("SELECT * FROM studios WHERE owner = ?1 OR id IN (SELECT studio FROM members WHERE user = ?1) ORDER BY owner = ?1 DESC, created", user.id).map(s => brief(s, user)),
     places: store.all("SELECT * FROM studios WHERE privacy = 'public' AND kind != 'studio' ORDER BY rowid").map(s => brief(s, user)),
     open: store.all("SELECT * FROM studios WHERE privacy = 'public' AND kind = 'studio' AND owner != ? ORDER BY created DESC LIMIT 60", user.id).map(s => brief(s, user)).filter(s => s.role),
     blocked: store.all('SELECT other FROM blocks WHERE user = ?', user.id).map(r => ({ id: r.other, name: nameOf(r.other) })) }));
@@ -477,8 +515,10 @@ export async function createSoul(options = {}) {
   });
   route('DELETE', '/me', async ({ user, body }) => {
     if (!user.guest) {
-      const [salt, key] = store.get('SELECT pass FROM users WHERE id = ?', user.id).pass.split(':');
-      if (!timingSafeEqual(await hashPassword(String(body.password ?? '').slice(0, 200), Buffer.from(salt, 'hex')), Buffer.from(key, 'hex'))) refuse(401, 'That password isn’t right.');
+      const { pass } = store.get('SELECT pass FROM users WHERE id = ?', user.id), [salt, key] = (pass ?? ':').split(':');
+      // Whoever only signs in with Google or Discord has no password here, so they write their name.
+      if (pass === null) { if (String(body.password ?? '').trim().toLowerCase() !== user.name.toLowerCase()) refuse(401, 'That isn’t your name here.'); }
+      else if (!timingSafeEqual(await hashPassword(String(body.password ?? '').slice(0, 200), Buffer.from(salt, 'hex')), Buffer.from(key, 'hex'))) refuse(401, 'That password isn’t right.');
     }
     for (const s of store.all('SELECT id FROM studios WHERE owner = ?', user.id)) removeStudio(s.id);
     for (const c of [...online.get(user.id) ?? []]) c.socket.close(4001);

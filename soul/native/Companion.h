@@ -4,6 +4,7 @@
 #include "Midi.h"
 #include "Programs.h"
 #include "Shared.h"
+#include "Site.h"
 #include <map>
 
 namespace soul
@@ -87,6 +88,7 @@ private:
     bool isStarted = false;
     Programs programs { [this] (const juce::var& m) { say (m); } };      // Root and what's open in it
     MidiKeys midi { [this] (const juce::var& m) { say (m); } };
+    Site site { folder.getChildFile ("site.dat") };      // Google and Discord
     LocalServer server;                    // last, so that it's the first to go: its threads use everything above
 };
 

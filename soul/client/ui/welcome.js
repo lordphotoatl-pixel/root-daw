@@ -1,6 +1,8 @@
 // Before you're signed in.
 import { h, icon } from './dom.js';
 import { readInvite } from '../api.js';
+import { wayButtons, mark } from './site.js';
+import { NAMES } from '../site.js';
 export function welcome(app) {
   const { state, ui } = app, f = ui.form, way = f.way ?? 'up';
   const left = h('div', { class: 'view', style: 'background-image:url(welcome.jpg)' }, h('div', null, h('h1', null, 'A studio with the door open'), h('p', { class: 'soft', style: 'font-size:16px;margin-top:6px' }, 'Bring your DAW, your voice and your people into one room.')));
@@ -13,18 +15,33 @@ export function welcome(app) {
     f.wait = true; app.change();
     try {
       if (way === 'up') { const r = await app.core.do('signup', { name: f.name ?? '', password: f.password ?? '', role: f.role ?? 'Engineer', ...(f.join && { join: readInvite(f.join)?.code }) }); if (!f.join) app.enter(r.home); }
-      else if (way === 'in') await app.core.do('login', { name: f.name ?? '', password: f.password ?? '' });
-      else { const { join } = f; ui.form.join = null; try { await app.core.do('useInvite', { invite: join, name: f.name ?? '' }); } catch (error) { f.join = join; throw error; } }
+      else if (way === 'in') { await app.core.do('login', { name: f.name ?? '', password: f.password ?? '' }); if (f.link) await app.run('siteAdd'); }
+      else { const { join } = f; ui.form.join = null; try { await app.core.do('useInvite', { invite: join, name: site.in ? undefined : f.name ?? '' }); } catch (error) { f.join = join; throw error; } }
       ui.form = {};
     } catch (error) { f.wrong = error.message; }
     f.wait = false; app.change();
   };
+  // Google and Discord, in the Soul app, once the website offers it. A page in a browser has nobody to keep that login, so there it's a name, or a guest's invite.
+  const { site } = state, logo = h('img', { src: 'logo.svg', alt: 'Soul', key: 'logo' }), wrong = f.wrong && h('p', { style: 'color:#ff9ba4;margin:12px 0 0', role: 'alert', key: 'wrong' }, f.wrong);
+  const enter = async (what, args) => {
+    f.wrong = ''; f.wait = true; app.change();
+    try { const r = await app.core.do(what, args); if (r?.unknown) { f.fresh = true; f.name = /^Player \d+$/.test(r.name) ? '' : r.name; } else if (r) { ui.form = {}; if (r.home) app.enter(r.home); } } catch (error) { f.wrong = error.message; }
+    f.wait = false; app.change();
+  };
+  const plain = (words, act) => h('button', { type: 'button', class: 'button grow', onClick: act }, words), look = to => () => { f.way = to; f.other = true; f.fresh = false; f.wrong = ''; app.change(); };
+  if (site.waiting) return h('div', { class: 'welcome' }, left, h('form', { key: 'wait', onSubmit: e => e.preventDefault() }, logo, h('h1', null, 'Finish in your browser'), h('p', null, `Sign in with ${NAMES[site.waiting]} there, then come back here. If the page shows the agreement, sign that first: Soul is for members.`), h('button', { type: 'button', class: 'button wide', onClick: () => app.run('siteBack') }, 'Go back')));
+  if (site.in && f.fresh) return h('div', { class: 'welcome' }, left, h('form', { key: 'fresh', onSubmit: e => { e.preventDefault(); enter('siteEnter', { make: true, name: (f.name ?? '').trim(), role: f.role ?? 'Engineer' }); } }, logo, h('h1', null, 'What do people call you?'), h('p', null, 'You’re new on this server. Your account comes with a studio of its own.'),
+    h('label', { class: 'field' }, h('span', null, 'Name'), h('input', { value: f.name ?? '', onInput: set('name'), maxlength: 24, required: '', autocomplete: 'nickname' })), wrong, h('button', { class: 'button main wide', disabled: f.wait }, f.wait ? 'One moment…' : 'Make my studio'),
+    h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0' }, 'Do you already have a studio here? ', h('button', { type: 'button', class: 'plainlink', onClick: () => { look('in')(); f.link = true; } }, 'Sign in with its password'), ' and it’s joined to your account.')));
+  if ((site.open || site.in) && way !== 'join' && !f.other) return h('div', { class: 'welcome' }, left, h('form', { key: 'ways', onSubmit: e => e.preventDefault() }, logo, h('h1', null, 'Welcome to Soul'), h('p', null, 'One tap, and you’re in. Your account comes with a studio of its own.'),
+    site.in ? [h('button', { type: 'button', key: 'go', class: `button wide way ${site.way}`, disabled: f.wait, onClick: () => enter('siteEnter', {}) }, mark(site.way), f.wait ? 'One moment…' : `Continue${site.me ? ` as ${site.me.name}` : ` with ${NAMES[site.way]}`}`), h('button', { type: 'button', class: 'plainlink', key: 'else', style: 'margin-top:12px', onClick: () => app.run('siteOut') }, 'Use another account')] : wayButtons('Continue with', to => enter('siteIn', { way: to }), f.wait), wrong,
+    h('p', { class: 'hint', key: 'hint', style: 'margin:14px 0 0' }, 'Your browser opens once, and Soul stays signed in on this computer. Soul never sees your Google or Discord password, and it doesn’t show anyone your email.'), h('hr', { key: 'line' }), h('div', { class: 'row', key: 'more' }, plain('Name and password', look('up')), plain('Guest with an invite', look('join')))));
   const field = (name, more) => h('label', { class: 'field', key: name }, h('span', null, name), h('input', more));
   return h('div', { class: 'welcome' }, left, h('form', { onSubmit: send, key: 'form' }, h('img', { src: 'logo.svg', alt: 'Soul' }), h('h1', null, way === 'join' ? 'Come on in' : 'Welcome to Soul'), h('p', null, way === 'up' ? f.join ? 'You’ll go straight to the studio you were invited to.' : 'Your account comes with a studio of its own.' : way === 'in' ? 'Good to have you back.' : 'Use an invite as a guest, no account needed.'),
     h('div', { class: 'tabs calm', style: 'margin-bottom:16px;width:100%;display:grid;grid-template-columns:repeat(3,1fr)' }, tab('up', 'New'), tab('in', 'Sign in'), tab('join', 'Guest')),
-    way === 'join' && field('Invite link or code', { value: f.join ?? '', onInput: set('join'), autocomplete: 'off' }), field(way === 'join' ? 'Your name' : 'Name', { value: f.name ?? '', onInput: set('name'), autocomplete: 'username', maxlength: 24 }),
+    way === 'join' && field('Invite link or code', { value: f.join ?? '', onInput: set('join'), autocomplete: 'off' }), !(way === 'join' && site.in) && field(way === 'join' ? 'Your name' : 'Name', { value: f.name ?? '', onInput: set('name'), autocomplete: 'username', maxlength: 24 }),
     way !== 'join' && field('Password', { type: 'password', value: f.password ?? '', onInput: set('password'), autocomplete: way === 'up' ? 'new-password' : 'current-password' }),
     way === 'up' && h('label', { class: 'field', key: 'role' }, h('span', null, 'You are mostly'), h('select', { value: f.role ?? 'Engineer', onChange: set('role') }, ['Engineer', 'Producer', 'Artist'].map(r => h('option', { value: r }, r)))),
     f.wrong && h('p', { style: 'color:#ff9ba4;margin:0 0 10px', role: 'alert', key: 'wrong' }, f.wrong), h('button', { class: 'button main wide', disabled: f.wait }, f.wait ? 'One moment…' : way === 'up' ? 'Make my studio' : way === 'in' ? 'Sign in' : 'Go in'),
-    app.kind !== 'browser' && h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0', key: 'server' }, `Server: ${state.settings.server || 'none yet'}. `, h('button', { type: 'button', class: 'plainlink', onClick: () => app.sheet('server') }, state.settings.server ? 'Change' : 'Set one up'))));
+    (site.open || site.in) && f.other && h('button', { type: 'button', class: 'plainlink', key: 'back', style: 'margin-top:14px', onClick: () => { f.other = false; f.way = undefined; f.wrong = ''; app.change(); } }, 'Use Google or Discord'), app.kind !== 'browser' && h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0', key: 'server' }, `Server: ${state.settings.server || 'none yet'}. `, h('button', { type: 'button', class: 'plainlink', onClick: () => app.sheet('server') }, state.settings.server ? 'Change' : 'Set one up'))));
 }
