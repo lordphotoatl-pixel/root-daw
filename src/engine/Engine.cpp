@@ -40,9 +40,25 @@ void Engine::adoptPendingState() noexcept
 {
     if (retiredFifo.getFreeSpace() < 1)
         return;   // try again next block
+    if (playing && std::any_of (current->tracks.begin(), current->tracks.end(), [] (const RenderTrack& t) { return ! t.before.empty() && t.blended < RenderTrack::kBlend; }))
+        return;   // still going over to the last change. One at a time
 
     if (auto* next = pending.exchange (nullptr, std::memory_order_acq_rel))
     {
+        if (playing)
+            for (size_t i = 0; i < next->tracks.size(); ++i)
+            {
+                auto& track = next->tracks[i];
+                const auto same = [&] (const RenderTrack& t) { return t.channel == track.channel; };
+                auto was = i < current->tracks.size() && same (current->tracks[i]) ? current->tracks.begin() + (std::ptrdiff_t) i : std::find_if (current->tracks.begin(), current->tracks.end(), same);
+                if (was != current->tracks.end() && was->clips != track.clips)
+                {
+                    if (was->clips.empty())
+                        track.before.swap (track.nothing);    // coming from silence is a change as well
+                    else
+                        track.before.swap (was->clips);
+                }
+            }
         const auto scope = retiredFifo.write (1);
         retired[(size_t) (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)] = current;
         current = next;

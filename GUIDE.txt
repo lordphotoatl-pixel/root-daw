@@ -66,6 +66,8 @@ Open Echo (4). The voice is at the top, with every sung note. Drag a note up or 
    The sliders above it set how much of the voice's own movement stays, and its throat (deeper or brighter).
 Voice: every slider a singer reaches for first. Moving one puts its machine on the track.
    Set the song's key at the top of the window and the tuning follows it.
+Poor: one press for a cheap microphone. It takes out hiss, hum and room, mends a boxy or dull sound and
+   evens out the level. Give it a few seconds of singing to learn the microphone.
 Takes: everything recorded on the track. Drag across the best part of a take to use it.
 Machines: the whole chain the voice goes through, with every knob.
 To record several takes, turn the loop on (L) and record. Every round is kept as a take.
@@ -195,7 +197,9 @@ Ctrl+D          Duplicate the notes      Q              Snap them to the grid
 
 MOUSE
 Drag a clip to move it, its edges to trim it, and the dots in its top corners to fade it.
-Hold Alt to ignore the grid. Drag along the top of the ruler to set the loop.
+It catches the grid, the edges of other clips and the playhead. Hold Alt to move it freely.
+Drag it to the edge of the window and the song moves along. Below the last track it gets a new one.
+Drag along the top of the ruler to set the loop.
 Ctrl+click clips, or drag a box around them from an empty spot, to work on several at once.
 Drag a track by its number to move it. Double-click its name to rename it. Right-click tracks and clips for more.
 

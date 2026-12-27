@@ -192,16 +192,28 @@ std::vector<RenderTrack> buildTracks (const Project& project, const AudioPool& p
             if (! renderTrack.clips.empty() && clip.fadeIn <= 0.0 && ! joinsPrevious && i > 0 && track.clips[i - 1].fadeOut <= 0.0
                  && std::abs (track.clips[i - 1].end() - clip.start) < 1.0e-6 && ! track.clips[i - 1].isNotes)
             {
+                // Each lends what it has beyond the cut. One that has nothing there leaves it to the other.
                 auto& last = renderTrack.clips.back();
-                const auto half = juce::jmin (toSamples (0.005, rate), out.offset, last.data->buffer.getNumSamples() - last.offset - last.length, juce::jmin (last.length, out.length) / 2);
-                if (half > 0)
+                const auto room = juce::jmin (last.length, out.length) / 2;
+                const auto most = juce::jmin (toSamples (0.005, rate), room);
+                auto tail = juce::jmin (most, last.data->buffer.getNumSamples() - last.offset - last.length), lead = juce::jmin (most, out.offset);
+                if (lead <= 0)
+                    tail = juce::jmin (most * 2, room, last.data->buffer.getNumSamples() - last.offset - last.length);
+                else if (tail <= 0)
+                    lead = juce::jmin (most * 2, room, out.offset);
+                if (tail > 0)
                 {
-                    last.length += half;
-                    last.fadeOut = half * 2;
-                    out.start -= half;
-                    out.offset -= half;
-                    out.length += half;
-                    out.fadeIn = half * 2;
+                    last.length += tail;
+                    last.fadeOut = tail + juce::jmax ((juce::int64) 0, lead);
+                }
+                else if (lead > 0)
+                    last.fadeOut = juce::jmax (last.fadeOut, declick);    // it may end in the middle of a sound, with the next already there to cover it
+                if (lead > 0)
+                {
+                    out.start -= lead;
+                    out.offset -= lead;
+                    out.length += lead;
+                    out.fadeIn = lead + juce::jmax ((juce::int64) 0, tail);
                 }
             }
             renderTrack.clips.push_back (std::move (out));

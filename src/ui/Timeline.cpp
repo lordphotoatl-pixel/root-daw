@@ -585,7 +585,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const auto& p = owner.c.session.getProject();
+        const auto& p = shown();
         const auto dirty = g.getClipBounds();
         const auto visible = [&] (const Row& row) { const int y = row.y - owner.c.view.scrollY; return y <= dirty.getBottom() && y + row.height >= dirty.getY(); };
         for (const auto& row : owner.rows)
@@ -618,6 +618,21 @@ public:
                     paintClip (g, track, clip, y, dirty);
                 paintRecording (g, track, y);
             }
+        }
+
+        // Dragged below the last track, it gets one of its own.
+        for (int i = (int) owner.c.session.getProject().tracks.size(); preview.has_value() && i < (int) p.tracks.size(); ++i)
+        {
+            const int y = owner.getContentHeight() - owner.c.view.scrollY;
+            g.setColour (Colours::text.withAlpha (0.08f));
+            g.fillRect (dirty.getX(), y, dirty.getWidth(), kTrackHeight - 1);
+            for (const auto& clip : p.tracks[(size_t) i].clips)
+                paintClip (g, p.tracks[(size_t) i], clip, y, dirty);
+        }
+        if (preview.has_value() && snappedTo >= 0.0)
+        {
+            g.setColour (Colours::text.withAlpha (0.75f));
+            g.fillRect (std::floor (owner.xFor (snappedTo)), (float) dirty.getY(), 1.0f, (float) dirty.getHeight());
         }
 
         if (! band.isEmpty())
@@ -684,7 +699,10 @@ public:
         auto& view = owner.c.view;
         drag = findHit (e.getPosition());
         dragStarted = false;
+        grabbed = owner.timeAt (e.x);
         band = {};
+        if (drag.clip != 0 && ! e.mods.isPopupMenu())
+            beginDragAutoRepeat (30);    // so it goes on at the edge of the window, where the mouse can't move any further
         const auto& tracks = owner.c.session.getProject().tracks;
         const int index = owner.trackIndexAt (e.y);
         const int trackId = juce::isPositiveAndBelow (index, (int) tracks.size()) ? tracks[(size_t) index].id : 0;
@@ -754,60 +772,42 @@ public:
             if (e.getDistanceFromDragStart() < 4)
                 return;
             dragStarted = true;
-            session.beginGesture();
-            before = session.getProject();
-            revision = session.getRevision();
-        }
-        if (revision != session.getRevision())
-        {
-            drag = {};   // an import landed in the middle of the drag: let go rather than overwrite it
-            return;
+            sideways = false;
+            down = 0;
         }
 
-        const auto* original = before.findClip (drag.clip);
+        // Near an edge the song moves along underneath.
+        const auto push = [] (int at, int size) { return at < 24 ? juce::jmax (-60, at - 24) : at > size - 24 ? juce::jmin (60, at - size + 24) : 0; };
+        if (const int by = push (e.x, getWidth()); by != 0 && std::abs (e.getDistanceFromDragStartX()) >= 4)
+            owner.scrollTo (owner.c.view.scrollSeconds + by * 0.35 / owner.c.view.pixelsPerSecond);
+        if (const int by = push (e.y, getHeight()); by != 0 && drag.zone == Zone::body && std::abs (e.getDistanceFromDragStartY()) >= 4)
+            owner.vertical.setCurrentRangeStart (owner.vertical.getCurrentRangeStart() + by * 0.2);
+
+        // The song itself is only changed when it's let go. Until then it's a drawing, and what's heard stays as it was.
+        const auto& now = session.getProject();
+        const auto* original = now.findClip (drag.clip);
         if (original == nullptr)
-            return;
-        const double delta = e.getDistanceFromDragStartX() / owner.c.view.pixelsPerSecond;
-        const auto snap = [&] (double time) { return e.mods.isAltDown() ? juce::jmax (0.0, time) : owner.c.view.snap (time, before); };
+            return letGo();    // it was taken away meanwhile
+        const double delta = owner.timeAt (e.x) - grabbed;
+        sideways = sideways || std::abs (e.getDistanceFromDragStartX()) >= 6;
+        snappedTo = -1.0;
         if (drag.zone == Zone::body)
-            return moveClips (snap (original->start + delta) - original->start, owner.trackIndexAt (e.y));
-
-        auto clip = *original;
-        const auto audio = session.getAudio (clip.file);
-        const double fileLength = clip.isNotes ? 1.0e6 : audio != nullptr ? audio->getLengthSeconds() : clip.offset + clip.length;
-        switch (drag.zone)
+            wanted = moveClips (*original, sideways ? delta : 0.0, e.mods.isAltDown(), owner.trackIndexAt (e.y));
+        else
         {
-            case Zone::left:
+            const auto clip = reshape (*original, delta, e.mods.isAltDown());
+            wanted = [clip] (Project& p)
             {
-                const double start = juce::jlimit (juce::jmax (0.0, original->start - original->offset),
-                                                   original->end() - Project::kMinClip, snap (original->start + delta));
-                clip.offset += start - original->start;
-                clip.length = original->end() - start;
-                clip.start = start;
-                break;
-            }
-            case Zone::right:
-                clip.length = juce::jlimit (Project::kMinClip, juce::jmax (Project::kMinClip, fileLength - clip.offset),
-                                            snap (original->end() + delta) - clip.start);
-                break;
-            case Zone::fadeIn:   clip.fadeIn  = juce::jlimit (0.0, clip.length - clip.fadeOut, original->fadeIn + delta); break;
-            case Zone::fadeOut:  clip.fadeOut = juce::jlimit (0.0, clip.length - clip.fadeIn, original->fadeOut - delta); break;
-            case Zone::body:
-            case Zone::none:     return;
+                Track* source = nullptr;
+                if (p.findClip (clip.id, &source) == nullptr)
+                    return;
+                p.removeClip (clip.id);
+                p.placeClip (*source, clip);
+            };
         }
-        clip.fadeIn  = juce::jmin (clip.fadeIn, clip.length);
-        clip.fadeOut = juce::jmin (clip.fadeOut, clip.length - clip.fadeIn);
-
-        session.adjust ([&] (Project& p)
-        {
-            Track* source = nullptr;
-            auto next = before;
-            next.findClip (clip.id, &source);
-            next.removeClip (clip.id);
-            next.placeClip (*source, clip);
-            p = std::move (next);
-        });
-        revision = session.getRevision();
+        preview = now;
+        wanted (*preview);
+        repaint();
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -829,57 +829,194 @@ public:
         // A plain click on one of several selected clips picks just that one.
         if (drag.clip != 0 && ! dragStarted && ! e.mods.isPopupMenu() && owner.c.view.selectedClips.size() > 1)
             owner.c.view.select (owner.c.view.selectedTrack, drag.clip);
-        drag = {};
-        dragStarted = false;
-        before = {};
+        auto change = dragStarted ? std::exchange (wanted, {}) : nullptr;
+        if (preview.has_value())
+        {
+            Track *here = nullptr, *there = nullptr;
+            auto now = owner.c.session.getProject();
+            const auto *was = now.findClip (drag.clip, &here), *is = preview->findClip (drag.clip, &there);
+            if (was != nullptr && is != nullptr && here->id == there->id && juce::exactlyEqual (was->start, is->start) && juce::exactlyEqual (was->length, is->length)
+                 && juce::exactlyEqual (was->fadeIn, is->fadeIn) && juce::exactlyEqual (was->fadeOut, is->fadeOut))
+                change = nullptr;    // back where it came from: nothing to undo
+        }
+        letGo();
         if (! band.isEmpty() || held_.index >= 0)
             repaint();
         band = {};
         held_ = {};
+        if (change == nullptr || owner.c.session.isRecording())
+            return;
+        const int clip = owner.c.view.selectedClip;
+        owner.c.session.edit (change);
+        Track* track = nullptr;
+        auto after = owner.c.session.getProject();
+        if (after.findClip (clip, &track) != nullptr && track->id != owner.c.view.selectedTrack)
+        {
+            owner.c.view.selectedTrack = track->id;
+            owner.c.view.sendChangeMessage();
+        }
     }
 
 private:
     enum class Zone { none, body, left, right, fadeIn, fadeOut };
     struct Hit { int clip = 0; Zone zone = Zone::none; };
 
-    /** Everything that's selected moves by the same amount, and down or up by the same number of tracks. */
-    void moveClips (double by, int target)
+    /** What's on the screen: the song, or how it will be once the mouse lets go. */
+    const Project& shown() const    { return preview.has_value() ? *preview : owner.c.session.getProject(); }
+
+    void letGo()
     {
-        struct Moving { Clip clip; int track; };
-        std::vector<Moving> moving;
-        int from = 0;
-        for (int i = 0; i < (int) before.tracks.size(); ++i)
-            for (const auto& clip : before.tracks[(size_t) i].clips)
-                if (owner.c.view.selectedClips.contains (clip.id))
+        drag = {};
+        dragStarted = false;
+        wanted = {};
+        if (preview.has_value())
+            repaint();
+        preview.reset();
+        snappedTo = -1.0;
+    }
+
+    /** The edge of another clip, or the playhead, if one of these times comes near it. How far there, or nothing. */
+    std::optional<double> pull (std::initializer_list<double> times, const Track* track, const std::set<int>& moving)
+    {
+        if (std::abs (owner.c.view.snapBeats) < 1.0e-9)
+            return {};
+        double nearest = 8.0 / owner.c.view.pixelsPerSecond;
+        std::optional<double> found;
+        const auto look = [&] (double edge)
+        {
+            for (const double time : times)
+                if (std::abs (edge - time) < nearest)
                 {
-                    moving.push_back ({ clip, i });
-                    by = juce::jmax (by, -clip.start);
-                    if (clip.id == drag.clip)
+                    nearest = std::abs (edge - time);
+                    found = edge - time;
+                    snappedTo = edge;
+                }
+        };
+        if (track != nullptr)
+            for (const auto& clip : track->clips)
+                if (! moving.contains (clip.id))
+                {
+                    look (clip.start);
+                    look (clip.end());
+                }
+        if (! owner.c.engine.isPlaying())
+            look (owner.c.playheadSeconds());
+        return found;
+    }
+
+    /** Everything that's selected moves by the same amount, and down or up by the same number of tracks. */
+    std::function<void (Project&)> moveClips (const Clip& held, double by, bool freely, int target)
+    {
+        const auto& now = owner.c.session.getProject();
+        const auto moving = owner.c.view.selectedClips;
+        const int count = (int) now.tracks.size();
+        int from = 0;
+        double earliest = 1.0e9;
+        std::set<int> places;
+        for (int i = 0; i < count; ++i)
+            for (const auto& clip : now.tracks[(size_t) i].clips)
+                if (moving.contains (clip.id))
+                {
+                    places.insert (i);
+                    earliest = juce::jmin (earliest, clip.start);
+                    if (clip.id == held.id)
                         from = i;
                 }
-        const int count = (int) before.tracks.size();
-        int down = juce::jlimit (0, count - 1, target) - from;
-        for (const auto& m : moving)
-            if (! juce::isPositiveAndBelow (m.track + down, count) || before.tracks[(size_t) (m.track + down)].isGroup)
-            {
-                down = 0;    // there's no room there for one of them
-                break;
-            }
-        auto& session = owner.c.session;
-        session.adjust ([&] (Project& p)
+
+        // Where one of them couldn't go, all of them stay on the last tracks that had room.
+        const bool ownTrack = target >= count && places.size() == 1;
+        if (const int step = juce::jmin (count - 1, target) - from; ! ownTrack
+                && std::all_of (places.begin(), places.end(), [&] (int i) { return juce::isPositiveAndBelow (i + step, count) && ! now.tracks[(size_t) (i + step)].isGroup; }))
+            down = step;
+
+        if (std::abs (by) > 0.0 && ! freely)
         {
-            auto next = before;
-            for (const auto& m : moving)
-                next.removeClip (m.clip.id);
-            for (auto m : moving)
+            const auto* onto = ownTrack ? nullptr : &now.tracks[(size_t) (from + down)];
+            if (const auto edge = pull ({ held.start + by, held.end() + by }, onto, moving))
+                by += *edge;
+            else
+                by = owner.c.view.snap (held.start + by, now) - held.start;
+        }
+        by = juce::jmax (by, -earliest);
+
+        return [moving, by, step = down, ownTrack] (Project& p)
+        {
+            struct Moving { Clip clip; int track; };
+            std::vector<Moving> all;
+            for (const auto& track : p.tracks)
+                for (const auto& clip : track.clips)
+                    if (moving.contains (clip.id))
+                        all.push_back ({ clip, track.id });
+            for (const auto& m : all)
+                p.removeClip (m.clip.id);
+            int own = 0;
+            if (ownTrack && ! all.empty())
+            {
+                // It takes its machines along, or notes would have nothing to play them.
+                const auto machines = p.findTrack (all.front().track)->devices;
+                const bool plays = p.findTrack (all.front().track)->hasInstrument();
+                auto& fresh = p.addTrack();
+                own = fresh.id;
+                if (plays)
+                    fresh.devices = machines;
+                for (auto& device : fresh.devices)
+                {
+                    device.id = p.nextId++;
+                    device.sidechain = 0;
+                }
+            }
+            for (auto& m : all)
             {
                 m.clip.start += by;
-                next.placeClip (next.tracks[(size_t) (m.track + down)], m.clip);
+                const auto was = std::find_if (p.tracks.begin(), p.tracks.end(), [&] (const Track& t) { return t.id == m.track; });
+                const auto at = (was - p.tracks.begin()) + step;
+                auto* onto = own != 0 ? p.findTrack (own) : at >= 0 && at < (std::ptrdiff_t) p.tracks.size() && ! p.tracks[(size_t) at].isGroup ? &p.tracks[(size_t) at] : &*was;
+                p.placeClip (*onto, m.clip);
             }
-            owner.c.view.selectedTrack = next.tracks[(size_t) (from + down)].id;
-            p = std::move (next);
-        });
-        revision = session.getRevision();
+        };
+    }
+
+    /** With one of its ends or fades somewhere else. */
+    Clip reshape (const Clip& original, double delta, bool freely)
+    {
+        const auto& now = owner.c.session.getProject();
+        auto clip = original;
+        const auto audio = owner.c.session.getAudio (clip.file);
+        const double fileLength = clip.isNotes ? 1.0e6 : audio != nullptr ? audio->getLengthSeconds() : clip.offset + clip.length;
+        const auto snap = [&] (double time)
+        {
+            if (freely)
+                return juce::jmax (0.0, time);
+            const Track* on = nullptr;
+            for (const auto& track : now.tracks)
+                for (const auto& c : track.clips)
+                    if (c.id == clip.id)
+                        on = &track;
+            if (const auto edge = pull ({ time }, on, { clip.id }))
+                return time + *edge;
+            return owner.c.view.snap (time, now);
+        };
+        switch (drag.zone)
+        {
+            case Zone::left:
+            {
+                const double start = juce::jlimit (juce::jmax (0.0, original.start - original.offset), original.end() - Project::kMinClip, snap (original.start + delta));
+                clip.offset += start - original.start;
+                clip.length = original.end() - start;
+                clip.start = start;
+                break;
+            }
+            case Zone::right:
+                clip.length = juce::jlimit (Project::kMinClip, juce::jmax (Project::kMinClip, fileLength - clip.offset), snap (original.end() + delta) - clip.start);
+                break;
+            case Zone::fadeIn:   clip.fadeIn  = juce::jlimit (0.0, juce::jmax (0.0, clip.length - clip.fadeOut), original.fadeIn + delta); break;
+            case Zone::fadeOut:  clip.fadeOut = juce::jlimit (0.0, juce::jmax (0.0, clip.length - clip.fadeIn), original.fadeOut - delta); break;
+            case Zone::body:
+            case Zone::none:     break;
+        }
+        clip.fadeIn  = juce::jmin (clip.fadeIn, clip.length);
+        clip.fadeOut = juce::jmin (clip.fadeOut, clip.length - clip.fadeIn);
+        return clip;
     }
 
     //==== Automation ==========================================================
@@ -937,8 +1074,8 @@ private:
         if (row == nullptr)
             return;
         const int y = row->y - owner.c.view.scrollY;
-        const double wanted = e.mods.isAltDown() ? juce::jmax (0.0, owner.timeAt (e.x)) : owner.c.view.snap (owner.timeAt (e.x), owner.c.session.getProject());
-        const bool sideways = std::abs (e.getDistanceFromDragStartX()) > 4;
+        const double place = e.mods.isAltDown() ? juce::jmax (0.0, owner.timeAt (e.x)) : owner.c.view.snap (owner.timeAt (e.x), owner.c.session.getProject());
+        const bool moves = std::abs (e.getDistanceFromDragStartX()) > 4;
         owner.c.session.adjust ([&] (Project& p)
         {
             auto* lane = p.findLane (held_.trackId, held_.control);
@@ -946,11 +1083,11 @@ private:
                 return;
             auto& points = lane->points;
             const auto i = (size_t) held_.index;
-            if (sideways)
+            if (moves)
             {
                 const double low = i > 0 ? points[i - 1].time + 0.001 : 0.0;
                 const double high = i + 1 < points.size() ? points[i + 1].time - 0.001 : 1.0e6;
-                points[i].time = juce::jlimit (low, juce::jmax (low, high), wanted);
+                points[i].time = juce::jlimit (low, juce::jmax (low, high), place);
             }
             points[i].value = laneValue (held_.control, e.position.y, y);
         });
@@ -1196,7 +1333,7 @@ private:
     void paintGroup (juce::Graphics& g, const Track& group, int y, juce::Rectangle<int> dirty) const
     {
         juce::RectangleList<float> shapes;
-        const auto& tracks = owner.c.session.getProject().tracks;
+        const auto& tracks = shown().tracks;
         const auto feeding = std::count_if (tracks.begin(), tracks.end(), [&] (const Track& t) { return t.output == group.id || t.findSend (group.id) != nullptr; });
         const float height = juce::jmin (10.0f, 72.0f / (float) juce::jmax ((std::ptrdiff_t) 1, feeding));
         float top = (float) y + 8.0f;
@@ -1334,10 +1471,12 @@ private:
     }
 
     Timeline& owner;
-    int hovered = 0, revision = 0;
+    int hovered = 0, down = 0;
     Hit drag;
-    bool dragStarted = false, addedPoint = false;
-    Project before;
+    bool dragStarted = false, sideways = false;
+    double grabbed = 0.0, snappedTo = -1.0;
+    std::optional<Project> preview;
+    std::function<void (Project&)> wanted;
     juce::Rectangle<int> band;                   // drawn around clips to select them
     std::set<int> bandBefore;
     struct Held { int trackId = 0; Control control; int index = -1; } held_;    // the point of automation under the mouse button

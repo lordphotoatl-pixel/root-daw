@@ -1,4 +1,5 @@
 #include "EchoMachines.h"
+#include "Poor.h"
 #include "Ranges.h"
 #include "Scales.h"
 
@@ -549,6 +550,7 @@ void addEchoMachines (std::vector<DeviceInfo>& list)
     add<Harmony> (list, 3, "harmony", "Echo Harmony", "Harmonies",        "Up to four backing singers who follow your lead and stay in key.", "voices");
     add<Double>  (list, 4, "double",  "Echo Double",  "Doubler",          "Extra takes of the same line, slightly late and slightly off, spread to the sides.", "");
     add<Space>   (list, 5, "space",   "Echo Space",   "Delay and reverb", "Echoes in time with the song and a room behind them, ducking out of the way of the voice.", "space");
+    add<Poor>    (list, 6, "poor",    "Poor",         "Cheap mic fixer",  "Makes a cheap microphone sound like a better one: takes out hiss, hum and room, mends a boxy or dull tone, and evens out the level. It learns the microphone from the first few seconds.", "");
 }
 
 } // namespace root

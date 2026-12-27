@@ -106,6 +106,7 @@ set(ROOT_ENGINE_SOURCES
     src/devices/Instruments.cpp
     src/devices/WestFold.cpp
     src/devices/EchoMachines.cpp
+    src/devices/Poor.cpp
     src/devices/StompPedals.cpp
     src/devices/StompInstruments.cpp
     src/devices/NoteMachines.cpp

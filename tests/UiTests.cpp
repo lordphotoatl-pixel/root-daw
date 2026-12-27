@@ -15,6 +15,8 @@
 /*  Root itself, with every window it has, used by a real mouse and keyboard. "RootTests ui" runs all of it. Each part can
     run by itself: "RootTests ui kiln". ROOT_UI_REPORT names a file for everything that was pressed and what came of it. */
 
+namespace { void takePicture (const juce::String& name); }
+
 namespace root
 {
 
@@ -1119,6 +1121,7 @@ private:
 };
 
 
+
 //==============================================================================
 /** Whole pieces of work, done with the mouse and the keyboard, and what should have come of them. */
 class Jobs
@@ -1190,6 +1193,38 @@ public:
     void root (int dock)    { UiProbe::putAllBack (view); UiProbe::show (view, App::root); UiProbe::song (view).showDock (dock); rig.state().automationShown.clear(); }
 
     //==========================================================================
+    void poorButton()
+    {
+        begin ("The Poor button", [this] { UiProbe::putAllBack (view); UiProbe::show (view, App::echo); select ("Voice", true); });
+        const auto poor = [this] { const DeviceState* found = nullptr; for (const auto& d : track ("Voice").devices) if (d.type == "echo.poor") found = &d; return found; };
+        juce::Button* button = nullptr;
+        forEach (view, [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->isShowing() && b->getButtonText() == "Poor") button = b; });
+        want (button != nullptr && poor() == nullptr, "it's there, and off");
+        if (button == nullptr)
+            return;
+        const auto before = rig.json();
+        const auto at = button->getScreenBounds().getCentre();
+        rig.hand.click (at);
+        Hand::wait (80);
+        want (poor() != nullptr && track ("Voice").devices.front().type == "echo.poor" && button->getToggleState(), "one press puts it first on the voice");
+        takePicture ("poor");
+        rig.hand.click (at.translated (4, 0));
+        Hand::wait (80);
+        want (poor() != nullptr && poor()->bypass && ! button->getToggleState(), "the next lets the voice go around it");
+        rig.hand.click (at);
+        Hand::wait (80);
+        want (poor() != nullptr && ! poor()->bypass && button->getToggleState(), "and one more brings it back");
+        rig.engine().play();
+        Hand::wait (600);
+        want (rig.engine().isPlaying(), "the song plays through it");
+        rig.engine().stop();
+        for (int i = 0; i < 3; ++i)
+            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        want (rig.json() == before, "Ctrl+Z takes it away again");
+        walker.again();
+    }
+
+    //==========================================================================
     void timeline()
     {
         begin ("Clips", [this] { root (0); });
@@ -1210,6 +1245,80 @@ public:
         const double fade = clip().fadeIn;
         rig.hand.drag (placeOf ("Voice", fade + 5.0 / 60.0, 0.16f), placeOf ("Voice", fade + 1.0, 0.16f));
         want (clip().fadeIn > fade + 0.4, "the fade can be dragged (" + juce::String (clip().fadeIn) + ")");
+        walker.again();
+
+        // One that isn't on the grid goes straight down without sliding in time.
+        rig.session().edit ([&] (Project& p) { p.findTrack (rig.trackId ("Voice"))->clips[0].start = 0.37; });
+        Hand::wait (60);
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Guitar", 3.0).translated (2, 0));
+        want (track ("Voice").clips.empty() && near (track ("Guitar").clips[0].start, 0.37, 1.0e-6), "straight down it stays where it is in time (" + juce::String (track ("Guitar").clips[0].start) + ")");
+        rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+        // Its edge catches the edge of another clip, off the grid.
+        rig.session().edit ([&] (Project& p) { auto copy = p.findTrack (rig.trackId ("Voice"))->clips[0]; copy.id = p.nextId++; copy.length = 1.13; copy.start = 9.0; p.placeClip (*p.findTrack (rig.trackId ("Voice")), copy); });
+        Hand::wait (60);
+        const double end = clip().end();
+        rig.hand.drag (placeOf ("Voice", 9.6), placeOf ("Voice", end + 0.6).translated (4, 0));
+        want (track ("Voice").clips.size() == 2 && near (track ("Voice").clips[1].start, end, 1.0e-6) && near (clip().end(), end, 1.0e-6), "it joins on to the clip before it exactly (" + juce::String (track ("Voice").clips.back().start) + " to " + juce::String (end) + ")");
+        // Nothing happens to the song until it's let go.
+        const auto still = rig.json();
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.press();
+        rig.hand.moveTo (placeOf ("Voice", 3.5));
+        rig.hand.moveTo (placeOf ("Guitar", 4.5));
+        Hand::wait (60);
+        want (rig.json() == still, "the song waits until the mouse lets go");
+        takePicture ("dragging a clip");
+        rig.hand.moveTo (placeOf ("Voice", 3.5));
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.letGo();
+        want (rig.json() == still, "dragged back to where it was, nothing has changed");
+        // At the edge of the window it goes on by itself.
+        rig.hand.moveTo (placeOf ("Voice", 3.0));
+        rig.hand.press();
+        rig.hand.moveTo (placeOf ("Voice", 4.0));
+        auto* lanes = named ("Timeline::Lanes");
+        rig.hand.moveTo (lanes->getScreenBounds().getTopRight().translated (-4, placeOf ("Voice", 4.0).y - lanes->getScreenY()));
+        const double shown = rig.state().scrollSeconds;
+        Hand::wait (900);
+        want (rig.state().scrollSeconds > shown + 0.5, "at the edge the song moves along (" + juce::String (rig.state().scrollSeconds) + ")");
+        const double far = rig.state().scrollSeconds;
+        rig.hand.letGo();
+        want (track ("Voice").clips.back().start > far, "and the clip lands there (" + juce::String (track ("Voice").clips.back().start) + ")");
+        walker.again();
+
+        // A group can't hold clips, so it stays on the last track that can. Further down there's a new track for it.
+        const auto lanesAt = [&] { return named ("Timeline::Lanes")->getScreenBounds(); };
+        for (const bool below : { false, true })
+        {
+            const int tracks = (int) rig.project().tracks.size();
+            const auto song = rig.json();
+            rig.hand.moveTo (placeOf ("Keys", 3.0));
+            rig.hand.press();
+            rig.hand.moveTo (placeOf ("Drums", 3.0));
+            rig.hand.moveTo ({ placeOf ("Keys", 3.0).x, lanesAt().getBottom() - 4 });
+            Hand::wait (1200);    // it scrolls down to the end
+            if (! below)
+                rig.hand.moveTo (placeOf ("Band", 3.0));
+            else
+                takePicture ("dragging to a new track");
+            rig.hand.letGo();
+            const auto& p = rig.project();
+            if (! below)
+                want ((int) p.tracks.size() == tracks && track ("Band").clips.empty() && track ("Keys").clips.empty() && track ("Drums").clips.size() == 1 && near (track ("Drums").clips[0].start, 0.0, 1.0e-6),
+                      "over a group it lands on the last track before it");
+            else
+                want ((int) p.tracks.size() == tracks + 1 && p.tracks.back().clips.size() == 1 && p.tracks.back().hasInstrument() && track ("Keys").clips.empty(), "below the last track it gets one of its own, with its instrument");
+            rig.hand.key ('z', juce::ModifierKeys::ctrlModifier);
+            want (rig.json() == song, "and one Ctrl+Z undoes all of it");
+            walker.again();
+        }
+
+        // While the song plays.
+        rig.engine().play();
+        Hand::wait (200);
+        rig.hand.drag (placeOf ("Voice", 3.0), placeOf ("Voice", 5.0));
+        want (rig.engine().isPlaying() && near (clip().start, 2.0, 0.15), "a clip moves while the song plays (" + juce::String (clip().start) + ")");
+        rig.engine().stop();
         walker.again();
 
         rig.hand.click (placeOf ("Voice", 7.0));
@@ -2272,9 +2381,12 @@ int testUi (const juce::File& folder, const juce::StringArray& only)
     if (wanted ("apart"))
         walker.visit ("Separate windows", [&] { if (UiProbe::apart (view, App::kiln) == nullptr) { UiProbe::takeAllOut (view); Hand::wait (300); } select ("Voice", true); }, 5);
     Jobs jobs (rig, walker);
+    if (wanted ("jobs") || only.contains ("timeline"))
+        jobs.timeline();
+    if (wanted ("jobs") || only.contains ("poor"))
+        jobs.poorButton();
     if (wanted ("jobs"))
     {
-        jobs.timeline();
         jobs.notes();
         jobs.pitch();
         jobs.record();

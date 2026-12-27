@@ -219,6 +219,76 @@ void testDraggingThePlayhead (const juce::File& folder)
     desk.engine.holdPlayhead (false);
 }
 
+/** Clips are moved, trimmed and swapped while the song plays. That mustn't click. */
+void testMovingClips (const juce::File& folder)
+{
+    Desk desk (folder, "Moving", 256);
+    auto& session = *desk.session;
+    const int track = desk.add (sine (220.0, kRate, 12.0, 0.5f));
+    desk.engine.play();
+    desk.run (4800);
+    // How sharply a wave bends from one sample to the next. A click bends it far more than a tone ever does.
+    const auto roughest = [] (const std::vector<float>& heard)
+    {
+        float worst = 0.0f;
+        for (size_t n = 2; n < heard.size(); ++n)
+            worst = juce::jmax (worst, std::abs (heard[n] - 2.0f * heard[n - 1] + heard[n - 2]));
+        return worst;
+    };
+    const float calm = roughest (desk.run (9600)[0]);
+    const auto during = [&] (const char* what, const std::function<void (Clip&, int)>& change)
+    {
+        std::vector<float> all;
+        for (int i = 0; i < 24; ++i)
+        {
+            session.adjust ([&] (Project& p) { change (p.findTrack (track)->clips[0], i); });
+            const auto heard = desk.run (2048)[0];
+            all.insert (all.end(), heard.begin(), heard.end());
+        }
+        const float worst = roughest (all);
+        std::cout << "    " << what << ": " << worst / calm << " times as rough as the tone itself\n";
+        return worst;
+    };
+    CHECK (during ("moving a clip", [] (Clip& c, int i) { c.start = 0.00131 * (i + 1); }) < calm * 3.0f);
+    CHECK (during ("slipping it", [] (Clip& c, int i) { c.offset = 0.00173 * (i % 7); }) < calm * 3.0f);
+    CHECK (during ("taking it away and back", [] (Clip& c, int i) { c.start = i % 2 == 0 ? 11.0 : 0.0; }) < calm * 3.0f);
+    CHECK (during ("turning it up and down", [] (Clip& c, int i) { c.start = 0.0; c.gainDb = i % 2 == 0 ? -12.0f : 0.0f; }) < calm * 3.0f);
+    CHECK (desk.allocated == 0);
+
+    // Where one recording is laid over another there's no hole and no click, whether they have more to give there or not.
+    // (The tone's file begins at full speed out of silence. That start alone is 35 times as rough as the tone, and belongs to the recording.)
+    const auto join = [&] (const char* what, double firstOffset, double secondOffset, double firstLength, float limit)
+    {
+        session.adjust ([&] (Project& p)
+        {
+            auto& clips = p.findTrack (track)->clips;
+            auto one = clips[0], two = one;
+            one.start = 0.0;
+            one.offset = firstOffset;
+            one.length = firstLength;
+            one.gainDb = 0.0f;
+            two = one;
+            two.id = p.nextId++;
+            two.start = 1.0;
+            two.offset = secondOffset;
+            two.length = 12.0 - secondOffset;
+            clips = { one };
+            p.placeClip (*p.findTrack (track), two);
+        });
+        desk.engine.seek ((juce::int64) (0.9 * kRate));
+        desk.run (4096);
+        const auto heard = desk.run (9600)[0];
+        float quietest = 1.0f;
+        for (size_t at = 0; at + 256 < heard.size(); at += 32)
+            quietest = juce::jmin (quietest, juce::FloatVectorOperations::findMaximum (heard.data() + at, 256));
+        std::cout << "    " << what << ": quietest " << quietest << ", " << roughest (heard) / calm << " times as rough\n";
+        CHECK (quietest > 0.18f && roughest (heard) < calm * limit);
+    };
+    join ("two that go on beyond the cut", 0.0, 2.001, 6.0, 6.0f);
+    join ("the second from its very beginning", 3.0007, 0.0, 6.0, 38.0f);
+    join ("the first to its very end", 11.0, 4.0011, 1.0, 6.0f);
+}
+
 void testSidechain (const juce::File& folder)
 {
     Desk desk (folder, "Sidechain");

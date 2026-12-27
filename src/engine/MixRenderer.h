@@ -113,6 +113,7 @@ struct RenderClip
     juce::int64 start = 0, offset = 0, length = 0;   // in samples
     juce::int64 fadeIn = 0, fadeOut = 0;
     float gain = 1.0f;
+    bool operator== (const RenderClip&) const = default;
 };
 
 struct RenderNote
@@ -148,6 +149,10 @@ struct RenderTrack
     RenderLane volume, pan;                          // in decibels, and from -1 to 1
     std::vector<RenderLane> knobs;
     std::vector<RenderClip> clips;
+    std::vector<RenderClip> before;                  // what was here until a moment ago, while it's faded over to what's here now
+    std::vector<RenderClip> nothing { 1 };           // one clip without a sound, for a track that had none
+    mutable int blended = 0;                         // how far that is, in samples
+    static constexpr int kBlend = 480;
     std::vector<RenderNote> notes;                   // in order of start
     std::vector<DeviceNodePtr> devices;
     std::vector<std::shared_ptr<RouteState>> keys;   // what each device listens to. Empty if none does

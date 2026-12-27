@@ -163,8 +163,10 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override    { refresh(); }
     void timerCallback() override;
     void refresh();
+    void pressPoor();
 
     Context c;
+    juce::TextButton poor { "Poor" };
     std::vector<std::unique_ptr<Row>> rows;
 };
 

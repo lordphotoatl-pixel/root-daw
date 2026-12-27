@@ -92,7 +92,181 @@ Buffer through (const char* id, std::initializer_list<std::pair<const char*, dou
     return result;
 }
 
+/** Sung words with gaps between them, some loud and some soft, with as much of everything as a well recorded voice has. */
+Buffer phrases (double seconds)
+{
+    Buffer audio (2, (int) (seconds * kRate));
+    const std::array<std::pair<double, double>, 10> shape {{ { 100, 52 }, { 200, 60 }, { 630, 59 }, { 1000, 54 }, { 2000, 52 }, { 4000, 49.5 }, { 8000, 47 }, { 12500, 44 }, { 16000, 41 }, { 24000, 30 } }};
+    double phase = 0.0, hz = 175.0;
+    std::array<float, 100> amount {};
+    for (int n = 0; n < audio.getNumSamples(); ++n)
+    {
+        const double t = n / kRate, word = std::fmod (t, 0.6);
+        if (n % 256 == 0)
+        {
+            hz = 175.0 + 40.0 * std::sin (t * 1.3) + 4.0 * std::sin (t * 33.0);
+            for (int k = 1; k < 100; ++k)
+            {
+                const double f = k * hz;
+                size_t i = 0;
+                while (i + 2 < shape.size() && f > shape[i + 1].first)
+                    ++i;
+                const double along = std::log (f / shape[i].first) / std::log (shape[i + 1].first / shape[i].first), db = shape[i].second + along * (shape[i + 1].second - shape[i].second);
+                amount[(size_t) k] = f > 17000.0 ? 0.0f : (float) std::pow (10.0, (db - 75.0 - 10.0 * std::log10 (std::max (1.0, 0.23 * k))) / 20.0);
+            }
+        }
+        phase += hz / kRate;
+        phase -= std::floor (phase);
+        float x = 0.0f;
+        for (int k = 1; k < 100; ++k)
+            if (amount[(size_t) k] > 0.0f)
+                x += amount[(size_t) k] * (float) std::cos (2.0 * dsp::kPi * std::fmod (phase * k + 0.37 * k * k, 1.0));
+        const auto open = (float) std::clamp (std::min (word / 0.03, (0.42 - word) / 0.05), 0.0, 1.0);
+        x *= open * (std::fmod (t, 4.8) > 2.4 ? 0.3f : 1.0f);
+        audio.setSample (0, n, x);
+        audio.setSample (1, n, x);
+    }
+    return audio;
+}
+
+/** The same through something bought at a till: hiss, a hum, a box around it, and nothing at the top. */
+Buffer cheap (const Buffer& good, float hissLevel = 0.004f, float humLevel = 0.006f, double top = 6000.0)
+{
+    auto audio = good;
+    dsp::Random random;
+    random.seed = 77;
+    dsp::Biquad box, thin, dull, dull2;
+    box.set (dsp::FilterType::peaking, 450.0, 1.0, 9.0, kRate);
+    thin.set (dsp::FilterType::highpass, 220.0, 0.7, 0.0, kRate);
+    dull.set (dsp::FilterType::lowpass, top, 0.54, 0.0, kRate);
+    dull2.set (dsp::FilterType::lowpass, top, 1.3, 0.0, kRate);
+    for (int n = 0; n < audio.getNumSamples(); ++n)
+    {
+        float hum = 0.0f;
+        for (int h = 1; h <= 5; ++h)
+            hum += (float) std::sin (2.0 * dsp::kPi * 60.0 * h * n / kRate + h) / (float) h;
+        const float x = dull2.process (dull.process (thin.process (box.process (audio.getSample (0, n) * 0.35f, 0), 0), 0), 0) + random.bipolar() * hissLevel + hum * humLevel;
+        audio.setSample (0, n, x);
+        audio.setSample (1, n, x);
+    }
+    return audio;
+}
+
+/** How loud it is where the words are, or in the gaps. */
+double loudness (const Buffer& audio, bool gaps, double from, double to = 1.0e9)
+{
+    double sum = 0.0;
+    int count = 0;
+    for (int n = (int) (from * kRate); n < std::min (audio.getNumSamples(), (int) (std::min (to, 1.0e4) * kRate)); ++n)
+    {
+        const double word = std::fmod (n / kRate, 0.6);
+        if (gaps ? word > 0.5 && word < 0.58 : word > 0.05 && word < 0.35)
+        {
+            sum += std::pow (audio.getSample (0, n), 2.0);
+            ++count;
+        }
+    }
+    return 10.0 * std::log10 (sum / count + 1.0e-12);
+}
+
 } // namespace
+
+/** One press for a cheap microphone. */
+void testPoor (const juce::File&)
+{
+    const auto good = phrases (12.0), bad = cheap (good), fixed = through ("echo.poor", {}, bad);
+    const auto save = [] (const char* name, const Buffer& sound)
+    {
+        const auto folder = juce::SystemStats::getEnvironmentVariable ("ROOT_POOR_WAVS", {});
+        if (folder.isEmpty())
+            return;
+        const auto file = juce::File (folder).getChildFile (juce::String (name) + ".wav");
+        file.deleteFile();
+        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+        if (auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (kRate).withNumChannels (2).withBitsPerSample (24)))
+            writer->writeFromAudioSampleBuffer (sound, 0, sound.getNumSamples());
+    };
+    save ("good", good);
+    save ("bad", bad);
+    save ("fixed", fixed);
+    // Anything else to try it on, to listen to by hand.
+    if (const auto name = juce::SystemStats::getEnvironmentVariable ("ROOT_POOR_IN", {}); name.isNotEmpty())
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        if (std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (juce::File (name))); reader != nullptr)
+        {
+            Buffer own (2, (int) reader->lengthInSamples);
+            reader->read (&own, 0, own.getNumSamples(), 0, true, true);
+            save ("own", own);
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            save ("own fixed", through ("echo.poor", {}, own));
+            std::cout << "    your own file: " << own.getNumSamples() / kRate << " s took " << (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0 << " s\n";
+        }
+    }
+    const auto ratio = [] (const Buffer& a) { return loudness (a, false, 4.0) - loudness (a, true, 4.0); };
+    std::cout << "    voice over noise: " << ratio (bad) << " dB before, " << ratio (fixed) << " after\n";
+    CHECK (ratio (fixed) > ratio (bad) + 20.0);
+    // The level: louder altogether, and the soft words nearer to the loud ones.
+    const auto spread = [] (const Buffer& a) { return loudness (a, false, 4.85, 7.15) - loudness (a, false, 7.25, 9.55); };
+    std::cout << "    loud over soft words: " << spread (bad) << " dB before, " << spread (fixed) << " after. Words at " << loudness (bad, false, 4.0) << " dB before, " << loudness (fixed, false, 4.0) << " after\n";
+    CHECK (spread (fixed) < spread (bad) - 4.0 && loudness (fixed, false, 4.0) > -23.0 && loudness (fixed, false, 4.0) < -13.0);
+    CHECK (fixed.getMagnitude (0, fixed.getNumSamples()) < 0.96f);
+    // The tone: less box, and highs where there were none.
+    const auto against = [] (const Buffer& a, double hz)
+    {
+        const auto only = [&a] (double f)
+        {
+            auto part = a;
+            dsp::Biquad narrow;
+            narrow.set (dsp::FilterType::bandpass, f, 2.0, 0.0, kRate);
+            for (int n = 0; n < part.getNumSamples(); ++n)
+                part.setSample (0, n, narrow.process (part.getSample (0, n), 0));
+            return band (part, f, 2.0, 192000);
+        };
+        return only (hz) - only (1150.0);
+    };
+    double wasOff = 0.0, isOff = 0.0;
+    for (const double hz : { 200.0, 450.0, 700.0, 2600.0, 5000.0, 8000.0, 12000.0 })
+    {
+        const double right = against (good, hz), was = against (bad, hz), is = against (fixed, hz);
+        std::cout << "    " << hz << " Hz: " << right << " good, " << was << " cheap, " << is << " fixed\n";
+        wasOff += std::pow (was - right, 2.0) / 7.0;
+        isOff += std::pow (is - right, 2.0) / 7.0;
+    }
+    std::cout << "    tone off by " << std::sqrt (wasOff) << " dB before, " << std::sqrt (isOff) << " after\n";
+    CHECK (std::sqrt (isOff) < 0.5 * std::sqrt (wasOff));
+
+    // A hum and nothing else, and hiss and nothing else, all but disappear.
+    Buffer nothing (2, (int) (10 * kRate));
+    nothing.clear();
+    const auto hum = cheap (nothing, 0.0f, 0.02f), hiss = cheap (nothing, 0.01f, 0.0f);
+    const auto end = (int) (7 * kRate), count = (int) (2.5 * kRate);
+    const auto less = [&] (const Buffer& a) { return juce::Decibels::gainToDecibels (through ("echo.poor", {}, a).getRMSLevel (0, end, count) / a.getRMSLevel (0, end, count)); };
+    std::cout << "    hum alone: " << less (hum) << " dB, hiss alone: " << less (hiss) << " dB\n";
+    CHECK (less (hum) < -30.0f && less (hiss) < -25.0f);
+    CHECK (through ("echo.poor", {}, nothing).getMagnitude (0, nothing.getNumSamples()) < 1.0e-6f);
+
+    // At nothing it changes nothing, and it says exactly how late it is.
+    const auto same = through ("echo.poor", { { "strength", 0.0 } }, good);
+    double off = 0.0;
+    for (int n = 48000; n < 240000; ++n)
+        off += std::pow (same.getSample (0, n) - good.getSample (0, n), 2.0);
+    std::cout << "    at 0%: " << 10.0 * std::log10 (off / 192000.0 + 1.0e-14) - loudness (good, false, 1.0, 5.0) << " dB off\n";
+    CHECK (10.0 * std::log10 (off / 192000.0 + 1.0e-14) - loudness (good, false, 1.0, 5.0) < -90.0);
+
+    // A good recording isn't spoiled: the voice stays where it is, and a long held note isn't taken for noise.
+    const auto kept = through ("echo.poor", {}, good);
+    for (const double hz : { 200.0, 450.0, 700.0, 2600.0, 5000.0, 8000.0, 12000.0 })
+        std::cout << "    clean voice, " << hz << " Hz: " << against (good, hz) << " to " << against (kept, hz) << "\n";
+    for (const double hz : { 200.0, 450.0, 700.0, 2600.0, 5000.0, 8000.0, 12000.0 })
+        CHECK (std::abs (against (kept, hz) - against (good, hz)) < 4.0);
+    const auto note = singer (9.0, [] (double t) { return 220.0 + 2.0 * std::sin (t * 34.0); });
+    const auto heldNote = through ("echo.poor", { { "level", 0.0 }, { "tone", 0.0 }, { "shine", 0.0 } }, note);
+    const float lost = juce::Decibels::gainToDecibels (heldNote.getRMSLevel (0, 336000, 48000) / note.getRMSLevel (0, 336000, 48000));
+    std::cout << "    a note held for 8 seconds loses " << lost << " dB\n";
+    CHECK (std::abs (lost) < 3.0f);
+}
 
 void testEcho (const juce::File& folder)
 {
