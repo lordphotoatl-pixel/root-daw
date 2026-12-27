@@ -56,6 +56,8 @@ export class App {
   async start() {
     const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
     if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
+    // The room is there a moment before its files are. Whoever opens another page in between stays on it.
+    let shown = null, from = null; core.on('state', part => { if ('room' in part && part.room?.studio.id !== shown) { shown = part.room?.studio.id; from = this.ui.page; } });
     core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join) { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
@@ -69,7 +71,7 @@ export class App {
     core.on('atDoor', m => this.toast(`${m.name} wants to come into your studio`, 'note', [['Let in', () => this.run('siteDo', { do: 'letin', id: m.id, yes: true })], ['Not now', () => this.run('siteDo', { do: 'letin', id: m.id, yes: false })]]));
     core.on('letIn', l => this.toast(`${l.name} let you in`, 'note', [['Go in', () => letIn(this, l)], ['Later', () => {}]]));
     core.on('asked', m => this.toast(m.what === 'stop' ? `${m.name} asks you to stop` : `${m.name} asks you to play${m.what === 'start' ? ' from the start' : ''}`));
-    core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; this.go('world'); this.enterWorld(); } this.change(); });
+    core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; if (this.ui.page === from) this.go('world'); this.enterWorld(); } this.change(); });
     core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
     addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });

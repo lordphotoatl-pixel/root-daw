@@ -35,6 +35,9 @@ test('one press, and there is a studio on this computer', async () => {
   await ana.press('Go back'); await ana.says('Continue with Google'); assert.equal(await ana.run('soul.app.state.me'), null);
   await ana.press('Continue with Discord'); await finish(ana); await until('being in', () => ana.run('soul.app.state.stage === "in" && soul.app.room?.studio.name === "Ana’s Studio"')); assert.equal(await ana.run('soul.app.state.me.via'), 'discord');
   await ana.run('soul.app.go("settings")'); await ana.says('Signed in with Discord'); await ana.picture('settings');
+  // Another page opened while a room is still loading its files stays open.
+  await ana.run(async () => { const { app, core } = soul, id = app.room.studio.id; await core.do('leave'); while (app.room) await new Promise(r => setTimeout(r, 20)); app.go('home'); const real = core.loadDesk, there = new Promise(done => core.on('entered', w => w && done())); core.loadDesk = async function () { app.go('settings'); await new Promise(r => setTimeout(r, 300)); return real.call(this); }; app.enter(id); await there; core.loadDesk = real; });
+  assert.equal(await ana.run('soul.app.ui.page'), 'settings'); await ana.run('soul.app.go("home")'); await ana.run('soul.app.go("settings")');
   assert.ok(!JSON.stringify(await ana.run('soul.app.state')).includes([...site.tokens.keys()][0]), 'the page never has the login');
 });
 test('a name from Google can be picked, and a studio that was there before is joined to it', async () => {
