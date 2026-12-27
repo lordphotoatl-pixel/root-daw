@@ -11,8 +11,8 @@ const files = new Map(), waiting = new Set();
 /** Settles once every picture asked for so far is there. */
 export const arrived = async () => { while (waiting.size) await Promise.all(waiting); };
 /** A picture as a texture. It is one flat colour until the file is there, so nothing has to be built again when it comes. */
-export function photo(name, first, { colour = false, upright = true } = {}) {
-  if (files.has(name)) return files.get(name);
+export function photo(name, first, { colour = false, upright = true, times } = {}) {
+  const key = name + (times ?? ''); if (files.has(key)) return files.get(key);
   const dot = document.createElement('canvas'), g = (dot.width = dot.height = 1, dot.getContext('2d')), t = new THREE.Texture(dot);
   g.fillStyle = first; g.fillRect(0, 0, 1, 1);
   t.flipY = upright; t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -20,7 +20,7 @@ export function photo(name, first, { colour = false, upright = true } = {}) {
   t.anisotropy = 8; t.needsUpdate = true;
   const image = new Image(), done = new Promise(ready => { image.onload = async () => { await image.decode?.().catch(() => {}); t.dispose(); t.image = image; t.needsUpdate = true; ready(); }; image.onerror = () => ready(); }).finally(() => waiting.delete(done));
   waiting.add(done); image.src = `/look-${name}.jpg`;
-  files.set(name, t);
+  if (times) t.repeat.set(...times); files.set(key, t);
   return t;
 }
 export const scanned = name => SCANS[name] && { metres: SCANS[name][1] };

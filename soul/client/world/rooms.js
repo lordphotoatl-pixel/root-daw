@@ -72,7 +72,7 @@ export class Room {
 let patch;
 function shadowPatch(w, d) {
   patch ??= new THREE.MeshBasicMaterial({ map: contact(), transparent: true, depthWrite: false, color: '#000', polygonOffset: true, polygonOffsetFactor: -1 });
-  patch.userData.clear = true;
+  patch.userData.clear = patch.userData.fake = true;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), patch);
   m.rotation.x = -Math.PI / 2; m.renderOrder = 1;
   return m;
@@ -80,7 +80,7 @@ function shadowPatch(w, d) {
 let corner;
 /** Darkens where walls meet floors and ceilings, which is most of what makes a room look like one. */
 function edges(room, w, d, h) {
-  if (!corner) { corner = new THREE.MeshBasicMaterial({ map: picture('edge', 8, 128, (g, cw, ch) => { const l = g.createLinearGradient(0, 0, 0, ch); l.addColorStop(0, 'rgba(0,0,0,.62)'); l.addColorStop(0.35, 'rgba(0,0,0,.2)'); l.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = l; g.fillRect(0, 0, cw, ch); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, opacity: 0.6 }); corner.userData.clear = true; }
+  if (!corner) { corner = new THREE.MeshBasicMaterial({ map: picture('edge', 8, 128, (g, cw, ch) => { const l = g.createLinearGradient(0, 0, 0, ch); l.addColorStop(0, 'rgba(0,0,0,.62)'); l.addColorStop(0.35, 'rgba(0,0,0,.2)'); l.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = l; g.fillRect(0, 0, cw, ch); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, opacity: 0.6 }); corner.userData.clear = corner.userData.fake = true; }
   const strip = (length, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.55), corner); m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); m.renderOrder = 1; room.group.add(m); };
   for (const [length, ry, x, z] of [[w * 2, 0, 0, -d], [w * 2, Math.PI, 0, d], [d * 2, Math.PI / 2, -w, 0], [d * 2, -Math.PI / 2, w, 0]]) {
     const nx = Math.sin(ry), nz = Math.cos(ry);
@@ -143,7 +143,12 @@ export function buildStudio(layout, { editing = false } = {}) {
   shell(room, w, d, h, layout.wall + 'Wall', layout.floor + 'Floor', { gaps: [['front', -span, span, low, high]], open: editing });
   cityWindow(room, -span, span, low, high, -d, layout.light, mood.window);
   slats(room, -w + 0.05, -span - 0.12, -d, 0.1, h - 0.02, accent, mood.strip * 1.4);
-  if (!editing) cloud(room, 0, -d + 2.1, 3.6, 2.2, h, accent, mood.strip * 1.6);
+  if (!editing) {
+    cloud(room, 0, -d + 2.1, 3.6, 2.2, h, accent, mood.strip * 1.6);
+    // Its edge lights the ceiling from below, and small lamps between its slats the desk.
+    for (const [x, z] of [[-1.95, -d + 2.1], [1.95, -d + 2.1], [0, -d + 3.35], [0, -d + 0.8]]) room.light(accent, mood.strip * 0.32, x, h - 0.2, z, 3.2).userData.soft = true;
+    room.light(mood.key, mood.power * 0.3, 0, h - 0.75, -d + 2.1, 8).userData.soft = true;
+  }
   // Lamps in the ceiling: a row close to each side wall, which they wash with light, and two down the middle.
   if (!editing) { for (const x of [-w + 0.62, w - 0.62]) for (const z of [d * 0.62, -d * 0.08]) { downlight(room, x, z, h, mood.key); room.spot(mood.key, mood.power * 1.25, x, h - 0.04, z, x + Math.sign(x) * 0.1, z, 0.98); } for (const z of [d * 0.62, d * 0.05]) { downlight(room, 0, z, h, mood.key); room.light(mood.key, mood.power * 0.35, 0, h * 0.5, z, 9).userData.soft = true; } }
   room.spot(mood.key, mood.power * 3.6, -w * 0.3, h - 0.32, 0.9, 0, -d + 1.6, 0.62, true);

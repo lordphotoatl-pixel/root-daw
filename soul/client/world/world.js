@@ -21,7 +21,7 @@ import { lightPeople } from '../characters/light.js';
 import { spotFor } from './playing.js'; import { SWITCHED } from './props.js';
 import { lit, Show, cup } from './props.js';
 import { drawMachine, pinView } from './pinball.js';
-import { RoomLight } from './look/light.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
+import { RoomLight } from './look/light.js'; import { finish } from './look/finish.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 
 export const QUALITY = {
@@ -47,7 +47,7 @@ export class World {
     this.fill = new THREE.HemisphereLight('#fff', '#2a221c', 0.2);
     this.scene.add(this.fill);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.ray = new THREE.Raycaster(); this.bounced = new RoomLight(this.renderer, this.scene); this.bounced.onReady = () => this.reflect();
+    this.ray = new THREE.Raycaster(); this.bounced = new RoomLight(this.renderer, this.scene); this.bounced.onReady = () => this.reflect(); this.bounced.calm = () => !this.calls.sounding?.(); this.bounced.sky = () => new THREE.Color(this.room.mood.sky).multiplyScalar((this.room.mood.window ?? 1) * 0.3).toArray();
     if (!ready()) fetchShapes().then(() => { if (ready() && this.kind === 'studio' && !this.editing && !this.table && !this.sport?.busy && !this.off.signal.aborted) this.enter(this.kind, this.layout, false); });
     this.mark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.2, 40), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false }));
     this.mark.rotation.x = -Math.PI / 2;
@@ -64,13 +64,13 @@ export class World {
     Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
-    this.composer = null; this.bounced.allow(this.quality.shadows, this.room?.group);
+    this.composer = null; this.bounced.allow(this.quality.shadows, this.room?.group); this.bounced.mirrored(this.quality.ao);
     if (this.quality.bloom) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality.ao ? 0 : 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       if (this.quality.ao) { const ao = new GTAOPass(this.scene, this.camera, 4, 4); ao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.6, thickness: 1, scale: 1.1, samples: 12 }); ao.blendIntensity = 0.85; this.composer.addPass(ao); }
       this.composer.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.45, 0.95));
-      this.composer.addPass(new OutputPass());
+      this.composer.addPass(finish(new OutputPass()));
       if (this.quality.ao) this.composer.addPass(new SMAAPass());
     }
     this.size = null;
@@ -110,7 +110,7 @@ export class World {
   }
   /** What shiny things reflect is the room itself. */
   reflect() {
-    const { quality } = this, much = this.bounced.uniforms.roomMuch, was = much.value; if (this.bounced.measured) much.value = 1;
+    const { quality } = this, much = this.bounced.uniforms.roomMuch, was = much.value; this.bounced.uniforms.roomMirrorMuch.value = 0; if (this.bounced.measured) much.value = 1;
     const target = new THREE.WebGLCubeRenderTarget(quality.shadows ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 60, target), hidden = [...this.people.values()].map(p => p.avatar.group).filter(g => g.visible);
     for (const g of hidden) g.visible = false;
     this.mark.visible = false;
@@ -132,7 +132,7 @@ export class World {
   }
   /** Which lamps are off and what the televisions show. */
   setProps(props) {
-    this.wanted = props; if (this.flat || !this.room) return; for (const one of this.room.items) if (SWITCHED.includes(one.item.k)) lit(one, !props.off.includes(one.key));
+    this.wanted = props; if (this.flat || !this.room) return; for (const one of this.room.items) if (SWITCHED.includes(one.item.k)) { const before = one.isOn; lit(one, !props.off.includes(one.key)); if ((before ?? true) !== one.isOn) this.relight = true; } if (this.relight) { this.relight = false; this.bounce(); }
     const tv = JSON.stringify(props.tv); if (tv !== this.props) { this.props = tv; this.showVideo(this.video); }
   }
   /** Shows a shared screen on the wall, or puts back what the television was on. */
@@ -449,6 +449,7 @@ export class World {
     this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
     this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark), dt);
+    this.bounced.mirror(this.camera);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
