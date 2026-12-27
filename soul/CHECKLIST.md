@@ -58,8 +58,6 @@ Two people were two browsers, or the real app and a browser, on one computer.
 
 | What | Result | How |
 |---|---|---|
-| Ten party games to their end, with every number of players, and with a pretended controller | PASS | `party.page`, `party.seats.page`, `party.pad.page` |
-| DAW sound has no gaps while they're opened and played | PASS (Linux) | `party.daw` |
 | Hands stay on the cue, the table and the kart's wheel | PASS | `party.grip.page`, `party.grips` |
 | Fighting: rules, two people and one who watches, ten styles, the training room, cotton stuffing | PASS | `fights.rules`, `fights.server`, `fights.feet`, `fights.learning`, `fights.page` |
 | Somebody drawn before their parts have loaded is seen once they have. In 0.2.1 to 0.2.4 they could stay invisible | PASS | `early` |
