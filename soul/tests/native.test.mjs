@@ -155,7 +155,7 @@ test('Root is found when it opens, shows its panels at the desk, does what it’
 // SOUL_ROOT is a real Root, and SOUL_ROOT_SONG one of its songs: then the panels are tried with the program itself.
 test('the real Root, live in the panels', { skip: !process.env.SOUL_ROOT }, async () => {
   const run_ = (...more) => { const p = spawn(process.env.SOUL_ROOT, more, { env, stdio: 'ignore' }); return p; }, state = () => a.evaluate(() => soul.core.state.programs), press = (what, inside = '.remote') => a.evaluate(([w, i]) => [...document.querySelectorAll(`${i} button`)].find(b => b.getAttribute('aria-label') === w || b.title === w).click(), [what, inside]);
-  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const real = run_(process.env.SOUL_ROOT_SONG);
+  await a.evaluate(() => { soul.app.world.placeNow = () => 'desk'; }); const song = path.join(mkdtempSync(path.join(folder, 'song-')), 'check.root'); writeFileSync(song, readFileSync(process.env.SOUL_ROOT_SONG)); const real = run_(song);   // a copy, or Root asks about what an earlier test left unsaved
   try {
     const s = await until('Root with its song', async () => { const p = await state(); return p?.open && p.state?.song && p; }, 60000); console.log(`  open: ${JSON.stringify(s.state.open)}, song ${JSON.stringify(s.state.song)}, tracks ${s.state.root.tracks.map(t => t.name).join(', ')}`);
     await until('the panels', () => a.evaluate(() => !!document.querySelector('.p-root'))); const [first] = s.state.root.tracks;
@@ -183,6 +183,7 @@ test('recordings and beats go to Root, whole and lined up, and Soul sees that th
   // One that Root can't read comes back with its reason.
   await press('In Root. Send it again'); s = await one('one more'); const failed = path.join(inbox, 'Failed', path.basename(s.at)); mkdirSync(path.dirname(failed), { recursive: true }); renameSync(s.at, failed); writeFileSync(path.join(failed, 'error.txt'), 'It is too long.');
   await until('hearing why', () => a.evaluate(() => document.getElementById('toasts').textContent.includes('Root couldn\'t read it. It is too long.'))); await until('being able to try again', () => a.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === 'Send to Root' && !e.disabled)));
+  rmSync(path.join(inbox, 'Failed'), { recursive: true });
   // A beat goes part by part.
   await a.evaluate(() => { const n = (step, row, len, vel) => [step, row, len, vel], { core } = soul; core.set({ jam: { ...core.state.jam, name: 'Rain', bpm: 92, swing: 0, key: 9, mode: 'minor', parts: [{ id: '1', kind: 'drums', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 1, 115), n(8, 1, 1, 115)] }, { id: '2', kind: 'bass', sound: 0, bars: 1, level: 0.8, mute: false, notes: [n(0, 0, 4, 115)] }, { id: '3', kind: 'piano', sound: 0, bars: 1, level: 0.8, mute: true, notes: [n(0, 0, 4, 115)] }] } }); });
   await run(a, 'sendToRoot', { beat: true, name: 'Rain/../ é\n' }); s = await one('the beat'); assert.equal(s.bpm, 92); assert.equal(s.key, 'A minor'); assert.deepEqual(s.parts.map(p => [p.name, p.kind, p.start]), [['Drums', 'drums', 0], ['Bass', 'instrument', 0]]); for (const p of s.parts) { const w = sound(path.join(s.at, p.file)); let loud = 0; for (let i = w.length - 2_000_000; i < w.length - 1_000_000; i += 3) loud = Math.max(loud, Math.abs(w.readIntLE(i, 3))); assert.ok(loud > 100000, `${p.name} can be heard`); } await take(s);
@@ -204,10 +205,13 @@ test('the real Root takes in a beat and a take, each on tracks of its own at the
     await until('the beat being in Root', async () => !readdirSync(inbox).some(n => n.startsWith('soul-')), 60000); await until('its tracks in the panel', async () => (await names()).join() === 'Drums,Bass', 20000); assert.equal(await a.evaluate(() => soul.core.state.programs.state.song.bpm), 92);
     // A take made to a song goes to its place in it, and one without a song to where Root is.
     const send = more => a.evaluate(m => { const { core } = soul, c = core.root, n = 48000 * 2, b = new DataView(new ArrayBuffer(44 + n * 2)), T = (at, x) => [...x].forEach((v, i) => b.setUint8(at + i, v.charCodeAt(0))); T(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); T(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 48000, true); b.setUint32(28, 96000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); T(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; ++i) b.setInt16(44 + i * 2, 9000 * Math.sin(i / 20), true); return c.send({ name: m.name, bpm: 92, parts: [{ name: `${m.name}.wav`, blob: new Blob([b]), start: m.start, kind: 'vocals', mark: m.name }] }).then(() => 0); }, more);
-    await send({ name: 'Hook', start: 12.5 }); await until('the take', async () => (await names()).includes('Hook')); await until('Soul knowing it', async () => (await marks()).every(m => m === 'in')); await wait(1500);
+    await send({ name: 'Hook', start: 12.5 }); await until('the take', async () => (await names()).includes('Hook')); await until('Soul knowing it', async () => (await marks()).every(m => m === 'in'));
+    // Root keeps a copy of what isn't saved yet, which says where everything is.
+    const clips = await until('all three in Root’s own copy', () => { const [at] = songs(); if (!at) return; const copy = path.join(path.dirname(at), 'Backups', `${path.basename(at, '.root')} (not saved).root`); for (const f of [at, copy]) try { const t = read(f).tracks; if (t.some(x => x.name === 'Hook')) return Object.fromEntries(t.map(x => [x.name, x.clips.map(c => c.start)])); } catch {} }, 90000);
+    console.log(`  in Root: ${JSON.stringify(clips)}`); assert.deepEqual(clips, { Drums: [0], Bass: [0], Hook: [12.5] });
   } finally { real.kill(); }
   await until('Root closing', async () => !(await a.evaluate(() => soul.core.state.programs))?.open);
-  const [at] = songs(); assert.equal(songs().length, 1, songs().join()); const clips = Object.fromEntries(read(at).tracks.map(t => [t.name, t.clips.map(c => c.start)])); console.log(`  ${path.basename(at)}: ${JSON.stringify(clips)}`); if (Object.keys(clips).length === 3) assert.deepEqual(clips, { Drums: [0], Bass: [0], Hook: [12.5] });
+  assert.equal(songs().length, 1, songs().join());
   assert.ok(!existsSync(path.join(inbox, 'Failed'))); await a.evaluate(() => { delete soul.app.world.placeNow; soul.core.set({ toRoot: {}, jam: null }); });
 });
 test('a DAW track is heard by someone else, on its place in the song, and stops when told', async () => {
