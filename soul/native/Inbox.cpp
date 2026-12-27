@@ -60,6 +60,8 @@ juce::String Inbox::finish (const juce::String& id, const juce::var& what)
         all->setProperty ("bpm", bpm);
     if (const auto key = words (what["key"]); key.isNotEmpty())
         all->setProperty ("key", key);
+    if (what["inSong"])      // otherwise it goes wherever the person is in Root
+        all->setProperty ("inSong", true);
     all->setProperty ("parts", parts);
     if (! folder.getChildFile (kList).replaceWithText (juce::JSON::toString (list), false, false, "\n") || ! folder.moveFileTo (place (id)))
         return "The sound couldn't be put where Root looks for it. Is the disk full?";

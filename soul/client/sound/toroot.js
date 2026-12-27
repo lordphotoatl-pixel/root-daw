@@ -20,7 +20,7 @@ async function readable(blob, name) {
 export class ToRoot {
   constructor(core) { this.core = core; this.waiting = new Map(); this.looks = 0; }
   mark(keys, how) { const { core } = this; core.set({ toRoot: { ...core.state.toRoot, ...Object.fromEntries(keys.map(k => [k, how])) } }); }
-  /** parts: { name, blob, start, kind, mark }. The files go first and the list last, so Root sees all of it or nothing. */
+  /** parts: { name, blob, start, kind, mark }. `start` is there when it was recorded to a song, and is its place in that song. The files go first and the list last, so Root sees all of it or nothing. */
   async send({ name, bpm, key, parts }) {
     const { bridge } = this.core, id = crypto.randomUUID().replaceAll('-', ''), keys = parts.map(p => p.mark).filter(Boolean), list = []; if (!bridge) throw new Error('This needs the Soul app.');
     this.mark(keys, 'sending');
@@ -30,7 +30,7 @@ export class ToRoot {
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Root’s folder couldn’t be reached. Update the Soul app and try again.');
         list.push({ file, name: bare(p.name), start: p.start ?? 0, ...(p.kind && { kind: p.kind }) });
       }
-      await bridge.ask('toRoot', { send: id, what: { name: bare(name), ...(bpm && { bpm }), ...(key && { key }), parts: list } });
+      await bridge.ask('toRoot', { send: id, what: { name: bare(name), ...(bpm && { bpm }), ...(key && { key }), ...(parts.some(p => p.start !== undefined) && { inSong: true }), parts: list } });
     } catch (error) { this.mark(keys, null); throw error; }
     this.mark(keys, 'waiting'); this.waiting.set(id, { name: bare(name), keys, tracks: list.length, since: Date.now() }); this.watch(); return { id };
   }

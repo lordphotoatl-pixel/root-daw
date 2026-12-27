@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.2.3
+# Release checklist for Soul 0.2.4
 
-As of 2026-12-26. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
+As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -118,6 +118,7 @@ All between two or three real pages on one computer.
 | Open mic and beat battles: the list, five minutes, a track underneath, votes without names, a draw | PASS | `club.test.mjs`, `club.page.test.mjs` |
 | 13 pieces of gear and decor that only come with making music; nobody can take one without | PASS | `rewards.test.mjs`, `rewards.page.test.mjs` |
 | The small panels for Root, Kiln, Echo and Stomp: there only while the program is open, and only the person at that computer can work them | PASS | `programs.page.test.mjs` with a stand-in for Root. Tried once by hand against Root 0.8.3, without a sound card |
+| Send to Root: takes, instrument recordings and beats arrive whole and lined up, by a click or, with the switch on, by themselves; only the person at that computer can send, and only their own recordings go by themselves | PASS | `native.test.mjs`. With the real Root: needs 0.8.5 |
 | A real MIDI keyboard, and how the instruments and the scratching feel through a real sound card | NOT TESTED | |
 
 ## Known gaps
