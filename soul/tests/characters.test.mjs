@@ -97,3 +97,10 @@ test('everybody nearby is shown in full, and in a crowd the nearest are', async 
   // A computer that can't keep up shows only whoever is closest in full.
   Character.strain = 2; for (let i = 0; i < 40; ++i) { many.forEach((c, k) => c.update(0.02, 2 + k * 0.3)); await wait(15); } Character.strain = 0; assert.deepEqual(many.map(c => c.shown), many.map((_, i) => i < 2 ? 0 : 1)); for (const c of many) c.dispose();
 });
+
+test('nothing skin coloured shows between the lips', async () => {
+  const { Character } = await import('../client/characters/character.js'), { seam } = await import('../client/characters/rig.js'), one = new Character({ ...lookFor({}, 'pale'), who: 0, skin: '#f3d3bd', beard: 0, grill: 0 }); for (let i = 0; i < 50 && !one.levels[1]; ++i) await new Promise(r => setTimeout(r, 50));
+  const { rest, color } = one.levels[1].geometry.attributes, k = rest.itemSize, pale = []; let seen = 0;
+  for (let i = 0; i < rest.count; ++i) { const [x, y, z] = [0, 1, 2].map(j => rest.array[i * k + j]), X = Math.abs(x); if (X > 0.07 || z < -0.02 || z > 0.07 || Math.abs(y - seam(X)) > 0.012) continue; ++seen; if (color.getX(i) > 0.3) pale.push([x, y, z]); }
+  assert.ok(seen > 20, `${seen} points`); assert.deepEqual(pale, []); one.dispose();
+});

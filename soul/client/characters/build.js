@@ -84,7 +84,8 @@ function skinPaint(look) {
   const hair = rgb(look.hair), stubble = look.beard === 1 ? 0.5 : look.beard > 1 ? 0.25 : 0, fade = look.style === 22 || look.style === 23 || look.style === 25, buzz = look.style === 16 ? 0.55 : fade ? 0.82 : 0, inside = [0.045, 0.007, 0.011];
   return (x, y, z, sx = x, sy = y, sz = z) => {
     const X = Math.abs(sx); if (sy < 1.45 || X > 0.2) return X > 0.5 ? blend(skin, flush, step(0.6, 0.66, X) * 0.3) : skin; let c = skin;
-    if (sz > 0 && X < 0.086 && Math.abs(sy - 1.545) < 0.05) { const front = 0.013 + 0.094 * Math.sqrt(Math.max(0, 1 - (X / 0.104) ** 2 - ((sy - 1.553) / 0.066) ** 2)); if (sz < front - (X > 0.058 ? 0.0045 : 0.008) && Math.abs(sy - seam(X)) < 0.024 || Math.abs(sy - seam(X)) < 0.0024) return inside; }
+    // The whole inside of the mouth is dark, its back wall too: that's what shows between the lips.
+    if (sz > -0.03 && X < 0.086 && Math.abs(sy - 1.545) < 0.05) { const front = 0.013 + 0.094 * Math.sqrt(Math.max(0, 1 - (X / 0.104) ** 2 - ((sy - 1.553) / 0.066) ** 2)); if (sz < front - 0.003 && sz > 0.03 - front && Math.abs(sy - seam(X)) < 0.024 || sz > 0 && X < 0.078 && Math.abs(sy - seam(X)) < 0.0024) return inside; }
     c = blend(c, flush, bump(X, sy, sz, 0.066, 1.572, 0.075, 0.036) * (look.paint ? 1 : 0.8)); if (sz > 0.105 && Math.hypot(sx, sy - 1.585) < 0.03) c = blend(c, flush, 0.72).map(v => v * 0.93);
     if (lips && sz > 0.02) c = blend(c, lips, step(0.0115, 0.0065, Math.abs(sy - seam(X))) * step(0.082, 0.056, X));
     if (shadow && sz > 0.05) { const e = Math.hypot(X - EYE[0], sy - EYE[1]); if (sy > EYE[1] - 0.006) c = blend(c, shadow, step(0.04, 0.031, e) * step(EYE[1] - 0.006, EYE[1] + 0.01, sy) * 0.9); }
