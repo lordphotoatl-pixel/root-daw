@@ -32,6 +32,9 @@ function part(name, level) {
   const oct = new Int8Array(buffer, o, n * 2), shade = new Uint8Array(buffer, o + n * 2, n), tag = new Uint8Array(buffer, o + n * 3, n);
   for (let i = 0; i < n * 3; ++i) pos[i] = box[i % 3] + raw[i] / 65535 * (box[3 + i % 3] - box[i % 3]);
   for (let i = 0; i < n; ++i) { let x = oct[i * 2] / 127, y = oct[i * 2 + 1] / 127; const z = 1 - Math.abs(x) - Math.abs(y); if (z < 0) [x, y] = [(1 - Math.abs(y)) * Math.sign(x || 1), (1 - Math.abs(x)) * Math.sign(y || 1)]; const l = Math.hypot(x, y, z); normal[i * 3] = x / l; normal[i * 3 + 1] = y / l; normal[i * 3 + 2] = z / l; }
+  // A few points of the simpler shirts came out of the sculpting facing the wrong way, which showed as a black spot on the chest. They face the way the cloth around them does.
+  if (name === 'top.shirt') { const way = new Float32Array(n * 3), at = (i, k) => pos[i * 3 + k]; for (let i = 0; i < t; i += 3) { const [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]], u = [0, 1, 2].map(k => at(b, k) - at(a, k)), v = [0, 1, 2].map(k => at(c, k) - at(a, k)); for (let k = 0; k < 3; ++k) { const q = u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3]; for (const p of [a, b, c]) way[p * 3 + k] += q; } }
+    for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(way[i], way[i + 1], way[i + 2]); if (l && (way[i] * normal[i] + way[i + 1] * normal[i + 1] + way[i + 2] * normal[i + 2]) / l < 0.75) for (let k = 0; k < 3; ++k) normal[i + k] = way[i + k] / l; } }
   const kind = KIND(name), bone = new Uint8Array(n * 4), much = new Float32Array(n * 4), w = [];
   const lies = /^(top|over|chain|carried)\./.test(name) || /^extra\.(chain|cuban|medallion|layers)/.test(name);
   for (let i = 0; i < n; ++i) {

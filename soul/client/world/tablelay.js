@@ -14,8 +14,9 @@ const crooked = key => { let n = 7; for (const c of String(key)) n = (n * 31 + c
 
 export class Ring {
   /** n places around the table, seen from place `me`. A dealer who isn't a player sits across, as place n. */
-  constructor(n, me, dealer = false) { this.n = n; this.me = me; this.dealer = dealer; this.wide = n > 4 ? 0.92 : 0.78; this.out = this.wide + 0.2; }
-  angle(i) { return this.dealer ? i === this.n ? PI : (i - (this.n - 1) / 2) * 0.62 : -2 * PI * i / this.n; }
+  /** house: the casino's own dealer, who stands there whatever is played. Everyone else sits so that they have room. */
+  constructor(n, me, dealer = false, house = false) { this.n = n; this.me = me; this.dealer = dealer; this.house = house; this.turn = house ? PI + 2 * PI * (Math.floor((n - 1) / 2) + 0.5) / n : 0; this.wide = n > 4 ? 0.92 : 0.78; this.out = this.wide + 0.2; }
+  angle(i) { return i === 'house' ? PI : this.dealer ? i === this.n ? PI : (i - (this.n - 1) / 2) * 0.62 : this.turn - 2 * PI * i / this.n; }
   /** Ways as whoever sits there has them: out (to their back), on (to the middle), right. */
   ways(i) { const a = this.angle(i), out = new Vector3(sin(a), 0, cos(a)); return { out, on: out.clone().negate(), right: new Vector3(cos(a), 0, -sin(a)) }; }
   at(i, out, side = 0, up = 0.001) { const w = this.ways(i); return new Vector3(0, TOP + up, 0).addScaledVector(w.out, out).addScaledVector(w.right, side); }
@@ -99,11 +100,15 @@ const GAMES = {
 };
 export const SEATED = Object.keys(GAMES);
 /** Who sits where. Between games there's nothing on the table. */
-export function setting(game, view, id) {
-  const you = view.seats.findIndex(s => s?.id === id && !s.gone), r = new Ring(view.seats.length, max(0, you), game === 'blackjack');
+export function setting(game, view, id, house = false) {
+  const you = view.seats.findIndex(s => s?.id === id && !s.gone), r = new Ring(view.seats.length, max(0, you), game === 'blackjack', house);
   return { ring: r, you };
 }
 export function pieces(game, view, ring, memory, lifted = []) {
   if (view.phase === 'waiting' && !view.board || view.phase === 'over' || (view.trick === undefined && ['spades'].includes(game)) || (['dominoes', 'mixdown', 'tonk'].includes(game) && view.phase !== 'on')) return { from: {}, dealer: null, gone: {}, pieces: [] };
-  return GAMES[game](ring, view, memory, lifted);
+  const all = GAMES[game](ring, view, memory, lifted); if (!ring.house || ring.dealer) return all;
+  // The house deals, from a deck of its own, and turns over what belongs to nobody.
+  const deck = { p: ring.at('house', ring.wide - 0.2, 0.24, 0.03), q: ring.flat('house', 0, true) }; all.dealer = 'house'; all.from.deck = deck; for (const p of all.pieces) if (p.grp === 'board') p.by = 'house';
+  if (game !== 'dominoes') all.pieces.push({ key: 'house', kind: 'stack', of: game === 'mixdown' ? 'strip' : 'card', n: 30, p: deck.p.clone().setY(TOP + 0.001), q: ring.flat('house', 0.12), grp: 'house' });
+  return all;
 }

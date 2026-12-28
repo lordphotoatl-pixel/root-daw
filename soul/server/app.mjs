@@ -35,6 +35,8 @@ const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
   { id: 'club', kind: 'club', name: 'Soul Club' }, { id: 'beats', kind: 'beats', name: 'Beat Room' }, { id: 'lounge', kind: 'lounge', name: 'Listening Lounge' }, ...GAMES_SPACES, ...SPORTS_SPACES];
+/** Rooms that came later still: an app says how many it knows, and one that doesn't know this one isn't told of it. */
+const SINCE = Object.fromEntries(SPACES.filter(s => s.since).map(s => [s.id, s.since]));
 const LAST_PLAYING = 16;     // poses 11 to 16 are people at an instrument, the turntables or a pinball machine
 const WHO = 12;      // how long everybody's id is
 const PART = 32 * 1024 * 1024;
@@ -174,7 +176,7 @@ export async function createSoul(options = {}) {
   }
   function enter(connection, studioId) {
     const user = person(connection.user.id), s = need(studioId, user, 'visitor');
-    if (s.privacy === 'hall' && !connection.halls) refuse(409, `${s.name} needs the newest Soul.`);
+    if (s.privacy === 'hall' && (!connection.halls || (SINCE[s.id] ?? 1) > connection.rooms)) refuse(409, `${s.name} needs the newest Soul.`);
     sports.mayEnter(s, user);
     const most = s.kind === 'studio' ? settings.roomSize : settings.publicSize;
     for (const other of online.get(user.id) ?? []) if (other !== connection && other.room) { send(other, { t: 'moved' }); leave(other, true, other.room === s.id); }
@@ -506,7 +508,7 @@ export async function createSoul(options = {}) {
     return {};
   });
   route('GET', '/me', ({ user, url }) => ({ you: { ...card(user), admin: isAdmin(user), via: store.get('SELECT via FROM linked WHERE user = ?', user.id)?.via ?? null, password: !user.guest && store.get('SELECT pass FROM users WHERE id = ?', user.id).pass !== null }, studios: store.all("SELECT * FROM studios WHERE owner = ?1 OR id IN (SELECT studio FROM members WHERE user = ?1) ORDER BY owner = ?1 DESC, created", user.id).map(s => brief(s, user)),
-    places: store.all("SELECT * FROM studios WHERE (privacy = 'public' OR privacy = 'hall' AND ?) AND kind != 'studio' ORDER BY rowid", url.searchParams.has('halls') ? 1 : 0).map(s => brief(s, user)),
+    places: store.all("SELECT * FROM studios WHERE (privacy = 'public' OR privacy = 'hall' AND ?) AND kind != 'studio' ORDER BY rowid", url.searchParams.has('halls') ? 1 : 0).filter(s => (SINCE[s.id] ?? 1) <= (Number(url.searchParams.get('halls')) || 1)).map(s => brief(s, user)),
     open: store.all("SELECT * FROM studios WHERE privacy = 'public' AND kind = 'studio' AND owner != ? ORDER BY created DESC LIMIT 60", user.id).map(s => brief(s, user)).filter(s => s.role),
     blocked: store.all('SELECT other FROM blocks WHERE user = ?', user.id).map(r => ({ id: r.other, name: nameOf(r.other) })) }));
   route('PATCH', '/me', ({ user, body }) => {
@@ -882,7 +884,7 @@ export async function createSoul(options = {}) {
           if (!user) return ws.close(4001);
           clearTimeout(hurry);
           connection.user = user;
-          connection.halls = m.halls === true;
+          connection.halls = m.halls === true; connection.rooms = Number.isInteger(m.rooms) ? m.rooms : 1;
           connection.token = sha256(m.token);
           if (!online.has(user.id)) online.set(user.id, new Set());
           online.get(user.id).add(connection);

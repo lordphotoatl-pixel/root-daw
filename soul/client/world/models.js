@@ -6,7 +6,7 @@ import { arcadeModels } from './arcade.js';
 import { partyModels } from './partymodels.js';
 import { pinballMachine } from './pinball.js';
 import { furnish } from './look/furniture.js'; import { photo } from './look/surfaces.js';
-import { earnedModels, gold } from './earned.js';
+import { earnedModels, gold } from './earned.js'; import { casinoModels } from './casinotables.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
 export function wrap(geometry, metres = 1) {
@@ -462,7 +462,7 @@ function guitarOnStand(kit, colour, isBass) {
 
 /** Builds one thing. Gives its group and what the room needs to know about it. */
 export function build(item, accent) {
-  const kit = new Kit(), info = (models[item.k] ?? earnedModels[item.k] ?? arcadeModels[item.k] ?? partyModels[item.k])(kit, { accent, c: item.c, t: item.t, f: item.f, stage: item.stage });
+  const kit = new Kit(), info = (models[item.k] ?? casinoModels[item.k] ?? earnedModels[item.k] ?? arcadeModels[item.k] ?? partyModels[item.k])(kit, { accent, c: item.c, t: item.t, f: item.f, stage: item.stage });
   kit.group.position.set(item.x, 0, item.z);
   kit.group.rotation.y = item.r;
   return { group: kit.group, info };

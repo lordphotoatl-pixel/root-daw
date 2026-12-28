@@ -23,6 +23,7 @@ const shots = [
   { n: 'club', a: ['club', '', 'neon', { x: 0, z: 4.5, yaw: 0, pitch: 0.04 }, [[-1.6, 0.2, 0.5, 4, A], [1.2, 0.8, -0.7, 4, B], [0, -0.9, 2.6, 4, C]]], at },
   { n: 'beats', a: ['beats', '', 'neon', { x: 0, z: 3.2, yaw: 0.1, pitch: 0.1 }, [[0.9, -0.6, 2.8, 4, B]]], at }, { n: 'lounge', a: ['lounge', '', 'golden', { x: 0.4, z: 4.2, yaw: 0, pitch: 0.12 }, []], at },
   { n: 'arcade', a: ['arcade', '', 'neon', { x: -1.6, z: 3.6, yaw: 0.55, pitch: 0.2, fov: 66 }, [[-5.6, -0.75, 0.75, 0, B], [-3.0, -0.7, -0.75, 0, C], [-6.1, 1.3, 1.9, 0, A]]], at },
+  { n: 'casino', a: ['casino', '', 'neon', { x: 2.0, z: 3.6, yaw: 0.3, pitch: 0.02, fov: 70 }, [[0.9, -2.0, 2.9, 0, C], [-1.3, -2.1, -2.7, 0, A]]], at },
   { n: 'welcome', a: ['studio', 'engineer', 'overcast', { x: -1.1, z: 3.0, yaw: -0.13, pitch: 0.09, fov: 66 }, [[-0.7, -1.2, 2.5, 0, C], [0.95, -0.7, -2.2, 0, B]]], at: { width: 1000, height: 1040 } }].filter(s => !only.length || only.includes(s.n));
 await Promise.all([0, 1, 2].map(async k => { const page = await browser.newPage(); page.on('pageerror', e => console.log(e.stack)); await page.goto(`http://127.0.0.1:${server.address().port}`); await page.waitForFunction('window.go'); await page.waitForTimeout(1500);
   // Nothing is drawn while the light is worked out, which takes long enough here already.

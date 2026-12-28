@@ -58,10 +58,12 @@ function average(map) {
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 8; let out = [0.5, 0.5, 0.5]; try { g.imageSmoothingQuality = 'high'; g.drawImage(map.image, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data, k = new THREE.Color(); out = [0, 0, 0]; for (let i = 0; i < 256; i += 4) { k.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); out[0] += k.r / 64; out[1] += k.g / 64; out[2] += k.b / 64; } } catch { /* a picture that can't be read is taken as grey */ }
   averages.set(map, out); return out;
 }
+/** Somebody who works in the room moves about, so they leave no shadow in its picture of the light. */
+const living = o => { for (; o; o = o.parent) if (o.userData.living) return true; return false; };
 /** Everything in the room that stops light, as bare triangles with their colours. */
 function triangles(root) {
   const parts = []; let n = 0; root.updateMatrixWorld(true);
-  root.traverse(o => { const m = o.material; if (!o.isMesh || o.isInstancedMesh || !o.visible || !m || Array.isArray(m) || m.transparent || m.userData.clear || m.userData.thin || !m.isMeshStandardMaterial) return; const count = (o.geometry.index ?? o.geometry.attributes.position).count / 3; parts.push([o, m, count]); n += count; });
+  root.traverse(o => { const m = o.material; if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || living(o) || !o.visible || !m || Array.isArray(m) || m.transparent || m.userData.clear || m.userData.thin || !m.isMeshStandardMaterial) return; const count = (o.geometry.index ?? o.geometry.attributes.position).count / 3; parts.push([o, m, count]); n += count; });
   const P = new Float32Array(n * 9), C = new Float32Array(n * 6), v = new THREE.Vector3(); let at = 0;
   for (const [o, m, count] of parts) { const p = o.geometry.attributes.position, x = o.geometry.index, a = average(m.map), e = m.emissiveIntensity * (m.emissiveMap ? 0.12 : 1), k = [m.color.r * a[0], m.color.g * a[1], m.color.b * a[2], m.emissive.r * e, m.emissive.g * e, m.emissive.b * e]; if (m.metalness > 0.6) for (let i = 0; i < 3; ++i) k[i] *= 0.5; for (let i = 0; i < count; ++i, ++at) { C.set(k, at * 6); for (let j = 0; j < 3; ++j) { v.fromBufferAttribute(p, x ? x.getX(i * 3 + j) : i * 3 + j).applyMatrix4(o.matrixWorld); P.set([v.x, v.y, v.z], at * 9 + j * 3); } } }
   return { P, C };

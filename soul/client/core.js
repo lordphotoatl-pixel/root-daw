@@ -99,14 +99,14 @@ export class Core {
     if (this.watching === url) this.watching = null;
   }
   async begin() {
-    const all = await this.api.get('/me?halls=1');
+    const all = await this.api.get('/me?halls=2');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
     await this.loadWays();
     this.connect(); this.loadFriends(); this.listDevices(); this.sendKept();
   }
   /** What helps two computers find each other. */
   async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
-  async refresh() { const all = await this.api.get('/me?halls=1'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
+  async refresh() { const all = await this.api.get('/me?halls=2'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
   async loadFriends() {
     if (!this.state.me) return;
     try { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
@@ -115,7 +115,7 @@ export class Core {
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true, rooms: 2 }));
     socket.binaryType = 'arraybuffer';
     socket.onmessage = ({ data }) => { if (typeof data !== 'string') return this.cameAround(data); const m = JSON.parse(data); return this.heard[m.t]?.call(this, m); };
     socket.onclose = ({ code }) => {

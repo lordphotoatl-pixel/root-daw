@@ -36,7 +36,7 @@ export class Room {
     const box = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
     const one = { item, group, info, box }; info.hung?.(this, item); if (info.move) this.moving.push((t, level, dt, people) => info.move(t, level, dt, people, one.isOn !== false)); if (item.y) group.position.y = item.y; if (PLAYABLE[item.k]) this.things.push({ thing: item.k, item, box, words: PLAYABLE[item.k].words, reach: item.reach, colour: '#d93848' });
     if (USES[item.k] && !item.still) { const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
-    for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool' }); }
+    for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool', side: item.k === 'stool' }); }
     if (info.walls) for (const [x0, z0, x1, z1] of info.walls) { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => place(...p)); this.walls.push([Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]); }
     else if (!info.flat && !info.wall && !info.hang && item.k !== 'stool') this.walls.push(box);
     if (info.zone) this.zones.push({ name: info.zone, box });
@@ -49,7 +49,7 @@ export class Room {
     return one;
   }
   /** Joins everything that stands still into as few pieces as there are surfaces. Tables somebody can sit at stay apart, so they can be cleared. */
-  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'guitar', 'bass', 'lamp', 'neon', 'lava', 'halo', 'disco', 'pinball'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } if (this.extra) { this.join(this.extra); this.extra.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
+  settle() { for (const one of this.items) if (['poker', 'blackjack', 'cardtable', 'casinotable', 'guitar', 'bass', 'lamp', 'neon', 'lava', 'halo', 'disco', 'pinball'].includes(one.item.k)) { this.join(one.group); one.group.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } if (this.extra) { this.join(this.extra); this.extra.traverse(o => { if (o.isMesh) o.userData.apart = true; }); } this.whole = this.join(this.group); }
   join(root) {
     this.group.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert(), sets = new Map(), gone = [], whole = new THREE.Group();
@@ -66,7 +66,7 @@ export class Room {
     root.add(whole);
     return whole;
   }
-  dispose() { this.group.removeFromParent(); this.group.traverse(o => { o.geometry?.dispose(); if (o.isLight) o.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
+  dispose() { for (const end of this.ends ?? []) end(); this.group.removeFromParent(); this.group.traverse(o => { o.geometry?.dispose(); if (o.isLight) o.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
   zoneAt(x, z) { return this.zones.find(({ box }) => x > box[0] && x < box[2] && z > box[1] && z < box[3])?.name ?? 'main'; }
 }
 
@@ -200,7 +200,7 @@ export function buildClub() {
   k.box(0.5, 0.95, 6, surface('walnut'), w - 0.27, 0, -1.2, 0.02);
   const r = random(3), tones = ['#2f6b4d', '#7a3d1e', '#c8a24a', '#7d2331', '#cfd9dc', '#2a4a78'];
   for (let s = 0; s < 3; ++s) { k.box(0.32, 0.035, 5.8, surface('oak'), w - 0.18, 1.35 + s * 0.52, -1.2, 0.006); k.box(0.012, 0.012, 5.8, glow(gold, 7), w - 0.32, 1.34 + s * 0.52, -1.2, 0); for (let z = -3.95; z < 1.6; z += 0.125 + r() * 0.07) k.add(new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.036, 0.17], [0.013, 0.225], [0.013, 0.3], [0, 0.3]].map(p => new THREE.Vector2(...p)), 14), plain(tones[Math.floor(r() * 6)], 0.12, 0.1), w - 0.2 + (r() - 0.5) * 0.08, 1.385 + s * 0.52, z); }
-  for (const z of [-3.6, -2.4, -1.2, 0, 1.2]) { k.tube(0.19, 0.06, surface('leather', '#e0a078'), w - 3.55, 0.72, z, 0.18); k.tube(0.022, 0.72, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); k.tube(0.2, 0.015, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); room.seats.push({ x: w - 3.55, y: 0.78, z, a: Math.PI / 2 }); }
+  for (const z of [-3.6, -2.4, -1.2, 0, 1.2]) { k.tube(0.19, 0.06, surface('leather', '#e0a078'), w - 3.55, 0.72, z, 0.18); k.tube(0.022, 0.72, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); k.tube(0.2, 0.015, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); room.seats.push({ x: w - 3.55, y: 0.78, z, a: Math.PI / 2, side: true }); }
   room.things.push({ thing: 'bar', use: true, key: 'bar:0', item: {}, box: [w - 3, -4.3, w - 2.1, 1.9], words: '', reach: 1.0, colour: gold });
   for (const z of [-3.6, -1.2, 1.2]) { k.tube(0.006, 1.6, plain('#111', 0.5), w - 2.55, h - 1.6, z); k.add(new THREE.SphereGeometry(0.13, 24, 18), glow('#ffcb8a', 5), w - 2.55, h - 1.72, z); }
   room.light(gold, 14, w - 2.0, 2.5, -2.6, 7); room.light(gold, 14, w - 2.0, 2.5, 0.4, 7);
@@ -216,7 +216,7 @@ export function buildClub() {
   room.put({ k: 'mic', x: -2.3, y: 0.36, z: -d + 2.95, r: 0, stage: true, reach: 1.5 }, violet); room.walls.pop();
   for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; ++i) { room.put({ k: 'monitor', x, y: 0.36, z: -d + 1.2 + i * 0.9, r: 0, still: true }, violet); room.walls.pop(); }
   room.doors.push(door(room, -9.5, -d + 0.001, 0, 'beats', 'Beat Room', pink), door(room, -6.9, -d + 0.001, 0, 'lounge', 'Listening Lounge', gold), door(room, 7.2, -d + 0.001, 0, 'home', 'My studio', '#58e6a4'), door(room, 9.5, -d + 0.001, 0, 'arcade', 'Soul Arcade', '#d93848'),
-    door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet), door(room, -w + 0.001, 7.3, Math.PI / 2, 'alley', 'Back Alley', violet));
+    door(room, w - 0.001, 5.5, -Math.PI / 2, 'gym', 'Soul Gym', gold), door(room, w - 0.001, 7.6, -Math.PI / 2, 'court', 'Soul Court', violet), door(room, -w + 0.001, 7.3, Math.PI / 2, 'alley', 'Back Alley', violet), door(room, -8.6, d - 0.001, Math.PI, 'casino', 'Soul Casino', gold));
   dressClub(room); room.mood = { ambient: 0.24, sky: '#d8c3b4', exposure: 1.12 }; room.spawn = { x: 0.4, z: 4.6, a: Math.PI };
   room.settle();
   return room;
@@ -261,7 +261,7 @@ export function buildArcade() {
   const play = (game, x, z, words, colour) => room.doors.push({ x, z, to: null, game, words, colour });
   play('poker', -4.4, 2.5, 'Poker', red); play('blackjack', 4.4, 2.2, 'Blackjack', ice); play('football', 0, -1.6, 'Football', gold); play('pong', -6.6, -4.9, 'Pong', red); play('code', -4.8, -4.9, 'Codebreaker', gold); play('mines', 4.8, -4.9, 'Minefield', ice);
   play('spades', -9.7, -0.9, 'Spades', red); play('tonk', -9.7, 4.5, 'Tonk', gold); play('dominoes', 9.7, -0.9, 'Dominoes', ice); play('mixdown', 9.7, 4.5, 'Mixdown', red);
-  room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'), door(room, 8.0, d - 0.001, Math.PI, 'lanes', 'Soul Lanes', red), door(room, -7.7, d - 0.001, Math.PI, 'karts', 'Soul Speedway', ice));
+  room.doors.push(door(room, 5.2, d - 0.001, Math.PI, 'club', 'Soul Club', '#e0303f'), door(room, 8.0, d - 0.001, Math.PI, 'lanes', 'Soul Lanes', red), door(room, -7.7, d - 0.001, Math.PI, 'karts', 'Soul Speedway', ice), door(room, -10.3, d - 0.001, Math.PI, 'casino', 'Soul Casino', gold));
   dressArcade(room); room.mood = { ambient: 0.26, sky: '#ffd6ae', exposure: 1.1 }; room.spawn = { x: 1.6, z: 3.2, a: Math.PI };
   room.settle();
   return room;

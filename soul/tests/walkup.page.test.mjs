@@ -50,7 +50,7 @@ for (const [width, height, size] of SIZES.filter(s => !ONLY || s[2] === ONLY)) t
   await go(a, 'turntable'); await see('the club’s decks'); await up(a);
 
   // The arcade and the gym: pinball and whatever else has a card.
-  for (const kind of ['arcade', 'gym', 'court', 'club', 'lounge']) { if (await a.run('soul.app.room.studio.kind') !== kind) await enter(a, kind); for (const thing of new Set(await a.run('soul.app.world.room.things.map(t => t.thing)'))) { if (['mic', 'turntable', 'poster'].includes(thing) || (kind === 'lounge' && thing === 'shelf')) continue; await go(a, thing); await see(`${kind} ${thing}`, 400); await up(a); } }
+  for (const kind of ['arcade', 'casino', 'gym', 'court', 'club', 'lounge']) { if (await a.run('soul.app.room.studio.kind') !== kind) await enter(a, kind); for (const thing of new Set(await a.run('soul.app.world.room.things.map(t => t.thing)'))) { if (['mic', 'turntable', 'poster'].includes(thing) || (kind === 'lounge' && thing === 'shelf')) continue; await go(a, thing); await see(`${kind} ${thing}`, 400); await up(a); } }
   } finally { console.log(`${size}: ${shown.size} things opened`); for (const f of found) console.log(`  ${f}`); await a.close(); await b.close(); }
   assert.deepEqual(found.filter(e => !/WebGL context/.test(e)), []); assert.deepEqual(b.errors, []);
 });

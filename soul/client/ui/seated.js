@@ -12,10 +12,15 @@ function sitting(app, table) {
   const { view: v, game } = table, name = s => s.name ?? table.names?.[s.id] ?? 'Somebody', list = v.seats.map(s => s && !s.gone ? { id: s.id, name: name(s), bot: !!s.bot } : null);
   return game === 'blackjack' ? [...list, { id: 'dealer', name: 'Dealer', dealer: true }] : list;
 }
+/** The dealer of the house has a name too, where the table is one of the casino's. */
 function plates(app, table, flat) {
+  const name = app.world?.room?.dealers?.find(d => d.game === table.game)?.name, all = names(app, table, flat, name);
+  return name && table.game !== 'blackjack' ? [...all, h('div', { class: 'plate', key: 'platehouse', 'data-seat': 'house', style: 'visibility:hidden' }, h('b', null, name), h('small', null, 'Dealer'))] : all;
+}
+function names(app, table, flat, dealer) {
   const { view: v, game } = table, me = app.state.me.id, plate = (i, on, ...more) => h('div', { class: `plate ${on ? 'turn' : ''}`, key: `plate${i}`, 'data-seat': i, style: 'visibility:hidden' }, more);
   if (game === 'poker') return v.seats.map((s, i) => s && s.id !== me && plate(i, v.turn === i, h('b', { class: 'cut' }, s.name), h('small', null, s.folded ? 'Folded' : s.hand ?? s.last ?? `${chip(s.stack)} chips`)));
-  if (game === 'blackjack') return [...v.seats.map((s, i) => s && s.id !== me && plate(i, v.turn?.seat === i, h('b', { class: 'cut' }, s.name ?? table.names[s.id]), h('small', null, s.change !== undefined ? `${s.change > 0 ? '+' : ''}${chip(s.change)}` : s.hands.length ? s.hands.map(x => x.total).join(' and ') : s.bet ? `Bet ${chip(s.bet)}` : 'Betting'))), plate(v.seats.length, v.phase === 'playing' && !v.turn, h('b', null, 'Dealer'), v.dealer.total ? h('small', null, v.dealer.total) : null)];
+  if (game === 'blackjack') return [...v.seats.map((s, i) => s && s.id !== me && plate(i, v.turn?.seat === i, h('b', { class: 'cut' }, s.name ?? table.names[s.id]), h('small', null, s.change !== undefined ? `${s.change > 0 ? '+' : ''}${chip(s.change)}` : s.hands.length ? s.hands.map(x => x.total).join(' and ') : s.bet ? `Bet ${chip(s.bet)}` : 'Betting'))), plate(v.seats.length, v.phase === 'playing' && !v.turn, h('b', null, dealer ?? 'Dealer'), v.dealer.total ? h('small', null, v.dealer.total) : dealer ? h('small', null, 'Dealer') : null)];
   if (v.phase !== 'on') return v.seats.map((s, i) => s && s.id !== me && plate(i, false, h('b', { class: 'cut' }, s.name), !s.bot && h('small', { class: s.ready ? 'good' : '' }, s.ready ? 'Ready' : 'Not ready yet')));
   return inside(flat, x => /^seat\d+$/.test(x.props.key ?? '')).map(x => ({ x, i: Number(x.props.key.slice(4)) })).filter(({ i }) => i !== v.you).map(({ x, i }) => plate(i, v.turn === i, ...x.kids));
 }

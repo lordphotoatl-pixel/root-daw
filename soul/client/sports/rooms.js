@@ -98,7 +98,7 @@ export function buildCourt() {
   const lines = new THREE.Mesh(new THREE.PlaneGeometry(30, 16.875), floor); lines.rotation.x = -PI / 2; lines.position.y = 0.004; lines.receiveShadow = true; lines.renderOrder = 1; lines.userData.apart = true; room.group.add(lines);
   hoop(room, 1); hoop(room, -1);
   // Three steps of seats along one side.
-  for (let i = 0; i < 3; ++i) { const z = 9.1 + i * 0.68, y = 0.36 * (i + 1); k.box(20, y, 0.68, surface('oak', '#c4a482'), 0, 0, z, 0.02); k.box(20, 0.012, 0.012, glow(RED, 2.4), 0, y - 0.05, z - 0.345, 0); for (let x = -9; x <= 9; x += 1.5) room.seats.push({ x, y: y + 0.02, z, a: PI }); }
+  for (let i = 0; i < 3; ++i) { const z = 9.1 + i * 0.68, y = 0.36 * (i + 1); k.box(20, y, 0.68, surface('oak', '#c4a482'), 0, 0, z, 0.02); k.box(20, 0.012, 0.012, glow(RED, 2.4), 0, y - 0.05, z - 0.345, 0); for (let x = -9; x <= 9; x += 1.5) room.seats.push({ x, y: y + 0.02, z, a: PI, tier: true }); }
   room.walls.push([-10, 8.75, 10, 10.8]); room.items.push({ item: { k: 'seats', name: 'Seats' }, group: { position: { x: 0, z: 9.8 }, rotation: { y: 0 } }, info: { w: 20, d: 2.0, h: 1.1 }, box: [-10, 8.75, 10, 10.8] });
   // The board: a meter bridge with the score on it.
   const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256; const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;

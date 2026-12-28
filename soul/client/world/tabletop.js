@@ -7,7 +7,7 @@ import { surface, plain, glow } from './textures.js';
 import { face, turnFace, chips, CARD } from './faces.js';
 import { pieces, setting, TOP, STOOL, EYE } from './tablelay.js';
 import { sound } from './tablesounds.js';
-import { INK } from '../ui/faces.js';
+import { INK } from '../ui/faces.js'; import { lowered } from './seating.js'; import { casinoStool, casinoTable } from './casinotables.js';
 export { SEATED } from './tablelay.js';
 
 const { sin, cos, PI, min, max, abs, exp, hypot } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), clamp = (v, a = 0, b = 1) => min(b, max(a, v)), HIPS = 0.5, FELT = { spades: '#2e0c13', tonk: '#2e0c13', dominoes: '#0e2b25', poker: '#0e2b25', blackjack: '#2e0c13', mixdown: '#171c21' };
@@ -19,6 +19,11 @@ addMove('at a table', (p, t, c) => {
   const b = sin(t * 1.6 + c.seed), lean = c.lean ?? 0, turn = c.turnTo ?? 0; p.shift(0, -0.4, -0.02); p.both('thigh', -1.5, 0.1, 0.09); p.both('shin', 1.42); p.both('foot', 0.08);
   p.turn('spine', lean * 0.55, turn * 0.4); p.turn('chest', b * 0.012 + 0.05 + lean * 0.45, turn * 0.4); p.turn('head', 0.1 - lean * 0.55 + (c.nod ?? 0), (c.gaze ?? 0) + sin(t * 0.4 + c.seed) * 0.04, sin(t * 0.31 + c.seed) * 0.02); p.both('arm', -0.42, -0.1, 0.02); p.both('forearm', -0.72, 0.28);
   curl(p, 'L', c.curlL ?? [0.25, 0.25, 0.25]); curl(p, 'R', c.curlR ?? [0.25, 0.25, 0.25]);
+});
+/** On their feet at the table's edge, leaning in over it to reach. */
+addMove('dealing', (p, t, c) => {
+  const b = sin(t * 1.5 + c.seed), sway = sin(t * 0.5 + c.seed), lean = c.lean ?? 0, turn = c.turnTo ?? 0; p.shift(sway * 0.012, -0.012 - lean * 0.02, -0.03 - lean * 0.07); p.turn('hips', lean * 0.2, turn * 0.15, sway * 0.02); p.turn('spine', 0.1 + lean * 0.55, turn * 0.4, -sway * 0.02); p.turn('chest', 0.06 + b * 0.012 + lean * 0.4, turn * 0.4); p.turn('head', 0.12 - lean * 0.45 + (c.nod ?? 0), (c.gaze ?? 0), sin(t * 0.31 + c.seed) * 0.025);
+  p.both('thigh', -0.04 - lean * 0.2, 0.08, 0.07); p.both('shin', 0.06); p.both('foot', -0.02 + lean * 0.05); p.both('arm', -0.4, -0.1, 0.06); p.both('forearm', -0.7, 0.28); curl(p, 'L', c.curlL ?? [0.25, 0.25, 0.25]); curl(p, 'R', c.curlR ?? [0.25, 0.25, 0.25]);
 });
 /** Which way a hand is held: along the fingers, and out of the palm. */
 const held = (fingers, palm) => { const f = fingers.clone().normalize(), n = palm.clone().addScaledVector(f, -palm.dot(f)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, n, f.clone().cross(n))); };
@@ -34,18 +39,23 @@ class Track {
   }
 }
 
-class Sitter {
+/** Somebody at a table: on a chair, or on their feet when they deal for the house. */
+export class Sitter {
   constructor(table, i, look, chair) {
-    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { alive: false }); c.foot.visible = false; c.feel('focus'); this.ways = w; this.look = JSON.stringify(look);
-    c.group.position.copy(origin).addScaledVector(w.out, ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change('at a table'); table.group.parent.add(c.group);
-    this.now = {}; this.track = {}; for (const side of ['L', 'R']) { const r = this.rest(side); this.now[side] = { p: r.p.clone(), q: r.q.clone() }; c.reach(side, V()); } this.busy = 0; this.lean = 0;
+    this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { alive: false }); this.stands = i === table.house; c.foot.visible = this.stands; c.feel('focus'); this.ways = w; this.look = JSON.stringify(look);
+    c.group.position.copy(origin).addScaledVector(w.out, this.stands ? ring.wide + 0.25 : ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change(this.stands ? 'dealing' : 'at a table'); table.group.parent.add(c.group);
+    this.now = {}; this.track = {}; for (const side of ['L', 'R']) { const r = this.rest(side); this.now[side] = { p: r.p.clone(), q: r.q.clone() }; c.reach(side, V()); } this.busy = 0; this.lean = 0; this.down = 1;
   }
+  /** They stand beside the chair, and sit down on it. */
+  arrive() { if (this.stands) return; this.down = 0; this.character.state.down = 0; this.character.foot.visible = true; this.character.change('lowering'); }
   /** Where a hand is when it has nothing to do: holding the cards, or lying on the table. */
   rest(side) {
     const { ring, holding } = this.table, w = this.ways, g = side === 'L' ? -1 : 1;
     if (side === 'L' && holding.has(this.i)) { const f = ring.fan(this.i, 0, 1), look = V(0, 0, 1).applyQuaternion(f.q), top = V(0, 1, 0).applyQuaternion(f.q); return { p: f.p.clone().addScaledVector(top, -0.085).addScaledVector(look, -0.046 * max(1, this.character.scale ?? 1)), q: held(top.clone().addScaledVector(w.right, 0.45).addScaledVector(look, -0.12), look), curl: [-0.06, -0.06, 0.5] }; }
     return { p: ring.at(this.i, ring.wide - 0.12, g * 0.2, 0.014), q: held(w.on.clone().addScaledVector(w.right, -g * 0.45), V(0, -1, 0)), curl: [0.12, 0.16, 0.2] };
   }
+  /** A hand held along these fingers, palm down unless it's said otherwise. */
+  lay(fingers, palm = V(0, -1, 0)) { return held(fingers, palm); }
   /** As far out as an arm comes, leaning over: the rest of the way, a card slides. */
   within(p) { const from = this.table.ring.at(this.i, this.table.ring.out - 0.1).setY(p.y), way = p.clone().sub(from), d = way.length(); return d > 0.62 ? from.addScaledVector(way, 0.62 / d) : p.clone(); }
   move(side, keys) { this.track[side] = new Track([{ t: this.table.time, p: this.now[side].p.clone(), q: this.now[side].q.clone(), curl: this.curl?.[side] }, ...keys]); }
@@ -61,12 +71,14 @@ class Sitter {
     this.lean += (lean - this.lean) * (1 - exp(-dt * 10)); s.lean = this.lean; s.turnTo = (s.turnTo ?? 0) + (turn - (s.turnTo ?? 0)) * far;
     // People look at whoever's turn it is, and at their own cards when it's theirs.
     let gaze = 0, nod = 0.06; const { turn: on } = table; if (on === this.i) nod = 0.3; else if (on !== null && on !== undefined && on >= 0) { const to = ring.at(on, ring.out).sub(ring.at(this.i, ring.out)); gaze = clamp(-Math.atan2(to.dot(w.right), to.dot(w.on)), -0.9, 0.9); } s.gaze = (s.gaze ?? 0) + (gaze - (s.gaze ?? 0)) * (1 - exp(-dt * 4)); s.nod = (s.nod ?? 0) + (nod - (s.nod ?? 0)) * (1 - exp(-dt * 4));
-    if (c.joints) { const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; c.body.position.y = HIPS - hips; }
+    if (this.stands) { this.stood ??= c.group.position.clone(); c.speak(mouth, voice, dt); c.group.position.copy(this.stood); c.update(dt, table.distance(this)); if (!c.levels[c.shown ?? 1]) return; c.group.updateMatrixWorld(true); for (const side of ['L', 'R']) this.turnHand(side); return; }
+    if (c.joints) { const hips = c.joints[0][1] * c.scale - 0.4 * c.scale * c.joints[0][1] / 0.93; c.body.position.y = (HIPS - hips) * lowered(EASE.soft(this.down)); }
+    if (this.down < 1) { this.down = min(1, this.down + dt / 1.05); s.down = EASE.soft(this.down); if (this.down >= 1) { c.change('at a table'); c.foot.visible = false; } }
     c.speak(mouth, voice, dt);
     // Seen from their own eyes, somebody sits a little further back, so they look past themselves and not into their shirt.
-    c.group.position.copy(origin).addScaledVector(w.out, ring.out + (table.mine(this) && !table.over ? 0.09 : 0)).setY(this.chair); c.update(dt, table.distance(this)); if (!c.levels[c.shown ?? 1]) return;
+    c.group.position.copy(origin).addScaledVector(w.out, ring.out + (table.mine(this) && !table.over ? 0.09 : 0)).addScaledVector(w.right, 0.44 * (1 - EASE.soft(clamp(this.down * 1.35)))).setY(this.chair * lowered(EASE.soft(this.down))); c.update(dt, table.distance(this)); if (!c.levels[c.shown ?? 1]) return;
     c.group.updateMatrixWorld(true); for (const side of ['L', 'R']) this.turnHand(side);
-    this.head(!table.mine(this) || table.over);
+    this.head(!table.mine(this) || table.over || (table.world?.gliding?.t ?? 1) < 0.62);
   }
   head(shown) { const h = this.character.bone('head'); h.scale.setScalar(shown ? 1 : 0.0001); }
   /** The arm brought the wrist there; this turns the hand the way it's wanted, whatever the arm did. */
@@ -74,18 +86,18 @@ class Sitter {
     const c = this.character, hand = c.bone('hand' + side), a = c.joints, at = n => a[c.bones.indexOf(c.bone(n + side))], h = at('hand'), i = at('index'), f = V(i[0] - h[0], i[1] - h[1], 0).normalize(), n = V(f.y, -f.x, 0).multiplyScalar(side === 'L' ? 1 : -1);
     const want = this.now[side].q.clone().multiply(held(f, n).invert()); hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want)); hand.updateMatrixWorld(true);
   }
-  dispose() { this.character.dispose(); }
+  dispose() { this.tie?.dispose(); this.character.dispose(); }
 }
 
 export class Tabletop {
   /** ui: { tap(what), may(what), mine() → { ring …}, voice(id), quiet(), plates() } */
   constructor(world, game, view, me, ui) {
     this.world = world; this.game = game; this.me = me; this.ui = ui; this.time = 0; this.memory = {}; this.list = new Map(); this.leaving = new Set(); this.sitters = new Map(); this.holding = new Set(); this.queue = []; this.shake = 0; this.bumps = []; this.yaw = 0; this.pitch = 0.36; this.zoom = 1; this.over = false; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.place(); this.group = new THREE.Group(); this.group.position.copy(this.origin); world.scene.add(this.group); load(); this.arrange(view); world.seatAt(this);
+    this.staff = world.room.dealers?.find(d => d.game === game) ?? null; this.staff?.hide(true); this.straight(); this.place(); this.group = new THREE.Group(); this.group.position.copy(this.origin); world.scene.add(this.group); load(); this.arrange(view); world.seatAt(this);
   }
   /** The real table in the room, cleared, or the best free spot if this room has none. */
   place() {
-    const { room } = this.world; const own = room.items.find(o => o.item.k === this.game || (o.item.k === 'cardtable' && o.item.t === this.game)); this.cleared = own?.group ?? null;
+    const { room } = this.world; const own = room.items.find(o => o.item.k === this.game || (['cardtable', 'casinotable'].includes(o.item.k) && o.item.t === this.game)); this.cleared = own?.group ?? null;
     if (own) { this.origin = V(own.item.x, 0, own.item.z); own.group.visible = false; this.dim(); return; }
     let best = null; const { w, d } = room.size; for (let x = -w + 1.2; x <= w - 1.2; x += 0.3) for (let z = -d + 1.2; z <= d - 1.2; z += 0.3) { const near = room.walls.reduce((n, b) => min(n, hypot(max(b[0] - x, 0, x - b[2]), max(b[1] - z, 0, z - b[3]))), min(w - abs(x), d - abs(z), 1.5)) - hypot(x, z) * 0.02; if (!best || near > best.near) best = { x, z, near }; }
     this.origin = V(best.x, 0, best.z); this.dim();
@@ -103,18 +115,20 @@ export class Tabletop {
 
   // The furniture ------------------------------------------------------------------------------------------------
   arrange(view) {
-    const { ring, you } = setting(this.game, view, this.me), key = `${ring.n} ${you}`; if (key === this.laid) return false;
-    this.laid = key; this.ring = ring; this.you = you; for (const s of this.sitters.values()) s.dispose(); this.sitters.clear(); this.queue = []; this.clear(); this.memory = {};
+    const { ring, you } = setting(this.game, view, this.me, !!this.staff), key = `${ring.n} ${you}`; if (key === this.laid) return false;
+    this.laid = key; this.ring = ring; this.house = !this.staff ? undefined : ring.dealer ? ring.n : 'house'; this.you = you; for (const s of this.sitters.values()) s.dispose(); this.sitters.clear(); this.queue = []; this.clear(); this.memory = {};
     if (this.furniture) { this.group.remove(this.furniture); this.furniture.traverse(o => o.geometry?.dispose()); }
     const kit = new Kit(), w = ring.wide; this.furniture = kit.group; this.group.add(kit.group);
-    kit.tube(w * 0.45, 0.05, surface('walnut'), 0, 0, 0, w * 0.5, 40); kit.tube(0.08, TOP - 0.07, surface('walnut'), 0, 0.03, 0, 0.11); kit.tube(w - 0.02, 0.05, surface('walnut'), 0, TOP - 0.056, 0, w, 64); kit.tube(w - 0.075, 0.008, plain(FELT[this.game], 0.96), 0, TOP - 0.0075, 0, w - 0.075, 64);
+    if (this.staff) { casinoTable(kit, this.game); for (let i = 0; i < ring.n; ++i) { const p = ring.ways(i).out.multiplyScalar(ring.out); casinoStool(kit, p.x, p.z, ring.angle(i) + PI); } }
+    else { kit.tube(w * 0.45, 0.05, surface('walnut'), 0, 0, 0, w * 0.5, 40); kit.tube(0.08, TOP - 0.07, surface('walnut'), 0, 0.03, 0, 0.11); kit.tube(w - 0.02, 0.05, surface('walnut'), 0, TOP - 0.056, 0, w, 64); kit.tube(w - 0.075, 0.008, plain(FELT[this.game], 0.96), 0, TOP - 0.0075, 0, w - 0.075, 64);
     const rail = kit.add(new THREE.TorusGeometry(w - 0.045, 0.034, 14, 72), surface('leather'), 0, TOP - 0.004, 0, PI / 2); rail.scale.z = 0.62; kit.tube(w + 0.004, 0.01, glow('#d93848', 2.2), 0, TOP - 0.052, 0, w + 0.004, 64);
-    for (let i = 0; i < ring.n + (ring.dealer ? 1 : 0); ++i) { const p = ring.ways(i).out.multiplyScalar(ring.out); kit.tube(0.17, 0.06, surface('leather'), p.x, STOOL - 0.06, p.z, 0.16); kit.tube(0.024, STOOL - 0.06, plain('#c9ccd2', 0.2, 1), p.x, 0, p.z); kit.tube(0.18, 0.014, plain('#c9ccd2', 0.2, 1), p.x, 0, p.z); }
+    for (let i = 0; i < ring.n + (ring.dealer ? 1 : 0); ++i) { const p = ring.ways(i).out.multiplyScalar(ring.out); kit.tube(0.17, 0.06, surface('leather'), p.x, STOOL - 0.06, p.z, 0.16); kit.tube(0.024, STOOL - 0.06, plain('#c9ccd2', 0.2, 1), p.x, 0, p.z); kit.tube(0.18, 0.014, plain('#c9ccd2', 0.2, 1), p.x, 0, p.z); } }
     const seat = ring.ways(max(0, you)), at = this.origin.clone().addScaledVector(seat.out, ring.out); if (you >= 0) this.world.sitDown({ x: at.x, z: at.z, a: ring.angle(you) + PI, y: STOOL }); this.world.prepare(); return true;
   }
   /** Who's there. People come in one at a time, so that making them never holds up the sound. */
   seat(list, people) {
     this.people = list; const want = new Map(); list.forEach((s, i) => { if (!s) return; const person = people.find(p => p.id === s.id); want.set(i, { id: s.id, look: s.bot || s.dealer ? { ...lookFor(undefined, CAST[s.name]?.[0] ?? s.name), ...CAST[s.name]?.[1] } : lookFor(person?.avatar, s.id) }); });
+    if (this.staff) want.set(this.house, { id: 'house', look: this.staff.look });
     for (const [i, s] of this.sitters) { const w = want.get(i); if (!w || JSON.stringify(w.look) !== s.look) { s.dispose(); this.sitters.delete(i); } }
     this.queue = [...want].filter(([i]) => !this.sitters.has(i)).sort((a, b) => (b[0] === this.you) - (a[0] === this.you));
   }
@@ -198,17 +212,17 @@ export class Tabletop {
   // Every frame --------------------------------------------------------------------------------------------------
   step(dt) {
     this.time += dt; this.lit(); const { time } = this, { camera } = this.world;
-    if (this.queue.length && time - (this.came ?? -1) > 0.12) { this.came = time; const [i, { look }] = this.queue.shift(); this.sitters.set(i, new Sitter(this, i, look, 0.08)); this.world.prepare(); }
+    if (this.queue.length && time - (this.came ?? -1) > 0.12) { this.came = time; const [i, { look }] = this.queue.shift(); const one = new Sitter(this, i, look, i === this.house ? 0 : 0.08); this.sitters.set(i, one); if (i !== this.you && time > 1.6 && !this.still) one.arrive(); if (one.stands) { one.tie = this.staff.tieFor(one.character); one.character.feel('happy'); } this.world.prepare(); }
     for (const set of [this.list.values(), this.leaving]) for (const one of [...set]) {
       if (one.track?.at(time, one.p, one.q)) { one.track = null; if (one.hides) { one.hides = false; turnFace(one.mesh, one.kind, null); } if (one.gone) { this.drop(one); this.leaving.delete(one); continue; } }
       one.mesh.position.copy(one.p); one.mesh.quaternion.copy(one.q); one.size = (one.size ?? 1) + ((one.big ?? 1) - (one.size ?? 1)) * (1 - exp(-dt * 9)); if (!['stack', 'lamp'].includes(one.kind)) one.mesh.scale.setScalar(one.size); const lift = one === this.at && this.ui.may(one.tap) ? 1 : 0; one.lift = (one.lift ?? 0) + (lift - (one.lift ?? 0)) * (1 - exp(-dt * 18)); if (one.lift > 0.01) one.mesh.position.addScaledVector(one.grp.startsWith('hand') ? V(0, 1, 0).applyQuaternion(one.q) : UP, one.lift * 0.016);
       if (!one.track && !/^hand/.test(one.grp)) for (const b of this.bumps) { const s = (time - b.t) / 0.13; if (s < 1 && b.not !== one) one.mesh.position.y += sin(PI * s) * 0.013 * b.loud * exp(-one.p.distanceTo(b.at) * 2.6); }
     }
-    this.bumps = this.bumps.filter(b => time - b.t < 0.2); for (const s of this.sitters.values()) s.step(dt, this.ui.voice(this.people?.[s.i]?.id), this.world?.mouths?.get(this.people?.[s.i]?.id));
+    this.bumps = this.bumps.filter(b => time - b.t < 0.2); for (const s of this.sitters.values()) { s.tie?.fit(); s.step(dt, this.ui.voice(this.people?.[s.i]?.id), this.world?.mouths?.get(this.people?.[s.i]?.id)); }
     this.shake *= exp(-dt * 11); this.look(camera, dt); this.showPlates(camera);
   }
   /** Looking ahead means looking between the middle and whoever is there: a dealer isn't opposite everybody, and two at a table for six sit side by side. */
-  get home() { const { ring } = this, others = ring.dealer ? [ring.n] : (this.people ?? []).flatMap((s, i) => s && i !== ring.me ? [i] : []); if (!others.length) return 0; const to = others.reduce((p, i) => p.add(ring.at(i, 0.3).setY(0).divideScalar(others.length)), V()).sub(ring.at(ring.me, ring.out).setY(0)), a = Math.atan2(-to.x, -to.z) - ring.angle(ring.me); return Math.atan2(sin(a), cos(a)); }
+  get home() { const { ring } = this, others = ring.dealer ? [ring.n] : (this.people ?? []).flatMap((s, i) => s && i !== ring.me ? [i] : []); if (this.staff && !ring.dealer && others.length < 2) others.push('house'); if (!others.length) return 0; const to = others.reduce((p, i) => p.add(ring.at(i, 0.3).setY(0).divideScalar(others.length)), V()).sub(ring.at(ring.me, ring.out).setY(0)), a = Math.atan2(-to.x, -to.z) - ring.angle(ring.me); return Math.atan2(sin(a), cos(a)); }
   look(c, dt) {
     const w = this.ring.ways(this.ring.me), o = this.origin, me = this.sitters.get(this.you), over = this.over || this.you < 0, lean = over ? 0 : me?.lean ?? 0, eye = over ? this.ring.at(this.ring.me, this.you < 0 ? this.ring.out + 0.5 : 0.5, 0, this.you < 0 ? 1 : 1.16) : this.ring.at(this.ring.me, this.ring.out + 0.02 - lean * 0.1, 0, EYE - TOP + 0.03 - lean * 0.03); eye.add(o);
     this.eye ??= eye.clone(); this.eye.lerp(eye, 1 - exp(-dt * 8)); if (this.covers === undefined || this.time - this.covers.t > 0.3) this.covers = { t: this.time, n: over ? 0 : clamp(this.ui.covers() - 0.06, 0, 0.3), now: this.covers?.now ?? 0 }; this.covers.now += (this.covers.n - this.covers.now) * (1 - exp(-dt * 6));
@@ -217,7 +231,7 @@ export class Tabletop {
   }
   /** Names lie at the table's edge, in front of whoever they belong to. They're part of the page, so they stay sharp and can be read aloud. */
   showPlates(c) {
-    const box = this.world.canvas, w = box.clientWidth, h = box.clientHeight; for (const el of this.ui.plates()) { const i = Number(el.dataset.seat), p = this.ring.at(i, this.ring.wide - 0.03, 0, 0).add(this.origin).project(c); const shown = p.z < 1 && abs(p.x) < 1.25 && abs(p.y) < 1.1; el.style.visibility = shown ? 'visible' : 'hidden'; if (shown) el.style.transform = `translate(-50%, -35%) translate(${clamp((p.x + 1) / 2 * w, 62, w - 62).toFixed(1)}px, ${((1 - p.y) / 2 * h).toFixed(1)}px)`; }
+    const box = this.world.canvas, w = box.clientWidth, h = box.clientHeight; for (const el of this.ui.plates()) { const i = el.dataset.seat === 'house' ? 'house' : Number(el.dataset.seat), p = this.ring.at(i, this.ring.wide - 0.03, 0, 0).add(this.origin).project(c); const shown = p.z < 1 && abs(p.x) < 1.25 && abs(p.y) < 1.1; el.style.visibility = shown ? 'visible' : 'hidden'; if (shown) el.style.transform = `translate(-50%, -35%) translate(${clamp((p.x + 1) / 2 * w, 62, w - 62).toFixed(1)}px, ${((1 - p.y) / 2 * h).toFixed(1)}px)`; }
   }
 
   // What you do --------------------------------------------------------------------------------------------------
@@ -234,6 +248,7 @@ export class Tabletop {
   key(e) { if (e.code === 'KeyC') { this.over = !this.over; this.eye = null; this.ui.changed(); } }
   nearer(way) { this.zoom = clamp(this.zoom * (1 + way * 0.08), 0.42, 1.25); }
   turnBy(yaw, pitch) { this.yaw = clamp(this.yaw - yaw, -2.6, 2.6); this.pitch = clamp(this.pitch - pitch, -0.7, 1.25); }
-  straight() { this.yaw = 0; this.pitch = 0.36; this.zoom = 1; }
-  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
+  /** Somebody who deals on their feet is taller than anybody sitting, so from here one looks up a little more. */
+  straight() { this.yaw = 0; this.pitch = this.staff ? 0.25 : 0.36; this.zoom = this.staff ? 1.06 : 1; }
+  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.staff?.hide(false); this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
 }
