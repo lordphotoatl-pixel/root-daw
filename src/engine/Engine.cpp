@@ -6,6 +6,8 @@ namespace root
 
 static constexpr float kStartRamp = 1.0f / 32.0f;    // under 1 ms: hides a click, keeps the attack
 static constexpr float kStopRamp  = 1.0f / 256.0f;
+static constexpr int   kJumpOut   = 384;             // samples it takes to fade out before a jump
+static constexpr int   kJumpIn    = 128;             // and in again: soft, but a beat right there still hits
 static constexpr std::array<float, MixRenderer::kMaxBlock> kSilence {};
 
 Engine::Engine()
@@ -38,9 +40,25 @@ void Engine::adoptPendingState() noexcept
 {
     if (retiredFifo.getFreeSpace() < 1)
         return;   // try again next block
+    if (playing && std::any_of (current->tracks.begin(), current->tracks.end(), [] (const RenderTrack& t) { return ! t.before.empty() && t.blended < RenderTrack::kBlend; }))
+        return;   // still going over to the last change. One at a time
 
     if (auto* next = pending.exchange (nullptr, std::memory_order_acq_rel))
     {
+        if (playing)
+            for (size_t i = 0; i < next->tracks.size(); ++i)
+            {
+                auto& track = next->tracks[i];
+                const auto same = [&] (const RenderTrack& t) { return t.channel == track.channel; };
+                auto was = i < current->tracks.size() && same (current->tracks[i]) ? current->tracks.begin() + (std::ptrdiff_t) i : std::find_if (current->tracks.begin(), current->tracks.end(), same);
+                if (was != current->tracks.end() && was->clips != track.clips)
+                {
+                    if (was->clips.empty())
+                        track.before.swap (track.nothing);    // coming from silence is a change as well
+                    else
+                        track.before.swap (was->clips);
+                }
+            }
         const auto scope = retiredFifo.write (1);
         retired[(size_t) (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)] = current;
         current = next;
@@ -244,6 +262,80 @@ void Engine::ping (int numSamples) noexcept
     }
 }
 
+void Engine::playPreview (AudioDataPtr next)
+{
+    AudioDataPtr old;                                 // let go of out here, after the lock
+    const juce::SpinLock::ScopedLockType lock (previewLock);
+    old = std::exchange (previewNext, std::move (next));
+    previewWaiting = true;
+    previewing = previewNext != nullptr;
+}
+
+void Engine::addPreview (int numSamples) noexcept
+{
+    const juce::SpinLock::ScopedTryLockType lock (previewLock);
+    if (! lock.isLocked())
+        return;                                       // it's being changed this very moment: a gap no longer than one block
+    const float step = (float) (100.0 / sampleRate);
+    for (int n = 0; n < numSamples; ++n)
+    {
+        if (previewWaiting && previewGain <= 0.0f)
+        {
+            std::swap (previewNow, previewNext);
+            previewWaiting = false;
+            previewAt = 0;
+        }
+        const auto* data = previewNow.get();
+        const int length = data != nullptr ? data->buffer.getNumSamples() : 0;
+        if (length == 0 || previewAt >= length)
+        {
+            previewGain = 0.0f;
+            if (! previewWaiting)
+            {
+                previewing = false;
+                return;
+            }
+            continue;
+        }
+        const bool leaving = previewWaiting || length - previewAt < (int) (1.0f / step);
+        previewGain = juce::jlimit (0.0f, 1.0f, previewGain + (leaving ? -step : step));
+        mixL[(size_t) n] += previewGain * data->buffer.getSample (0, previewAt);
+        mixR[(size_t) n] += previewGain * data->buffer.getSample (data->buffer.getNumChannels() - 1, previewAt);
+        ++previewAt;
+    }
+}
+
+/** Trades the mix for the reference, or back, in a fortieth of a second. */
+void Engine::swapInReference (int numSamples, bool rolling) noexcept
+{
+    const auto* data = current->reference.get();
+    const bool wanted = hearReference && data != nullptr && data->buffer.getNumSamples() > 0 && std::abs (data->sampleRate - sampleRate) < 0.01;
+    if (! wanted && referenceShare <= 0.0f)
+        return;
+    if (data == nullptr || data->buffer.getNumSamples() == 0)
+    {
+        referenceShare = 0.0f;
+        return;
+    }
+    const auto length = (juce::int64) data->buffer.getNumSamples();
+    const float *left = data->buffer.getReadPointer (0), *right = data->buffer.getReadPointer (data->buffer.getNumChannels() - 1);
+    const float step = (float) (40.0 / sampleRate), gain = referenceGain;
+    auto from = referencePosition.load();
+    const auto started = from;
+    from = juce::jlimit ((juce::int64) 0, length - 1, from);
+    for (int n = 0; n < numSamples; ++n)
+    {
+        referenceShare = juce::jlimit (0.0f, 1.0f, referenceShare + (wanted ? step : -step));
+        const float l = rolling ? left[from] * gain : 0.0f, r = rolling ? right[from] * gain : 0.0f;
+        if (rolling && ++from >= length)
+            from = 0;
+        mixL[(size_t) n] += referenceShare * (l - mixL[(size_t) n]);
+        mixR[(size_t) n] += referenceShare * (r - mixR[(size_t) n]);
+    }
+    auto expected = started;
+    referencePosition.compare_exchange_strong (expected, from);    // unless someone has just moved it
+}
+
 //==============================================================================
 void Engine::openBridge()
 {
@@ -323,9 +415,9 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
     const juce::ScopedNoDenormals noDenormals;
     adoptPendingState();
 
-    // After Stop, let the short fade-out finish before jumping, so the jump can't click.
+    // After Stop, let the short fade-out finish before jumping, so the jump can't click. In the middle of playing, see below.
     const bool nowPlaying = playing;
-    if (nowPlaying || ramp <= 0.0f)
+    if (nowPlaying ? ! wasPlaying : ramp <= 0.0f)
     {
         if (const auto target = seekRequest.exchange (-1); target >= 0)
         {
@@ -380,13 +472,29 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
     outside.numInputs = Outside::kSlots;
 
     const int masterLate = current->master.latency();
-    const int needed = needsRunIn ? MixRenderer::hardwareLead (current->tracks, current->master) : 0;
+    int needed = needsRunIn ? MixRenderer::hardwareLead (current->tracks, current->master) : 0;
     float peakL = 0.0f, peakR = 0.0f, beforeL = 0.0f, beforeR = 0.0f;
 
     for (int done = 0; done < numSamples;)
     {
         int count = juce::jmin (numSamples - done, MixRenderer::kMaxBlock);
         const bool counting = nowPlaying && countInLeft > 0;
+
+        // A jump while playing: down to silence, over to the new place, and up again.
+        bool leaving = nowPlaying && seekRequest >= 0 && ! playheadHeld;
+        if (leaving && (jumpGain <= 0.0f || recording))
+        {
+            if (const auto target = seekRequest.exchange (-1); target >= 0)
+            {
+                position = target;
+                ramp = 0.0f;
+                needsRunIn = true;
+                needed = MixRenderer::hardwareLead (current->tracks, current->master);
+            }
+            leaving = false;
+        }
+        if (leaving)
+            count = juce::jmin (count, juce::jmax (1, (int) std::ceil (jumpGain * (float) kJumpOut)));
 
         // Hardware needs a moment before it gives anything back. That moment comes out of the end of the count-in,
         // or else playback starts that much later. Meanwhile only what goes out to the hardware is let through.
@@ -433,6 +541,14 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
             std::fill_n (mixR.data(), count, 0.0);
             runInLeft -= count;
         }
+        if (leaving || jumpGain < 1.0f)
+            for (int n = 0; n < count; ++n)
+            {
+                jumpGain = juce::jlimit (0.0f, 1.0f, jumpGain + (leaving ? -1.0f / (float) kJumpOut : 1.0f / (float) kJumpIn));
+                const double gain = jumpGain * jumpGain * (3.0f - 2.0f * jumpGain);
+                mixL[(size_t) n] *= gain;
+                mixR[(size_t) n] *= gain;
+            }
         mixer.processMaster (current->master, context, heardAt, count, mixL.data(), mixR.data());
 
         if (counting)
@@ -482,6 +598,8 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
         {
             peakL = juce::jmax (peakL, (float) std::abs (mixL[(size_t) n]));
             peakR = juce::jmax (peakR, (float) std::abs (mixR[(size_t) n]));
+            seenL[(size_t) n] = (float) mixL[(size_t) n];
+            seenR[(size_t) n] = (float) mixR[(size_t) n];
         }
 
         if (bridging != nullptr)
@@ -491,6 +609,10 @@ void Engine::process (const float* const* inputs, int numInputs, float* const* o
                     std::copy_n (outside.out (slot), count, bridgeOut.data() + ch * kLongestBridged + done);
                     bridgeHold[(size_t) ch / 2] = (int) sampleRate;
                 }
+
+        mixScope.write (seenL.data(), seenR.data(), count);
+        swapInReference (count, rolling);
+        addPreview (count);
 
         // Out of the computer: the mix on its pair, and whatever goes straight out on its own.
         if (numOutputs == 1)

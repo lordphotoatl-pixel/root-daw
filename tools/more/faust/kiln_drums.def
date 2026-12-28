@@ -1,0 +1,62 @@
+@module kiln
+@by Root
+@plays 1
+@section drums
+# d_kicklong | Long Eight | Bass drum | A sine that keeps going. Tune it and play basslines with it.
+process = os.osc(freq*0.5*(1+{Snap 5 0 14}*perc(0.012)+{Drop 0.7 0 3}*perc(0.05))) * perc({Length 0.5 0.05 3 s}) : *(1+{Dirt 2 0 12}) : ma.tanh : +(perc(0.0015)*{Click 0.3 0 1}) : *(gain*0.9);
+# d_kickfm | Rubber Boot | Bass drum | FM in the first few milliseconds makes it bounce.
+process = op(freq*0.5*(1+3*perc(0.025)),op(freq*{Ratio 1.4 0.5 7},0)*{Bend 0.8 0 3}*perc({Bend time 0.05 0.005 0.4 s})) * perc({Length 0.22 0.04 1.5 s}) * gain;
+# d_kickwarm | Felt Beater | Bass drum | Skin, air and a soft beater. Sits under guitars.
+process = (perc(0.006)*no.pink_noise*{Beater 1.2 0 3} : fi.lowpass(2,1800)) + (strike({Hardness 0.3 0 1}) <: pm.modeFilter(freq*0.5,{Ring 0.5 0.1 2 s},1),pm.modeFilter(freq*0.8,0.25,0.5),pm.modeFilter(freq*1.13,0.15,0.35) :> *(1.4)) : *(gain);
+# d_kickhard | Steel Door | Bass drum | Driven until it clips, then filtered back.
+process = os.osc(freq*0.5*(1+8*perc(0.018))) * perc({Length 0.3 0.05 1.5 s}) : *(lin({Drive 26 0 50 dB})) : max(-1) : min(1) : fi.lowpass(2,{Tone 2600 300 12000 Hz}) : *(perc({Tail 0.3 0.05 1.5 s})*gain*0.8);
+# d_snarewire | Loose Wires | Snare | Two skins and a bed of wires that answers late.
+process = (os.osc(freq*0.8*(1+0.4*perc(0.01)))+0.6*os.osc(freq*1.42))*perc({Skin 0.09 0.02 0.5 s})*0.6 + (no.noise : fi.highpass(2,{Wires at 2200 600 7000 Hz}))*en.ar(0.004,{Wires 0.18 0.03 1 s},hit)*{Wire level 0.6 0 1.5} : *(gain);
+# d_snarebit | Pixel Snare | Snare | Shift-register noise, as from an old console.
+process = (no.noise : ba.sAndH(os.lf_imptrain(freq*{Grain 28 4 60})>0.5) : ma.signum)*perc({Length 0.12 0.02 0.8 s})*0.5 + os.lf_squarewave(freq*(1+perc(0.02)))*perc(0.04)*{Body 0.3 0 1} : *(gain);
+# d_snarebig | Gated Hall | Snare | A snare in a big room whose door slams shut.
+process = ((os.osc(freq*0.8)*perc(0.07)+(no.noise:fi.highpass(1,1500))*perc(0.07)) <: _,(fi.allpass_comb(4096,1423,0.7):fi.allpass_comb(4096,1931,0.7):fi.allpass_comb(4096,2689,0.7):*({Room 1.2 0 3})) :> _)*((perc({Gate 0.28 0.05 0.9 s})>0.3679) : si.smooth(0.98)) : *(gain*0.8);
+# d_rim | Knuckle | Rimshot | Two short clicks of wood, tuned a little apart.
+process = strike(1) <: pm.modeFilter(freq*2,0.03*{Ring 1 0.3 6},1),pm.modeFilter(freq*{Apart 5.1 2 9},0.02*{Ring},0.8) :> *(gain*{Bite 2 0.5 6}) : ma.tanh;
+# d_clapwide | Forty Hands | Clap | A crowd that isn't quite together.
+process = cl(0),cl(1) with { cl(k) = no.multinoise(2) : ba.selectn(2,k) : fi.resonbp(max(300,freq*4),{Focus 1.2 0.5 5},1) : *(sum(i,6,(hit@int((i*0.011+k*0.004+(i==5)*0.01)*{Loose 1 0.2 3}*ma.SR)) : si.onePoleSwitching(0,ba.if(i==5,{Room 0.12 0.02 0.8 s},0.006)))) : *(gain); };
+# d_hatmetal | Six Squares | Hi-hat | Six square waves that don't agree, with the bottom cut off.
+process = sum(i,6,os.lf_squarewave(freq*ba.take(i+1,(2,3.04,4.16,5.43,6.79,8.21)))) * 0.2 : fi.highpass(3,{Cut 7000 2000 12000 Hz}) : *(perc({Length 0.06 0.01 1.5 s})*gain*1.5);
+# d_hatair | Paper Hat | Hi-hat | Nothing but shaped air: tsk.
+process = no.noise : fi.resonhp({Cut 7500 2500 14000 Hz},{Edge 2 0.7 8},1) : *(en.ar({Attack 0.001 0.0005 0.05 s},{Length 0.08 0.01 1 s},hit)*gain*0.6);
+# d_ride | Slow Disc | Ride cymbal | A stick on a big plate, with a bell in the middle.
+process = sum(i,8,op(freq*(2.1+i*1.37),op(freq*(3.7+i*0.91),0)*0.4))*0.12 : fi.highpass(2,2500) : *(perc({Wash 1.6 0.2 6 s})) : +(strike(1) : pm.modeFilter(freq*5.3,1,{Bell 0.6 0 2})) : +(no.noise*perc(0.004)*{Stick 0.4 0 1}) : *(gain);
+# d_crash | Broken Window | Crash cymbal | Noise and metal thrown together, dying from the top down.
+process = (no.noise+sum(i,6,os.lf_squarewave(freq*(3.17+i*2.23)))*0.3) : fi.highpass(1,{Low cut 1800 400 8000 Hz}) : fi.lowpass(1,1500+15000*perc({Fade 0.9 0.1 4 s})) : *(perc({Length 1.3 0.2 6 s})*gain*0.5);
+# d_tomsweep | Falling Tom | Tom | Drops as it fades. Good for fills.
+process = os.osc(freq*(1+{Fall 0.8 0 3}*perc({Fall time 0.09 0.01 0.6 s}))) * perc({Length 0.3 0.05 2 s}) + (no.pink_noise*perc(0.02)*{Skin 1 0 3}) : *(gain);
+# d_tomskin | Deep Shell | Tom | A real membrane's eight ways of moving.
+process = strike({Hardness 0.5 0 1}) : modes(8,\(i).(ba.take(i+1,(1,1.593,2.135,2.295,2.653,2.917,3.155,3.5))),\(i).(1/(1+i*{Mellow 0.8 0.1 3})),\(i).({Ring 0.9 0.1 4 s}/(1+i))) : *(gain*1.5);
+# d_conga | Open Palm | Hand drum | Slap or tone, depending on how hard you play.
+process = (strike(gain) : modes(5,\(i).(ba.take(i+1,(1,1.6,2.14,2.7,3.4))),\(i).(pow(gain,1+i)),\(i).({Ring 0.45 0.05 2 s}/(1+i*0.8)))) + (no.noise : fi.resonbp(freq*7,1.5,1) : *(perc(0.012)*gain*gain*{Slap 0.8 0 2})) : *(gain*1.4);
+# d_tabla | Curved Skin | Hand drum | The pitch rises under the heel of your hand.
+process = op(freq*(1+{Press 0.5 -0.4 1.5}*(1-perc({Press time 0.12 0.02 0.6 s}))),0)*perc({Ring 0.5 0.05 2 s})+op(freq*2.01,0)*perc(0.12)*0.5+op(freq*3.02,0)*perc(0.06)*0.4+(no.noise*perc(0.003)*{Finger 0.5 0 1}) : *(gain*0.7);
+# d_cow | Two Square Bell | Cowbell | You always need more.
+process = (os.lf_squarewave(freq*2)+os.lf_squarewave(freq*2*{Apart 1.48 1.1 2.2})) : fi.resonbp(freq*3.6,{Focus 1.6 0.5 6},1) : *((perc(0.012)+0.4*perc({Length 0.12 0.02 1 s}))*gain*0.8);
+# d_clave | Dry Stick | Clave | One pure tick that cuts through anything.
+process = strike(1) : pm.modeFilter(freq*4,{Ring 0.05 0.01 0.4 s},1) : *(1+{Push 1 0 10}) : ma.tanh : *(gain);
+# d_shaker | Seed Pod | Shaker | Beans hit the wall one at a time.
+process = no.sparse_noise({Beans 1400 60 6000}) : *(en.ar({Swing 0.03 0.002 0.2 s},{Length 0.09 0.02 0.8 s},hit)) : fi.resonbp(max(1500,min(12000,freq*{Pod 18 6 40})),3,1) : *(gain*8) : ma.tanh;
+# d_tamb | Seven Jingles | Tambourine | Little pairs of plates, rattling out of step.
+process = sum(i,7,(hit@int(i*i*{Rattle 0.0018 0 0.006}*ma.SR)) : si.onePoleSwitching(0,0.002) : *(no.noise) : pm.modeFilter(min(17000,freq*(9+i*1.71)),{Ring 0.14 0.03 1 s},1)) : *(gain*1.2);
+# d_triangle | Bent Rod | Triangle | High, clear and far too long.
+process = strike(1) : modes(7,\(i).(ba.take(i+1,(6,9.17,13.6,17.9,22.4,26.7,31.9))),\(i).(1/(1+i*0.4)),\(i).({Ring 2.5 0.1 8 s}/(1+i*0.2))) : *(gain*1.2);
+# d_wood | Hollow Log | Woodblock | A slot in a log, big or small.
+process = strike({Hardness 0.8 0 1}) : modes(4,\(i).(ba.take(i+1,(2,3.18*{Slot 1 0.7 1.6},5.1,8.4))),\(i).(1/(1+i)),\(i).({Ring 0.09 0.02 0.6 s}/(1+i))) : *(gain*2);
+# d_zap | Laser Drum | Electro drum | From very high to very low in no time at all.
+process = os.osc(freq*(0.5+{Range 24 2 60}*perc({Time 0.03 0.005 0.4 s}))) * perc({Length 0.14 0.03 1 s}) * gain;
+# d_glitch | Bad Contact | Glitch drum | Every hit comes out different. Digital dirt.
+process = (os.lf_squarewave(freq*(1+floor(8*r(0)))) , no.noise , op(freq*3*(1+4*r(1)),op(freq*7*r(2),0)*2) : ba.selectn(3,int(2.99*r(3)))) : *(perc({Length 0.05 0.005 0.6 s}*(0.3+2*r(4)*{Chaos 0.6 0 1}))) : ba.sAndH(os.lf_imptrain({Rate 14000 1500 40000 Hz})>0.5) : *(gain*0.7) with { r(i)=no.multinoise(8):ba.selectn(8,i):u:ba.sAndH(hit); };
+# d_boom | Trailer Hit | Impact | The one in every film trailer. Turn your speakers down.
+process = (_ <: (_@int(0.013*ma.SR)*0.7+_),(_@int(0.019*ma.SR)*0.7+_))(os.osc(freq*0.25*(1+2*perc(0.09)))*perc({Length 1.6 0.3 6 s})*1.4+(no.pink_noise:fi.lowpass(2,200+3000*perc(0.25)))*perc({Rubble 0.7 0.05 4 s})*2 : *(1+{Dirt 1.5 0 10}) : ma.tanh : *(gain));
+# d_stomp2 | Boot on Boards | Stomp | A foot, a floor, and dust falling off.
+process = ((perc(0.004)*no.noise) <: pm.modeFilter(freq*0.5,{Floor 0.18 0.05 1 s},3),pm.modeFilter(freq*0.77,0.1,2),pm.modeFilter(freq*1.9,0.05,1) :> _)+(no.sparse_noise(700)*perc(0.15)*{Dust 0.3 0 1} : fi.highpass(1,2000)) : *(gain*0.9) : ma.tanh;
+# d_snap | Two Fingers | Finger snap | Dry, close and a bit cheeky.
+process = (no.noise*(perc(0.0015)*0.5+(hit@int({Slide 0.018 0 0.06 s}*ma.SR) : si.onePoleSwitching(0,{Length 0.02 0.005 0.2 s})))) : fi.resonbp(freq*8,{Focus 3 0.8 10},1) : *(gain*2);
+# d_gong | Temple Disc | Gong | Swells after you hit it, as big gongs do.
+process = sum(i,10,op(freq*0.5*(1+i*0.713+0.021*i*i),0)*(en.ar(0.002+i*{Swell 0.09 0 0.3},{Ring 4 0.5 12 s}/(1+i*0.25),hit))/(1+i*0.35)) : *(gain*0.35);

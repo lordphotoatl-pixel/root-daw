@@ -1,4 +1,4 @@
-#include "Display.h"
+#include "Visuals.h"
 
 namespace root
 {
@@ -14,12 +14,9 @@ void drawGlow (juce::Graphics& g, const juce::Path& path, juce::Colour colour, f
 
 juce::String noteName (int pitch)    { return juce::MidiMessage::getMidiNoteName (pitch, true, true, 4); }
 
-static void paintGlass (juce::Graphics& g, juce::Rectangle<float> area, const ModuleStyle& style)
+static void paintGlass (juce::Graphics& g, juce::Rectangle<float> area)
 {
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff05080b), 0.0f, area.getY(), style.plate.withMultipliedBrightness (0.42f), 0.0f, area.getBottom(), false));
-    g.fillRoundedRectangle (area, 3.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.7f));
-    g.drawRoundedRectangle (area.reduced (0.5f), 3.0f, 1.0f);
+    glass::draw (g, area, juce::jmin (14.0f, area.getHeight() * 0.3f), glass::Piece::well);
 }
 
 /** The last few seconds of a few numbers. */
@@ -71,8 +68,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const float span = kSpan (voices), row = area.getHeight() / (2.0f * span);
         const auto yFor = [&] (float note) { return area.getCentreY() - (note - centre) * row; };
         if (centre > 0.0f)
@@ -119,11 +116,12 @@ public:
 
         const bool singing = silence < 8 && last > 0.0f;
         const int note = juce::roundToInt (last), cents = juce::roundToInt ((last - (float) note) * 100.0f);
-        g.setFont (font (20.0f, Weight::semibold));
+        const bool small = area.getHeight() < 80.0f;
+        g.setFont (font (small ? 13.0f : 20.0f, Weight::semibold));
         g.setColour (singing ? juce::Colours::white : style.ink.withAlpha (0.35f));
         const auto corner = area.reduced (8.0f, 5.0f);
         g.drawText (singing ? noteName (note) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")), corner.withHeight (20.0f), juce::Justification::topRight, false);
-        if (singing && ! voices)
+        if (singing && ! voices && ! small)
         {
             g.setFont (font (12.0f));
             g.setColour (style.ink.withAlpha (0.7f));
@@ -133,7 +131,7 @@ public:
 
 private:
     static float kSpan (bool many)    { return many ? 11.0f : 4.0f; }
-    const ModuleStyle& style;
+    const ModuleStyle style;
     const bool voices;
     History<5> history;
     float centre = 0.0f, last = 0.0f;
@@ -145,7 +143,8 @@ private:
 class ReductionDisplay : public DeviceDisplay
 {
 public:
-    explicit ReductionDisplay (const ModuleStyle& s) : style (s)    {}
+    /** With parts, for a channel strip whose compressor, de-esser and gate each turn it down. */
+    ReductionDisplay (const ModuleStyle& s, bool withParts) : style (s), parts (withParts)    {}
 
     void tick (const std::array<float, 6>& shown, bool on) override
     {
@@ -164,12 +163,14 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const auto yFor = [&] (float db) { return 2.0f + std::sqrt (juce::jlimit (0.0f, 1.0f, -db / 24.0f)) * (area.getHeight() - 24.0f); };
         g.setFont (font (11.0f));
         for (const int db : { 3, 6, 12, 24 })
         {
+            if (area.getHeight() < 80.0f && db != 6)
+                continue;
             g.setColour (style.ink.withAlpha (0.09f));
             g.fillRect (0.0f, yFor ((float) -db), area.getWidth(), 1.0f);
             g.setColour (style.ink.withAlpha (0.4f));
@@ -178,6 +179,8 @@ public:
         const std::array<juce::Colour, 3> colours { style.accent, juce::Colour (0xffb99cff), style.ink.withAlpha (0.45f) };
         for (const size_t line : { (size_t) 2, (size_t) 0, (size_t) 1 })
         {
+            if (line != 0 && ! parts)
+                continue;
             juce::Path path;
             for (int i = 0; i < History<3>::kLength; ++i)
             {
@@ -195,6 +198,12 @@ public:
         auto row = area.reduced (6.0f, 3.0f).removeFromBottom (16.0f);
         const float width = row.getWidth() / 3.0f;
         g.setFont (font (12.0f, Weight::medium));
+        if (! parts)
+        {
+            g.setColour (colours[0]);
+            g.drawText ("Turned down " + juce::String (juce::jmax (0.0f, -held[0]) + 0.0f, 1) + " dB", row, juce::Justification::centred, false);
+            return;
+        }
         for (const auto& [line, name] : { std::pair ((size_t) 0, "Comp"), std::pair ((size_t) 1, "Ess"), std::pair ((size_t) 2, "Gate") })
         {
             g.setColour (colours[line].withAlpha (1.0f));
@@ -203,7 +212,8 @@ public:
     }
 
 private:
-    const ModuleStyle& style;
+    const ModuleStyle style;
+    const bool parts;
     History<3> history;
     std::array<float, 3> held {};
     int idle = 1000;
@@ -247,8 +257,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const auto centre = area.getCentre();
         const float size = area.getWidth() * 0.62f;
         if (haze > 0.004f)
@@ -273,7 +283,7 @@ public:
 
 private:
     struct Ring { float age = 0.0f, level = 0.0f, side = 0.0f; };
-    const ModuleStyle& style;
+    const ModuleStyle style;
     std::array<Ring, 14> rings {};
     int next = 0, sinceRing = 100;
     float slow = 0.0f, haze = 0.0f, side = 1.0f;
@@ -306,8 +316,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto area = getLocalBounds().toFloat();
-        paintGlass (g, area, style);
-        g.reduceClipRegion (getLocalBounds().reduced (1));
+        paintGlass (g, area);
+        g.reduceClipRegion (getLocalBounds().reduced (3));
         const bool lit = quiet < 20 && pitch > 0, good = lit && std::abs (cents) < 4.0f;
         const auto colour = good ? Colours::play : juce::Colour (0xffe8b04a);
         const auto pivot = juce::Point<float> (area.getCentreX(), area.getY() + area.getHeight() * 0.95f);
@@ -333,20 +343,66 @@ public:
     }
 
 private:
-    const ModuleStyle& style;
+    const ModuleStyle style;
     int pitch = 0, quiet = 1000;
     float cents = 0.0f, needle = -50.0f;
 };
 
 //==============================================================================
-std::unique_ptr<DeviceDisplay> makeDisplay (const juce::String& name, const ModuleStyle& style)
+/** The way out to real gear and back: a cable that lights up while something comes back. */
+class HardwareDisplay : public DeviceDisplay
 {
+public:
+    explicit HardwareDisplay (const ModuleStyle& s) : style (s)    {}
+    void tick (const std::array<float, 6>& shown, bool on) override
+    {
+        const bool now = on && shown[0] > 0.5f;
+        if (std::exchange (connected, now) != now)
+            repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().toFloat();
+        paintGlass (g, area);
+        const float y = area.getHeight() * 0.42f, inset = juce::jmin (90.0f, area.getWidth() * 0.18f);
+        const juce::Point<float> from (inset, y), to (area.getWidth() - inset, y);
+        const auto box = juce::Rectangle<float> (juce::jmin (150.0f, area.getWidth() * 0.34f), juce::jmin (54.0f, area.getHeight() * 0.42f)).withCentre ({ area.getCentreX(), y });
+        const auto colour = connected ? style.accent : style.ink.withAlpha (0.25f);
+        for (const auto& [a, b] : { std::pair (from, juce::Point<float> (box.getX(), y)), std::pair (juce::Point<float> (box.getRight(), y), to) })
+        {
+            juce::Path cable;
+            cable.startNewSubPath (a);
+            cable.cubicTo (a.translated ((b.x - a.x) * 0.3f, area.getHeight() * 0.2f), b.translated ((a.x - b.x) * 0.3f, area.getHeight() * 0.2f), b);
+            drawGlow (g, cable, colour, 2.5f);
+        }
+        for (const auto& jack : { from, to })
+            glass::drawLight (g, jack, 15.0f, style.accent, connected ? 1.0f : 0.1f);
+        glass::draw (g, box, 12.0f, glass::Piece::card, juce::Colours::white, 0.12f);
+        g.setColour (Colours::text);
+        g.setFont (font (14.0f, Weight::semibold));
+        g.drawText ("Your gear", box, juce::Justification::centred, true);
+        g.setFont (font (13.0f));
+        g.setColour (connected ? Colours::text.withAlpha (0.8f) : Colours::muted);
+        if (area.getHeight() > 70.0f)
+            g.drawText (connected ? "Connected" : "No sound comes in on that channel, so the track goes by untouched", area.withTop (area.getBottom() - 26.0f).reduced (10.0f, 2.0f), juce::Justification::centred, true);
+    }
+
+private:
+    const ModuleStyle style;
+    bool connected = false;
+};
+
+//==============================================================================
+std::unique_ptr<DeviceDisplay> makeDisplay (const DeviceInfo& info, const ModuleStyle& style, std::function<DeviceNodePtr()> source)
+{
+    const auto& name = info.display;
     if (name == "pitch")      return std::make_unique<PitchDisplay> (style, false);
     if (name == "voices")     return std::make_unique<PitchDisplay> (style, true);
-    if (name == "reduction")  return std::make_unique<ReductionDisplay> (style);
+    if (name == "reduction")  return std::make_unique<ReductionDisplay> (style, info.module == "echo");
+    if (name == "hardware")   return std::make_unique<HardwareDisplay> (style);
     if (name == "tuner")      return std::make_unique<TunerDisplay> (style);
     if (name == "space")      return std::make_unique<SpaceDisplay> (style);
-    return {};
+    return makeLiveDisplay (info, style, std::move (source));
 }
 
 } // namespace root

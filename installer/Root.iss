@@ -8,7 +8,7 @@ AppId={{7C1D5B0E-52A4-4B0F-9C53-6E0B6A3F81D2}
 AppName=Root
 AppVersion={#Version}
 AppVerName=Root {#Version}
-AppPublisher=Dark Tools
+AppPublisher=Shenaniganz
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\Root
 DisableProgramGroupPage=yes
@@ -34,6 +34,7 @@ Name: desktopicon; Description: "Put Root on the desktop"; Flags: unchecked
 
 [Files]
 Source: "..\Root\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Root\Licences\*"; DestDir: "{app}\Licences"; Flags: ignoreversion
 ; Where other DAWs look for plugins: for everyone, or for this person only.
 Source: "..\Root\Root Bridge.vst3\*"; DestDir: "{autocf64}\VST3\Root Bridge.vst3"; Flags: ignoreversion recursesubdirs
 

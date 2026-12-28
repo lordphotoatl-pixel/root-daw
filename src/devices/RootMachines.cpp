@@ -114,7 +114,7 @@ public:
             left[n] *= g;
             right[n] *= g;
         }
-        shown[0].store (reduction, std::memory_order_relaxed);
+        shown[0].store (-reduction, std::memory_order_relaxed);
     }
 
 private:
@@ -136,7 +136,8 @@ void addRootMachines (std::vector<DeviceInfo>& list)
     hardware.number = 1;
     hardware.display = "hardware";
     hardware.goesOutside = true;
-    hardware.params = { { "send", "Send to", 0.0f, nameOf, kPairs }, { "return", "Return from", 0.0f, nameOf, kPairs },
+    // Not the first pair: the mix plays on that one, and a microphone may be on it.
+    hardware.params = { { "send", "Send to", valueOf (2), nameOf, kPairs }, { "return", "Return from", valueOf (2), nameOf, kPairs },
                         { "sendLevel", "Send level", 0.75f, gainText }, { "returnLevel", "Return level", 0.75f, gainText },
                         { "delay", "Delay", 0.0f, [] (float v) { return juce::String (juce::roundToInt (v * kLongestDelay)) + " smp"; } } };
     hardware.create = [] (double) { return std::make_unique<HardwareInsert>(); };

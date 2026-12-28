@@ -1,0 +1,77 @@
+@module kiln
+@by Root
+@section distortion
+# c_tube3 | Triple Glass | Tube drive | Three lopsided stages, each cleaning up after the last.
+process = two(*(lin({Drive 12 0 36 dB})) : st(0.2) : fi.highpass(1,60) : *(1.8) : st(-0.15) : fi.highpass(1,40) : st(0.1) : dc : fi.lowpass(1,{Tone 9000 1500 18000 Hz}) : *(lin({Output -3 -24 12 dB}))) with { st(b,x)=ma.tanh(x+b)-ma.tanh(b); };
+# c_transist | Germanium Bite | Transistor drive | Starved, sputtering and rude at the edges.
+process = two(*(lin({Drive 24 0 48 dB})) : (\(x).(nl(x)-nl(0))) : dc : fi.lowpass(1,{Tone 5000 900 14000 Hz}) : *(lin({Output -6 -24 12 dB}))) with { nl(x)=max(-0.35,min(1,x+{Bias 0.3 0 1})); };
+# c_rectify | Half Wave | Rectifier | Flips the bottom half up, for an octave that growls.
+process = two(mix({Mix 0.6 0 1},((_ <: *(1-r),(abs*r) :> _):dc:*(1.6) : fi.lowpass(1,{Tone 7000 800 18000 Hz})))) with { r={Flip 0.8 0 1}; };
+# c_cheby | Harmonic Ladder | Harmonic generator | Pick which harmonics to add, second to fifth.
+process = two(min(1) : max(-1) <: _,(\(x).((2*x*x)*{Second 0.3 0 1} + (4*x*x*x-3*x)*{Third 0.3 0 1} + (8*x*x*x*x-8*x*x)*{Fourth 0.1 0 1} + (16*x*x*x*x*x-20*x*x*x+5*x)*{Fifth 0.1 0 1})) :> dc);
+# c_split | Bandsaw Split | Multiband drive | Only the middle gets sawn up. Lows and highs stay whole.
+process = two(fi.crossover3LR4({Low split 200 60 800 Hz},{High split 3500 1200 9000 Hz}) : *({Lows 1 0 2}),(*(g):ma.tanh:*(1.6/sqrt(g))),*({Highs 1 0 2}) :> _) with { g=lin({Drive 22 0 48 dB}); };
+# c_crossover | Dead Zone | Crossover distortion | Swallows the quiet middle of every wave, like a broken amp.
+process = two(*(lin({Drive 6 0 30 dB})) <: _,abs : (\(x,a).(ma.signum(x)*max(0,a-z))) : ma.tanh : fi.lowpass(1,{Tone 8000 1000 18000 Hz})) with { z={Gap 0.12 0 0.6}; };
+# c_slewer | Lazy Needle | Slew limiter | The wave can only move so fast. Highs turn into triangles.
+process = two(*(lin({Drive 6 0 30 dB})) : sl : *(lin({Output 0 -24 18 dB}))) with { sl(x) = (\(y).(y+max(0-s,min(s,x-y))))~_; s={Speed 0.06 0.005 0.6 s}; };
+# c_foldback | Origami | Wavefolder | Folds twice, with an offset that changes the harmonics.
+process = two(*(lin({Drive 10 0 30 dB})) : (\(x).(nl(x)-nl(0))) : dc : fi.lowpass(1,{Tone 9000 1000 18000 Hz}) : *(lin({Output -3 -24 12 dB}))) with { nl(x)=fold(2*fold(x+{Offset 0.2 -1 1})); };
+# c_ampmod | Self Eater | Self modulation | Multiplies the sound with a late copy of itself.
+process = two(_ <: *(1-m),(_ <: _,dl({Late 0.003 0.0002 0.03 s}) : * : *(5)*m : dc) :> _) with { m={Mix 0.6 0 1}; };
+# c_fmself | Burn Through | Phase distortion | The sound bends its own timing. Growls when loud.
+process = two(_ <: _,(fi.lowpass(1,{Focus 900 100 6000 Hz})*{Burn 0.35 0 1}) : (\(x,m).(x:dl(0.004*(1+max(-0.98,min(0.98,m*3)))))));
+# c_logic | Gate Logic | Digital distortion | Turns the sound into bits and flips some of them.
+process = two(mix({Mix 0.6 0 1},(*(127):int:xor(int({Mask 40 0 127 #})):-(int({Mask})):/(127):dc)));
+# c_square | Comparator | Fuzz | On or off, nothing between. A gate keeps the hiss out.
+process = two(_ <: _,env({Sustain 0.12 0.02 1 s}) : (\(x,e).(ma.signum(x-e*{Width 0 -0.8 0.8})*(e>{Gate 0.01 0.001 0.1}):si.smooth(0.3)*min(1,e*4))) : fi.lowpass(2,{Tone 4500 600 14000 Hz}) : *(0.4));
+# c_tapeharm | Hot Reel | Tape drive | Highs squash first, lows bloom, peaks melt.
+process = two(fi.highshelf(1,h,3500) : *(lin({Drive 10 0 30 dB})) : (\(x).(x/(1+abs(x)^1.6)^0.625)) : fi.highshelf(1,0-h,3500) : fi.peak_eq({Head bump 3 0 9 dB},{Bump at 70 40 200 Hz},60) : *(lin({Output -5 -24 12 dB}))) with { h={Emphasis 9 0 15 dB}; };
+# c_speakerrip | Torn Paper | Speaker damage | A cone with a tear in it. Buzzes on the loud notes.
+process = two(_ <: _,((_ <: >(0.0),_) : * : *(lin({Tear 24 0 48 dB})) : ma.tanh : fi.resonbp({Rattle 1800 400 6000 Hz},2,1)*0.5) :> fi.lowpass(2,7000));
+# c_noisemod | Sandstorm | Noise drive | Adds grit only while you're playing, shaped by the sound.
+process = two(_ <: _,(env(0.05)*no.noise : fi.resonbp({Grit at 3500 300 12000 Hz},{Focus 0.8 0.3 6},1)*{Amount 0.8 0 3}) :> _);
+# c_lowdrive | Magma | Bass drive | Only what's below the split boils over.
+process = two(fi.crossover2LR4({Split 180 60 800 Hz}) : (*(lin({Drive 20 0 40 dB})):ma.tanh:fi.lowpass(1,2500):*({Heat 0.6 0 1.5})),_ :> _);
+# c_airburn | Match Head | Air drive | Only what's above the split catches fire.
+process = two(fi.crossover2LR4({Split 4000 1000 10000 Hz}) : _,(*(lin({Drive 24 0 48 dB})):ma.tanh:*({Heat 0.35 0 1.5})) :> _);
+# c_ott_drive | Pressure Cooker | Compressed drive | Squeezed flat first, then driven hard.
+process = two(_ <: _,fol(0.002,{Release 0.12 0.02 1 s}) : (\(x,e).(x/(0.05+e)*0.35)) : *(lin({Drive 6 0 30 dB})) : ma.tanh : fi.lowpass(1,{Tone 8000 1000 18000 Hz}) : *(lin({Output -4 -24 12 dB})));
+@section lofi
+# l_dialup | Modem | Lo-fi | Eight kilohertz, squeezed into mu-law. Every phone call before 2005.
+process = two(fi.bandpass(2,280,3400) : *(lin({Drive 6 0 24 dB})) : hold({Rate 8000 3000 16000 Hz}) : (\(x).(ma.signum(x)*log(1+255*min(1,abs(x)))/log(256))) : crush({Bits 7 3 12}) : (\(y).(ma.signum(y)*(pow(256,abs(y))-1)/255)) : *(lin({Output -3 -18 12 dB})));
+# l_wax | Wax Cylinder | Lo-fi | Eighteen-nineties sound: narrow, wobbling, scratched.
+process = _,_ :> *(0.5) : dl(0.01+0.008*{Wobble 0.4 0 1}*(sn(1.3)+0.3*sn(2.9))) : fi.bandpass(2,450,{Horn 2600 1200 5000 Hz}) : *(lin({Drive 10 0 24 dB})) : ma.tanh : nz(no.sparse_noise({Scratches 14 0 60})*{Dirt 0.12 0 0.6} : fi.lowpass(1,4000)) <: _,_;
+# l_shortwave | Night Signal | Lo-fi | A distant station fading in and out between whistles.
+process = two(fi.bandpass(2,300,2800) : *(0.4+0.6*(1-{Fading 0.6 0 1}*u(no.lfnoiseN(2,{Drift 0.6 0.1 4 Hz})))) : ssb({Mistuned 12 -150 150 Hz}) : nz(no.noise*0.02*{Static 0.4 0 1}));
+# l_vhs | Tracking Lines | Lo-fi | Third-copy videotape: dull, wavy, a bit seasick.
+process = _,_ : two(dl(0.015+0.0035*{Waver 0.5 0 1}*(no.lfnoiseN(2,4)+0.6*sn(0.4))) : fi.lowpass(3,{Tone 6500 2000 12000 Hz}) : (\(x).(x/(1+abs(x)*{Squash 0.6 0 2})))) ;
+# l_sp12 | Twelve Bit Crate | Lo-fi | Old sampler grit: 26 kHz, twelve bits, no smoothing.
+process = two(*(lin({Input 3 -6 18 dB})) : hold({Rate 26040 6000 32000 Hz}) : crush(12) : min(1) : max(-1) : fi.lowpass(4,{Filter 11000 1500 16000 Hz}));
+# l_fourbit | Toy Cartridge | Lo-fi | Four bits and a steppy volume, as from a handheld.
+process = two(mix({Mix 0.8 0 1},(*(lin({Input 6 0 24 dB})) : hold({Rate 11000 2000 22000 Hz}) : (\(x).(floor(max(-1,min(0.99,x))*8+0.5)/8)) : fi.lowpass(1,12000))));
+# l_dropout | Chewed Tape | Lo-fi | Bits go missing. The motor slips.
+process = two(dl(0.02+0.018*{Slip 0.3 0 1}*max(0,no.lfnoiseN(2,1.5))) : *(1-{Holes 0.7 0 1}*((no.lfnoise0({Rate 5 0.5 20 Hz}))>0.45) : si.smooth(0.998)) : fi.lowpass(1,9000));
+# l_walkman | Pocket Hiss | Lo-fi | Cheap headphones, cheap tape, and it still sounds good.
+process = two(fi.peak_eq(4,110,90) : fi.lowpass(2,{Tone 8500 2500 14000 Hz}) : *(lin({Drive 6 0 20 dB})) : ma.tanh : *(0.7) : nz(no.pink_noise*{Hiss 0.15 0 1}*0.05));
+# l_aliaser | Ice Shards | Downsampler | Aliasing on purpose, with a rate that follows the volume.
+process = two(mix({Mix 0.7 0 1},(_ <: _,fol(0.002,0.15) : (\(x,e).(x:hold(max(200,{Rate 3500 300 18000 Hz}*(1+e*{Touch 3 0 12}))))))));
+# l_codec | Bad Connection | Lo-fi | Holds the last moment whenever the line drops.
+process = two((\(x,y).(ba.if(d,y,x)))~(dl({Loop 0.04 0.01 0.2 s})):fi.lowpass(2,{Tone 7000 2000 16000 Hz})) with { d=(no.lfnoise0({Rate 9 1 30 Hz})+1)/2 < {Drops 0.35 0 0.9}; };
+@section glitch
+# g_repeat | Skipping Record | Beat repeat | Grabs a slice every so often and says it again.
+process = two((\(x,y).(ba.if(r,y,x)))~dl(max(1.1/ma.SR,L)-1/ma.SR)) with { L={Slice 0.12 0.02 0.8 s}; T={Every 1.5 0.3 6 s}; r=os.lf_sawpos(1/T) > (1-{Part 0.5 0 1}); };
+# g_grainspray | Pollen | Granular | Forty tiny grains a second, thrown about in time and pitch.
+process = keep({Mix 0.6 0 1},(_ <: par(k,2,(_ <: par(i,4,g(i,k)) :> *(0.6))))) with { z={Size 0.09 0.01 0.4 s}; g(i,k,x)=x:dll(0.02+D+z*(1-R)*ph+z)*sin(ma.PI*ph)^2 with { o=i/4+k/8; ph=ma.frac(os.phasor(1,1/z)+o); t=ph<ph'; D={Scatter 0.4 0 2}*u(no.multinoise(8):ba.selectn(8,i+4*k):ba.sAndH(t)); R=pow(2,{Pitch 0 -12 12 st}/12)*(1+{Spray 0 0 0.5}*(no.multinoise(8):ba.selectn(8,7-i-4*k):ba.sAndH(t))); }; };
+# g_reverser | Backwards Slices | Reverse | Turns every slice round, in time.
+process = two(mix({Mix 0.8 0 1},(_ <: par(i,2,dll(2*L*p(i))*sin(ma.PI*p(i))^{Edge 0.5 0.1 2}) :> _))) with { L={Slice 0.3 0.05 1.2 s}; p(i)=ma.frac(os.lf_sawpos(1/L)+i/2); };
+# g_halftime | Half Pace | Half-speed | Plays every bar at half speed, an octave down.
+process = two(mix({Mix 1 0 1},(_ <: par(i,2,dll(L*p(i)*0.5)*min(1,20*min(p(i),1-p(i)))*(1+0*i)):> *(0.6)))) with { L={Window 0.5 0.1 2 s}; p(i)=ma.frac(os.lf_sawpos(1/L)+i/2); };
+# g_scratch | Wrist | Scratch | Moves the needle back and forth under your sound.
+process = two(dll(0.02+{Throw 0.18 0.01 0.6 s}*u(w))) with { w=sn({Speed 1.7 0.2 9 Hz})*(1-s)+s*os.lf_trianglepos({Turn 3.3 0.2 9 Hz})*2-s; s={Style 0.4 0 1}; };
+# g_shuffle | Dealt Again | Slice shuffler | Sixteenth-notes in the wrong order.
+process = two(dll(L*(1+floor(3.99*{Chaos 0.8 0 1}*u(no.noise:ba.sAndH(os.lf_imptrain(1/L)>0.5))))) : *(min(1,60*min(p,1-p)))) with { L={Slice 0.125 0.03 0.6 s}; p=os.lf_sawpos(1/L); };
+# g_buzzgate | Bee Line | Audio-rate gate | Chops so fast that it becomes a note.
+process = two(mix({Mix 0.7 0 1},*(os.lf_pulsetrainpos({Pitch 110 20 1200 Hz},{Duty 0.4 0.05 0.95}))));
+# g_pitchramp | Falling Lift | Pitch ramp | Every slice slides down the shaft.
+process = two(_ <: par(i,2,dll(L*p(i)*p(i)*{Drop 0.5 -0.45 0.95}+0.02*(1+abs(p(i))))*sin(ma.PI*p(i))) :> _) with { L={Slice 0.4 0.08 1.5 s}; p(i)=ma.frac(os.lf_sawpos(1/L)+i/2); };

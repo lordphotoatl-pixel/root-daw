@@ -1,62 +1,10 @@
 #include "Export.h"
+#include "PeakLimiter.h"
 #include <cmath>
-#include <deque>
 #include <set>
 
 namespace root
 {
-
-/** Holds peaks under a ceiling by turning down just before they arrive. */
-class PeakLimiter
-{
-public:
-    PeakLimiter (double rate, float ceilingToKeep)
-        : ceiling (ceilingToKeep), spread ((int) (rate * 0.004)), delay (spread + 8), release ((float) (1.0 - std::exp (-1.0 / (0.08 * rate))))
-    {
-        waiting.assign ((size_t) delay, {});
-        averaged.assign ((size_t) spread, 1.0f);
-        sum = spread;
-    }
-
-    int getDelay() const    { return delay; }
-
-    /** Takes one sample in, and gives back the one from `delay` samples ago. */
-    void process (float& left, float& right)
-    {
-        const float peak = juce::jmax (peaks[0].process (left), peaks[1].process (right));
-        const float needed = peak > ceiling ? ceiling / peak : 1.0f;
-        while (! lowest.empty() && lowest.back().second >= needed)
-            lowest.pop_back();
-        lowest.emplace_back (now, needed);
-        if (lowest.front().first <= now - delay)
-            lowest.pop_front();
-        gain = juce::jmin (lowest.front().second, gain + release * (1.0f - gain));
-
-        auto& oldest = averaged[(size_t) (now % spread)];
-        sum += gain - oldest;
-        oldest = gain;
-        const auto applied = (float) (sum / spread);
-
-        auto& slot = waiting[(size_t) (now % delay)];
-        std::swap (slot.first, left);
-        std::swap (slot.second, right);
-        left *= applied;
-        right *= applied;
-        ++now;
-    }
-
-private:
-    const float ceiling;
-    const int spread, delay;
-    const float release;
-    std::array<TruePeak, 2> peaks;
-    std::vector<std::pair<float, float>> waiting;
-    std::deque<std::pair<juce::int64, float>> lowest;
-    std::vector<float> averaged;
-    double sum = 0.0;
-    float gain = 1.0f;
-    juce::int64 now = 0;
-};
 
 //==============================================================================
 /** Stereo sound on its way through an export, on disk so a long song doesn't have to fit in memory. */
@@ -91,11 +39,6 @@ private:
     std::unique_ptr<juce::MemoryMappedFile> map;
     juce::int64 length = 0;
 };
-
-juce::String getExtension (ExportSettings::Format format)
-{
-    return format == ExportSettings::Format::flac ? ".flac" : format == ExportSettings::Format::ogg ? ".ogg" : ".wav";
-}
 
 ExportResult exportMix (RenderMix mix, double sampleRate,
                         const ExportSettings& settings, const std::function<bool (double)>& progress)
@@ -170,7 +113,7 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
         return fail (full);
 
     // Then the sample rate.
-    const double rate = settings.sampleRate > 0.0 ? settings.sampleRate : sampleRate;
+    const double rate = fitRate (settings.kind, settings.sampleRate > 0.0 ? settings.sampleRate : sampleRate);
     if (std::abs (rate - sampleRate * settings.speed) > 0.01)
     {
         auto converted = std::make_unique<RoughFile> (settings.file);
@@ -256,36 +199,35 @@ ExportResult exportMix (RenderMix mix, double sampleRate,
     // Last, the file. It's written beside the real one, so cancelling never destroys an earlier export.
     juce::TemporaryFile temp (settings.file);
     {
-        std::unique_ptr<juce::OutputStream> stream (temp.getFile().createOutputStream());
-        if (stream == nullptr)
-            return fail ("Root can't write to that folder.");
-        const bool flac = settings.format == ExportSettings::Format::flac, ogg = settings.format == ExportSettings::Format::ogg;
-        const int bits = ogg ? 16 : flac ? juce::jmin (24, settings.bitsPerSample) : settings.bitsPerSample;
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (bits).withQualityOptionIndex (ogg ? 8 : 0);
-        juce::WavAudioFormat wavFormat;
-        juce::FlacAudioFormat flacFormat;
-        juce::OggVorbisAudioFormat oggFormat;
-        auto& format = flac ? static_cast<juce::AudioFormat&> (flacFormat) : ogg ? static_cast<juce::AudioFormat&> (oggFormat) : wavFormat;
-        auto writer = format.createWriterFor (stream, options);
+        const auto& kind = getFileKind (settings.kind);
+        const bool lossy = ! kind.qualities.empty();
+        int bits = lossy ? 0 : settings.bitsPerSample;
+        if (! lossy && std::find (kind.bits.begin(), kind.bits.end(), bits) == kind.bits.end())
+            bits = kind.bits.front();
+        if (! canMake (settings.kind))
+            return fail (juce::String (kind.name) + " needs an encoder that this computer doesn't have. Choose another kind of file.");
+        auto writer = FileEncoder::create (temp.getFile(), { settings.kind, rate, bits, settings.kbps, settings.title });
         if (writer == nullptr)
-            return fail ("Root can't export at this sample rate.");
+            return fail (temp.getFile().hasWriteAccess() ? "Root can't make a file like that. Try another quality or sample rate." : "Root can't write to that folder.");
 
         juce::AudioBuffer<float> output (2, block);
         juce::Random random (1);
-        const float step = ogg ? 0.0f : bits == 16 ? 1.0f / 32768.0f : bits == 24 ? 1.0f / 8388608.0f : 0.0f;
+        const float step = bits == 16 ? 1.0f / 32768.0f : bits == 24 ? 1.0f / 8388608.0f : 0.0f;
         const float dither = settings.dither ? step : 0.0f;
-        // JUCE's writers cut off what doesn't fit in the last bit, so half a step more makes that rounding.
+        // The writers cut off what doesn't fit in the last bit, so half a step more makes that rounding.
         bool wrote = true;
         const bool finished = runThrough ([&] (int count, juce::int64 at)
         {
             for (int ch = 0; ch < 2; ++ch)
                 for (int n = 0; n < count; ++n)
                     output.setSample (ch, n, pairs[(size_t) (n * 2 + ch)] + step * 0.5f + (dither > 0.0f ? dither * (random.nextFloat() - random.nextFloat()) : 0.0f));
-            wrote = writer->writeFromAudioSampleBuffer (output, 0, count);
+            wrote = writer->write (output.getReadPointer (0), output.getReadPointer (1), count);
             return wrote && progress (0.94 + 0.06 * (double) at / (double) length);
         });
         if (! finished)
             return fail (wrote ? juce::String ("Export cancelled.") : full);
+        if (! writer->finish())
+            return fail (full);
     }
     outcome.loudness = meter.getIntegrated();
     outcome.truePeakDb = meter.getTruePeak();

@@ -10,7 +10,7 @@ public:
     Window (PluginWindows& o, int id, DeviceNodePtr device, juce::AudioPluginInstance& instance, const juce::String& title)
         : DocumentWindow (title, Colours::panel, closeButton | minimiseButton), deviceId (id), node (std::move (device)), owner (o)
     {
-        setUsingNativeTitleBar (true);
+        drawOwnTitleBar (*this);
         std::unique_ptr<juce::AudioProcessorEditor> editor (instance.createEditorAndMakeActive());
         if (editor == nullptr)
             editor = std::make_unique<juce::GenericAudioProcessorEditor> (instance);
@@ -22,7 +22,7 @@ public:
         else
             centreWithSize (getWidth(), getHeight());
         setVisible (true);
-        darkenTitleBar (*this);
+        roundCorners (*this);
     }
 
     ~Window() override
@@ -31,6 +31,7 @@ public:
         clearContentComponent();   // the plugin's window goes before the plugin does
     }
 
+    WindowControlKind findControlAtPoint (juce::Point<float> at) const override    { return withoutSystemButtons (DocumentWindow::findControlAtPoint (at)); }
     void closeButtonPressed() override
     {
         juce::MessageManager::callAsync ([safe = SafePointer<Window> (this)]
@@ -85,7 +86,7 @@ void PluginWindows::open (int deviceId)
         return c.session.onMessage ("This plugin isn't on this computer, or it couldn't be opened. Its settings are safe in the project.");
 
     const auto& p = c.session.getProject();
-    juce::String where = "Master";
+    juce::String where = "Mix Bus";
     for (const auto& track : p.tracks)
         for (const auto& device : track.devices)
             if (device.id == deviceId)

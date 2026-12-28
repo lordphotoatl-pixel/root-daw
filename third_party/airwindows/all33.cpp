@@ -1,0 +1,22 @@
+// Made by tools/more/import_airwindows.py
+#include <cstdlib>
+#include <cstdint>
+#include <algorithm>
+#include "fx/kPlateB.cpp"
+#include "fx/kPlateBProc.cpp"
+#include "fx/kPlateC.cpp"
+#include "fx/kPlateCProc.cpp"
+#include "fx/kPlateD.cpp"
+#include "fx/kPlateDProc.cpp"
+#include "fx/kRockstar.cpp"
+#include "fx/kRockstarProc.cpp"
+#include "fx/kRockstar2.cpp"
+#include "fx/kRockstar2Proc.cpp"
+#include "fx/kStation.cpp"
+#include "fx/kStationProc.cpp"
+#include "fx/kWoodRoom.cpp"
+#include "fx/kWoodRoomProc.cpp"
+#include "fx/uLawDecode.cpp"
+#include "fx/uLawDecodeProc.cpp"
+#include "fx/uLawEncode.cpp"
+#include "fx/uLawEncodeProc.cpp"

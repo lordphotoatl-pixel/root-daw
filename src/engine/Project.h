@@ -138,6 +138,7 @@ struct Project
     std::vector<AutoLane> masterAutomation;
     std::vector<Vca> vcas;
     std::vector<Marker> markers;                 // in order of time
+    juce::File reference;                        // a finished song to hold this one against while mastering
     int nextId = 1;
 
     Track* findTrack (int trackId);

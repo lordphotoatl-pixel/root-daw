@@ -299,6 +299,21 @@ void MixRenderer::renderTrack (const std::vector<RenderTrack>& tracks, const Ren
     {
         for (const auto& clip : track.clips)
             addClip (clip, from, numSamples, left.data(), right.data());
+        if (! track.before.empty() && track.blended < RenderTrack::kBlend)
+        {
+            // Something was moved or cut a moment ago. The old sound goes over into the new one, so it can't click.
+            std::fill_n (afterL.data(), numSamples, 0.0f);
+            std::fill_n (afterR.data(), numSamples, 0.0f);
+            for (const auto& clip : track.before)
+                addClip (clip, from, numSamples, afterL.data(), afterR.data());
+            for (int n = 0; n < numSamples; ++n)
+            {
+                const float along = juce::jmin (1.0f, (float) ++track.blended / (float) RenderTrack::kBlend);
+                const float now = along * along * (3.0f - 2.0f * along);
+                left[(size_t) n]  = afterL[(size_t) n] + (left[(size_t) n]  - afterL[(size_t) n]) * now;
+                right[(size_t) n] = afterR[(size_t) n] + (right[(size_t) n] - afterR[(size_t) n]) * now;
+            }
+        }
         if (rampStep < 0.0f || rampStart < 1.0f)
             applyRamp (rampStart, rampStep, numSamples);
     }

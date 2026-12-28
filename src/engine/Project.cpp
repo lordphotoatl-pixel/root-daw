@@ -704,6 +704,9 @@ juce::var devicesToVar (const std::vector<DeviceState>& devices)
             d->setProperty ("steps", steps);
         }
         d->setProperty ("trimDb", device.trimDb);
+        if (std::abs (device.inDb) > 1.0e-6f)            d->setProperty ("inDb", device.inDb);
+        if (std::abs (device.blend - 1.0f) > 1.0e-6f)    d->setProperty ("blend", device.blend);
+        if (std::abs (device.width - 1.0f) > 1.0e-6f)    d->setProperty ("width", device.width);
         d->setProperty ("bypass", device.bypass);
         list.add (juce::var (d));
     }
@@ -834,6 +837,8 @@ juce::String Project::toJson (const juce::File& folder) const
     top->setProperty ("loopStart", loopStart);
     top->setProperty ("loopEnd", loopEnd);
     top->setProperty ("masterDb", masterDb);
+    if (reference != juce::File())
+        top->setProperty ("reference", reference.isAChildOf (folder) ? reference.getRelativePathFrom (folder).replaceCharacter ('\\', '/') : reference.getFullPathName());
 
     juce::Array<juce::var> trackList;
     for (const auto& track : tracks)
@@ -950,6 +955,9 @@ std::optional<DeviceState> deviceFromVar (const juce::var& d)
     for (int s = 0; s < juce::jmin ((int) device.steps.size(), d["steps"].size()); ++s)
         device.steps[(size_t) s] = juce::jlimit (0, info->stepNames.size(), (int) d["steps"][s]);
     device.trimDb = (float) readNumber (d, "trimDb", 0.0, -24.0, 24.0);
+    device.inDb = (float) readNumber (d, "inDb", 0.0, -24.0, 24.0);
+    device.blend = (float) readNumber (d, "blend", 1.0, 0.0, 1.0);
+    device.width = (float) readNumber (d, "width", 1.0, 0.0, 2.0);
     device.bypass = d["bypass"];
     device.pluginState = d["state"].toString();
     device.separate = ! d.hasProperty ("separate") || (bool) d["separate"];
@@ -1093,6 +1101,8 @@ juce::Result Project::fromJson (const juce::String& text, const juce::File& fold
     project.loopStart   = readNumber (document, "loopStart", 0.0, 0.0, longest);
     project.loopEnd     = readNumber (document, "loopEnd", 8.0, 0.0, longest);
     project.masterDb    = (float) readNumber (document, "masterDb", 0.0, -100.0, 12.0);
+    if (const auto path = document["reference"].toString(); path.isNotEmpty())
+        project.reference = folder.getChildFile (path);
 
     for (int i = 0; i < document["vcas"].size(); ++i)
     {

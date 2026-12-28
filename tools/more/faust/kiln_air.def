@@ -1,0 +1,91 @@
+@module kiln
+@by Root
+@plays 1
+@section pads
+# p_strings | Paper Orchestra | String machine | Saws through three moving delays, like the string machines of 1975.
+process = (os.sawtooth(freq)+os.sawtooth(freq*2)*{Upper 0.5 0 1}) : fi.highpass(1,freq*0.7) : fi.lowpass(2,{Tone 5000 700 14000 Hz}) <: par(k,2,par(i,3,dl(0.006+0.0025*{Ensemble 0.7 0 1}*(snp(0.63,2.09*i+k)+0.25*snp(6.1,2.09*i+k)))) :> _) : two(*(vol({Attack 0.35 0.01 4 s},0.2,0.9,{Release 0.9 0.05 6 s})*0.22));
+# p_choirpad | Cold Chapel | Vocal pad | Twelve voices holding one breath.
+process = par(k,2,sum(i,6,os.sawtooth(freq*(1+0.0035*{Crowd 0.6 0 2}*snp(0.21+0.13*i+0.07*k,i*1.1)))) : *(0.17) <: fi.resonbp(f1,6,1),fi.resonbp(f2,8,0.6),fi.resonbp(2700,9,0.3) :> *(vol({Attack 0.8 0.02 5 s},0.1,1,{Release 1.4 0.05 8 s})*2.6)) with { v={Vowel 0.3 0 1}; f1=720-400*v; f2=1150+900*v; };
+# p_glass | Wet Rims | Glass pad | A finger going round the rim of a glass, at any pitch.
+process = par(k,2,(no.multinoise(2):ba.selectn(2,k)) <: par(i,4,fi.resonbp(min(18000,freq*ba.take(i+1,(1,2.32,4.25,6.63))),{Focus 220 20 900},1/(1+i*1.6))) :> *(vol({Attack 0.5 0.02 5 s},0.1,1,{Release 1.6 0.05 9 s})*{Pressure 9 2 20}) : ma.tanh);
+# p_pwmpad | Slow Blinds | Analogue pad | Two pulse waves opening and closing at different speeds.
+process = par(k,2,os.pulsetrain(freq*(0.9985+k*0.003),0.5+0.4*sn({Speed 0.27 0.03 5 Hz}*(1+k*0.31))) : dc : fi.lowpass(2,{Cutoff 1600 150 9000 Hz}+1500*{Bloom 0.4 0 2}*en.asr(1.5,1,1,gate)) : *(vol({Attack 0.5 0.01 5 s},0.1,1,{Release 1.2 0.05 8 s})*0.7));
+# p_drift | Weather Map | Drifting pad | Every partial has its own wind.
+process = par(k,2,sum(i,10,op(freq*(i+1)*(1+0.0012*i*{Wind 0.6 0 3}),0)*u(no.lfnoiseN(2,{Change 0.5 0.05 6 Hz}*(1+i*0.13+k*0.41)))/pow(i+1,{Dark 1 0.3 2})) : *(vol({Attack 0.9 0.02 6 s},0.1,1,{Release 1.8 0.05 9 s})*0.8));
+# p_warmfm | Slow Copper | FM pad | FM that leans in and out, warm as a valve.
+process = par(k,2,op(freq*(1+0.0015*(2*k-1)),op(freq*{Ratio 1 0.5 5},0)*{Depth 0.35 0 1.5}*(0.5+0.5*snp({Lean 0.21 0.03 4 Hz},k*1.5)))) : two(*(vol({Attack 0.6 0.01 5 s},0.1,1,{Release 1.3 0.05 8 s})*0.8));
+# p_organum | Stone Floor | Organ pad | Fifths and octaves that arrive one after another.
+process = par(k,2,sum(i,6,os.osc(freq*ba.take(i+1,(0.5,1,1.5,2,3,4))*(1+0.0008*(2*k-1)*i))*en.asr({Arrival 0.4 0.01 3 s}*(i+1),1/(1+i*0.4),{Release 1.5 0.05 8 s},gate)) : *(gain*0.38) : fi.lowpass(1,{Tone 4000 400 12000 Hz}));
+# p_noisepad | Harbour Fog | Noise pad | Wind tuned to your chord.
+process = par(k,2,(no.multinoise(2):ba.selectn(2,k)) : fi.resonbp(freq,{Tuned 18 2 90},1) <: _,(fi.resonbp(freq*2,20,1)*0.5) :> *(vol({Attack 0.9 0.02 6 s},0.1,1,{Release 1.6 0.05 9 s})*{Force 5 1 12}*(0.7+0.3*no.lfnoiseN(2,{Gusts 1.5 0.1 8 Hz}))) : ma.tanh);
+# p_reversepad | Tomorrow | Reverse pad | Every note grows out of nothing and stops dead.
+process = uni(5,0.12) : fi.lowpass(2,300+{Open 7000 500 15000 Hz}*e*e) : *(e*e*en.asr(0.001,1,0.02,gate)*gain*0.6) <: _,dl(0.011) with { e=en.asr({Grow 1.4 0.1 8 s},1,0.05,gate); };
+# p_phasepad | Violet Sweep | Phased pad | Six notches walk through a stack of saws.
+process = uni(3,0.09) <: par(k,2,(_ <: _,seq(i,6,fi.tf1(0-g(k),1,0-g(k))) :> _) with { g(k)=0.75+0.2*snp({Sweep 0.17 0.02 4 Hz},k*{Width 1 0 3}); }) : two(fi.lowpass(1,{Tone 6000 700 15000 Hz}) : *(vol({Attack 0.4 0.01 5 s},0.1,1,{Release 1.1 0.05 8 s})*0.4));
+# p_bowed | Long Bow | Bowed pad | A bow dragged slowly over a string that never stops.
+process = par(k,2,+(no.multinoise(2):ba.selectn(2,k):fi.lowpass(1,3000):*(0.16*{Rosin 0.7 0 2}*en.asr({Attack 0.4 0.02 4 s},1,{Release 0.8 0.05 6 s},gate)))~(de.fdelay4(8192,ma.SR/freq-3):fi.lowpass(1,{Tone 5000 700 14000 Hz}):ma.tanh:*(0.997)) : dc : *(vol({Attack},0.1,1,{Release})));
+# p_crystal | Frost Pattern | Sparkling pad | A calm chord with tiny bells going off inside it.
+process = par(k,2,(os.triangle(freq*(1+0.001*k))*0.6+(no.sparse_noise({Sparks 7 0.5 40}*(1+k*0.3)) : pm.modeFilter(min(16000,freq*(4+3*k)),{Ring 0.4 0.03 2 s},{Shine 1.4 0 4})))*vol({Attack 0.6 0.01 5 s},0.1,1,{Release 1.6 0.05 9 s}));
+@section plucks
+# q_nylon | Warm Gut | Plucked string | Nylon strings and a wooden box.
+process = ks(freq,{Ring 2 0.2 8 s},{Bright 0.45 0 1},no.pink_noise*perc(0.0025)*2.5) <: _,(par(i,3,pm.modeFilter(ba.take(i+1,(105,203,410)),0.09,0.12)):>*({Box 0.8 0 2})) :> *(vol(0.0005,0.1,1,0.2)*1.5);
+# q_harp | Silk Harp | Plucked string | Plucked in the middle, so it's round and hollow.
+process = ks(freq,{Ring 4 0.3 12 s},0.75,(no.noise*perc(0.0015)*2 : fi.lowpass(2,{Finger 2600 500 9000 Hz}) <: _-dl(0.5/freq))) : *(gain*1.6) : *(en.asr(0.0005,1,{Release 1.6 0.05 6 s},gate));
+# q_koto | Bridge Slide | Plucked string | Press behind the bridge and the note bends.
+process = ks(freq*(1+{Bend 0.03 -0.1 0.12}*(1-perc({Bend time 0.2 0.02 1.5 s}))),{Ring 2.4 0.2 8 s},0.9,no.noise*perc(0.0009)*2) <: _,(_*_*{Buzz 0.4 0 2}:dc) :> *(vol(0.0005,0.1,1,0.4)*1.3);
+# q_sitar | Curved Bridge | Plucked string | The string wraps round its bridge and buzzes on and on.
+process = (no.noise*perc(0.001)*1.8 : (+~(\(x).(de.fdelay4(8192,ma.SR/freq-3-abs(x)*{Curve 7 0 25},x)):fi.lowpass(1,9000):*(pow(0.001,1/(freq*{Ring 5 0.5 14 s})))))) <: _,(_*{Sympathy 0.3 0 1}<:par(i,3,pm.modeFilter(freq*ba.take(i+1,(1.5,2,3)),2.5,0.02)):>_) :> dc : *(vol(0.0005,0.1,1,0.5)*1.4);
+# q_banjo | Tin Skin | Plucked string | Short, bright and loud. A string over a drum.
+process = ks(freq,{Ring 0.7 0.1 3 s},0.97,no.noise*perc(0.0007)*2) <: fi.highpass(1,250),(pm.modeFilter(620,0.04,{Skin 0.35 0 1}),pm.modeFilter(1210,0.03,{Skin}*0.7):>_) :> *(vol(0.0005,0.1,1,0.08)*1.8);
+# q_pluckfilter | Quick Blink | Pluck synth | A filter that shuts so fast it sounds plucked.
+process = uni(4,{Spread 0.12 0 0.6}) : fi.resonlp(min(16000,200+freq+{Open 7000 300 14000 Hz}*en.ar(0.001,{Blink 0.12 0.02 1.5 s},hit)),{Edge 2 0.7 10},1) : *(perc({Length 0.45 0.05 3 s})*gain*0.8);
+# q_marimbasyn | Soft Mallet | Pluck synth | One sine, one knock. That's all it is.
+process = (op(freq,0)*perc({Length 0.35 0.04 2 s})+op(freq*{Overtone 4 2 11 #},0)*perc(0.05)*{Knock 0.5 0 1.5}) : *(gain*0.8);
+# q_kalimba | Thumb Tines | Thumb piano | Metal tongues with bottle caps that rattle.
+process = strike(0.5) : modes(3,\(i).(ba.take(i+1,(1,5.42,11.9))),\(i).(ba.take(i+1,(1,0.3,0.12))),\(i).({Ring 1.1 0.1 5 s}/(1+i*3))) <: _,(\(x).((abs(x)>0.12)*x*no.noise*{Caps 0.6 0 2}*0.7)) :> *(gain*1.4);
+# q_wirepluck | Fence Wire | Plucked string | A long steel wire: it chirps before it sings.
+process = no.noise*perc(0.001)*1.5 : (+~(de.fdelay4(8192,max(4,ma.SR/freq-20*c-3)):seq(i,8,fi.tf1(0-c*0.75,1,0-c*0.75)):fi.lowpass(1,8000):*(pow(0.001,1/(freq*{Ring 3 0.3 10 s}))))) : *(vol(0.0005,0.1,1,0.3)*1.4) with { c={Chirp 0.6 0 1}; };
+# q_dulcimer | Hammered Air | Hammered string | Two strings per note, struck by light wooden hammers.
+process = sum(k,2,ks(freq*(1+k*{Apart 0.003 0 0.012}),{Ring 3 0.2 9 s},0.88,strike({Hammer 0.6 0 1})*1.1)) : fi.highpass(1,150) : *(gain*0.9) : *(en.asr(0.0005,1,{Release 1 0.05 5 s},gate));
+@section bells
+# z_tubular | Tower Tubes | Tubular bell | Long brass tubes. The note you hear isn't really there.
+process = strike({Hardness 0.6 0 1}) : modes(7,\(i).(ba.take(i+1,(0.5*0+0.56,0.92,1.19,1.71,2,2.74,3.0))*2),\(i).(1/(1+i*0.35)),\(i).({Ring 4 0.3 12 s}/(1+i*0.4))) : *(gain*0.8);
+# z_churchbell | Village Bell | Bell | Hum, prime, tierce, quint and nominal, all in place.
+process = strike(0.8) : modes(8,\(i).(ba.take(i+1,(0.5,1,{Third 1.2 1.1 1.35},1.5,2,2.5,2.67,4))),\(i).(ba.take(i+1,(0.5,0.8,0.8,0.4,1,0.4,0.4,0.4))),\(i).({Ring 5 0.4 14 s}/(1+i*0.6))) : *(gain*0.75);
+# z_fmbell | Plated Bell | FM bell | Uneven ratios, falling brightness: the first digital bell.
+process = op(freq,op(freq*{Ratio 1.4 0.5 7},0)*{Metal 1.1 0 3}*perc({Ring 2.5 0.2 10 s}*0.6))*perc({Ring})*(1+0.1*sn(3)) : *(gain*0.7);
+# z_vibes | Motor Bars | Vibraphone | Aluminium bars and a fan that opens and shuts.
+process = strike({Hardness 0.3 0 1}) : modes(4,\(i).(ba.take(i+1,(1,3.98,10.7,18.4))),\(i).(1/(1+i*2)),\(i).({Ring 3 0.2 9 s}/(1+i*2))) : *(gain*1.5*(1-{Fan 0.5 0 1}*u(sn({Motor 5 0.5 9 Hz})))) : *(en.asr(0.0005,1,{Pedal 1.2 0.05 6 s},gate));
+# z_marimba | Rosewood Bars | Marimba | Tuned wood with a pipe under each bar.
+process = strike({Hardness 0.35 0 1}) : modes(4,\(i).(ba.take(i+1,(1,3.93,9.2,16.3))),\(i).(1/(1+i*1.4)),\(i).({Ring 0.55 0.05 3 s}/(1+i*2.5))) <: _,(fi.resonbp(freq,14,{Pipe 0.8 0 2})) :> *(gain*1.4);
+# z_xylo | Dry Bones | Xylophone | Hard wood, hard mallets, no mercy.
+process = strike(1) : modes(4,\(i).(ba.take(i+1,(2,6.01,12.3,19.6))),\(i).(1/(1+i*{Mellow 0.5 0 3})),\(i).({Ring 0.18 0.03 1 s}/(1+i))) : *(gain*1.6);
+# z_glock | Ice Bars | Glockenspiel | Two octaves up and bright as frost.
+process = strike(1) : modes(3,\(i).(ba.take(i+1,(4,11.04,21.5))),\(i).(1/(1+i*1.5)),\(i).({Ring 1.4 0.1 6 s}/(1+i*1.5))) : +(no.noise*perc(0.0015)*{Click 0.2 0 1}) : *(gain*1.3);
+# z_bowl | Standing Bowl | Singing bowl | Pairs of tones that beat against each other for ages.
+process = strike(0.1) : modes(8,\(i).(ba.take(1+int(i/2),(1,2.71,5.15,8.2))*(1+(i%2)*{Beating 0.004 0 0.02})),\(i).(1/(1+int(i/2)*1.2)),\(i).({Ring 8 0.5 20 s}/(1+int(i/2)*0.9))) : *(gain);
+# z_steelpan | Oil Drum | Steel pan | A dent in a barrel, tuned with a hammer.
+process = strike({Stick 0.4 0 1}) : modes(6,\(i).(ba.take(i+1,(1,2.005,3.01,4.03,2.86,5.2))),\(i).(ba.take(i+1,(1,0.8,0.35,0.2,0.1,0.1))),\(i).({Ring 0.9 0.1 4 s}/(1+i*0.4))) : (\(x).(x+x*x*{Warp 0.5 0 2})) : dc : *(gain*1.2);
+# z_musicbox | Wound Spring | Music box | A comb of little teeth. The motor's a bit tired.
+process = strike(1) : modes(3,\(i).(ba.take(i+1,(2,12.5,25))*(1+{Tired 0.003 0 0.02}*sn(0.6))),\(i).(1/(1+i*3)),\(i).({Ring 1.3 0.1 5 s}/(1+i*3))) : +(hit@int(0.012*ma.SR):fi.resonbp(3200,4,1)*{Gears 0.6 0 2}) : *(gain*1.5);
+@section textures
+# x_rain | Tin Roof | Texture | Rain at whatever note you hold.
+process = par(k,2,no.sparse_noise({Drops 60 2 900}*(1+0.1*k)) : pm.modeFilter(min(16000,freq*(2+3*u(no.lfnoise0(30+k)))),{Ring 0.03 0.004 0.4 s},1) : *(vol({Attack 0.3 0.005 4 s},0.1,1,{Release 0.8 0.02 6 s})*2.5));
+# x_wind | Under the Door | Texture | A draught that whistles the note you play.
+process = par(k,2,(no.multinoise(2):ba.selectn(2,k)) : fi.resonbp(freq*(1+{Wander 0.2 0 1}*no.lfnoiseN(2,0.7+0.2*k)),{Whistle 22 2 90},1) : *(vol(0.4,0.1,1,{Release 0.9 0.03 6 s})*{Force 6 1 20}*(0.6+0.4*no.lfnoiseN(2,1.1+k*0.3))) : ma.tanh);
+# x_fire | Campfire | Texture | Crackles, hiss and a low roar, tuned by the key.
+process = par(k,2,((no.sparse_noise({Crackle 25 1 200}) : fi.resonbp(min(12000,freq*8),2,1))*1.8+(no.pink_noise:fi.lowpass(2,freq*1.5))*{Roar 1.5 0 4}*(0.7+0.3*no.lfnoiseN(2,4+k))+(no.multinoise(2):ba.selectn(2,k):fi.highpass(1,5000))*{Hiss 0.05 0 0.4}) : *(vol(0.2,0.1,1,{Release 0.8 0.03 6 s})));
+# x_robotchat | Small Talk | Texture | Two machines chatting. The note is how excited they are.
+process = par(k,2,op(freq*pow(2,floor(5*no.lfnoise0({Speed 9 1 30 Hz}+k*0.7))/{Steps 5 2 12 #}*2),op(freq*3.1,0)*0.3*{Rough 0.6 0 3})*((no.lfnoise0({Speed}*1.7+k)>(0-0.1)):si.smooth(0.99)) : *(vol(0.01,0.1,1,0.05)*0.6));
+# x_shepard | Endless Stairs | Texture | Always climbing, never any higher.
+process = par(k,2,sum(i,8,op(max(16,freq*pow(2,p(i)*8-4)),0)*(freq*pow(2,p(i)*8-4)<18000)*pow(sin(ma.PI*p(i)),2)) : *(vol(0.2,0.1,1,{Release 0.6 0.03 5 s})*0.35)) with { p(i)=ma.frac(i/8+q*d+(1-d)*(1-q)); q=os.lf_sawpos(0.125*{Climb 0.25 0.02 3 Hz}); d={Direction: Down|Up*}; };
+# x_engine | Diesel Hum | Texture | A motor that turns over as fast as the note is high.
+process = (os.lf_imptrain(freq*0.125*(1+0.03*no.lfnoiseN(2,3))) : *(20) : fi.resonbp(freq*0.5,2,1) <: _,(fi.resonbp(freq*3.1,4,{Metal 1 0 4})) :> _)+(no.noise*os.lf_sawpos(freq*0.125)^4 : fi.lowpass(1,1800))*{Exhaust 0.6 0 2} : *(1+{Load 1 0 6}) : ma.tanh : *(vol({Start 0.3 0.01 4 s},0.1,1,0.5)*0.8);
+# x_swarm | Hive Mind | Texture | Sixteen bees that mostly agree on the note.
+process = par(k,2,sum(i,8,os.pulsetrain(freq*(1+{Disagree 0.05 0 0.6}*no.lfnoiseN(2,{Restless 2 0.2 14 Hz}+i*0.31+k*0.17)),0.2)) : dc : fi.lowpass(1,{Tone 3500 400 12000 Hz}) : *(vol(0.25,0.1,1,{Release 0.4 0.03 5 s})*0.2));
+# x_datastream | Cable Song | Texture | Numbers falling down a wire, a new pattern on each note.
+process = par(k,2,os.lf_squarewave(freq*(1+int(7*u(no.lfnoise0({Speed 16 1 60 Hz}*(1+k*0.01)))))) : hold({Rate 12000 800 40000 Hz}) : *(perc(0.03)*0+((no.lfnoise0({Speed}*2)>({Gaps 0 -1 1}-0.01)):si.smooth(0.9)))) : two(*(vol(0.005,0.1,1,0.05)*0.35));
+# x_whale | Deep Water | Texture | Calls from far down. Hold a low key and wait.
+process = op(freq*(1+{Slide 0.5 0 2}*no.lfnoiseN(2,{Mood 0.5 0.1 3 Hz})),op(freq*0.5,0)*0.2) : *(u(no.lfnoiseN(2,0.9))) <: _,(echo(0.41,0.6,fi.lowpass(1,1200))*{Distance 0.6 0 1}) :> *(vol(0.4,0.1,1,{Release 1.5 0.05 8 s})) <: _,dl(0.017);
+# x_stepseq | Little Loop | Sequence synth | One key plays a whole eight-step pattern.
+process = os.sawtooth(freq*pow(2,ba.take(1,(n,0))/12)) : fi.resonlp(min(15000,freq*2+{Open 3000 100 10000 Hz}*e),{Edge 4 0.7 12},1) : *(e*vol(0.002,0.1,1,0.05)*0.7) with { s=int(os.lf_sawpos({Speed 1 0.1 4 Hz})*8); n=ba.selectn(8,s,0,{Second 7 -12 24 #},{Third 12 -12 24 #},3,0,{Sixth 10 -12 24 #},12,7); t=os.lf_sawpos({Speed}*8); e=pow(1-t,{Snap 2 0.3 8}):si.smooth(0.9); };

@@ -23,6 +23,9 @@ public:
     void visibilityChanged() override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
+    /** The recording that's shown: the chosen clip, or else the first one on the track. */
+    int getClipId() const    { const auto* clip = getClip(); return clip != nullptr ? clip->id : 0; }
+
 private:
     class Sheet;
 

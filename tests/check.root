@@ -1,0 +1,152 @@
+{
+  "format": "root-project",
+  "version": 5,
+  "name": "Build check",
+  "bpm": 120.0,
+  "key": 0,
+  "scale": 0,
+  "beatsPerBar": 4,
+  "beatUnit": 4,
+  "loopOn": false,
+  "loopStart": 0.0,
+  "loopEnd": 8.0,
+  "masterDb": 0.0,
+  "tracks": [
+    {
+      "name": "Bells",
+      "colour": "ff9367d6",
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "mute": false,
+      "solo": false,
+      "soloSafe": false,
+      "input": 0,
+      "stereoInput": false,
+      "clips": [
+        {
+          "name": "SpinzForge",
+          "start": 2.0,
+          "offset": 0.0,
+          "length": 3.247709750566893,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "gainDb": 0.0,
+          "notes": [
+            [
+              1.665668934240363,
+              0.743038548752835,
+              60,
+              0.800000011920929
+            ],
+            [
+              2.640907029478458,
+              0.719818594104308,
+              64,
+              0.800000011920929
+            ],
+            [
+              3.592925170068027,
+              0.743038548752835,
+              67,
+              0.800000011920929
+            ],
+            [
+              5.125442176870749,
+              1.230657596371882,
+              72,
+              0.800000011920929
+            ]
+          ]
+        }
+      ],
+      "devices": [
+        {
+          "type": "kiln.spinzforge",
+          "values": {
+            "punch": 0.620000004768372,
+            "decay": 0.720000028610229,
+            "drive": 0.280000001192093,
+            "tone": 0.340000003576279
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        },
+        {
+          "type": "kiln.chronograin",
+          "values": {
+            "size": 0.340000003576279,
+            "density": 0.479999989271164,
+            "pitch": 0.620000004768372,
+            "fb": 0.419999986886978,
+            "tone": 0.550000011920929,
+            "freeze": 0.0,
+            "mix": 0.400000005960464
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        }
+      ]
+    },
+    {
+      "name": "Guitar",
+      "colour": "ffe2b93b",
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "mute": false,
+      "solo": false,
+      "soloSafe": false,
+      "input": 0,
+      "stereoInput": false,
+      "clips": [],
+      "devices": [
+        {
+          "type": "stomp.gate",
+          "values": {
+            "threshold": 0.600000023841858,
+            "release": 0.35805743932724
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        },
+        {
+          "type": "stomp.boost",
+          "values": {
+            "boost": 0.16666667163372,
+            "bright": 0.200000002980232,
+            "warm": 0.25
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        },
+        {
+          "type": "stomp.timberwolf",
+          "values": {
+            "gain": 0.649999976158142,
+            "bass": 0.550000011920929,
+            "middle": 0.449999988079071,
+            "treble": 0.550000011920929,
+            "presence": 0.5,
+            "master": 0.449999988079071,
+            "cab": 0.75,
+            "mic": 0.5
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        },
+        {
+          "type": "stomp.delay",
+          "values": {
+            "sync": 0.571428596973419,
+            "time": 0.522976338863373,
+            "repeats": 0.400000005960464,
+            "tone": 0.541001796722412,
+            "wobble": 0.25,
+            "mix": 0.25
+          },
+          "trimDb": 0.0,
+          "bypass": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2687 @@
+[
+{
+"key": "ADClip7",
+"category": "Clipping",
+"what": "ADClip7 is the original Airwindows loudness maximizer/ peak control."
+},
+{
+"key": "ADClip8",
+"category": "Clipping",
+"what": "ADClip8 is a stacked-up Airwindows loudenator based on ClipOnly2."
+},
+{
+"key": "ADClip9",
+"category": "Clipping",
+"what": "ADClip9 is the ClipOnly3 version of a loudenator/biggenator."
+},
+{
+"key": "ADT",
+"category": "Ambience",
+"what": "ADT is a double short delay tap with saturation."
+},
+{
+"key": "AQuickVoiceClip",
+"category": "Clipping",
+"what": "AQuickVoiceClip softens headset mic recordings that have been super hard clipped on capture."
+},
+{
+"key": "Acceleration",
+"category": "Brightness",
+"what": "Acceleration is an acceleration limiter that tames edge, leaves brightness."
+},
+{
+"key": "Acceleration2",
+"category": "Brightness",
+"what": "Acceleration2 is Acceleration, better! Updated for high sample rate and more extreme effect."
+},
+{
+"key": "Air",
+"category": "Brightness",
+"what": "Air is a different bright EQ from any other. Requires 44.1K."
+},
+{
+"key": "Air2",
+"category": "Brightness",
+"what": "Air2 is a different bright EQ with silk tone and high sample rate support."
+},
+{
+"key": "Air3",
+"category": "Brightness",
+"what": "Air3 creates a new form of air-band EQ based on Kalman filtering."
+},
+{
+"key": "Air4",
+"category": "Brightness",
+"what": "Air4 extends Air3 with controllable high frequency limiting."
+},
+{
+"key": "AngleEQ",
+"category": "Filter",
+"what": "AngleEQ is a strange and colorful EQ."
+},
+{
+"key": "AngleFilter",
+"category": "Filter",
+"what": "AngleFilter is the synth-style extension of AngleEQ."
+},
+{
+"key": "Apicolypse",
+"category": "Tone Color",
+"what": "Apicolypse is a re-release of my old API-style color adder, exacly as it was."
+},
+{
+"key": "AtmosphereBuss",
+"category": "Consoles",
+"what": "AtmosphereBuss is Console5 processing with powerful new acoustic distance effects."
+},
+{
+"key": "AtmosphereChannel",
+"category": "Consoles",
+"what": "AtmosphereChannel is Console5 processing with powerful new acoustic distance effects."
+},
+{
+"key": "Aura",
+"category": "Effects",
+"what": "Aura is a new kind of resonant lowpass EQ."
+},
+{
+"key": "AutoPan",
+"category": "Stereo",
+"what": "AutoPan is for getting some organic stereo movement into your mix."
+},
+{
+"key": "AverMatrix",
+"category": "Filter",
+"what": "AverMatrix turns averaging into a full-featured EQ."
+},
+{
+"key": "Average",
+"category": "Filter",
+"what": "Average is a distinctive sort of lowpass filter."
+},
+{
+"key": "Balanced",
+"category": "Utility",
+"what": "Balanced lets you run an XLR input into a stereo input, sum it to mono, and use it."
+},
+{
+"key": "BassAmp",
+"category": "Amp Sims",
+"what": "BassAmp is an old plugin with new tweaks, that gives some bass guitar tones."
+},
+{
+"key": "BassDrive",
+"category": "Amp Sims",
+"what": "BassDrive is an old secret weapon, like a kind of bass amp."
+},
+{
+"key": "BassKit",
+"category": "Bass",
+"what": "BassKit is centered bass reinforcement with subs fill. Clean and controllable."
+},
+{
+"key": "Baxandall",
+"category": "Filter",
+"what": "Baxandall is a killer general-purpose EQ."
+},
+{
+"key": "Baxandall2",
+"category": "Filter",
+"what": "Baxandall2 is Baxandall, extended and made more powerful."
+},
+{
+"key": "Baxandall3",
+"category": "Filter",
+"what": "Baxandall3 is for new tone colors."
+},
+{
+"key": "Beam",
+"category": "Dithers",
+"what": "Beam is a wordlength reducer that tries to heighten sonority."
+},
+{
+"key": "BezEQ",
+"category": "Filter",
+"what": "BezEQ is a strange, alien three-band shelving EQ."
+},
+{
+"key": "BezEQ2",
+"category": "Filter",
+"what": "BezEQ2 is a unique, subtle three-band shelving EQ."
+},
+{
+"key": "BezEQ3",
+"category": "Filter",
+"what": "BezEQ3 refines the concept into four vivid, unified bands."
+},
+{
+"key": "BezEQ4",
+"category": "Filter",
+"what": "BezEQ4 is the EQ out of ConsoleX3 as standalone."
+},
+{
+"key": "BeziComp",
+"category": "Dynamics",
+"what": "BeziComp is a radical compressor that eliminates aliasing!"
+},
+{
+"key": "BigAmp",
+"category": "Amp Sims",
+"what": "BigAmp is a very flexible amplike thing with a taste for the bizarre."
+},
+{
+"key": "Biquad",
+"category": "Biquads",
+"what": "Biquad is the Airwindows implementation of a biquad filter."
+},
+{
+"key": "Biquad2",
+"category": "Biquads",
+"what": "Biquad2 is the Airwindows biquad filter that's more sweepable and synthy."
+},
+{
+"key": "BiquadDouble",
+"category": "Biquads",
+"what": "BiquadDouble is a handy Airwindows cascaded biquad filter: steeper roll-off before resonance."
+},
+{
+"key": "BiquadHiLo",
+"category": "Biquads",
+"what": "BiquadHiLo is the highpass and lowpass filter in ConsoleX."
+},
+{
+"key": "BiquadNonLin",
+"category": "Biquads",
+"what": "BiquadNonLin is Capacitor2, but for biquad filtering."
+},
+{
+"key": "BiquadOneHalf",
+"category": "Biquads",
+"what": "BiquadOneHalf is an interleaved biquad filter like Biquad."
+},
+{
+"key": "BiquadPlus",
+"category": "Biquads",
+"what": "BiquadPlus is Biquad plus zipper noise suppression! For twiddling the controls."
+},
+{
+"key": "BiquadStack",
+"category": "Biquads",
+"what": "BiquadStack is a way of making a parametric EQ out of stacked biquad filters."
+},
+{
+"key": "BiquadTriple",
+"category": "Biquads",
+"what": "BiquadTriple is a handy Airwindows cascaded biquad filter: steeper roll-off before resonance."
+},
+{
+"key": "BitDualPan",
+"category": "Utility",
+"what": "BitDualPan is dual pan that's almost BitShiftGain."
+},
+{
+"key": "BitGlitter",
+"category": "Lo-Fi",
+"what": "BitGlitter is an old-sampler style digital lo-fi plugin."
+},
+{
+"key": "BitShiftGain",
+"category": "Utility",
+"what": "BitShiftGain is the \u2018One Weird Trick\u2019 perfect boost/pad, but in 6db increments ONLY."
+},
+{
+"key": "BitShiftPan",
+"category": "Utility",
+"what": "BitShiftPan gives you a gain and a pan control that are ONLY done using bit shifts."
+},
+{
+"key": "Bite",
+"category": "Lo-Fi",
+"what": "Bite is an unusual edge-maker."
+},
+{
+"key": "BlockParty",
+"category": "Dynamics",
+"what": "BlockParty is like a moderately saturated analog limiter."
+},
+{
+"key": "BrassRider",
+"category": "Dynamics",
+"what": "BrassRider is One Weird Trick for drum overheads in metal!"
+},
+{
+"key": "BrightAmbience",
+"category": "Ambience",
+"what": "BrightAmbience is a plugin for very bright gated reverbs."
+},
+{
+"key": "BrightAmbience2",
+"category": "Ambience",
+"what": "BrightAmbience2 is more BrightAmbience with better tone and more slapbacky effects."
+},
+{
+"key": "BrightAmbience3",
+"category": "Ambience",
+"what": "BrightAmbience3 adds undersampling for high sample rates, and better feedback."
+},
+{
+"key": "BuildATPDF",
+"category": "Dithers",
+"what": "BuildATPDF is a dither-making toolkit."
+},
+{
+"key": "BussColors4",
+"category": "Tone Color",
+"what": "BussColors4 is the Airwindows console emulations, now working up to 192K correctly."
+},
+{
+"key": "ButterComp",
+"category": "Dynamics",
+"what": "ButterComp is my softest, smoothest compressor."
+},
+{
+"key": "ButterComp2",
+"category": "Dynamics",
+"what": "ButterComp2 is improved ButterComp with an output control and sound upgrades."
+},
+{
+"key": "C5RawBuss",
+"category": "Consoles",
+"what": "C5RawBuss is the original Console5 algorithm, with optional very gentle DC suppression."
+},
+{
+"key": "C5RawChannel",
+"category": "Consoles",
+"what": "C5RawChannel is the original Console5 algorithm, with optional very gentle DC suppression."
+},
+{
+"key": "CStrip",
+"category": "Unclassified",
+"what": "CStrip is an Airwindows channel strip."
+},
+{
+"key": "CStrip2",
+"category": "Filter",
+"what": "CStrip2 refines and optimizes CStrip, by request!"
+},
+{
+"key": "Cabs",
+"category": "Amp Sims",
+"what": "Cabs is an Airwindows guitar speaker cabinet simulator."
+},
+{
+"key": "Cabs2",
+"category": "Amp Sims",
+"what": "Cabs2 uses really phasey filters to be a speaker cabinet simulator."
+},
+{
+"key": "Calibre",
+"category": "Tone Color",
+"what": "Calibre is a re-release of another old Character plugin."
+},
+{
+"key": "Cans",
+"category": "Utility",
+"what": "Cans is a room simulator for headphone mixers."
+},
+{
+"key": "CansAW",
+"category": "Utility",
+"what": "CansAW is Chris's Airwindows room, in a plugin, for headphone mixers."
+},
+{
+"key": "Capacitor",
+"category": "Filter",
+"what": "Capacitor is a lowpass/highpass filter of a new type."
+},
+{
+"key": "Capacitor2",
+"category": "Filter",
+"what": "Capacitor2 is Capacitor with extra analog modeling and mojo."
+},
+{
+"key": "Chamber",
+"category": "Reverb",
+"what": "Chamber is a feedforward reverb based on the golden ratio."
+},
+{
+"key": "Chamber2",
+"category": "Reverb",
+"what": "Chamber2 is a feedforward reverb, a blur delay, and a glitch topping!"
+},
+{
+"key": "Channel4",
+"category": "Tone Color",
+"what": "Channel4 is a tone coloring plugin that gives more of an analog feel."
+},
+{
+"key": "Channel5",
+"category": "Tone Color",
+"what": "Channel5 is Channel for 2018, with new subtleties."
+},
+{
+"key": "Channel6",
+"category": "Tone Color",
+"what": "Channel6 uses the Spiral algorithm."
+},
+{
+"key": "Channel7",
+"category": "Tone Color",
+"what": "Channel7 improves slew clipping and lets you blend Channel 6 and 5."
+},
+{
+"key": "Channel8",
+"category": "Tone Color",
+"what": "Channel8 is Channel7 with updates from Capacitor2 and Slew3. More and better of what Channel is."
+},
+{
+"key": "Channel9",
+"category": "Tone Color",
+"what": "Channel9 is Channel8 with ultrasonic filtering, and new Teac and Mackie 'low end' settings."
+},
+{
+"key": "ChannelX",
+"category": "Tone Color",
+"what": "ChannelX translates Channel9 into a profusion of wild experiments."
+},
+{
+"key": "ChimeyDeluxe",
+"category": "Amp Sims",
+"what": "ChimeyDeluxe is a very flexible compressed DI conditioner."
+},
+{
+"key": "ChimeyGuitar",
+"category": "Amp Sims",
+"what": "ChimeyGuitar is a supremely compressible instrument amp."
+},
+{
+"key": "ChimeyGuitar2",
+"category": "Amp Sims",
+"what": "ChimeyGuitar2 is a wilder ChimeyGuitar."
+},
+{
+"key": "Chorus",
+"category": "Ambience",
+"what": "Chorus is a mono chorus, also works as a vibrato."
+},
+{
+"key": "ChorusEnsemble",
+"category": "Ambience",
+"what": "ChorusEnsemble is a more complex, multi-tap mono chorus."
+},
+{
+"key": "ChromeOxide",
+"category": "Lo-Fi",
+"what": "ChromeOxide is an alternate path to vibey old tape sonics."
+},
+{
+"key": "Cider",
+"category": "Tone Color",
+"what": "Cider is a re-release of another old Character plugin."
+},
+{
+"key": "ClearCoat",
+"category": "Ambience",
+"what": "ClearCoat is an array of bright ambience reverbs."
+},
+{
+"key": "ClipOnly2",
+"category": "Clipping",
+"what": "ClipOnly2 suppresses the brightness of digital clipping without affecting unclipped samples, at any sample rate."
+},
+{
+"key": "ClipOnly3",
+"category": "Clipping",
+"what": "ClipOnly3 is just plain stinkin' loud."
+},
+{
+"key": "ClipSoftly",
+"category": "Clipping",
+"what": "ClipSoftly is ClipOnly2 but as a softclipper: a very handy building block."
+},
+{
+"key": "CloudCoat",
+"category": "Effects",
+"what": "CloudCoat is an array of blur effects with a taste for evil."
+},
+{
+"key": "Coils",
+"category": "Subtlety",
+"what": "Coils models the types of distortion you'll find in transformers."
+},
+{
+"key": "Coils2",
+"category": "Subtlety",
+"what": "Coils2 is a transformer overdrive emulator."
+},
+{
+"key": "Cojones",
+"category": "Lo-Fi",
+"what": "Cojones is a new kind of distorty."
+},
+{
+"key": "Compresaturator",
+"category": "Dynamics",
+"what": "Compresaturator fades between compressing and soft clipping."
+},
+{
+"key": "Console0Buss",
+"category": "Consoles",
+"what": "Console0Buss is a radical, minimalist Console system."
+},
+{
+"key": "Console0Channel",
+"category": "Consoles",
+"what": "Console0Channel is a radical, minimalist Console system."
+},
+{
+"key": "Console4Buss",
+"category": "Consoles",
+"what": "Console4Buss is the original Airwindows ITB mixing system, a two-plugin mix buss replacement for DAWs."
+},
+{
+"key": "Console4Channel",
+"category": "Consoles",
+"what": "Console4Channel is the original Airwindows ITB mixing system, a two-plugin mix buss replacement for DAWs."
+},
+{
+"key": "Console5Buss",
+"category": "Consoles",
+"what": "Console5Buss is a richer, warmer Console system."
+},
+{
+"key": "Console5Channel",
+"category": "Consoles",
+"what": "Console5Channel is a richer, warmer Console system."
+},
+{
+"key": "Console5DarkCh",
+"category": "Consoles",
+"what": "Console5DarkCh is a richer, warmer Console system."
+},
+{
+"key": "Console6Buss",
+"category": "Consoles",
+"what": "Console6Buss is a new more intense Console that peaks at lower dB."
+},
+{
+"key": "Console6Channel",
+"category": "Consoles",
+"what": "Console6Channel is a new more intense Console that peaks at lower dB."
+},
+{
+"key": "Console7Buss",
+"category": "Consoles",
+"what": "Console7Buss adds anti-alias filtering and special saturation curves."
+},
+{
+"key": "Console7Cascade",
+"category": "Consoles",
+"what": "Console7Cascade is a drop-in replacement for Console7Channel that allows for MUCH higher gain."
+},
+{
+"key": "Console7Channel",
+"category": "Consoles",
+"what": "Console7Channel adds anti-alias filtering and special saturation curves."
+},
+{
+"key": "Console7Crunch",
+"category": "Consoles",
+"what": "Console7Crunch shows you Cascade but with its EQ weighted for more edge and grit."
+},
+{
+"key": "Console8BussHype",
+"category": "Consoles",
+"what": "Console8BussHype swaps out just the In section of Console8BussIn, for a brighter sparklier circuit."
+},
+{
+"key": "Console8BussIn",
+"category": "Consoles",
+"what": "Console8BussIn moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console8BussOut",
+"category": "Consoles",
+"what": "Console8BussOut moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console8ChannelHype",
+"category": "Consoles",
+"what": "Console8ChannelHype swaps out just the In section of Console8ChannelIn, for a brighter sparklier circuit."
+},
+{
+"key": "Console8ChannelIn",
+"category": "Consoles",
+"what": "Console8ChannelIn moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console8ChannelOut",
+"category": "Consoles",
+"what": "Console8ChannelOut moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console8LiteBuss",
+"category": "Consoles",
+"what": "Console8LiteBuss is simplified Console8, working with just a single mix buss."
+},
+{
+"key": "Console8LiteChannel",
+"category": "Consoles",
+"what": "Console8LiteChannel is simplified Console8, working with just a single mix buss."
+},
+{
+"key": "Console8SubHype",
+"category": "Consoles",
+"what": "Console8SubHype swaps out just the In section of Console8SubIn, for a brighter sparklier circuit."
+},
+{
+"key": "Console8SubIn",
+"category": "Consoles",
+"what": "Console8SubIn moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console8SubOut",
+"category": "Consoles",
+"what": "Console8SubOut moves to a channel/submix/buss topology and adds analog simulation."
+},
+{
+"key": "Console9Buss",
+"category": "Consoles",
+"what": "Console9Buss is just the summing from ConsoleX."
+},
+{
+"key": "Console9Channel",
+"category": "Consoles",
+"what": "Console9Channel is just the summing from ConsoleX."
+},
+{
+"key": "ConsoleHBuss",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleHChannel",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleHPre",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleLABuss",
+"category": "Consoles",
+"what": "ConsoleLABuss is the Airwindows take on the Quad Eight console."
+},
+{
+"key": "ConsoleLAChannel",
+"category": "Consoles",
+"what": "ConsoleLAChannel is the Airwindows take on the Quad Eight console."
+},
+{
+"key": "ConsoleMCBuss",
+"category": "Consoles",
+"what": "ConsoleMCBuss is the initial, bright take on the MCI console."
+},
+{
+"key": "ConsoleMCChannel",
+"category": "Consoles",
+"what": "ConsoleMCChannel is the initial, bright take on the MCI console."
+},
+{
+"key": "ConsoleMDBuss",
+"category": "Consoles",
+"what": "ConsoleMDBuss goes for the tone shaping of the classic MCI console!"
+},
+{
+"key": "ConsoleMDChannel",
+"category": "Consoles",
+"what": "ConsoleMDChannel goes for the tone shaping of the classic MCI console!"
+},
+{
+"key": "ConsoleR",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleX2Buss",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleX2Channel",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleX2Pre",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleX3",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleXBuss",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleXChannel",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ConsoleXPre",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "ContentHideD",
+"category": "Utility",
+"what": "ContentHideD mutes audio except for brief glimpses."
+},
+{
+"key": "CreamCoat",
+"category": "Reverb",
+"what": "CreamCoat is a swiss army knife reverb with soft undersampling."
+},
+{
+"key": "Creature",
+"category": "Saturation",
+"what": "Creature is a soft slew saturator, a new class of noisechanger."
+},
+{
+"key": "CrickBass",
+"category": "Amp Sims",
+"what": "CrickBass is a flexible but aggressive bass tone for dual pickups."
+},
+{
+"key": "CrunchCoat",
+"category": "Reverb",
+"what": "CrunchCoat is a cursed retro digital reverb!"
+},
+{
+"key": "CrunchyGrooveWear",
+"category": "Lo-Fi",
+"what": "CrunchyGrooveWear is a version of GrooveWear for more edge and distortion."
+},
+{
+"key": "Crystal",
+"category": "Tone Color",
+"what": "Crystal is a tone shaper and buss soft-clipper."
+},
+{
+"key": "DCVoltage",
+"category": "Utility",
+"what": "DCVoltage is literally a DC control voltage, in a plugin."
+},
+{
+"key": "Dark",
+"category": "Dithers",
+"what": "Dark is a wordlength reducer that gives your music a blacker backdrop."
+},
+{
+"key": "DarkNoise",
+"category": "Noise",
+"what": "DarkNoise is an alternative method for producing bassier noise directly. Sound design stuff."
+},
+{
+"key": "Dattorro",
+"category": "Filter",
+"what": "Dattorro is the resonant lowpass filter out of Donut."
+},
+{
+"key": "DeBess",
+"category": "Brightness",
+"what": "DeBess is an improved DeEss, with perfect rejection of non-ess audio."
+},
+{
+"key": "DeBez",
+"category": "Lo-Fi",
+"what": "DeBez gives you retro sampley textures!"
+},
+{
+"key": "DeCrackle",
+"category": "Utility",
+"what": "DeCrackle isolates clicks and vinyl crackles to remove them."
+},
+{
+"key": "DeEss",
+"category": "Brightness",
+"what": "DeEss is the best de-essing solution there is. A go-to utility plugin."
+},
+{
+"key": "DeHiss",
+"category": "Brightness",
+"what": "DeHiss tries to suppress background hiss, like a hiss gate."
+},
+{
+"key": "DeNoise",
+"category": "Noise",
+"what": "DeNoise can work as a multiband gate and as a wild effect."
+},
+{
+"key": "DeRez",
+"category": "Lo-Fi",
+"what": "DeRez is an analog-style bit and sample rate crusher with continuous adjustments."
+},
+{
+"key": "DeRez2",
+"category": "Lo-Fi",
+"what": "DeRez2 brings more authentic retro-digital hardware tones."
+},
+{
+"key": "DeRez3",
+"category": "Lo-Fi",
+"what": "DeRez3 reinvents retro digital tones."
+},
+{
+"key": "DeRez4",
+"category": "Lo-Fi",
+"what": "DeRez4 perfects retro digital tones."
+},
+{
+"key": "DeRez5",
+"category": "Lo-Fi",
+"what": "DeRez5 adds new forms of derezzing."
+},
+{
+"key": "Deckwrecka",
+"category": "Lo-Fi",
+"what": "Deckwrecka fattens and dirties up beats."
+},
+{
+"key": "Density",
+"category": "Distortion",
+"what": "Density is a Swiss Army Knife of saturation/antisaturation."
+},
+{
+"key": "Density2",
+"category": "Distortion",
+"what": "Density2 is a different color for Density, some old code I had that people wanted."
+},
+{
+"key": "Density3",
+"category": "Distortion",
+"what": "Density3 refines Density to keep up with recent developments."
+},
+{
+"key": "Desk",
+"category": "Subtlety",
+"what": "Desk is classic Airwindows subtle analog modeling."
+},
+{
+"key": "Desk4",
+"category": "Saturation",
+"what": "Desk4 is distinctive analog coloration (a tuneable version of the control-less Desk plugins)"
+},
+{
+"key": "DigitalBlack",
+"category": "Dynamics",
+"what": "DigitalBlack is a quick, staccato gate."
+},
+{
+"key": "Dirt",
+"category": "Distortion",
+"what": "Dirt is a soft-clip distortion in the spirit of Edge."
+},
+{
+"key": "Discontapeity",
+"category": "Subtlety",
+"what": "Discontapeity combines air modeling with tape-style overdrive."
+},
+{
+"key": "Discontinuity",
+"category": "Subtlety",
+"what": "Discontinuity models air under intense loudness."
+},
+{
+"key": "Disintegrate",
+"category": "Effects",
+"what": "Disintegrate is Discontinuity on steroids."
+},
+{
+"key": "Distance",
+"category": "Filter",
+"what": "Distance is a sound design or reverb far-away-izer."
+},
+{
+"key": "Distance2",
+"category": "Filter",
+"what": "Distance2 is a versatile space shaper for creating depth."
+},
+{
+"key": "Distance3",
+"category": "Filter",
+"what": "Distance3 combines the best parts of Distance and Discontinuity."
+},
+{
+"key": "Distortion",
+"category": "Distortion",
+"what": "Distortion is a slightly dark analog-style distortion with several presets, like Focus."
+},
+{
+"key": "DitherFloat",
+"category": "Dithers",
+"what": "DitherFloat is a demo of floating point truncation: can also dither to 32 bit float output."
+},
+{
+"key": "DitherMeDiskers",
+"category": "Dithers",
+"what": "DitherMeDiskers is dark deep 'dither' in a 16 bit version."
+},
+{
+"key": "DitherMeTimbers",
+"category": "Dithers",
+"what": "DitherMeTimbers is dark deep 'dither' in a 24 bit version."
+},
+{
+"key": "Ditherbox",
+"category": "Dithers",
+"what": "Ditherbox is a switchable selection of dithers in 16 and 24 bit, plus monitoring tools."
+},
+{
+"key": "Donut",
+"category": "Filter",
+"what": "Donut is in memory of Dilla."
+},
+{
+"key": "DoublePaul",
+"category": "Dithers",
+"what": "DoublePaul is like PaulDither but more so."
+},
+{
+"key": "Doublelay",
+"category": "Ambience",
+"what": "Doublelay is StereoDoubler with independent delays and feedback."
+},
+{
+"key": "Drive",
+"category": "Distortion",
+"what": "Drive is the angry distortion!"
+},
+{
+"key": "DrumSlam",
+"category": "Dynamics",
+"what": "DrumSlam is a heavy-processing tape modeler."
+},
+{
+"key": "DubCenter",
+"category": "Bass",
+"what": "DubCenter is a version of DubSub where the bass reinforcement is purely mono."
+},
+{
+"key": "DubPlate",
+"category": "Utility",
+"what": "DubPlate is ruthless dubplate mastering for electronic music."
+},
+{
+"key": "DubPlate2",
+"category": "Utility",
+"what": "DubPlate2 is like an ITB mastering house for electronic music."
+},
+{
+"key": "DubSub",
+"category": "Bass",
+"what": "DubSub is a fully featured bass doctor."
+},
+{
+"key": "DubSub2",
+"category": "Bass",
+"what": "DubSub2 is the essence of the Airwindows head bump."
+},
+{
+"key": "Dubly",
+"category": "Effects",
+"what": "Dubly is a retro vibe and atmosphere maker."
+},
+{
+"key": "Dubly2",
+"category": "Effects",
+"what": "Dubly2 is a key part of seventies sonics!"
+},
+{
+"key": "Dubly3",
+"category": "Effects",
+"what": "Dubly3 refines and transforms the Dubly sound."
+},
+{
+"key": "DustBunny",
+"category": "Lo-Fi",
+"what": "DustBunny is unpredictable distorty noise, like dust wedged under your turntable needle."
+},
+{
+"key": "Dynamics",
+"category": "Dynamics",
+"what": "Dynamics is a combination compressor gate."
+},
+{
+"key": "Dynamics2",
+"category": "Dynamics",
+"what": "Dynamics2 is the compressor gate for new Console plugins!"
+},
+{
+"key": "Dynamics3",
+"category": "Dynamics",
+"what": "Dynamics3 morphs between vari-mu and expander!"
+},
+{
+"key": "Dynamics4",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "Dyno",
+"category": "Saturation",
+"what": "Dyno is a lot like Mojo, but for intensity instead of loudness."
+},
+{
+"key": "EQ",
+"category": "Filter",
+"what": "EQ is just the EQ parts of CStrip."
+},
+{
+"key": "Echojam",
+"category": "Ambience",
+"what": "Echojam is an echo effect that is secretly a reverb."
+},
+{
+"key": "EdIsDim",
+"category": "Utility",
+"what": "EdIsDim is mid/side conversion utility plugins."
+},
+{
+"key": "Edge",
+"category": "Distortion",
+"what": "Edge is a seven-stage distortion with Hypersonic filtering and tone shaping controls."
+},
+{
+"key": "Elation",
+"category": "Tone Color",
+"what": "Elation is a re-release of another old Character plugin."
+},
+{
+"key": "ElectroHat",
+"category": "Noise",
+"what": "ElectroHat is a hi-hat tone generator that uses the original sound as a control voltage."
+},
+{
+"key": "Elliptical",
+"category": "Bass",
+"what": "Elliptical highpasses the side channel."
+},
+{
+"key": "Energy",
+"category": "Effects",
+"what": "Energy is electrifying fixed-frequency treble boosts."
+},
+{
+"key": "Energy2",
+"category": "Effects",
+"what": "Energy2 is electrifying fixed-frequency treble boosts for high sample rate."
+},
+{
+"key": "Ensemble",
+"category": "Ambience",
+"what": "Ensemble is a weird flangey little modulation effect."
+},
+{
+"key": "EveryConsole",
+"category": "Consoles",
+"what": "EveryConsole is mix-and-match Airwindows Console."
+},
+{
+"key": "EverySlew",
+"category": "Brightness",
+"what": "EverySlew is a wide variety of unique sound processing tools."
+},
+{
+"key": "EveryTrim",
+"category": "Utility",
+"what": "EveryTrim is Left/Right, Mid/Side, and Master in one plugin."
+},
+{
+"key": "Exciter",
+"category": "Effects",
+"what": "Exciter is an Aural Exciter plugin that can be both subtle and extreme."
+},
+{
+"key": "Facet",
+"category": "Effects",
+"what": "Facet is a new kind of hard clip that adds two sharp corners into the wave."
+},
+{
+"key": "FastDistance",
+"category": "Filter",
+"what": "FastDistance is a sort of ultra-efficient lowpass filter."
+},
+{
+"key": "FastDistance2",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "FatEQ",
+"category": "Filter",
+"what": "FatEQ balances bands only with density."
+},
+{
+"key": "FathomFive",
+"category": "Bass",
+"what": "FathomFive is a way of supplementing extreme bass that\u2019s not just EQ."
+},
+{
+"key": "FinalClip",
+"category": "Clipping",
+"what": "FinalClip is one stage of ADClip8 set up to clip +6dB for Final Cut Pro."
+},
+{
+"key": "FireAmp",
+"category": "Amp Sims",
+"what": "FireAmp is a bright, loud, tubey amp sim for leads and dirt guitar."
+},
+{
+"key": "Flipity",
+"category": "Utility",
+"what": "Flipity is a channel phase flipper/swapper utility."
+},
+{
+"key": "Floor",
+"category": "Bass",
+"what": "Floor is fake bottom octave for fun and profit!"
+},
+{
+"key": "Flutter",
+"category": "Lo-Fi",
+"what": "Flutter is the flutter from ToTape6, standalone."
+},
+{
+"key": "Flutter2",
+"category": "Lo-Fi",
+"what": "Flutter2 is the flutter from ToTape7, standalone."
+},
+{
+"key": "Focus",
+"category": "Saturation",
+"what": "Focus brings out clarity by distorting. Aggressive, subtle, flexible."
+},
+{
+"key": "Fracture",
+"category": "Effects",
+"what": "Fracture is a frequency multiplier/waveshaper with a soft disruption to the sound."
+},
+{
+"key": "Fracture2",
+"category": "Effects",
+"what": "Fracture2 is a wavefolder that allows more extreme disruption."
+},
+{
+"key": "FromTape",
+"category": "Tape",
+"what": "FromTape is a minimalist, cleaner analog tape emulation."
+},
+{
+"key": "Galactic",
+"category": "Reverb",
+"what": "Galactic is a super-reverb designed specially for pads and space ambient."
+},
+{
+"key": "Galactic2",
+"category": "Reverb",
+"what": "Galactic2 is a super-reverb REdesigned specially for pads and space ambient."
+},
+{
+"key": "Galactic3",
+"category": "Reverb",
+"what": "Galactic3 is exactly Galactic again, but with better undersampling."
+},
+{
+"key": "GalacticVibe",
+"category": "Effects",
+"what": "GalacticVibe is the stereo vibrato from the original Galactic reverb."
+},
+{
+"key": "Gatelope",
+"category": "Dynamics",
+"what": "Gatelope is a special gate that applies filters."
+},
+{
+"key": "GlitchShifter",
+"category": "Effects",
+"what": "GlitchShifter is a really gnarly, raw-sounding pitch shifter with a dose of insanity!"
+},
+{
+"key": "GoldenSlew",
+"category": "Brightness",
+"what": "GoldenSlew is a multistage slew clipper based on the Golden Ratio."
+},
+{
+"key": "Golem",
+"category": "Utility",
+"what": "Golem lets you blend a stereo track of two mics on an amp."
+},
+{
+"key": "GrindAmp",
+"category": "Amp Sims",
+"what": "GrindAmp is a heavier amp sim for many purposes."
+},
+{
+"key": "Gringer",
+"category": "Effects",
+"what": "Gringer is a full-wave rectifier plugin, like a Green Ringer guitar effect."
+},
+{
+"key": "GrooveWear",
+"category": "Lo-Fi",
+"what": "GrooveWear is for scrubbing highs off mechanically like a stylus would."
+},
+{
+"key": "GuitarConditioner",
+"category": "Effects",
+"what": "GuitarConditioner is like a Tube Screamer voicing without the squishiness and indistinctness."
+},
+{
+"key": "HardVacuum",
+"category": "Distortion",
+"what": "HardVacuum is tube style saturation effects."
+},
+{
+"key": "HermeTrim",
+"category": "Utility",
+"what": "HermeTrim is Very Fine Adjustments, otherwise just like EveryTrim."
+},
+{
+"key": "Hermepass",
+"category": "Bass",
+"what": "Hermepass is a mastering highpass to set by ear only."
+},
+{
+"key": "HighGlossDither",
+"category": "Dithers",
+"what": "HighGlossDither is a hybrid between shiny dither and truncation! Unnatural science experiment."
+},
+{
+"key": "HighImpact",
+"category": "Distortion",
+"what": "HighImpact is distorted grit and punch without fatness."
+},
+{
+"key": "Highpass",
+"category": "Filter",
+"what": "Highpass is a time warp, for retro midrangey sounds."
+},
+{
+"key": "Highpass2",
+"category": "Filter",
+"what": "Highpass2 is an unusual-sounding variable-slope highpass filter."
+},
+{
+"key": "HipCrush",
+"category": "Lo-Fi",
+"what": "HipCrush is the de-rez section for ConsoleH."
+},
+{
+"key": "Holt",
+"category": "Filter",
+"what": "Holt is a synth-like resonant lowpass filter focussed on bass frequencies."
+},
+{
+"key": "Holt2",
+"category": "Filter",
+"what": "Holt2 is a bass-cab-like resonant lowpass filter."
+},
+{
+"key": "Hombre",
+"category": "Ambience",
+"what": "Hombre is atmosphere and texture (through very short delays)."
+},
+{
+"key": "Huge",
+"category": "Saturation",
+"what": "Huge is a dirty, dirty loudenator."
+},
+{
+"key": "Hull",
+"category": "Filter",
+"what": "Hull is an alternate form of highpass/lowpass filter."
+},
+{
+"key": "Hull2",
+"category": "Filter",
+"what": "Hull2 is a very clear three-band EQ."
+},
+{
+"key": "Hype",
+"category": "Subtlety",
+"what": "Hype is a treble softening experiment gone strangely awry :)"
+},
+{
+"key": "Hypersoft",
+"category": "Saturation",
+"what": "Hypersoft is a more extreme form of soft-clipper."
+},
+{
+"key": "HypersonX",
+"category": "Brightness",
+"what": "HypersonX is like UltrasonX but with seven stages instead of five."
+},
+{
+"key": "Hypersonic",
+"category": "Brightness",
+"what": "Hypersonic is Ultrasonic, but steeper and higher cutoff."
+},
+{
+"key": "Infinity",
+"category": "Reverb",
+"what": "Infinity is a MatrixVerb specifically designed to sustain and layer sounds forever."
+},
+{
+"key": "Infinity2",
+"category": "Reverb",
+"what": "Infinity2 expands Infinity with more tone shaping and a much-requested kill-switch!"
+},
+{
+"key": "Inflamer",
+"category": "Subtlety",
+"what": "Inflamer is an Airwindowsized take on the waveshapers in Oxford Inflator."
+},
+{
+"key": "Infrasonic",
+"category": "Bass",
+"what": "Infrasonic is a very steep subsonic filter, built like Ultrasonic."
+},
+{
+"key": "Interstage",
+"category": "Subtlety",
+"what": "Interstage is a subtle and sophisticated analogifier."
+},
+{
+"key": "IronOxide5",
+"category": "Tape",
+"what": "IronOxide5 is the old school, heavily colored Airwindows tape emulation."
+},
+{
+"key": "IronOxideClassic",
+"category": "Tape",
+"what": "IronOxideClassic is the purer, simpler, early form of Iron Oxide before all the features."
+},
+{
+"key": "IronOxideClassic2",
+"category": "Tape",
+"what": "IronOxideClassic2 is my bandpassy tape sim, updated for high sample rate and aliasing control."
+},
+{
+"key": "Isolator",
+"category": "Filter",
+"what": "Isolator is a steep highpass or lowpass filter, like you might find in a speaker crossover."
+},
+{
+"key": "Isolator2",
+"category": "Filter",
+"what": "Isolator2 is Isolator, but with control smoothing and a new resonance booster."
+},
+{
+"key": "Isolator3",
+"category": "Filter",
+"what": "Isolator3 is Isolator2, but on one slider, with a band-narrower control."
+},
+{
+"key": "Kalman",
+"category": "Filter",
+"what": "Kalman is not a real filter!"
+},
+{
+"key": "LRConvolve",
+"category": "Utility",
+"what": "LRConvolve multiplies each channel by the other!"
+},
+{
+"key": "LRConvolve2",
+"category": "Utility",
+"what": "LRConvolve2 multiplies each channel by the other, plus Soar!"
+},
+{
+"key": "LRConvolve3",
+"category": "Utility",
+"what": "LRConvolve3 gates one channel by the other, roughly or cleanly."
+},
+{
+"key": "LRFlipTimer",
+"category": "Stereo",
+"what": "LRFlipTimer is a utility that swaps Left with Right every few (1-10) minutes."
+},
+{
+"key": "LeadAmp",
+"category": "Amp Sims",
+"what": "LeadAmp is an amp sim with a clear, penetrating, vocal tone."
+},
+{
+"key": "LeftoMono",
+"category": "Utility",
+"what": "LeftoMono copies one channel to both, losslessly."
+},
+{
+"key": "LilAmp",
+"category": "Amp Sims",
+"what": "LilAmp is a tiny amp sim, like a little bitty practice amp without that much gain."
+},
+{
+"key": "Logical4",
+"category": "Dynamics",
+"what": "Logical4 is a classic 2-buss compressor."
+},
+{
+"key": "Longhand",
+"category": "Saturation",
+"what": "Longhand is an experiment in softclipping."
+},
+{
+"key": "Loud",
+"category": "Distortion",
+"what": "Loud is distortion and demolition of air molecules, modeled."
+},
+{
+"key": "Lowpass",
+"category": "Filter",
+"what": "Lowpass deepens the tone, leaves a gloss and textural modifications."
+},
+{
+"key": "Lowpass2",
+"category": "Filter",
+"what": "Lowpass2 is an unusual-sounding variable-slope lowpass filter."
+},
+{
+"key": "Luxor",
+"category": "Tone Color",
+"what": "Luxor is a re-release of another old Character plugin."
+},
+{
+"key": "MSFlipTimer",
+"category": "Stereo",
+"what": "MSFlipTimer is a utility that swaps stereo with mono every few (1-10) minutes."
+},
+{
+"key": "MV",
+"category": "Ambience",
+"what": "MV is a dual-mono reverb based on BitShiftGain and the old Midiverbs."
+},
+{
+"key": "MV2",
+"category": "Ambience",
+"what": "MV2 is a dual-mono reverb based on BitShiftGain and the old Midiverbs, adapted to high sample rates."
+},
+{
+"key": "MackEQ",
+"category": "Filter",
+"what": "MackEQ is the Mackie distortion but with treble and bass controls added."
+},
+{
+"key": "Mackity",
+"category": "Distortion",
+"what": "Mackity is an emulation of the input stage of a vintage Mackie 1202!"
+},
+{
+"key": "Mastering",
+"category": "Subtlety",
+"what": "Mastering is Airwindows style, and can do things nothing else can!"
+},
+{
+"key": "Mastering2",
+"category": "Subtlety",
+"what": "Mastering2 is Airwindows style, and can do elliptical EQ now!"
+},
+{
+"key": "MatrixVerb",
+"category": "Reverb",
+"what": "MatrixVerb is a wildly adjustable, strangely colorful reverb for deep and flexible spaces."
+},
+{
+"key": "Melt",
+"category": "Ambience",
+"what": "Melt is a wobbly chorusy weird diffuse effect."
+},
+{
+"key": "Meltdown",
+"category": "Dynamics",
+"what": "Meltdown is a tech demo of an insane limiter idea."
+},
+{
+"key": "MidAmp",
+"category": "Amp Sims",
+"what": "MidAmp is a clean amp sim meant to work like a loud Twin or something of that nature."
+},
+{
+"key": "MidBump",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "MidSide",
+"category": "Utility",
+"what": "MidSide is the other side of the EdIsDim mid/side conversion utility plugin."
+},
+{
+"key": "MoNoam",
+"category": "Utility",
+"what": "MoNoam gives you variations on mono, mid, and side in different channels."
+},
+{
+"key": "Mojo",
+"category": "Saturation",
+"what": "Mojo is a biggenator that also works as a loudenator."
+},
+{
+"key": "Monitoring",
+"category": "Utility",
+"what": "Monitoring is your one-stop shop for final 2-buss work!"
+},
+{
+"key": "Monitoring2",
+"category": "Utility",
+"what": "Monitoring2 is Monitoring, but with Dark as the wordlength reducer."
+},
+{
+"key": "Monitoring3",
+"category": "Utility",
+"what": "Monitoring3 is Monitoring, but with Ten Nines into Dark as the wordlength reducer."
+},
+{
+"key": "MultiBandDistortion",
+"category": "Distortion",
+"what": "MultiBandDistortion is an old weird gnarly sound wrecker :)"
+},
+{
+"key": "NCSeventeen",
+"category": "Saturation",
+"what": "NCSeventeen is Dirty Loud!"
+},
+{
+"key": "NaturalizeDither",
+"category": "Dithers",
+"what": "NaturalizeDither is deterministic dither that uses Benford Realness calculations for each sample."
+},
+{
+"key": "Neverland",
+"category": "Tone Color",
+"what": "Neverland is a re-release of my old Neve-style color adder, exacly as it was."
+},
+{
+"key": "Nikola",
+"category": "Effects",
+"what": "Nikola is an Audio Tesla Coil plugin! Note: audio tesla coils don't sound nice."
+},
+{
+"key": "NodeDither",
+"category": "Dithers",
+"what": "NodeDither is adjusta-TPDF-dither, like a dither flanger. Can do Paul and Tape settings."
+},
+{
+"key": "Noise",
+"category": "Noise",
+"what": "Noise is the Airwindows deep noise oscillator, as a sound reinforcer."
+},
+{
+"key": "NonlinearSpace",
+"category": "Reverb",
+"what": "NonlinearSpace is a flexible reverb plugin."
+},
+{
+"key": "NotJustAnotherCD",
+"category": "Dithers",
+"what": "NotJustAnotherCD is a next-gen wordlength reducers for 16 bit with DeRez."
+},
+{
+"key": "NotJustAnotherDither",
+"category": "Dithers",
+"what": "NotJustAnotherDither is a next-gen wordlength reducers for 24 bit with DeRez."
+},
+{
+"key": "OneCornerClip",
+"category": "Clipping",
+"what": "OneCornerClip is an ultimate full-bandwidth clipper."
+},
+{
+"key": "OrbitKick",
+"category": "Bass",
+"what": "OrbitKick is a bass generator and kick drum reinforcer."
+},
+{
+"key": "Overheads",
+"category": "Dynamics",
+"what": "Overheads is for compressing only part of the sound, strangely!"
+},
+{
+"key": "PDBuss",
+"category": "Consoles",
+"what": "PDBuss is Console5 and PurestDrive, sittin\u2019 in a tree\u2026 (i.e. both at once, on channels and buss)"
+},
+{
+"key": "PDChannel",
+"category": "Consoles",
+"what": "PDChannel is Console5 and PurestDrive, sittin\u2019 in a tree\u2026 (i.e. both at once, on channels and buss)"
+},
+{
+"key": "Pafnuty",
+"category": "Unclassified",
+"what": "Pafnuty is a Chebyshev filter, that adds harmonics."
+},
+{
+"key": "Pafnuty2",
+"category": "Effects",
+"what": "Pafnuty2 is a Chebyshev filter, that adds harmonics, and fits in the VCV Rack port."
+},
+{
+"key": "Parametric",
+"category": "Filter",
+"what": "Parametric is three bands of ConsoleX EQ in advance."
+},
+{
+"key": "PaulDither",
+"category": "Dithers",
+"what": "PaulDither is a highpassed TPDF dither. (quieter, airier)"
+},
+{
+"key": "PaulWide",
+"category": "Dithers",
+"what": "PaulWide is a highpassed TPDF wide dither. (quieter, airier AND wider)"
+},
+{
+"key": "PeaksOnly",
+"category": "Utility",
+"what": "PeaksOnly is a transformative mix check tool."
+},
+{
+"key": "Pear",
+"category": "Filter",
+"what": "Pear is the testbed for a new filter, implemented as a highpass/lowpass shelf."
+},
+{
+"key": "Pear2",
+"category": "Filter",
+"what": "Pear2 is my Pear filter plus nonlinearity."
+},
+{
+"key": "PearEQ",
+"category": "Filter",
+"what": "PearEQ is a six-band Pear-based graphic EQ."
+},
+{
+"key": "PearLiteEQ",
+"category": "Filter",
+"what": "PearLiteEQ is a four-band Pear-based graphic EQ."
+},
+{
+"key": "PhaseNudge",
+"category": "Subtlety",
+"what": "PhaseNudge is a phase rotator/allpass filter."
+},
+{
+"key": "PitchDelay",
+"category": "Ambience",
+"what": "PitchDelay is TapeDelay2 but with pitch shift instead of flutter."
+},
+{
+"key": "PitchNasty",
+"category": "Effects",
+"what": "PitchNasty is a primitive pitch shifter that also has primitive time-stretch artifacts."
+},
+{
+"key": "PlatinumSlew",
+"category": "Brightness",
+"what": "PlatinumSlew is the best easy-to-use slew clipper."
+},
+{
+"key": "PocketVerbs",
+"category": "Reverb",
+"what": "PocketVerbs is my popular old special effects reverbs plugin!"
+},
+{
+"key": "Pockey",
+"category": "Lo-Fi",
+"what": "Pockey is 12 bit (and under) lo-fi hiphop in a plugin."
+},
+{
+"key": "Pockey2",
+"category": "Lo-Fi",
+"what": "Pockey2 is more efficient, more intense lo-fi hiphop in a plugin."
+},
+{
+"key": "Podcast",
+"category": "Dynamics",
+"what": "Podcast is a simpler pile of curve-style compressors with hard clipping."
+},
+{
+"key": "PodcastDeluxe",
+"category": "Dynamics",
+"what": "PodcastDeluxe is a pile of compressors (curve style) and phase rotators."
+},
+{
+"key": "Point",
+"category": "Dynamics",
+"what": "Point is an explosive transient designer."
+},
+{
+"key": "PointyDeluxe",
+"category": "Amp Sims",
+"what": "PointyDeluxe devours all mix space."
+},
+{
+"key": "PointyDeluxe2",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "PointyGuitar",
+"category": "Amp Sims",
+"what": "PointyGuitar is a supremely adaptable instrument amp."
+},
+{
+"key": "Pop",
+"category": "Dynamics",
+"what": "Pop is a crazy overcompressor with a very exaggerated sound."
+},
+{
+"key": "Pop2",
+"category": "Dynamics",
+"what": "Pop2 adds control and punch to Pop."
+},
+{
+"key": "Pop3",
+"category": "Dynamics",
+"what": "Pop3 is the dynamics from ConsoleX."
+},
+{
+"key": "PowerSag",
+"category": "Effects",
+"what": "PowerSag is for emulating power supply limitations in analog modeling."
+},
+{
+"key": "PowerSag2",
+"category": "Effects",
+"what": "PowerSag2 is my improved circuit-starve plugin, now with inverse effect!"
+},
+{
+"key": "Precious",
+"category": "Tone Color",
+"what": "Precious is a re-release of another old Character plugin."
+},
+{
+"key": "Preponderant",
+"category": "Effects",
+"what": "Preponderant is Airwindows Anti-Soothe, a strange tone intensifier and balancer."
+},
+{
+"key": "Pressure4",
+"category": "Dynamics",
+"what": "Pressure4 is a compressor adjustable between vari-mu and \u2018new york\u2019 peak-retaining behaviors."
+},
+{
+"key": "Pressure5",
+"category": "Dynamics",
+"what": "Pressure5 expands Pressure4 with after-boost and built-in ClipOnly2."
+},
+{
+"key": "Pressure6",
+"category": "Dynamics",
+"what": "Pressure6 refines the Pressure compressor and how it moves."
+},
+{
+"key": "PrimeFIR",
+"category": "Filter",
+"what": "PrimeFIR is a mostly linear-phase brickwall with a taste for the bizarre!"
+},
+{
+"key": "PunchyDeluxe",
+"category": "Amp Sims",
+"what": "PunchyDeluxe is a smoother form of PointyDeluxe."
+},
+{
+"key": "PunchyDeluxe2",
+"category": "Amp Sims",
+"what": "PunchyDeluxe2 is more useable PunchyDeluxe."
+},
+{
+"key": "PunchyGuitar",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "PurestAir",
+"category": "Brightness",
+"what": "PurestAir is a brightness experiment."
+},
+{
+"key": "PurestConsole2Buss",
+"category": "Consoles",
+"what": "PurestConsole2Buss is the distributed filter version of PurestConsole."
+},
+{
+"key": "PurestConsole2Channel",
+"category": "Consoles",
+"what": "PurestConsole2Channel is the distributed filter version of PurestConsole."
+},
+{
+"key": "PurestConsole3Buss",
+"category": "Consoles",
+"what": "PurestConsole3Buss is an alternate algorithm for minimalist Console."
+},
+{
+"key": "PurestConsole3Channel",
+"category": "Consoles",
+"what": "PurestConsole3Channel is an alternate algorithm for minimalist Console."
+},
+{
+"key": "PurestConsole4",
+"category": "Consoles",
+"what": "PurestConsole4 is the essence of Airwindows Console."
+},
+{
+"key": "PurestConsoleBuss",
+"category": "Consoles",
+"what": "PurestConsoleBuss is the most free from coloration Console system."
+},
+{
+"key": "PurestConsoleChannel",
+"category": "Consoles",
+"what": "PurestConsoleChannel is the most free from coloration Console system."
+},
+{
+"key": "PurestDrive",
+"category": "Saturation",
+"what": "PurestDrive is the magic saturation plugin of subtlety and French House tone."
+},
+{
+"key": "PurestDualPan",
+"category": "Utility",
+"what": "PurestDualPan is an updated PurestGain but as a dual pan."
+},
+{
+"key": "PurestEcho",
+"category": "Ambience",
+"what": "PurestEcho is optimized Airwindows echo with exactly four evenly spaced taps on tap."
+},
+{
+"key": "PurestFade",
+"category": "Utility",
+"what": "PurestFade is just like PurestGain, but for LONG fades."
+},
+{
+"key": "PurestGain",
+"category": "Utility",
+"what": "PurestGain is a high-res noise shaped gain, with smoothed fader."
+},
+{
+"key": "PurestSaturation",
+"category": "Saturation",
+"what": "PurestSaturation is an experiment in softclipping."
+},
+{
+"key": "PurestSquish",
+"category": "Dynamics",
+"what": "PurestSquish is an open-sounding compressor with bass bloom."
+},
+{
+"key": "PurestWarm",
+"category": "Subtlety",
+"what": "PurestWarm is a subtle tone shaper and warmth adder."
+},
+{
+"key": "PurestWarm2",
+"category": "Subtlety",
+"what": "PurestWarm2 adds dual dry/wet controls for each side of the waveform."
+},
+{
+"key": "PurestWarm3",
+"category": "Subtlety",
+"what": "PurestWarm3 is a subtle tone shaper and warmth adder."
+},
+{
+"key": "Pyewacket",
+"category": "Dynamics",
+"what": "Pyewacket is an old school compressor for high definition transients. Adds no fatness, just energy."
+},
+{
+"key": "RawGlitters",
+"category": "Dithers",
+"what": "RawGlitters is just the quantization from Dither Me Timbers\u2026 and the opposite, as a brightener."
+},
+{
+"key": "RawTimbers",
+"category": "Dithers",
+"what": "RawTimbers is just the quantization from Dither Me Timbers\u2026 and the opposite, as a brightener."
+},
+{
+"key": "Recurve",
+"category": "Dynamics",
+"what": "Recurve is a special buss compressor with no threshold point."
+},
+{
+"key": "Remap",
+"category": "Subtlety",
+"what": "Remap puts the guts back into overloudenated audio!"
+},
+{
+"key": "ResEQ",
+"category": "Filter",
+"what": "ResEQ is a bank of mostly midrange resonances."
+},
+{
+"key": "ResEQ2",
+"category": "Filter",
+"what": "ResEQ2 is a single, sharp, sonorous mid peak."
+},
+{
+"key": "RetroBass",
+"category": "Filter",
+"what": "RetroBass is a special kind of highpass."
+},
+{
+"key": "Reverb",
+"category": "Reverb",
+"what": "Reverb is simplified and tuned MatrixVerb, adjusting everything for each optimum verb size."
+},
+{
+"key": "Righteous4",
+"category": "Saturation",
+"what": "Righteous4 is a final output stage for targeting dynamic range."
+},
+{
+"key": "RightoMono",
+"category": "Utility",
+"what": "RightoMono copies one channel to both, losslessly."
+},
+{
+"key": "RingModulator",
+"category": "Effects",
+"what": "RingModulator repitches sounds mathematically, not harmonically."
+},
+{
+"key": "SampleDelay",
+"category": "Ambience",
+"what": "SampleDelay is three delays combined: millisecond, sample and subsample."
+},
+{
+"key": "Shape",
+"category": "Subtlety",
+"what": "Shape is an asymmetrical waveshaper for peak manipulating."
+},
+{
+"key": "ShortBuss",
+"category": "Effects",
+"what": "ShortBuss chases second harmonic, to add or remove it."
+},
+{
+"key": "SideDull",
+"category": "Stereo",
+"what": "SideDull is like Sidepass, but a lowpass on the side channel. Treble-centerer."
+},
+{
+"key": "Sidepass",
+"category": "Stereo",
+"what": "Sidepass is a simple utility plugin, a highpass on the side channel. Mono-maker."
+},
+{
+"key": "Silhouette",
+"category": "Noise",
+"what": "Silhouette replaces the sound with raw noise sculpted to match its dynamics."
+},
+{
+"key": "Silken",
+"category": "Filter",
+"what": "Silken is a high frequency boost that gives ambience and texture."
+},
+{
+"key": "Sinew",
+"category": "Brightness",
+"what": "Sinew combines sines and slew clipping for a tape bias effect!"
+},
+{
+"key": "SingleEndedTriode",
+"category": "Subtlety",
+"what": "SingleEndedTriode is unusual analog modeling effects."
+},
+{
+"key": "Slew",
+"category": "Brightness",
+"what": "Slew is a slew clipper, which darkens treble in an unusual way."
+},
+{
+"key": "Slew2",
+"category": "Brightness",
+"what": "Slew2 works like a de-esser or acceleration limiter: controls extreme highs."
+},
+{
+"key": "Slew3",
+"category": "Brightness",
+"what": "Slew3 is a new approach to slew clipping meant for a more analog-like darkening effect."
+},
+{
+"key": "Slew4",
+"category": "Brightness",
+"what": "Slew4 is tape compression without the tape, for brightness control."
+},
+{
+"key": "SlewOnly",
+"category": "Utility",
+"what": "SlewOnly is a mix check plugin that shows you only the extreme highs."
+},
+{
+"key": "SlewSonic",
+"category": "Brightness",
+"what": "SlewSonic combines SlewOnly with ultrasonic filtering to solo brightness."
+},
+{
+"key": "Smooth",
+"category": "Brightness",
+"what": "Smooth can tame pointy sounds or make drums explode."
+},
+{
+"key": "SmoothEQ",
+"category": "Filter",
+"what": "SmoothEQ is a sharp, accurate, transparent three-band filter."
+},
+{
+"key": "SmoothEQ2",
+"category": "Filter",
+"what": "SmoothEQ2 is a wildly intuitive vibe EQ with clarity and intensity."
+},
+{
+"key": "SmoothEQ3",
+"category": "Filter",
+"what": "SmoothEQ3 is the most approachable EQ."
+},
+{
+"key": "SoftClock",
+"category": "Utility",
+"what": "SoftClock is a groove-oriented time reference."
+},
+{
+"key": "SoftClock2",
+"category": "Utility",
+"what": "SoftClock2 is a groove-oriented time reference."
+},
+{
+"key": "SoftClock3",
+"category": "Utility",
+"what": "SoftClock3 is a groove-oriented time reference."
+},
+{
+"key": "SoftGate",
+"category": "Dynamics",
+"what": "SoftGate is a gate that can mute hiss and smooth sample tails."
+},
+{
+"key": "SpatializeDither",
+"category": "Dithers",
+"what": "SpatializeDither is a high-performance clarity and accuracy dither."
+},
+{
+"key": "Spiral",
+"category": "Saturation",
+"what": "Spiral is the new best smoothest distortion algorithm."
+},
+{
+"key": "Spiral2",
+"category": "Saturation",
+"what": "Spiral2 is Spiral with controls including Presence."
+},
+{
+"key": "Spiral3",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "SquareRoot",
+"category": "Saturation",
+"what": "SquareRoot has new discoveries in soft saturation!"
+},
+{
+"key": "Srsly",
+"category": "Stereo",
+"what": "Srsly is a psychoacoustic stereo processor."
+},
+{
+"key": "Srsly2",
+"category": "Stereo",
+"what": "Srsly2 is a revisit of Srsly, to make the stereo widening more extreme."
+},
+{
+"key": "Srsly3",
+"category": "Stereo",
+"what": "Srsly3 is Srsly2, with a Nonlin control to analogify the filters."
+},
+{
+"key": "StarChild",
+"category": "Ambience",
+"what": "StarChild is a weird digital ambience/echo plugin."
+},
+{
+"key": "StarChild2",
+"category": "Ambience",
+"what": "StarChild2 is a weird digital ambience/echo plugin adapted to high sample rates."
+},
+{
+"key": "StereoChorus",
+"category": "Ambience",
+"what": "StereoChorus is a nice basic stereo chorus."
+},
+{
+"key": "StereoDoubler",
+"category": "Ambience",
+"what": "StereoDoubler is like GlitchShifter optimized for pitch shift doubling and tripling."
+},
+{
+"key": "StereoEnsemble",
+"category": "Ambience",
+"what": "StereoEnsemble is a sort of hyperchorus blast from the past."
+},
+{
+"key": "StereoFX",
+"category": "Stereo",
+"what": "StereoFX is an aggressive stereo widener."
+},
+{
+"key": "StoneFireComp",
+"category": "Dynamics",
+"what": "StoneFireComp is some of the dynamics for ConsoleX."
+},
+{
+"key": "Stonefire",
+"category": "Filter",
+"what": "Stonefire is the non-EQ EQ designed for ConsoleX."
+},
+{
+"key": "StudioTan",
+"category": "Dithers",
+"what": "StudioTan is all the 'non-dither' dithers, up to date and convenient."
+},
+{
+"key": "SubTight",
+"category": "Filter",
+"what": "SubTight uses a variation on the Creature algorithm to tighten sub-lows."
+},
+{
+"key": "SubsOnly",
+"category": "Utility",
+"what": "SubsOnly is a mix check plugin that shows you only the extreme lows."
+},
+{
+"key": "Surge",
+"category": "Dynamics",
+"what": "Surge is a compressor for accentuating beats and pulses."
+},
+{
+"key": "SurgeTide",
+"category": "Dynamics",
+"what": "SurgeTide is a surge and flow dynamics plugin."
+},
+{
+"key": "Suzan",
+"category": "Filter",
+"what": "Suzan is a new type of ladder filter."
+},
+{
+"key": "SweetWide",
+"category": "Stereo",
+"what": "SweetWide is a strange grungy stereo widener."
+},
+{
+"key": "Sweeten",
+"category": "Subtlety",
+"what": "Sweeten is where you can find super-clean second harmonic."
+},
+{
+"key": "Swell",
+"category": "Dynamics",
+"what": "Swell is Dial-an-attack, like sidechaining."
+},
+{
+"key": "TPDFDither",
+"category": "Dithers",
+"what": "TPDFDither is TPDF dither. With 16/24 bit output and a DeRez control."
+},
+{
+"key": "TPDFWide",
+"category": "Dithers",
+"what": "TPDFWide is still TPDF dither but better and wider. With 16/24 bit output and a DeRez control."
+},
+{
+"key": "TakeCare",
+"category": "Effects",
+"what": "TakeCare is a lush chorus ensemble universe."
+},
+{
+"key": "Tape",
+"category": "Tape",
+"what": "Tape is simplified, all-purpose tape mojo: my personal jam."
+},
+{
+"key": "TapeBias",
+"category": "Lo-Fi",
+"what": "TapeBias is a new piece of ToTape allowing you to underbias or overbias."
+},
+{
+"key": "TapeDelay",
+"category": "Ambience",
+"what": "TapeDelay is an old school tape echo with pitch swerve effects."
+},
+{
+"key": "TapeDelay2",
+"category": "Ambience",
+"what": "TapeDelay2 is a new implementation of a flexible tape echo."
+},
+{
+"key": "TapeDither",
+"category": "Dithers",
+"what": "TapeDither is TPDF dither with noise like reel-to-reel tape."
+},
+{
+"key": "TapeDust",
+"category": "Noise",
+"what": "TapeDust is just a special treble-erode noise, a \u2018slew noise\u2019 plugin."
+},
+{
+"key": "TapeDustFix",
+"category": "Noise",
+"what": "TapeDustFix fixes a special treble-erode noise, a \u2018slew noise\u2019 plugin."
+},
+{
+"key": "TapeFat",
+"category": "Filter",
+"what": "TapeFat is the tone control from TapeDelay."
+},
+{
+"key": "TapeHack",
+"category": "Tape",
+"what": "TapeHack is a new dimension in tape realism, abstracted to software."
+},
+{
+"key": "TapeHack2",
+"category": "Tape",
+"what": "TapeHack2 brings Airwindows tape to a new level."
+},
+{
+"key": "TapeHack3",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "Texturize",
+"category": "Noise",
+"what": "Texturize is a hidden-noise plugin for adding sonic texture to things."
+},
+{
+"key": "TexturizeMS",
+"category": "Noise",
+"what": "TexturizeMS is a hidden-noise plugin for adding mid-side sonic texture to things."
+},
+{
+"key": "Thunder",
+"category": "Dynamics",
+"what": "Thunder is a compressor that retains or exaggerates subsonic bass when you push it."
+},
+{
+"key": "ToTape5",
+"category": "Tape",
+"what": "ToTape5 is Airwindows analog tape emulation."
+},
+{
+"key": "ToTape6",
+"category": "Tape",
+"what": "ToTape6 is Airwindows tape emulation for 2020!"
+},
+{
+"key": "ToTape7",
+"category": "Tape",
+"what": "ToTape7 is Airwindows tape emulation with bias and Dubly."
+},
+{
+"key": "ToTape8",
+"category": "Tape",
+"what": "ToTape8 is Airwindows tape emulation with gain staging, bias and optimized Dubly!"
+},
+{
+"key": "ToTape9",
+"category": "Tape",
+"what": "ToTape9 is Airwindows tape emulation and brightness compression."
+},
+{
+"key": "ToVinyl4",
+"category": "Stereo",
+"what": "ToVinyl4 is a vinyl-mastering simulator bringing several vinyl-type colors."
+},
+{
+"key": "ToneSlant",
+"category": "Filter",
+"what": "ToneSlant is a super-transparent \u2018tilt EQ\u2019 with very low Q."
+},
+{
+"key": "TransDesk",
+"category": "Subtlety",
+"what": "TransDesk is more of a transistory, rock desk analog modeling."
+},
+{
+"key": "TremoSquare",
+"category": "Effects",
+"what": "TremoSquare is a squarewave tremolo effect that only switches on zero crossings."
+},
+{
+"key": "Tremolo",
+"category": "Effects",
+"what": "Tremolo is fluctuating saturation curves for a tubey tremolo."
+},
+{
+"key": "Trianglizer",
+"category": "Effects",
+"what": "Trianglizer is a special waveshaper that can transform sines into triangles."
+},
+{
+"key": "TripleSpread",
+"category": "Ambience",
+"what": "TripleSpread is a stereo tripler with extra wideness and GlitchShifter processing."
+},
+{
+"key": "Tube",
+"category": "Saturation",
+"what": "Tube is a tube style SoundBetterIzer using a new algorithm for analog modeling!"
+},
+{
+"key": "Tube2",
+"category": "Saturation",
+"what": "Tube2 extends Tube, with more sophisticated processing and input trim."
+},
+{
+"key": "TubeDesk",
+"category": "Subtlety",
+"what": "TubeDesk is a tube recording console type tone coloring."
+},
+{
+"key": "Ultralight",
+"category": "Reverb",
+"what": "Ultralight is the most low-CPU matrix reverb I can make."
+},
+{
+"key": "Ultralight2",
+"category": "Reverb",
+"what": "Ultralight2 is more of the most low-CPU matrix reverb I can make."
+},
+{
+"key": "Ultralight3",
+"category": "Unclassified",
+"what": ""
+},
+{
+"key": "UltrasonX",
+"category": "Brightness",
+"what": "UltrasonX is a method for rolling your own Console-type systems with total control over your ultrasonic filtering."
+},
+{
+"key": "Ultrasonic",
+"category": "Brightness",
+"what": "Ultrasonic is a very clean, plain, high quality supersonic filter, for using inside digital mixes."
+},
+{
+"key": "UltrasonicLite",
+"category": "Brightness",
+"what": "UltrasonicLite is just one stage of supersonic filter, for using inside digital mixes."
+},
+{
+"key": "UltrasonicMed",
+"category": "Brightness",
+"what": "UltrasonicMed is two stages of supersonic filter, for using inside digital mixes."
+},
+{
+"key": "UnBox",
+"category": "Saturation",
+"what": "UnBox is a distortion where only the harmonics that don't alias are allowed to distort."
+},
+{
+"key": "VariMu",
+"category": "Dynamics",
+"what": "VariMu is a more organic variation on Pressure (a compressor)"
+},
+{
+"key": "VerbSevens",
+"category": "Reverb",
+"what": "VerbSevens is a calibrated reference reverb plugin for reverb matrices."
+},
+{
+"key": "VerbSixes",
+"category": "Reverb",
+"what": "VerbSixes is a calibrated reference reverb plugin for Householder matrices."
+},
+{
+"key": "VerbThic",
+"category": "Reverb",
+"what": "VerbThic is a classic artificial reverb for being opaque and textured."
+},
+{
+"key": "VerbTiny",
+"category": "Reverb",
+"what": "VerbTiny is a classic artificial reverb that expands reverb shape."
+},
+{
+"key": "Verbity",
+"category": "Reverb",
+"what": "Verbity is a dual-mono reverb, which uses feedforward reverb topology."
+},
+{
+"key": "Verbity2",
+"category": "Reverb",
+"what": "Verbity2 adds stereo crossmodulation and expands Verbity's feedforward reverb topology."
+},
+{
+"key": "Vibrato",
+"category": "Lo-Fi",
+"what": "Vibrato lets you vibrato, chorus, flange, and make odd FM noises."
+},
+{
+"key": "VinylDither",
+"category": "Dithers",
+"what": "VinylDither is a high-performance dither that converts digital noise to \u2018groove noise\u2019."
+},
+{
+"key": "VoiceOfTheStarship",
+"category": "Noise",
+"what": "VoiceOfTheStarship is a deep noise tone source."
+},
+{
+"key": "VoiceTrick",
+"category": "Utility",
+"what": "VoiceTrick lets you record vocals while monitoring over speakers."
+},
+{
+"key": "Weave",
+"category": "Saturation",
+"what": "Weave is a fancy overdrive with a good texture."
+},
+{
+"key": "Weight",
+"category": "Filter",
+"what": "Weight is a very accurate sub-bass boost based on Holt."
+},
+{
+"key": "Wider",
+"category": "Stereo",
+"what": "Wider is Airwindows stereo space shaping."
+},
+{
+"key": "Wolfbot",
+"category": "Amp Sims",
+"what": "Wolfbot is an aggressive Kalman bandpass with evil in its heart."
+},
+{
+"key": "WoodenBox",
+"category": "Tone Color",
+"what": "WoodenBox is like a miniature reverb for converting DI to acoustic."
+},
+{
+"key": "WoodenChest",
+"category": "Tone Color",
+"what": "WoodenChest is like a slightly bigger reverb for converting DI to acoustic."
+},
+{
+"key": "X2Buss",
+"category": "Dynamics",
+"what": "X2Buss is an updated version of the buss processing from ConsoleX2."
+},
+{
+"key": "XBandpass",
+"category": "XYZ Filters",
+"what": "XBandpass is a distorted digital EQ, inspired by retro sampler DSP."
+},
+{
+"key": "XHighpass",
+"category": "XYZ Filters",
+"what": "XHighpass is a distorted digital EQ, inspired by retro sampler DSP."
+},
+{
+"key": "XLowpass",
+"category": "XYZ Filters",
+"what": "XLowpass is a distorted digital EQ, inspired by retro sampler DSP."
+},
+{
+"key": "XNotch",
+"category": "XYZ Filters",
+"what": "XNotch is a distorted digital EQ, not as glitchy as the others."
+},
+{
+"key": "XRegion",
+"category": "XYZ Filters",
+"what": "XRegion is distorted staggered bandpasses, for extreme soundmangling."
+},
+{
+"key": "YBandpass",
+"category": "XYZ Filters",
+"what": "YBandpass is soft and smooth to nasty, edgy texture-varying filtering."
+},
+{
+"key": "YHighpass",
+"category": "XYZ Filters",
+"what": "YHighpass is soft and smooth to nasty, edgy texture-varying filtering."
+},
+{
+"key": "YLowpass",
+"category": "XYZ Filters",
+"what": "YLowpass is soft and smooth to nasty, edgy texture-varying filtering."
+},
+{
+"key": "YNotBandpass",
+"category": "XYZ Filters",
+"what": "YNotBandpass is soft and smooth to nasty, edgy texture-varying filtering, no control smoothing."
+},
+{
+"key": "YNotHighpass",
+"category": "XYZ Filters",
+"what": "YNotHighpass is soft and smooth to nasty, edgy texture-varying filtering, no control smoothing."
+},
+{
+"key": "YNotLowpass",
+"category": "XYZ Filters",
+"what": "YNotLowpass is soft and smooth to nasty, edgy texture-varying filtering, no control smoothing."
+},
+{
+"key": "YNotNotch",
+"category": "XYZ Filters",
+"what": "YNotNotch is soft and smooth to nasty, edgy texture-varying filtering, no control smoothing."
+},
+{
+"key": "YNotch",
+"category": "XYZ Filters",
+"what": "YNotch is soft and smooth to nasty, edgy texture-varying filtering."
+},
+{
+"key": "ZAcidLowpass",
+"category": "XYZ Filters",
+"what": "ZAcidLowpass is like if an e6400 went insane and grew shark teeth."
+},
+{
+"key": "ZBandpass",
+"category": "XYZ Filters",
+"what": "ZBandpass is a bandpass made to sound and act like the Emu e6400 Ultra bandpass."
+},
+{
+"key": "ZBandpass2",
+"category": "XYZ Filters",
+"what": "ZBandpass2 acts more like the Emu e6400 Ultra bandpass in motion, with control smoothing."
+},
+{
+"key": "ZHighpass",
+"category": "XYZ Filters",
+"what": "ZHighpass is a highpass made to sound and act like the Emu e6400 Ultra highpass."
+},
+{
+"key": "ZHighpass2",
+"category": "XYZ Filters",
+"what": "ZHighpass2 acts more like the Emu e6400 Ultra highpass in motion, with control smoothing."
+},
+{
+"key": "ZLowpass",
+"category": "XYZ Filters",
+"what": "ZLowpass is a lowpass made to sound and act like the Emu e6400 Ultra lowpass."
+},
+{
+"key": "ZLowpass2",
+"category": "XYZ Filters",
+"what": "ZLowpass2 acts more like the Emu e6400 Ultra lowpass in motion, with control smoothing."
+},
+{
+"key": "ZNotch",
+"category": "XYZ Filters",
+"what": "ZNotch is a notch filter made to sound and act like the Emu e6400 Phaser."
+},
+{
+"key": "ZNotch2",
+"category": "XYZ Filters",
+"what": "ZNotch2 acts more like the Emu e6400 Ultra phaser in motion, with control smoothing."
+},
+{
+"key": "ZOutputStage",
+"category": "Distortion",
+"what": "ZOutputStage is the output clipping from the Emu e6400 style Z filters."
+},
+{
+"key": "ZRegion",
+"category": "XYZ Filters",
+"what": "ZRegion is an Emu e6400 style Airwindows Region filter."
+},
+{
+"key": "ZRegion2",
+"category": "XYZ Filters",
+"what": "ZRegion2 is an Emu e6400 style Airwindows Region filter, with control smoothing."
+},
+{
+"key": "Zoom",
+"category": "Distortion",
+"what": "Zoom is a bank of Density-like waveshapers for subtly modulating peak energy."
+},
+{
+"key": "curve",
+"category": "Dynamics",
+"what": "curve is the simplest, purest form of Recurve with no extra boosts."
+},
+{
+"key": "kAlienSpaceship",
+"category": "Reverb",
+"what": "kAlienSpaceship is an unreal realistic reverb."
+},
+{
+"key": "kBeyond",
+"category": "Reverb",
+"what": "kBeyond is a recital hall."
+},
+{
+"key": "kCathedral",
+"category": "Reverb",
+"what": "kCathedral is a giant reverby space."
+},
+{
+"key": "kCathedral2",
+"category": "Reverb",
+"what": "kCathedral2 is a giant reverby space modeled after the Bricasti Cathedral."
+},
+{
+"key": "kCathedral3",
+"category": "Reverb",
+"what": "kCathedral3 is a giant cathedral-like space using Bezier undersampling."
+},
+{
+"key": "kCathedral4",
+"category": "Reverb",
+"what": "kCathedral4 is the Cathedral sound expressed as distant space."
+},
+{
+"key": "kCathedral5",
+"category": "Reverb",
+"what": "kCathedral5 lets you place yourself anywhere you like in the space."
+},
+{
+"key": "kChamberAR",
+"category": "Ambience",
+"what": "kChamberAR is a take on tape echo into chamber echo."
+},
+{
+"key": "kCosmos",
+"category": "Reverb",
+"what": "kCosmos is infinite space ambient, or titanic hall."
+},
+{
+"key": "kCyberCity",
+"category": "Reverb",
+"what": "kCyberCity brings live atmosphere to deep reverb."
+},
+{
+"key": "kGuitarHall",
+"category": "Reverb",
+"what": "kGuitarHall accentuates loud midrange skronk!"
+},
+{
+"key": "kGuitarHall2",
+"category": "Reverb",
+"what": "kGuitarHall2 puts things in a Loud Room."
+},
+{
+"key": "kPlate140",
+"category": "Reverb",
+"what": "kPlate140 is a next-generation Airwindows plate reverb."
+},
+{
+"key": "kPlate240",
+"category": "Reverb",
+"what": "kPlate240 is for the texture of smaller, gold foil reverb."
+},
+{
+"key": "kPlateA",
+"category": "Reverb",
+"what": "kPlateA is a plate reverb, not unlike its namesake atop Abbey Road."
+},
+{
+"key": "kPlateB",
+"category": "Reverb",
+"what": "kPlateB is a plate reverb, not unlike its namesake atop Abbey Road."
+},
+{
+"key": "kPlateC",
+"category": "Reverb",
+"what": "kPlateC is a plate reverb, not unlike its namesake atop Abbey Road."
+},
+{
+"key": "kPlateD",
+"category": "Reverb",
+"what": "kPlateD is a plate reverb, not unlike its namesake atop Abbey Road."
+},
+{
+"key": "kRockstar",
+"category": "Reverb",
+"what": "kRockstar is a realistic hall reverb that blends very well."
+},
+{
+"key": "kRockstar2",
+"category": "Reverb",
+"what": "kRockstar2 is a realistic hall reverb using a new matrix!"
+},
+{
+"key": "kStation",
+"category": "Reverb",
+"what": "kStation is a realistic small room modeled after David Bowie's vocal reverb."
+},
+{
+"key": "kWoodRoom",
+"category": "Reverb",
+"what": "kWoodRoom is a small wooden performing space."
+},
+{
+"key": "uLawDecode",
+"category": "Utility",
+"what": "uLawDecode is a Console-like encode/decode pair, but much more extreme."
+},
+{
+"key": "uLawEncode",
+"category": "Utility",
+"what": "uLawEncode is a Console-like encode/decode pair, but much more extreme."
+}
+]

@@ -1,0 +1,58 @@
+@module stomp
+@by Root
+@surface pedal
+@section filter
+# x_vowels | Oh and Ah | Vowel filter | Two mouth shapes, and a slow wave or your playing to move between them.
+process = ped(*(3) : tb(0.2) : dc <: par(i,3,fi.resonbp(f(i),{Mouth 8 3 20},1.4/(1+i*0.6))) :> +(0) : out(-2)) with { p={Shape 0.5 0 1}+0.5*{Sway 0.4 0 1}*sn({Speed 0.8 0.05 8 Hz}) : max(0) : min(1); f(i)=ba.take(i+1,(360,700,2500))*pow(ba.take(i+1,(2.1,1.65,0.98)),p); };
+# x_seqwah | Eight Little Doors | Step wah | A wah that jumps to eight places in time.
+process = ped(fi.resonlp(f,{Bite 6 1 20},1) : *(0.7)) with { s=int(os.lf_sawpos({Speed 1 0.1 4 Hz})*8); f=200+{Range 2400 200 6000 Hz}*ba.take(1,(ma.frac((s+1)*0.6180339*{Pattern 3 1 16 #}))) : si.smooth(0.997); };
+# x_tilted | Seesaw | Tilt EQ | One knob: dark on the left, bright on the right.
+process = ped(tilt({Tilt 4 -12 12 dB}) : bump({Body 2 -9 9 dB},400,400) : out(-1));
+# x_crybass | Whale Foot | Bass wah | Moves the middle and leaves the bottom where it is.
+process = ped(_ <: lp1(140),(fi.highpass(2,140) : (\(x).(x : fi.resonbp(250*pow(8,min(1,{Pedal 0.35 0 1}+{Auto 0.4 0 1}*min(1,6*fol(0.005,0.2,x)))),{Bite 4 1 12},1.8)))) :> out(-1));
+@section modulation
+# x_ladderphase | Upstairs Neighbour | Rising phaser | Climbs for ever and never arrives.
+process = ped(_ <: _,(ssb({Climb 0.7 -4 4 Hz}) : seq(i,6,fi.tf1(-0.6+0.1*i,1,-0.6+0.1*i)))*{Depth 0.9 0 1} :> *(0.7));
+# x_drunk | Two Left Feet | Random chorus | Chorus that wanders instead of waving.
+process = _,_ :> *(0.5) <: par(k,2,_ <: _,dl(0.012+0.007*{Wander 0.6 0 1}*(no.noise*ma.SR/200 : ba.sAndH(os.lf_imptrain({Speed 3 0.3 12 Hz}+k*0.37)) : /(ma.SR/200) : si.smooth(ba.tau2pole(0.12)))) :> *(0.7));
+# x_trembroken | Loose Bulb | Random tremolo | A tremolo with a bad connection.
+process = ped(*(1-{Depth 0.8 0 1}*(no.noise*0.5+0.5 : ba.sAndH(os.lf_imptrain({Speed 7 0.5 20 Hz})) : si.smooth(ba.tau2pole({Smooth 0.012 0.001 0.2 s})))) : *(1.3));
+# x_barber | Two Lamps Crossing | Stereo tremolo | Low notes go left while high notes go right.
+process = _,_ :> *(0.5) : fi.crossover2LR4({Split 700 200 3000 Hz}) : (_ <: *(1-d*u(l)),*(1-d*u(0-l))),(_ <: *(1-d*u(0-h)),*(1-d*u(h))) :> _,_ : *(1.2),*(1.2) with { d={Depth 0.8 0 1}; l=sn({Low speed 2.2 0.2 10 Hz}); h=sn({High speed 5.5 0.2 14 Hz}); };
+# x_ringtrem | Radio Under Water | Harmonic ring | From a slow throb to bells, on one long knob.
+process = ped(_ <: *(1-m),(*(sn({Rate 34 1 2000 Hz})) : lp1({Tone 5000 500 12000 Hz}) : *(m*1.5)) :> _) with { m={Mix 0.6 0 1}; };
+@section delay
+# x_split | Long and Short of It | Two-band delay | Low notes repeat slowly, high notes quickly.
+process = _,_ <: _,_,(+ : *(0.5) : fi.crossover2LR4({Split 600 150 2500 Hz}) : (echo({Low time 0.5 0.05 1.5 s},{Repeats 0.45 0 0.93},_)),(echo({High time 0.19 0.03 1 s},{Repeats},_)) : (_ <: *(0.8),*(0.35)),(_ <: *(0.35),*(0.8)) :> *({Level 0.6 0 1.2}),*({Level})) :> _,_;
+# x_wahecho | Echo with a Hat On | Filter delay | Each repeat goes through a wah that sways at its own speed.
+process = _,_ <: _,_,(+ : *(0.5) : echo({Time 0.36 0.05 1.4 s},{Repeats 0.6 0 0.92},(fi.resonbp(350*pow(6,u(sn({Sway 0.35 0.03 5 Hz}))),{Bite 1.6 0.7 5},1.05))) : *({Level 0.9 0 1.6}) <: _,_) :> _,_;
+# x_spray | Skipping Stone | Bouncing delay | Every repeat comes sooner than the one before.
+process = _,_ <: _,_,(+ : *(0.5) <: par(i,9,dll({Throw 0.42 0.08 0.8 s}*(1-pow(q,i+1))/(1-q))*pow({Fade 0.78 0.3 0.97},i) <: *(1-0.7*(i%2)),*(0.3+0.7*(i%2))) :> *({Level 0.7 0 1.2}),*({Level})) :> _,_ with { q={Bounce 0.78 0.5 0.93}; };
+# x_fifthecho | Church Clock | Pitch delay | Repeats that climb in fifths and melt into bells.
+process = _,_ <: _,_,(+ : *(0.5) : echo({Time 0.5 0.1 1.4 s},{Repeats 0.5 0 0.85},(shift({Step 7 -12 12 #}) : lp1(5000))) : *({Level 0.6 0 1.2}) <: _,dl(0.013)) :> _,_;
+@section reverb
+# x_well | Down a Well | Tuned reverb | A narrow stone shaft that answers in one note.
+process = _,_ <: _,_,(+ : *(0.5) <: (par(i,4,(+ : lp1({Damp 3500 500 9000 Hz}))~(dl(ba.take(i+1,(1,1.498,2,2.52))/{Note 98 40 300 Hz})*{Ring 0.93 0.5 0.985})) :> *(0.16) <: fi.allpass_fcomb(4096,1013,0.6),fi.allpass_fcomb(4096,1361,0.6)) : *({Level 0.8 0 2}),*({Level})) :> _,_;
+# x_tiles | Shower Block | Tiled reverb | Hard, short and flattering. Everyone sings better in here.
+process = _,_ <: _,_,(fdn(8,{Decay 0.7 0.15 2.5 s},0.22,{Tiles 9000 2000 16000 Hz}) : two(fi.highpass(1,220)) : *({Level 0.4 0 1}),*({Level})) :> _,_;
+# x_wetdirt | Collapsing Hall | Dirty reverb | A big hall fed into a small overdriven amp.
+process = _,_ <: *(1-0.4*m),*(1-0.4*m),(fdn(8,{Decay 3.5 0.5 12 s},1.5,5000) : two(*(lin({Dirt 22 0 40 dB})) : tb(0.2) : dc : lp1({Tone 2600 500 8000 Hz}) : *(0.35*m))) :> _,_ with { m={Mix 0.5 0 1}; };
+@section drive
+# x_threeway | Three Tempers | Three-band distortion | Bass, middle and treble each lose their temper separately.
+process = ped(fi.crossover3LR4(220,1800) : (*(lin({Bass 10 0 40 dB})):di(1.5):*(0.8)),(*(lin({Middle 24 0 50 dB})):tb(0.3):dc:lp1(4500)),(*(lin({Treble 20 0 50 dB})):di(3):lp1(7000):*(0.6)) :> out(-6));
+# x_blendlow | Clean Shoes, Dirty Coat | Blend drive | Drive on top, your clean sound left underneath.
+process = ped(_ <: (fi.lowpass(2,{Clean below 260 60 900 Hz}):*(1.2)),(fi.highpass(1,300):*(lin({Drive 28 0 52 dB})):dia(2.2,1.7):dc:lp1({Tone 3600 700 9000 Hz}):*(0.6)) :> out(-3));
+# x_slewbox | Heavy Hands | Slew distortion | Can't move quickly enough to keep up, so it draws ramps instead.
+process = ped(*(lin({Push 12 0 36 dB})) : ((\(y,x).(y+max(0-s,min(s,x-y))))~_)) with { s={Speed 0.03 0.003 0.3}; };
+# x_bitfuzz | Two Colours Only | Square fuzz | On or off, nothing in between, with a tone knob to forgive it.
+process = ped(fi.highpass(1,90) : (\(x).(cl(x*300)*(1-{Follow 0.5 0 1}+{Follow}*min(1,5*fol(0.002,0.12,x)))*(fol(0.002,0.1,x)>0.003 : si.smooth(0.99)))) : lp1({Tone 1800 300 8000 Hz}) : out(-9));
+@section dynamics
+# x_pluckmore | First Things First | Attack shaper | More pick, or less of it.
+process = ped(_ <: _,(_ <: fol(0.0008,0.06),fol(0.025,0.06) : - : *({Pick 5 -8 14}) : +(1) : max(0.1) : min(4) : si.smooth(0.9)) : * : out(-3));
+# x_longnote | Patience | Sustainer | Holds the end of the note up to the level of the start.
+process = ped(_ <: _,(fol(0.004,0.25) : max(0.0025) : \(e).(pow({Target 0.25 0.05 0.6}/e,{Sustain 0.75 0 0.95})) : min(24)) : * : lp1(9000) : cl);
+@section pitch
+# x_powerbox | One Finger Rock | Chord drive | Adds the fifth and the octave, then drives all three.
+process = ped(_ <: _,(shift(7)*{Fifth 0.8 0 1}),(shift(12)*{Octave 0.5 0 1}) :> *(lin({Drive 20 0 44 dB})) : tb(0.2) : dc : lp1({Tone 4000 700 9000 Hz}) : out(-7));
+# x_subsquare | Heavy Lodger | Sub octave | A square wave one octave down that follows what you play.
+process = ped(_ <: _,(_ <: (fi.lowpass(2,{Below 320 120 700 Hz}) : (\(x).(((x>0)&(x'<=0)) : +~%(2) : *(2) : -(1))) : lp1(280)),fol(0.004,0.12) : * : *({Sub 1.2 0 2.5})) :> out(-3));

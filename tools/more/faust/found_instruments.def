@@ -1,0 +1,88 @@
+@module kiln
+@by Faust libraries
+@plays 1
+# fi_kick | Thump Synth | Drum synth | A kick with separate click, drop and drive.
+process = sy.kick(freq*0.5,{Click 0.15 0.005 1},{Attack 0.005 0.001 0.1 s},{Decay 0.35 0.05 2 s},{Drive 2 0 10},gate)*gain;
+# fi_clap | Palm Synth | Drum synth | Four quick claps and a room, all from noise.
+process = sy.clap(freq*4 : min(3500) : max(400),0.001,{Decay 0.2 0.05 1 s},gate)*gain;
+# fi_hat | Tin Hat Synth | Drum synth | Metal from detuned FM, open or closed.
+process = sy.hat(freq : min(800) : max(200),{Tone 8000 2000 14000 Hz},0.005,{Decay 0.12 0.02 1.5 s},gate)*gain;
+# fi_popdrum | Bubble Tap | Drum synth | A pop of noise ringing in a tuned filter.
+process = sy.popFilterDrum(freq,{Ring 40 5 200},hit)*gain*2;
+# fi_dub | Dub Dub Synth | Bass synth | One sawtooth, one filter, one envelope. Enough for a bassline.
+process = sy.dubDub(freq,{Cutoff 900 80 8000 Hz},{Resonance 4 0.7 15},gate)*gain;
+# fi_sawbrass | Sliding Brass | Brass synth | The filter opens with how hard you play, like lips on a horn.
+process = sy.sawTrombone(freq,gain,gate)*0.8 : fi.lowpass(1,{Tone 6000 500 16000 Hz});
+# fi_comb | Wire Comb | Plucked synth | A click ringing in a comb: bright wire, bent by Resonance.
+process = sy.combString(freq,{Ring 4 0.3 12 s},hit)*gain;
+# fi_adddrum | Bowl Drum | Percussion | Partials that fade at their own speeds.
+process = sy.additiveDrum(freq,(1,1.52,2.24,2.92,3.6,4.3),(1,0.7,0.6,0.4,0.3,0.2),{High decay 0.6 0.1 1},0.001,{Decay 1.2 0.1 6 s},hit)*gain*0.4;
+# fi_church | Pipe Loft | Organ | Eight ranks of pipes mixed to taste.
+process = sum(i,8,os.osc(freq*(i+1)*0.5)*g(i))*adsr(0.03,0.1,1,{Release 0.25 0.02 2 s})*gain*0.25 with { g(0)={Sub 0.5 0 1}; g(1)=1; g(2)={Fifth 0.3 0 1}; g(3)={Octave 0.6 0 1}; g(4)={Third 0.1 0 1}; g(5)={High fifth 0.2 0 1}; g(6)=0; g(7)={Top 0.3 0 1}; };
+# fi_moogsub | Rung Bass | Bass synth | Three oscillators into a ladder. Fat, plain and useful.
+process = (os.sawtooth(freq)+os.sawtooth(freq*(1+{Detune 0.006 0 0.03}))+os.square(freq*0.5)*{Sub 0.5 0 1})*0.33 : ve.moogLadder(min(0.9,{Cutoff 0.35 0.05 0.9}+{Sweep 0.25 0 0.6}*en.ar(0.002,{Decay 0.3 0.03 3 s},gate)),{Resonance 3 0.7 15}) : *(adsr(0.003,0.3,0.8,0.12)*gain);
+# fi_bubble | Bubble Bath | Sound effect | One rising bubble for every note.
+process = os.osc(freq*(1+{Rise 0.8 0 4}*(1-e))) * e * gain with { e = perc({Length 0.15 0.02 1 s}); };
+# fi_formant_fof | Grain Choir | Voice synth | Tiny sine grains build vowels, sung on any note.
+process = pm.SFFormantModelFofSmooth({Voice: Alto|Bass|Countertenor|Soprano|Tenor*},{Vowel 0 0 4},freq,adsr(0.05,0.1,0.9,0.2)*gain)*0.5;
+# fi_formant_bp | Vowel Bank | Voice synth | A bank of vowel filters on a glottal pulse.
+process = pm.SFFormantModelBP({Voice: Alto|Bass|Countertenor|Soprano|Tenor*},{Vowel 1 0 4},0,freq,adsr(0.05,0.1,0.9,0.2)*gain)*0.5;
+# fi_turenas | Brass Gong FM | FM percussion | An FM gong after the first pieces of computer music.
+process = os.osc(freq + freq*1.4*{Bright 5 0 12}*e*os.osc(freq*1.4))*e*gain with { e = perc({Decay 3 0.3 15 s}); };
+# fi_risset | Falling Bell | Bell | Eleven partials, each with its own length, from the first computer-made bell.
+process = sum(i,11,os.osc(freq*0.5*ba.take(i+1,f)+ba.take(i+1,b))*perc(t*ba.take(i+1,l))*ba.take(i+1,a))*gain*0.16 with { t={Decay 4 0.5 20 s}; f=(0.56,0.56,0.92,0.92,1.19,1.7,2,2.74,3,3.76,4.07); b=(0,1,0,1.7,0,0,0,0,0,0,0); a=(1,0.67,1,1.8,2.67,1.67,1.46,1.33,1.33,1,1.33); l=(1,0.9,0.65,0.55,0.325,0.35,0.25,0.2,0.15,0.1,0.075); };
+@module stomp
+@surface strings
+# fi_ks | Bare String | Plucked string | One delay line and one filter: the simplest string there is.
+process = pm.ks(pm.f2l(freq),{Damping 0.2 0 0.9},pm.impulseExcitation(gate)*gain)*1.5;
+# fi_elec | Magnet String | Electric guitar | A steel string over a pickup, ready for an amp.
+process = pm.elecGuitar(pm.f2l(freq),{Pick at 0.8 0.05 0.95},1,gain,gate)*1.2;
+# fi_steel | Steel Parlor | Acoustic guitar | A steel-string with a small wooden body.
+process = pm.guitar(pm.f2l(freq),{Pick at 0.8 0.05 0.95},gain,gate)*1.5;
+# fi_nylon | Nylon Parlor | Acoustic guitar | Nylon strings and fingertips.
+process = pm.nylonGuitar(pm.f2l(freq),{Pick at 0.8 0.05 0.95},gain,gate)*1.5;
+# fi_morph | Shape Body | Plucked string | The body morphs from box to drum, and changes size.
+process = pm.modularInterpInstr(pm.f2l(freq),{Pick at 0.8 0.05 0.95},{Shape 0 0 3},{Size 1 0.4 2},gain,0,gate)*1.5;
+# fi_violin | Rosin | Bowed string | A bow on a string: pressure and place decide if it sings or scrapes.
+process = pm.violinModel(pm.f2l(freq),{Pressure 0.5 0 1},adsr(0.1,0.1,1,0.1)*gain*{Speed 0.8 0.2 1},{Bow at 0.7 0.1 0.95})*0.8;
+# fi_nlfm | Bent Steel | Plucked string | A plucked string whose own movement bends its pitch.
+file: examples/physicalModeling/faust-stk/NLFeks.dsp
+# fi_harpsi | Quill Keys | Harpsichord | Quills on brass strings, with a click as each lets go.
+file: examples/physicalModeling/faust-stk/harpsi.dsp
+# fi_sitar | Jawari | Sitar | A buzzing bridge and a wandering pitch.
+file: examples/physicalModeling/faust-stk/sitar.dsp
+# fi_bass | Upright Path | Upright bass | A plucked double bass, thick and woody.
+file: examples/physicalModeling/faust-stk/bass.dsp
+@surface keys
+# fi_piano | Commuted Piano | Piano | Strings, hammers and soundboard, all worked out.
+file: examples/physicalModeling/faust-stk/piano.dsp
+# fi_flute | Edge Tone | Flute | Breath across an edge, down a tube.
+file: examples/physicalModeling/faust-stk/fluteStk.dsp
+# fi_flute2 | Jet Flute | Flute | A flute with a bendable breath and a rougher edge.
+file: examples/physicalModeling/faust-stk/flute.dsp
+# fi_clar | Cane Reed | Clarinet | A reed on a tube, from soft to squealing.
+file: examples/physicalModeling/faust-stk/clarinet.dsp
+# fi_sax | Conical Reed | Saxophone | The same reed on a cone: brighter and more unruly.
+file: examples/physicalModeling/faust-stk/saxophony.dsp
+# fi_brass | Lip Buzz | Brass | Lips against a mouthpiece and a long slide.
+file: examples/physicalModeling/faust-stk/brass.dsp
+# fi_bottle | Jug Band | Blown bottle | Blow across a bottle. Fill it to tune it.
+file: examples/physicalModeling/faust-stk/blowBottle.dsp
+# fi_glass | Wet Finger | Glass harmonica | A wet finger round the rim of a glass.
+file: examples/physicalModeling/faust-stk/glassHarmonica.dsp
+# fi_modalbar | Six Mallets | Mallets | Marimba, vibraphone, agogo, wood and more on one knob.
+file: examples/physicalModeling/faust-stk/modalBar.dsp
+# fi_tuned | Tuned Bar | Mallets | One metal bar over a tube.
+file: examples/physicalModeling/faust-stk/tunedBar.dsp
+# fi_uniform | Straight Bar | Mallets | A plain bar, struck or bowed.
+file: examples/physicalModeling/faust-stk/uniBar.dsp
+# fi_clar2 | Boxwood | Clarinet | A second clarinet: warmer, with a bell you can open.
+process = pm.clarinetModel(pm.f2l(freq),pm.blower(e*{Breath 0.7 0.3 1},0.05,2000,5,{Vibrato 0.1 0 0.5}),{Reed 0.5 0.2 0.9},{Bell 0.5 0.1 0.9})*e*0.7 with { e = adsr(0.05,0.1,1,0.15)*gain; };
+# fi_brass2 | Valve Lips | Brass | A second horn, with a mute.
+process = pm.brassModel(pm.f2l(freq),{Lips 0.5 0.2 0.8},{Open 0.6 0.1 1},pm.blower(e*{Breath 0.7 0.3 1},0.05,2000,5,{Vibrato 0.05 0 0.5}))*e with { e = adsr(0.06,0.1,1,0.15)*gain; };
+# fi_flute3 | Cross Blown | Flute | A third flute: open, breathy, easily overblown.
+process = pm.fluteModel(pm.f2l(freq),{Mouth 0.5 0.2 0.8},pm.blower(e*{Breath 0.7 0.3 1.4},{Noise 0.05 0 0.3},2000,5,{Vibrato 0.05 0 0.5}))*e*0.7 with { e = adsr(0.05,0.1,1,0.15)*gain; };
+# fi_marimba | Rosewood | Marimba | A wooden bar over its own tuned tube.
+process = pm.marimbaModel(freq,{Strike at 2 0 4 #},pm.strikeModel(10,{Mallet 5000 500 12000 Hz},0.25,gain,gate) <: _)*1;
+# fi_djembe | Goat Skin | Hand drum | A hand drum: slap the edge, thump the middle.
+process = pm.djembe(freq,{Strike at 0.3 0 1},{Sharp 0.5 0.05 5},gain,gate)*1.5;

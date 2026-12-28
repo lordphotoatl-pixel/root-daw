@@ -134,7 +134,7 @@ void testBridgePlugin()
     for (auto* format : formats.getFormats())
         if (format->getName() == "VST3")
             format->findAllTypesForFile (types, bundle.getFullPathName());
-    CHECK (types.size() == 1 && types[0]->name == "Root Bridge" && types[0]->manufacturerName == "Dark Tools");
+    CHECK (types.size() == 1 && types[0]->name == "Root Bridge" && types[0]->manufacturerName == "Shenaniganz");
     if (types.size() != 1)
         return;
     juce::String error;

@@ -47,14 +47,27 @@ public:
     //==== Project files =======================================================
     /** Creates <folder>/<name>/<name>.root with an Audio folder next to it. */
     juce::Result createProject (const juce::File& parentFolder, const juce::String& name, const juce::File& fromTemplate = {});
-    /** Everything but the music: tracks, routing, inserts and levels, to start other songs from. */
-    juce::Result saveTemplate (const juce::File& file);
-    static constexpr const char* kTemplateSuffix = ".roottemplate";
+    /** The same, beginning with a song that's already there. What it uses is copied. */
+    juce::Result createProject (const juce::File& parentFolder, const juce::String& name, Project start);
     /** With recover, opens what was there when Root last closed without saving. */
     juce::Result openProject (const juce::File& file, bool recover = false);
     juce::Result save();
     /** Makes a project of its own out of this one, with every recording it uses. This one stays open. */
     juce::Result saveCopy (const juce::File& parentFolder, const juce::String& name);
+
+    //==== Templates ===========================================================
+    /** A song to start other songs from, in a folder of its own with all it uses. Only the kept tracks keep what's on them. */
+    juce::Result saveTemplate (const juce::File& templates, const juce::String& name, const std::set<int>& kept);
+    /** Puts a template in the computer's bin. */
+    static bool removeTemplate (const juce::File& file);
+    static juce::Result renameTemplate (const juce::File& file, const juce::String& name);
+    /** Whether what's open is a template, being changed. */
+    bool isTemplate() const    { return projectFile.getParentDirectory().getParentDirectory().getFileName() == "Templates"; }
+    static constexpr const char* kTemplateSuffix = ".roottemplate";    // before 0.8.4 a template was a file, without music
+    /** Brings parts of another song into this one, in its tempo and key. Can be undone. */
+    juce::Result addParts (Project from, const std::vector<juce::String>& names, bool replace, int* firstTrack = nullptr);
+    /** Puts every track of another song on a new track of this one, beginning at a time. They stay in step with each other, whatever tempo this song has. Can be undone. */
+    juce::Result addTracks (Project from, double at, int* firstTrack = nullptr);
 
     //==== Backups =============================================================
     /** While there are unsaved changes, a copy of the project is kept here. It's there after a crash, and gone after saving. */
@@ -82,7 +95,7 @@ public:
     void setSwitch (int trackId, const std::function<void (Track&)>& change);
 
     /** Turning a knob or a fader. If it's automated, or automation is being written, the move goes into the song at the playhead. */
-    void beginControl (int trackId, const Control& control);
+    void beginControl (int trackId, const Control& control, bool newStep = true);
     void moveControl (int trackId, const Control& control, float value);
     void endControl();
     /** Leaves a trace of everything that's turned while playing. */
@@ -103,6 +116,9 @@ public:
     /** Copies files into the project and adds them as clips. The first lands on trackId (0 = a new track). */
     void importFiles (const juce::Array<juce::File>& files, int trackId, double time);
     AudioDataPtr getAudio (const juce::File& file) const    { return pool.get (file); }
+    /** Copies a finished song into the project, to compare with. An empty file takes it out again. Not part of undo. */
+    void setReference (const juce::File& file);
+    AudioDataPtr getReference() const                       { return project.reference != juce::File() ? pool.get (project.reference) : nullptr; }
     bool isMissing (const juce::File& file) const           { return missing.count (file.getFullPathName()) > 0; }
     bool isLoading() const                                  { return jobsInFlight > 0; }
     const AudioPool& getPool() const                        { return pool; }
@@ -196,6 +212,7 @@ public:
     float takeDevicePeak (int deviceId);
     Levels getMasterLevels() const           { return masterLevels; }
     const Loudness& getLoudness() const      { return engine.loudness; }
+    Scope& getScope() const                  { return engine.mixScope; }
 
     /** Something the person should know about, such as a file that couldn't be read. */
     std::function<void (const juce::String&)> onMessage;
