@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.4.0
+# Release checklist for Soul 0.4.1
 
-As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes, except switching to low detail on a real graphics card, which wasn't shown to work. What hasn't been tried is marked NOT TESTED.
+As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes. In 0.4.0 the club went black on a real graphics card after going to low detail and back; that is fixed here, checked without a graphics card. What hasn't been tried is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -54,6 +54,14 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
 
+## New in 0.4.1
+
+| What | Result | How |
+|---|---|---|
+| A room looks the same after going to low detail and back; without the fix this test shows 90% black | PASS, drawn without a graphics card | `rooms3d.page` |
+| Refresh, beside 3D and Plan, draws everything again; you stay where you were | PASS, drawn without a graphics card | `rooms3d.page` |
+| All twelve rooms on high, on low, back on high and after Refresh, and both bars | looked at by eye, all lit | `realpc.mjs`, which now also fails when most of the picture is black |
+
 ## New in 0.4.0
 
 | What | Result | How |
@@ -71,7 +79,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Rooms get ready before they are shown, in 1 to 12 seconds the first time (club slowest), with no freeze over 1.2 s | PASS, Windows without a graphics card | `rooms3d.page`, `timing.mjs`, against the build before it |
 | Soul's page comes back by itself after its browser part is ended from outside | PASS | `native` |
 | How it runs on a real graphics card | PASS on High, on one Windows computer (RTX 4060) | `realpc.mjs`: the studio after 13.3 s at the first start, the other eleven rooms after 0.2 to 5.0 s, 40 to 53 frames a second |
-| Switching to low detail on a real graphics card | NOT SHOWN | nothing was drawn in the 8 s after the switch; on Linux the first switch takes about 14 s, then it runs |
+| Low detail on a real graphics card | NOT TESTED in 0.4.1 | in 0.4.0 nothing was drawn in the 8 s after the first switch, and back on high the club's walls and floor were black. Fixed in 0.4.1, see below; the first switch still takes long |
 
 ## New in 0.3.0
 
