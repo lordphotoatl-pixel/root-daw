@@ -18,7 +18,7 @@ public static double Idle() { var last = new Last(); last.size = 8; GetLastInput
 $cover = New-Object System.Windows.Forms.Form -Property @{ Text = 'Another program'; Width = 700; Height = 400; StartPosition = 'CenterScreen'; BackColor = 'SteelBlue' }
 
 function Wait-Awhile([double] $seconds) { $until = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $until) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 } }
-function Press-Key([byte] $key) { [Once.Windows]::keybd_event($key, 0, 0, 0); [Once.Windows]::keybd_event($key, 0, 2, 0) }
+function Press-Key([byte] $key) { [Once.Windows]::keybd_event($key, 0, 0, [UIntPtr]::Zero); [Once.Windows]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
 function Get-Front { $owner = [uint32] 0; [Once.Windows]::GetWindowThreadProcessId([Once.Windows]::GetForegroundWindow(), [ref] $owner) | Out-Null; $owner }
 function Show-Cover {
     if (-not $cover.Visible) { $cover.Show() }
