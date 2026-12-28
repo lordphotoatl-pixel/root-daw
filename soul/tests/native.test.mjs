@@ -303,8 +303,10 @@ test('when the app goes, the DAW plays on and the page says so; when it’s back
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
 });
 test('when what shows the page crashes, the page comes back in the same window, still signed in', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
-  const pid = app.pid, crash = async () => { const line = await inner.newBrowserCDPSession(); await line.send('Browser.crash').catch(() => {}); await inner.close().catch(() => {}); await until('the old page being gone', () => fetch('http://127.0.0.1:9333/json').then(() => false, () => true)); };
-  await crash(); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  // The process that WebView2 runs the page's own browser in, as an overlay would take it down.
+  const shows = () => +spawnSync('powershell', ['-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -match 'webview-exe-name=Soul.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1).ProcessId"], { encoding: 'utf8', timeout: 30000 }).stdout.trim();
+  const pid = app.pid, old = shows(); assert.ok(old, 'something shows the page'); process.kill(old); within('letting go of the old page', 3000, inner.close()).catch(() => {}); await until('something new showing the page', () => { const now = shows(); return now && now !== old; }, 40000); await wait(2000);
+  a = await within('the page being back', 60000, openApp()); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   assert.equal(app.pid, pid); assert.equal(app.exitCode, null); assert.ok(now.app, 'the plugin never lost Soul');
 });
 test('Soul started again while it’s still closing waits for that, and opens', async () => {
