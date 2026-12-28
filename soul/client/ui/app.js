@@ -145,7 +145,7 @@ export class App {
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
         sounding: () => this.sounding, frames: () => this.picked, drew: now => this.drew(now), beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
-      this.world.sport = this.sport; this.enterWorld(); this.band.again(); this.dj.again(); this.pin.again(); this.jam.again(); this.club.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
+      this.world.sport = this.sport; this.enterWorld(); this.standAgain(); this.band.again(); this.dj.again(); this.pin.again(); this.jam.again(); this.club.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   /** Whether a DAW's sound or a take is running here. */
@@ -161,6 +161,15 @@ export class App {
   get tooMuch() { return !hasGraphics() && this.sounding; }
   /** Every switch gets a canvas of its own. There and back before the page is drawn again would otherwise keep the old one, and nothing would start on it. */
   setView(view) { if (view === this.ui.view && this.world) return; if (view === 'world' && !hasGraphics()) { if (this.sounding) this.toast('3D needs a graphics card while sound is running, so this stays the plan view.'); else this.toast('No graphics card here, so 3D can take a minute to open.'); if (this.sounding) { if (this.world?.flat) return; view = 'plan'; } } this.ui.view = view; ++this.ui.canvas; this.ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world?.dispose(); this.world = null; this.change(); }
+  /** Draws the room again from nothing, on a new canvas, in case the picture went wrong. You stay in your place; sound, the call and games go on. */
+  refresh() {
+    const { world, ui } = this, now = performance.now(); if (!world || !this.room || now - (this.refreshed ?? -9e9) < 1500) return; this.refreshed = now;
+    if (!world.flat && this.tooMuch) { this.toast('Without a graphics card the room can’t be drawn again while sound is running.'); return; }
+    if (world.room) { const { at, yaw, pitch, zoom, seat } = world; this.stood = { studio: this.worldOf, at: { ...at }, yaw, pitch, zoom, seat: !!seat }; }
+    ++ui.canvas; ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world.dispose(); this.world = null; this.toast('Screen refreshed.'); this.change();
+  }
+  /** Back to where you were before the room was drawn again. */
+  standAgain() { const was = this.stood, w = this.world; this.stood = null; if (!was || !w?.room || was.studio !== this.worldOf) return; Object.assign(w.at, was.at); w.yaw = was.yaw; w.pitch = was.pitch; w.zoom = was.zoom; if (was.seat) w.use(true); else w.free(w.at); w.report(true); }
   enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.world.setProps(this.state.props); this.street.came(); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */
