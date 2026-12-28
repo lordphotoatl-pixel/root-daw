@@ -5,20 +5,20 @@ import { rise, down, ARMY, LONG, NECK, TRUNK, SHOE, neckline, sleeve, armhole, m
 import { p, hung, round8 } from './extras.mjs';
 import { bunch } from './hair.mjs';
 import { armAt, FINGERS } from '../../client/characters/rig.js';
-const pad = (a, b, r) => Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r;
+export const pad = (a, b, r) => Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r;
 const isArm = (x, y) => { const [a, o] = armAt(x, y); return o > -0.1 && a > 0 ? a : -1; };
 
 /** A jacket worn open. `out` is what makes each one itself; everything sits far enough out for a hoodie to go under it. */
-const open = ({ loose = 0.03, base = 0.033, at = 0.93, gap = 0.05, spread = 0.12, long = LONG - 0.012, more = () => 0, shape, crumple = 0.005, bare = false } = {}) => {
+export const open = ({ loose = 0.03, base = 0.033, at = 0.93, gap = 0.05, spread = 0.12, long = LONG - 0.012, more = () => 0, shape, crumple = 0.005, bare = false } = {}) => {
   const f = shape ?? hang(loose, at), out = (x, y, z) => { const a = isArm(x, y); return base + (a > 0 ? -step(0.38, 0.48, a) * 0.008 : 0) + more(x, y, z, a) + folds(x, y, z, crumple); };
   const front = (x, y, z) => z > 0.005 ? gap + Math.max(0, y - 1.2) * spread - Math.abs(x) : -1, arms = bare ? armhole(-0.012) : sleeve(long), line = rise(base), clip = most(hem(at), arms, (x, y, z) => y - line(x, z), (x, y, z) => front(x, y, z) + 0.004);
   return { f, out, front, clip, arms, at, line, edge: (wide, thick, tag, cell = 0.003) => ({ f: (x, y, z) => pad(Math.abs(f(x, y, z) - out(x, y, z)) - thick, Math.max(Math.abs(front(x, y, z) + wide * 0.7) - wide, at + 0.004 - y, y - 1.41, 0.01 - z), 0.001), box: [-0.16, at - 0.03, 0, 0.16, 1.44, 0.26], cell, tag }) };
 };
 /** A folded collar on an open jacket. */
-const collar = (j, tall, wide, tag) => ({ f: (x, y, z) => { const X = Math.abs(x), low = down(j.line, x, y, z), t = y - j.line(x, z) - 0.014, d = j.f(x, y, z), flap = step(-0.02, 0.06, z) * wide; return pad(Math.abs(d - j.out(x, y, z) - 0.004 - Math.max(0, low) * 0.1) - 0.0034, Math.max(t, low - tall - flap * step(0.11, 0.05, X), z > 0.02 ? j.front(x, y, z) - 0.006 : -1), 0.001); }, box: [-0.2, 1.28, -0.2, 0.2, 1.54, 0.2], cell: 0.0033, tag });
-const OUTER = [-0.62, 0.84, -0.24, 0.62, 1.54, 0.26];
-const buttons = (j, ys, x0, r = 0.0062, tag = 5) => { const at = ys.map(y => { let z = 0.28; const X = x0 + Math.max(0, y - 1.2) * 0.12; while (j.f(X, y, z) > j.out(X, y, z) + 0.002 && z > 0) z -= 0.001; return [X, y, z]; }); return { f: (x, y, z) => Math.min(...at.map(([a, b, c]) => egg(x, y, z, a, b, c, r, r, r * 0.5))), box: [0, ys.at(-1) - 0.03, 0, 0.16, ys[0] + 0.03, 0.27], cell: 0.0019, tag }; };
-const patch = (j, x0, y0, w, h, thick, tag, extra = 0) => ({ f: (x, y, z) => { const a = Math.abs(j.f(x, y, z) - j.out(x, y, z) - 0.0015) - thick, b = Math.max(Math.abs(Math.abs(x) - x0) - w, Math.abs(y - y0) - h - Math.max(0, y0 - y) * extra * Math.max(0, 1 - Math.abs(Math.abs(x) - x0) / w), 0.02 - z); return pad(a, b, 0.0014); }, box: [-0.2, y0 - h - 0.03, 0.01, 0.2, y0 + h + 0.02, 0.26], cell: 0.0033, tag });
+export const collar = (j, tall, wide, tag) => ({ f: (x, y, z) => { const X = Math.abs(x), low = down(j.line, x, y, z), t = y - j.line(x, z) - 0.014, d = j.f(x, y, z), flap = step(-0.02, 0.06, z) * wide; return pad(Math.abs(d - j.out(x, y, z) - 0.004 - Math.max(0, low) * 0.1) - 0.0034, Math.max(t, low - tall - flap * step(0.11, 0.05, X), z > 0.02 ? j.front(x, y, z) - 0.006 : -1), 0.001); }, box: [-0.2, 1.28, -0.2, 0.2, 1.54, 0.2], cell: 0.0033, tag });
+export const OUTER = [-0.62, 0.84, -0.24, 0.62, 1.54, 0.26];
+export const buttons = (j, ys, x0, r = 0.0062, tag = 5) => { const at = ys.map(y => { let z = 0.28; const X = x0 + Math.max(0, y - 1.2) * 0.12; while (j.f(X, y, z) > j.out(X, y, z) + 0.002 && z > 0) z -= 0.001; return [X, y, z]; }); return { f: (x, y, z) => Math.min(...at.map(([a, b, c]) => egg(x, y, z, a, b, c, r, r, r * 0.5))), box: [0, ys.at(-1) - 0.03, 0, 0.16, ys[0] + 0.03, 0.27], cell: 0.0019, tag }; };
+export const patch = (j, x0, y0, w, h, thick, tag, extra = 0) => ({ f: (x, y, z) => { const a = Math.abs(j.f(x, y, z) - j.out(x, y, z) - 0.0015) - thick, b = Math.max(Math.abs(Math.abs(x) - x0) - w, Math.abs(y - y0) - h - Math.max(0, y0 - y) * extra * Math.max(0, 1 - Math.abs(Math.abs(x) - x0) / w), 0.02 - z); return pad(a, b, 0.0014); }, box: [-0.2, y0 - h - 0.03, 0.01, 0.2, y0 + h + 0.02, 0.26], cell: 0.0033, tag });
 export const OVERS = {
   denim() { const j = open({ at: 0.95, base: 0.032, gap: 0.05 }); return [{ ...cloth(j.f, j.out, j.clip), box: OUTER, cell: 0.005, tag: 0, rims: [{ clip: j.arms, wide: 0.034, thick: 0.004, off: -0.008 }, { clip: hem(0.95), wide: 0.036, thick: 0.0045, off: -0.01 }] }, collar(j, 0.034, 0.03, 0), j.edge(0.011, 0.0042, 0), patch(j, 0.108, 1.245, 0.026, 0.024, 0.0032, 0, 0.5), patch(j, 0.108, 1.281, 0.028, 0.0095, 0.0052, 0, 0.6), buttons(j, [1.36, 1.29, 1.22, 1.15, 1.08, 1.01], 0.058)]; },
   varsity() {
@@ -69,7 +69,7 @@ const wave = (out, at = 0.034, tag = 4) => ({ f: (x, y, z) => { const a = Math.a
 const TALL = [-0.2, -0.09, -0.13, 0.2, 0.47, 0.2];
 /** The leather of a tall boot. */
 const shaft = top => (x, y, z) => join(upper(x, y, z), Math.max(rod(Math.abs(x), y, z, 0.1, top + 0.03, -0.008, 0.103, 0.16, -0.014, 0.054, 0.037), 0.1 - y), 0.03);
-const EIGHT = [[0.092, 0.079, 0.017], [0.106, 0.062, 0.017], [0.122, 0.0515, 0.017], [0.14, 0.047, 0.017], [0.158, 0.0455, 0.017], [0.176, 0.0445, 0.017], [0.194, 0.044, 0.017], [0.212, 0.044, 0.017]];
+export const EIGHT = [[0.092, 0.079, 0.017], [0.106, 0.062, 0.017], [0.122, 0.0515, 0.017], [0.14, 0.047, 0.017], [0.158, 0.0455, 0.017], [0.176, 0.0445, 0.017], [0.194, 0.044, 0.017], [0.212, 0.044, 0.017]];
 export const MORESHOES = {
   runner() { const lace = SIX.map(([y, z, w]) => [y + 0.002, z + 0.003, w]); return [...shoe(0.1, 0.36, { r: 0.006, thick: 0.034, out: 0.0065, sole: 0.001, lace }), ...sneaker(0.1, lace, 0.0065).slice(0, 3), wave(0.0065), { f: (x, y, z) => Math.max(slab(0.0095, -0.026, -0.008, 0.005)(x, y, z), z + 0.02), box: SHOE, cell: 0.0034, tag: 4 }, { f: slab(0.0085, -0.036, -0.03, 0.002), box: SHOE, cell: 0.0034, tag: 3 }]; },
   skate() { const s = shoe(0.092, 0.3, { r: 0.004, thick: 0.024, out: 0.0045, lace: SIX }); return [...s, ...sneaker(0.092, SIX, 0.0045).slice(0, 2), { f: (x, y, z) => Math.max(Math.abs(upper(x, y, z) - 0.0045) - 0.0034, 0.078 - z + Math.abs(Math.abs(x) - 0.11) * 0.5, y - 0.055) - 0.0008, box: SHOE, cell: 0.003, tag: 4 }]; },
@@ -80,11 +80,11 @@ export const MORESHOES = {
 };
 
 // Jewellery. Every chain hangs to its own depth, so that all of them can be worn together.
-const CHAINS = [-0.13, 1.1, -0.14, 0.13, 1.5, 0.22];
+export const CHAINS = [-0.13, 1.1, -0.14, 0.13, 1.5, 0.22];
 const fine = (low, r = 0.0026, links = 0.0056) => hung(low, r, links);
 const charm = (low, make, tag = 5, r) => { const { f, end: [, y0, z0] } = fine(low, r), cz = z0 + 0.003; return [p(f, 0.0015, 5, CHAINS), p((x, y, z) => make(x, y - y0, z - cz), 0.0012, tag, [-0.04, y0 - 0.07, cz - 0.016, 0.04, y0 + 0.012, cz + 0.02])]; };
-const flat = (d, z, t, r = 0.0012) => pad(d, Math.abs(z) - t, r);
-const line2 = (x, y, ax, ay, bx, by, r) => { const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)); return Math.hypot(x - ax - dx * t, y - ay - dy * t) - r; };
+export const flat = (d, z, t, r = 0.0012) => pad(d, Math.abs(z) - t, r);
+export const line2 = (x, y, ax, ay, bx, by, r) => { const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)); return Math.hypot(x - ax - dx * t, y - ay - dy * t) - r; };
 export const CHAIN = {
   choker: () => [p((x, y, z) => { const a = Math.atan2(x, z + 0.015), d = skin(x, y, z); return pad(Math.abs(Math.max(d, -0.02) - 0.0035) - 0.0016, Math.abs(y - 1.452 + (z + 0.015) * 0.3) - 0.0042 - 0.0008 * Math.sin(a * 44), 0.0008); }, 0.0018, 5, [-0.09, 1.41, -0.1, 0.09, 1.49, 0.08])],
   pearls: () => { const { path } = hung(1.352, 0.0046, 0.0096); return [p(round8(path, 0.0051), 0.0017, 2, CHAINS)]; },

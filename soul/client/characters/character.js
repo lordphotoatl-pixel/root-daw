@@ -2,35 +2,37 @@
 import * as THREE from 'three';
 import { build, load, loaded } from './build.js';
 import { meet, met, missing, buildPerson, clothesOf } from './people.js';
-import { WORK, PRESS, FINISH } from './stuff.js';
+import { WORK, PRESS, FINISH } from './stuff.js'; import { MARK, SHEET, unpack, bytes } from './prints.js';
 import { BONES, BONE, PARENT, onHand } from './rig.js';
 import { LAMP, LAMPS, lit, footing, stand } from './light.js';
 import { Pose, MOVES, MASKS, HANG, settle, faceOf } from './moves.js';
 import { Feet } from './steps.js'; import { Joints } from './joints.js'; import { FEELINGS, ease } from './feelings.js'; import { FIDGETS } from './emotes.js';
 export { load } from './build.js'; export { addMove, MOVES } from './moves.js'; export { lookFor } from './look.js';
 
-const soften = (material, wrap, fuzz, close) => { material.onBeforeCompile = s => {
-  Object.assign(s.uniforms, LAMP); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LAMPS}`).replace('#include <opaque_fragment>', lit(wrap.includes('0.14') || wrap.includes('0.13'), wrap === 'vec3( 0.0 )'));
+/** The sheet with every app's icon and name on it, which clothes are printed from. */
+const MARKS = { value: null }, inked = () => { if (MARKS.value) return; const t = MARKS.value = new THREE.DataTexture(new Uint8Array(SHEET.w * SHEET.h * 4), SHEET.w, SHEET.h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; if (bytes) t.image.data.set(bytes); else unpack().then(b => { t.image.data.set(b); t.needsUpdate = true; }); };
+const soften = (material, wrap, fuzz, close, worn) => { if (worn) inked(); material.onBeforeCompile = s => {
+  Object.assign(s.uniforms, LAMP); if (worn) s.uniforms.marks = MARKS; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LAMPS}`).replace('#include <opaque_fragment>', lit(wrap.includes('0.14') || wrap.includes('0.13'), wrap === 'vec3( 0.0 )'));
   // Light reaches a little past the edge of soft things; and cloth has a weave when seen close.
   s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance = dotNL * directLight.color;', `float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 soft = ${wrap};\n\tvec3 irradiance = saturate( ( dot( geometryNormal, directLight.direction ) + soft ) / ( 1.0 + soft ) ) * directLight.color;`));
   if (!fuzz && !close) return;
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;${close ? '\nattribute vec3 stuff;\nvarying vec3 vStuff;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;${close ? 'vStuff = stuff;' : ''}`);
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;${close ? '\nattribute vec3 stuff;\nvarying vec3 vStuff;' : ''}${worn ? '\nattribute vec4 print;\nvarying vec4 vPrint;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;${close ? 'vStuff = stuff;' : ''}${worn ? 'vPrint = print;' : ''}`);
   if (close) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PRESS}`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FINISH}`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${close ? `varying vec3 vStuff;\n${WORK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${close ? `float high = 0.0, dents = 0.05; work( vStuff, vRest, diffuseColor.rgb, high );` : fuzz}`);
-}; material.customProgramCacheKey = () => wrap + fuzz + (close ? 'close' : ''); return material; };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${close ? `varying vec3 vStuff;\n${WORK}` : ''}${worn ? `varying vec4 vPrint;\n${MARK}` : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\nfloat high = 0.0, dents = 0.05; vec3 bare = diffuseColor.rgb;\n${close ? 'work( vStuff, vRest, normalize( vNormal ).x, diffuseColor.rgb, high ); if ( abs( vStuff.x - 27.0 ) < 0.5 ) dents = 0.0;' : fuzz}${worn ? '\nmark( vPrint, vRest, bare, diffuseColor.rgb, high );' : ''}`);
+}; material.customProgramCacheKey = () => wrap + fuzz + (close ? 'close' : '') + (worn ? 'worn' : ''); return material; };
 let materials = null;
 const WEAVE = 'vec3 q = vRest * 2400.0; float close = 1.0 - smoothstep( 0.5, 1.8, max( fwidth( q.x + q.z ), fwidth( q.y ) ) ); diffuseColor.rgb *= 1.0 + 0.16 * close * ( sin( q.x + q.z ) * sin( q.y ) );', STRANDS = 'float s = vRest.x * 900.0 + vRest.z * 700.0 + sin( vRest.y * 60.0 ) * 6.0; diffuseColor.rgb *= 1.0 + 0.05 * ( 1.0 - smoothstep( 0.6, 2.0, fwidth( s ) ) ) * sin( s ) * sin( s * 0.37 );';
 let sewn = null;
 /** Seen from nearby: felt with a nap, and every stitch. */
 const puppet = () => sewn ??= [
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 1, sheenRoughness: 0.45, sheenColor: '#8a6a58', specularIntensity: 0.1 }), 'vec3( 0.12 )', '', true),
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', '', true),
-  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 'vec3( 0.12 )', '', true),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', '', true, true),
+  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 'vec3( 0.12 )', '', true, true),
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 }), 'vec3( 0.0 )', '', true)];
 const dress = () => materials ??= [
   soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 0.7, sheenRoughness: 0.5, sheenColor: '#8a6a58', specularIntensity: 0.1 }), 'vec3( 0.12 )', ''),
-  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', WEAVE),
-  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }), 'vec3( 0.12 )', STRANDS),
+  soften(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#aab2bd', specularIntensity: 0.4, side: THREE.DoubleSide }), 'vec3( 0.06 )', WEAVE, false, true),
+  soften(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }), 'vec3( 0.12 )', STRANDS, false, true),
   new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.08 })];
 /** Whether this look can be shown right now, and getting what it needs. Someone ready-made whose files aren't here is made from the rest of the look. */
 export const ready = look => look.who && !missing(look.who) ? !!met(look.who) : loaded();
@@ -43,9 +45,10 @@ export class Character {
   static detail = 'medium';
   /** look: from look.js. Add `group` to a scene and call update(dt) before drawing.
    *  smooth: false moves them by hand, twelve pictures a second. It belongs to this one on screen, not to the look, so nothing saved changes.
+   *  fine: every stitch and strand, whatever the room is set to; for the creator, where there's only one person.
    *  alive: breathing, looking about and small movements nobody asked for. Off where a game says how everybody stands. */
-  constructor(look, { smooth = true, alive = true } = {}) {
-    this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
+  constructor(look, { smooth = true, alive = true, fine = false } = {}) {
+    this.fine = fine; this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); this.time = Math.random() * 20; this.levels = [null, null, null]; this.height = 1.75; this.scale = 1; this.playing = new Map(); this.extra = [];
     this.state = { time: this.time, phase: 0, speed: 1, seed: Math.random() * 6 }; this.expression = { blink: 0, talk: 0, smile: 0, brows: 0 }; this.blinkAt = 1 + Math.random() * 3; this.pose = new Pose(); this.turns = BONES.map(() => [0, 0, 0, 1]); this.shifts = { jaw: [0, 0, 0], lipL: [0, 0, 0], lipR: [0, 0, 0], browL: [0, 0, 0], browR: [0, 0, 0] };
     this.bones = BONES.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; }); this.bones.forEach((b, i) => { if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }); this.body.add(this.bones[0]);
@@ -68,11 +71,11 @@ export class Character {
   }
   level(i) {
     if (!this.levels[i]) {
-      const person = this.look.who && met(this.look.who), b = person ? buildPerson(this.look, i) : build(this.look, i), g = new THREE.BufferGeometry(), set = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); set('position', b.position, 3); set('normal', b.normal, 3); set('color', b.color, 3); if (person) set('uv', b.uv, 2); else { set('rest', b.rest, 3); set('stuff', b.stuff, 3); } set('skinIndex', b.skinIndex, 4); set('skinWeight', b.skinWeight, 4); g.setIndex(new THREE.BufferAttribute(b.index, 1)); for (const q of b.groups) g.addGroup(q.start, q.count, q.material);
+      const person = this.look.who && met(this.look.who), b = person ? buildPerson(this.look, i) : build(this.look, i), g = new THREE.BufferGeometry(), set = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); set('position', b.position, 3); set('normal', b.normal, 3); set('color', b.color, 3); if (person) set('uv', b.uv, 2); else { set('rest', b.rest, 3); set('stuff', b.stuff, 3); set('print', b.print, 4); } set('skinIndex', b.skinIndex, 4); set('skinWeight', b.skinWeight, 4); g.setIndex(new THREE.BufferAttribute(b.index, 1)); for (const q of b.groups) g.addGroup(q.start, q.count, q.material);
       this.joints = b.joints; this.hang = b.hang; this.drop = b.drop; this.expression.lid = b.lid ?? 0; this.expression.tilt = b.tilt ?? 0; this.scale = b.scale; this.height = b.top; this.triangles = b.triangles; this.body.scale.setScalar(b.scale);
       this.bones.forEach((q, k) => { const p = PARENT[k], a = b.joints[k], o = p < 0 ? [0, 0, 0] : b.joints[p]; q.position.set(a[0] - o[0], a[1] - o[1], a[2] - o[2]); q.userData.at = q.position.clone(); this.skeleton.boneInverses[k].makeTranslation(-a[0], -a[1], -a[2]); });
       const tall = this.height / this.scale; this.target.scale.set(1, tall, 1); this.target.position.y = tall / 2;
-      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : i < 2 && Character.detail !== 'low' ? puppet() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
+      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : i < 2 && (this.fine || Character.detail !== 'low') ? puppet() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
     }
     return this.levels[i];
   }

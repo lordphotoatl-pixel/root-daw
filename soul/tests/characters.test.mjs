@@ -54,3 +54,36 @@ test('raised arms go past the head smoothly, and stay their own length', async (
   let was = at(), most = 0; for (; angle < 3; angle += 0.02) { c.update(1 / 60, 1); const now = at(); most = Math.max(most, now.distanceTo(was)); was = now; } assert.ok(most < 0.05, `${most} m in one step`);
   const head = c.bone('head').getWorldPosition(new THREE.Vector3()); assert.ok(was.y > head.y + 0.2); assert.equal(c.bone('armR').scale.x, 1); angle = 0; c.update(1 / 60, 1); assert.equal(c.bone('armR').scale.x, 1); assert.equal(c.bone('handR').scale.x, 1); c.dispose();
 });
+
+test('baby hairs go with every new style, near and far, and a look saved before them has none', async () => {
+  await load(); for (const style of [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53]) for (const edges of [1, 2, 3]) for (const level of [0, 1, 2]) check({ ...lookFor({}, 'edges'), hat: 0, style, edges }, level);
+  for (const seed of ['ana', 'bo', 'cy', 'dee']) assert.equal(lookFor(clean({ style: 3 }), seed).edges, 0);
+});
+test('every outfit can be worn, near and far, and keeps to one app on a garment', async () => {
+  await load(); const { OUTFITS } = await import('../client/characters/outfits.js'), { LINES } = await import('../client/characters/lines.js'); assert.equal(LINES.length, 10);
+  for (const line of LINES) assert.equal(OUTFITS.filter(o => o.line === line.name).length, 4, line.name);
+  for (const [n, o] of OUTFITS.entries()) {
+    assert.deepEqual(clean(o.look), o.look, `${o.name} comes through the server unchanged`); const brand = LINES.findIndex(l => l.name === o.line) + 1; for (const k of ['topBrand', 'coatBrand', 'legBrand', 'hatBrand', 'shoeBrand', 'pendant']) assert.ok([0, brand].includes(o.look[k]), `${o.name} ${k}`);
+    const look = { ...lookFor({}, o.name), ...o.look }; assert.ok(JSON.stringify(look).length < 1200); for (const level of [0, 1, 2]) check(look, level); assert.ok(n < 40);
+  }
+});
+test('team kits have no prints, masks or jewelry on them', async () => {
+  const { OUTFITS } = await import('../client/characters/outfits.js'), { forSport } = await import('../client/characters/look.js');
+  for (const o of OUTFITS) { const kit = forSport({ ...lookFor({}, 'x'), ...o.look }); for (const k of ['topBrand', 'coatBrand', 'legBrand', 'hatBrand', 'shoeBrand', 'pendant', 'hands', 'chains', 'hat', 'over']) assert.equal(kit[k], 0, `${o.name} ${k}`); }
+});
+test('prints also show where there is no graphics card', async () => {
+  await load(); const { inkAt } = await import('../client/characters/prints.js'), cloth = [0.02, 0.02, 0.02];
+  for (let line = 1; line <= 10; ++line) for (let how = 0; how < 10; ++how) { let n = 0; for (let x = -0.15; x < 0.15; x += 0.004) for (let y = 0.95; y < 1.4; y += 0.004) for (const z of [-0.1, 0.1]) { const ink = inkAt(line, how, 0, 1.22, x, y, z, cloth); if (ink) { ++n; assert.ok(ink.length === 3 && ink.every(Number.isFinite)); } } assert.ok(n > 3, `line ${line}, print ${how}: ${n}`); }
+  assert.equal(inkAt(0, 1, 0, 1.22, 0, 1.22, 0.1, cloth), null);
+});
+
+test('without a graphics card the creator still shows every stitch and strand', async () => {
+  const { work } = await import('../client/characters/fine.js'), { STUFF, stuffOf } = await import('../client/characters/stuff.js'), { paint, finely } = await import('../client/characters/picture.js'), { Character } = await import('../client/characters/character.js');
+  for (const kind of Object.values(STUFF)) for (let i = 0; i < 400; ++i) { const c = [0.4, 0.3, 0.2], h = work(kind, 0.9, 0.3, Math.sin(i) * 0.4, i / 220, Math.cos(i * 1.7) * 0.15, Math.sin(i * 3), 0.0006, c); assert.ok(Number.isFinite(h) && Math.abs(h) < 0.02 && c.every(v => Number.isFinite(v) && v >= 0 && v < 3), `stuff ${kind}`); }
+  assert.equal(stuffOf('hair.longbraids', 0, 1.2)[0], STUFF.plait); assert.equal(stuffOf('hair.longlocs', 0, 1.2)[0], STUFF.loc); assert.equal(stuffOf('hair.longwaves', 0, 1.2)[0], STUFF.strands);
+  const canvas = () => { const c = { width: 200, height: 300, getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: i => { c.shown = i.data; } }) }; return c; }, plain = canvas(), full = canvas();
+  const one = new Character({ ...lookFor({}, 'x'), ...STARTS.curvy, style: 48, hat: 0, hair: '#7a4c27' }); for (let i = 0; i < 50 && !one.levels[1]; ++i) await new Promise(r => setTimeout(r, 50)); one.blinkAt = 9; one.shown = 1; one.update(0.05, 9);
+  const view = { turn: 0.3, view: { y: 1.6, tall: 0.5 } }; paint(plain, one, view); let turns = 0; for (const it = finely(full, one, view); !it.next().done;) { ++turns; assert.equal(full.shown, undefined, 'nothing half done is shown'); }
+  // Fine work means neighbours differ more than on the plain one.
+  const rough = d => { let sum = 0, n = 0; for (let i = 0; i + 4 < d.length; i += 4) if (d[i + 3] && d[i + 7]) { sum += Math.abs(d[i] - d[i + 4]); ++n; } return sum / n; }; assert.ok(turns > 0 && rough(full.shown) > rough(plain.shown) * 1.2, `${rough(full.shown)} against ${rough(plain.shown)}`); one.dispose();
+});

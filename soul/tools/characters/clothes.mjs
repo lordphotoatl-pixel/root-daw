@@ -119,13 +119,16 @@ export const BOTTOMS = {
 // Shoes. The sole reaches below the floor of the sculpt; whoever wears them is lifted by LIFT.
 export const outline = (x, z, r = 0) => { const X = Math.abs(x), seg = (ax, az, bx, bz, r1, r2) => { const dx = bx - ax, dz = bz - az, t = clamp(((X - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(X - ax - dx * t, z - az - dz * t) - r1 - (r2 - r1) * t; }; return join(seg(0.103, -0.045, 0.108, 0.03, 0.037, 0.038), seg(0.108, 0.03, 0.113, 0.108, 0.037, 0.0475), 0.02) - r; };
 export const slab = (r, y0, y1, round, spring = 0.012) => (x, y, z) => { const up = Math.max(0, z - 0.085) ** 2 * spring * 200, a = outline(x, z, r) + round, b = Math.abs(y - up - (y0 + y1) / 2) - (y1 - y0) / 2 + round; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - round; };
-export const upper = (x, y, z) => { const X = Math.abs(x); let d = rod(X, y, z, 0.103, 0.24, -0.014, 0.103, 0.05, -0.02, 0.036, 0.0385); d = join(d, egg(X, y, z, 0.104, 0.035, -0.03, 0.041, 0.047, 0.05), 0.02); d = join(d, rod(X, y, z, 0.104, 0.062, 0.01, 0.111, 0.03, 0.095, 0.042, 0.035), 0.03); d = join(d, egg(X, y, z, 0.113, 0.022, 0.108, 0.0465, 0.034, 0.046), 0.02); return Math.max(d, -0.004 - y); };
+export const upper = (x, y, z) => { const X = Math.abs(x); let d = rod(X, y, z, 0.103, 0.24, -0.014, 0.103, 0.05, -0.02, 0.036, 0.0385); d = join(d, egg(X, y, z, 0.104, 0.035, -0.03, 0.041, 0.047, 0.05), 0.02); d = join(d, rod(X, y, z, 0.104, 0.062, 0.01, 0.111, 0.03, 0.095, 0.042, 0.035), 0.03); d = join(d, egg(X, y, z, 0.113, 0.022, 0.108, 0.0465, 0.034, 0.046), 0.02);
+  // The top of a shoe slopes down to the toes; it isn't a ball.
+  if (z > 0.04 && y > 0.015) { const s = (y - 0.0745 + (z - 0.07) * 0.62 + (z > 0.07 ? 0 : (0.07 - z) * -6)) * 0.85; d = meet(d, s, 0.024); }
+  return Math.max(d, -0.004 - y); };
 export const SHOE = [-0.19, -0.05, -0.12, 0.19, 0.27, 0.2];
 export const laces = (list, r = 0.0032) => (x, y, z) => { const X = Math.abs(x) - 0.106; let d = 1; for (const [ly, lz, w] of list) { const bend = X * X * 7; d = Math.min(d, rod(X, y + bend, z + bend * 0.4, -w, ly - 0.004, lz, w, ly + 0.002, lz, r)); } return d; };
 export const shoe = (top, tilt, { r = 0.003, thick = 0.028, out = 0.004, white = 2, lace, sole = 0 } = {}) => {
-  const clip = (x, y, z) => y - top - (z + 0.02) * tilt + Math.abs(z + 0.012) * 0.12, up = (x, y) => out + (top > 0.2 ? step(0.04, 0.09, y) * 0.0145 : top > 0.12 ? step(0.05, 0.1, y) * 0.009 : 0), body = (x, y, z) => upper(x, y, z) - up(x, y);
+  const clip = (x, y, z) => y - top - (z + 0.02) * tilt + Math.abs(z + 0.012) * 0.12, up = (x, y) => out + (top > 0.2 ? step(0.04, 0.09, y) * 0.0145 : top > 0.12 ? step(0.05, 0.1, y) * 0.009 : 0), spring = z => 0.0105 + Math.max(0, z - 0.085) ** 2 * 2.4, body = (x, y, z) => upper(x, y, z) - up(x, y) + 0.0042 * step(spring(z) + 0.012, spring(z), y);
   return [{ f: body, clip, box: SHOE, cell: 0.0036, tag: 0, rims: [{ clip, wide: 0.012, thick: 0.004, tag: 1 }] }, { f: slab(r + sole, -thick, 0.014, 0.006), box: SHOE, cell: 0.0036, tag: white }, { f: laces(lace), box: SHOE, cell: 0.0022, tag: 2 },
-    { f: (x, y, z) => { const a = Math.abs(upper(x, y, z) - out) - 0.0035, b = Math.max(outline(x, z) - 0.02, 0.092 + Math.abs(Math.abs(x) - 0.113) * 0.25 - z, y - 0.055); return Math.max(a, b); }, box: [-0.19, -0.01, 0.06, 0.19, 0.08, 0.2], cell: 0.0032, tag: 1 }];
+    { f: (x, y, z) => { const a = Math.abs(upper(x, y, z) - out) - 0.0035, b = Math.max(outline(x, z) - 0.02, 0.092 + Math.abs(Math.abs(x) - 0.113) * 0.25 - z, y - 0.055, spring(z) - y); return Math.max(a, b); }, box: [-0.19, -0.01, 0.06, 0.19, 0.08, 0.2], cell: 0.0032, tag: 1 }];
 };
 /** What makes a sneaker one: a padded tongue, metal eyelets, a heel tab and a piece laid over the side. */
 export const sneaker = (top, list, out) => [

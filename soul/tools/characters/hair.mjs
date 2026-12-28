@@ -49,6 +49,23 @@ const falling = (length, { r = 0.0092, wave = 0, seed = 5, gap = 0.012, off = 0.
   for (const p of roots(count, mask, (x, y) => y > 1.56, seed)) { const s = q(), base = parted(gap), long = (p[1] - 1.5) + length * (0.9 + s * 0.16); rods.push(...lock(p, (c, t, g) => { const v = base(c, t, g), l = Math.hypot(...v) || 1, w = wave * step(0.2, 0.5, t) * Math.cos(t * 17 + s * 1.6 + (p[0] < gap ? 1 : 0)); return [v[0] / l + w, v[1] / l, v[2] / l + w * 0.6]; }, long, r * (0.8 + s * 0.4), t => off + s * 0.006 + step(0, 0.3, t) * 0.004, { steps: wave ? 16 : 11, tip, soft: wave ? 1 : 4 })); }
   return fuse(bunch(rods, 0.006), coat(0.014, mask), 0.004);
 };
+/** A lock wound round itself like a spring: `wide` across, a turn every `turn` metres, tight at the root and looser on the way down. */
+const spring = (rods, { wide = 0.009, turn = 0.03, r = 0.0062, start = 0, tip = 0.75 }) => {
+  const out = [], total = rods.reduce((s, q) => s + len(q[3] - q[0], q[4] - q[1], q[5] - q[2]), 0); let gone = 0, last = null, side = null, wound = start;
+  for (const q of rods) {
+    const d = [q[3] - q[0], q[4] - q[1], q[5] - q[2]], l = len(...d) || 1e-6, n = Math.max(1, Math.ceil(l / 0.0042)), a = d.map(v => v / l);
+    // The frame is carried along the lock, so the spring never flips over.
+    let u = side ?? (Math.abs(a[1]) < 0.8 ? [0, 1, 0] : [1, 0, 0]); const k = u[0] * a[0] + u[1] * a[1] + u[2] * a[2]; u = u.map((v, i) => v - a[i] * k); const m = len(...u) || 1; u = side = u.map(v => v / m); const w = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
+    for (let i = 0; i < n; ++i) { const t = gone / total, wide_ = wide * step(0, 0.08, t) * (0.8 + 0.35 * t), c = Math.cos(wound) * wide_, s = Math.sin(wound) * wide_, p = [0, 1, 2].map(j => q[j] + d[j] * i / n + u[j] * c + w[j] * s), R = r * mix(1, tip, step(0.8, 1, t)); if (last) out.push([...last.p, ...p, last.R, R]); last = { p, R }; gone += l / n; wound += l / n / turn * Math.PI * 2; }
+  }
+  return out;
+};
+/** A whole head of springs. `up` is how far they stand off the head before they fall. */
+const curly = ({ count, long, wide, turn, r, up, seed, from = 1.6, mask = { line: 0.004, ears: 0, side: -0.004 }, under_ = 0.02 }) => {
+  const q = random(seed), rods = [];
+  for (const p of roots(count, mask, (x, y) => y > from, seed)) { const s = q(), way = parted(0.01), high = step(1.6, 1.74, p[1]); rods.push(...spring(lock(p, (c, t, g) => { const v = way(c, t, g), l = len(...v) || 1; return v.map((e, i) => e / l + g[i] * Math.max(0, 0.75 - t * 2) * high); }, (p[1] - 1.5) * 0.9 + long * (0.85 + s * 0.3), r, t => 0.013 + wide * 0.6 + up * high * step(0, 0.3, t) * (0.6 + s * 0.6), { steps: 11, tip: 1, soft: 3 }), { wide, turn: turn * (0.85 + s * 0.3), r: r * (0.9 + s * 0.25), start: s * 6.28 })); }
+  return fuse(bunch(rods, 0.0022), coat(under_, mask), 0.004);
+};
 const bumps = (list, k = 0.003) => bunch(list.map(([x, y, z, r]) => [x, y, z, x + 1e-4, y, z, r, r]), k);
 
 /** How low a hat comes: just over the brows in front, down to the nape behind. */
@@ -72,6 +89,18 @@ function hats() {
 }
 
 export const HAIR = {
+  /** Big, soft and round: springs that stand off the head and end at the shoulders. */
+  bigcurls: () => one(curly({ count: 130, long: 0.075, wide: 0.0135, turn: 0.041, r: 0.0106, up: 0.036, seed: 71, under_: 0.014 }), LONGBOX, 0.0034),
+  /** Down past the shoulders, one spring beside the other. */
+  spirals: () => one(curly({ count: 92, long: 0.19, wide: 0.0128, turn: 0.046, r: 0.0112, up: 0.02, seed: 73, under_: 0.014 }), LONGBOX, 0.0034),
+  curlybob: () => one(curly({ count: 140, long: 0.012, wide: 0.012, turn: 0.036, r: 0.0098, up: 0.026, seed: 79, under_: 0.013 }), LONGBOX, 0.0033),
+  /** Smooth to the top, then all of it out at once. */
+  curlypuff() {
+    const slick = coat((a, b, c) => 0.0085 + 0.0012 * Math.sin(Math.atan2(a, b - 1.68 - c * 0.3) * 38 + noise(a * 30, b * 30, c * 30) * 1.4), { line: 0.004, side: -0.003 }), at = [0, 1.79, -0.04], q = random(83), rods = [];
+    for (let i = 0; i < 74; ++i) { const y = 1 - (i + 0.5) / 74 * 1.45, a = i * 2.39996, s = Math.sqrt(1 - y * y), v = [Math.cos(a) * s, y, Math.sin(a) * s], long = 0.084 + q() * 0.02, pts = Array.from({ length: 8 }, (_, k) => { const t = k / 7; return [at[0] + v[0] * long * t, at[1] + v[1] * long * t * 0.85 - t * t * 0.018, at[2] + v[2] * long * t]; }); rods.push(...spring(pts.slice(1).map((p, k) => [...pts[k], ...p, 0.007, 0.007]), { wide: 0.0115, turn: 0.036, r: 0.0098, start: q() * 6.28 })); }
+    const puff = fuse(bunch(rods, 0.0022), (x, y, z) => ball(x, y, z, ...at, 0.06), 0.005), base = skull;
+    return [{ f: fuse(slick, (x, y, z) => Math.max(puff(x, y, z), -base(x, y, z) + 0.004), 0.004), box: [-0.17, 1.42, -0.2, 0.17, 1.92, 0.19], cell: 0.0033, tag: 0, slack: 1.05 }, { f: (x, y, z) => ring(x, y, z, 0, 1.75, -0.038, 0.034, 0.034, 0.006), box: [-0.06, 1.73, -0.1, 0.06, 1.77, 0.03], cell: 0.0026, tag: 4 }];
+  },
   short() {      // short, brushed forward, a little rough
     const q = random(11), rods = [];
     for (const p of roots(300, { line: 0.002 }, (x, y) => y > 1.6)) { const s = q(), a = q() - 0.5, high = step(1.62, 1.7, p[1]); rods.push(...lock(p, (c, t, g) => along([a * 0.7 + c[0] * 2, -0.12 - (1 - high) * 0.9, 1], g).map((v, i) => v + g[i] * 0.2 * high), 0.03 + high * 0.026, 0.0068 + s * 0.002, t => 0.004 + high * 0.012 * (0.3 + t) + s * 0.004, { steps: 4, tip: 0.2 })); }
@@ -194,6 +223,77 @@ Object.assign(HAIR, {
   halfup() { const mask = { line: 0.004, side: -0.003 }, scalp = coat(0.0075, mask), at = [0, 1.768, -0.055], up = bunch(gather(150, mask, at, 0.0085, 61, (x, y, z) => y > 1.68 && z > -0.06), 0.005), down = falling(0.19, { wave: 0.55, r: 0.0102, count: 260, seed: 67, gap: 0, off: 0.012 }), knot = (x, y, z) => { const a = Math.atan2(z - at[2], x); return ball(x, y, z, 0, at[1] + 0.026, at[2], 0.034) + 0.0022 * Math.sin(a * 5 + (y - at[1]) * 140); }; return [{ f: (x, y, z) => Math.min(join(meet(down(x, y, z), y - 1.712 - Math.max(0, -0.05 - z) * 2, 0.022), up(x, y, z), 0.004), knot(x, y, z), scalp(x, y, z)), box: [-0.24, 1.14, -0.24, 0.24, 1.86, 0.2], cell: 0.0033, tag: 0, slack: 1.05 }]; },
   headband() { const f = (x, y, z) => Math.max(Math.abs(skull(x, y, z) - 0.0095) - 0.0045, Math.abs(y - 1.703 + (0.07 - z) * 0.16) - 0.0155) - 0.0014; return [{ f, box: HEAD, cell: 0.003, tag: 4 }]; },
   bandana() { const low = (x, y, z) => 1.698 - (0.085 - z) * 0.4 - y, f = (x, y, z) => skull(x, y, z) - 0.0085 - 0.0016 * Math.sin((z * 1.2 + Math.abs(x) * 0.4) * 120 + noise(x * 16, y * 16, z * 16) * 2) * step(-0.02, -0.09, z), knot = (x, y, z) => { const X = Math.abs(x), z0 = -0.118; let d = egg(x, y, z, 0, 1.612, z0, 0.013, 0.011, 0.011); d = join(d, Math.max(rod(X, y, z, 0.004, 1.61, z0 - 0.003, 0.03, 1.565, z0 - 0.012, 0.008, 0.02), Math.abs(z - z0 + 0.006 + (1.61 - y) * 0.12) - 0.003), 0.004); return d; }; return [{ f, clip: low, box: [-0.13, 1.5, -0.17, 0.13, 1.8, 0.14], cell: 0.0032, tag: 4, rims: [{ clip: low, wide: 0.011, thick: 0.003, tag: 4 }] }, { f: knot, box: [-0.07, 1.53, -0.17, 0.07, 1.64, -0.09], cell: 0.0026, tag: 4 }]; },
+});
+/** Combed flat, with the hairline a little further back so there is room for baby hairs in front of it. */
+const SLEEK = { line: 0.032, side: -0.023 }, sleek = (to = [0, 1.7, -0.11], parting = null) => coat((x, y, z) => 0.0085 + 0.0011 * Math.sin(Math.atan2(Math.abs(x - (parting ?? 0)) + 0.02, len(y - to[1], z - to[2]) + 0.02) * 46 + noise(x * 30, y * 30, z * 30) * 1.2) - (parting === null ? 0 : 0.0075 * step(0.0032, 0.0012, Math.abs(x - parting)) * step(-0.09, -0.06, z) * step(1.66, 1.68, y)), SLEEK);
+/** A band of `list`, each [x, y, z, how wide, how thick], round a tail that points along `dir`. */
+const tie = (at, dir, wide, thick) => (x, y, z) => { const a = x - at[0], b = y - at[1], c = z - at[2], u = a * dir[0] + b * dir[1] + c * dir[2]; return Math.hypot(Math.sqrt(Math.max(0, a * a + b * b + c * c - u * u)) - wide, u) - thick; };
+/** One fat plait along `pts`: three strands that change places. */
+const plait = (pts, r, turn = 0.034, grow = 0.05) => { const rods = []; let gone = 0; for (let k = 0; k < 3; ++k) { let was = null; gone = 0; for (let i = 0; i < pts.length - 1; ++i) { const a = pts[i], b = pts[i + 1], l = len(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.ceil(l / 0.004)), d = [0, 1, 2].map(j => (b[j] - a[j]) / l); let s = [d[1], -d[0], 0], m = len(...s); if (m < 0.2) { s = [1, 0, 0]; m = 1; } s = s.map(v => v / m); const f = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]]; for (let j = 0; j < n; ++j) { const w = (gone / turn + k / 3) * Math.PI * 2, t = (i + j / n) / (pts.length - 1), q = r * (grow > 0.05 ? mix(0.42, 1, step(0.04, grow, t)) : step(0, grow, t)) * mix(1, 0.62, step(0.55, 1, t)), p = [0, 1, 2].map(e => a[e] + (b[e] - a[e]) * j / n + s[e] * Math.sin(w) * q * 0.95 + f[e] * Math.sin(w * 2) * q * 0.42); if (was) rods.push([...was, ...p, q * 0.74, q * 0.74]); was = p; gone += l / n; } } } return rods; };
+/** A path that leaves `at` along `v` and then falls, off whatever is below it. */
+const drop = (at, v, long, off, { n = 26, heavy = 0.16 } = {}) => { const pts = [at]; let c = at, w = v; for (let i = 0; i < n; ++i) { const l = Math.hypot(...w); c = c.map((e, k) => e + w[k] / l * long / n); const d = under(...c); if (d < off) { const g = gradient(under, ...c, 0.002); c = c.map((e, k) => e + g[k] * (off - d)); } pts.push(c); w = [w[0] / l * 0.86, w[1] / l - heavy, w[2] / l * 0.86]; } return pts; };
+const rope = (pts, r0, r1) => pts.slice(1).map((p, i) => [...pts[i], ...p, mix(r0, r1, (i / pts.length) ** 2), mix(r0, r1, ((i + 1) / pts.length) ** 2)]);
+const BACKBOX = [-0.24, 1.0, -0.32, 0.24, 1.9, 0.19], out = part => [{ ...part, box: part.box ?? BACKBOX, cell: part.cell ?? 0.0033, tag: 0, slack: 1.05 }];
+Object.assign(HAIR, {
+  /** All of it up high and smooth, then a long straight tail down the back. */
+  highpony() { const at = [0, 1.712, -0.09], q = random(101), rods = []; for (let i = 0; i < 44; ++i) { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 44) * 0.022, s = q(); rods.push(...rope(drop([Math.cos(a) * r, at[1] + 0.01, at[2] + Math.sin(a) * r * 0.8], [Math.cos(a) * 0.3, 0.75, -0.7 + Math.sin(a) * 0.25], 0.47 + s * 0.05, 0.014 + s * 0.022, { heavy: 0.2 }), 0.0104, 0.004)); } return [...out({ f: fuse(sleek(at), bunch(rods, 0.0035), 0.006) }), { f: tie([0, 1.7235, -0.1015], [0, 0.69, -0.724], 0.026, 0.0068), box: [-0.05, 1.67, -0.15, 0.05, 1.78, -0.05], cell: 0.0024, tag: 4 }]; },
+  /** The same, with springs instead of a straight tail. */
+  curlypony() { const at = [0, 1.71, -0.09], q = random(103), rods = []; for (let i = 0; i < 40; ++i) { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 40), s = q(); rods.push(...spring(rope(drop([Math.cos(a) * r * 0.02, at[1] + 0.01, at[2] + Math.sin(a) * r * 0.018], [Math.cos(a) * 0.95 * r, 0.42, -0.75 + Math.sin(a) * 0.45 * r], 0.29 + s * 0.08, 0.022 + s * 0.04, { n: 16, heavy: 0.3 }), 0.01, 0.01), { wide: 0.0125, turn: 0.04, r: 0.0104, start: s * 6.28 })); } return [...out({ f: fuse(sleek(at), bunch(rods, 0.0022), 0.005) }), { f: tie([0, 1.7235, -0.1015], [0, 0.69, -0.724], 0.025, 0.0066), box: [-0.05, 1.67, -0.15, 0.05, 1.78, -0.05], cell: 0.0024, tag: 4 }]; },
+  /** A long plait from high on the head. */
+  braidpony() { const at = [0, 1.712, -0.09]; return [...out({ f: fuse(sleek(at), bunch(plait(drop([0, at[1], at[2]], [0, 0.85, -0.8], 0.58, 0.026, { n: 30, heavy: 0.2 }), 0.021, 0.075), 0.0012), 0.005), cell: 0.003 }), { f: tie([0, 1.7235, -0.1015], [0, 0.69, -0.724], 0.024, 0.0066), box: [-0.05, 1.67, -0.15, 0.05, 1.78, -0.05], cell: 0.0024, tag: 4 }]; },
+  /** Parted in the middle, a bun low on the neck. */
+  lowbun() { const c = [0, 1.578, -0.128], knot = (x, y, z) => { const a = Math.atan2(y - c[1], x), r = Math.hypot(x, y - c[1]); return egg(x, y, z, ...c, 0.05, 0.046, 0.036) + 0.0028 * Math.sin(a * 2 + r * 190); }; return out({ f: fuse(sleek([0, 1.58, -0.12], 0), knot, 0.005), box: [-0.17, 1.42, -0.21, 0.17, 1.8, 0.16], cell: 0.0029 }); },
+  /** Parted in the middle, two fat plaits over the shoulders. */
+  twobraids() { const rods = []; for (const m of [1, -1]) { const pts = []; let c = [m * 0.036, 1.7, 0.066]; for (let s = 0; s < 70; ++s) { const g = gradient(under, ...c, 0.002), d = under(...c), down = c[2] < -0.045 || c[1] < 1.6; if (d < 0.015 || !down) c = c.map((e, k) => e + g[k] * ((down ? 0.015 : 0.0045) - d) * 0.9); pts.push([...c]); if (c[1] < 1.2) break; const v = down ? [m * 0.12 * step(1.5, 1.6, c[1]) - m * 0.1 * step(1.5, 1.4, c[1]), -1, c[1] < 1.56 ? 0.55 * step(0.11, 0.06, c[2]) : 0.25] : along([m * 0.45, 0.1, -1], g), l = Math.hypot(...v); c = c.map((e, k) => e + v[k] / l * 0.011); } rods.push(...plait(pts, 0.0165, 0.062, 0.34)); } return out({ f: fuse(bunch(rods, 0.0012), sleek([0, 1.62, -0.1], 0), 0.003), box: LONGBOX, cell: 0.003 }); },
+  /** A deep part on one side and long loose waves. */
+  sidewaves: () => one(falling(0.21, { wave: 0.5, r: 0.0106, count: 290, seed: 107, gap: 0.046, off: 0.0135 }), LONGBOX, 0.0034),
+  /** Squares of hair, each wound into a knot. */
+  bantu() { const knots = [], spots = [[0.032, 0.052], [0.078, 0.012], [0.03, -0.012], [0.082, -0.062], [0.03, -0.082]]; for (const [x, z] of spots) for (const m of [1, -1]) { let y = 1.84; while (skull(m * x, y, z) > 0 && y > 1.5) y -= 0.001; const p = [m * x, y, z], g = gradient(skull, ...p), u = Math.abs(g[1]) < 0.9 ? [g[2], 0, -g[0]] : [1, 0, 0], l = len(...u), a = u.map(v => v / l), b = [g[1] * a[2] - g[2] * a[1], g[2] * a[0] - g[0] * a[2], g[0] * a[1] - g[1] * a[0]]; let was = null; for (let i = 0; i <= 46; ++i) { const t = i / 46, w = t * Math.PI * 2 * 3.1 * m, r = 0.0205 * (1 - t * 0.78), h = 0.006 + t * 0.034, c = p.map((e, k) => e + g[k] * h + a[k] * Math.cos(w) * r + b[k] * Math.sin(w) * r); if (was) knots.push([...was, ...c, 0.0074, 0.0074]); was = c; } knots.push([...p, ...p.map((e, k) => e + g[k] * 0.034), 0.017, 0.008]); }
+    const net = (x, y, z) => { let a = 9, b = 9; for (const [u, w] of spots) { const d = Math.hypot(Math.abs(x) - u, z - w); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return Math.min(b - a, Math.abs(x) * 2); }, base = coat((x, y, z) => 0.0072 - 0.006 * step(0.004, 0.0015, net(x, y, z)) * step(1.6, 1.66, y), SLEEK); return out({ f: fuse(bunch(knots, 0.0011), base, 0.003), box: TOPBOX, cell: 0.0028 }); },
+  /** Short, pressed into shining ridges that run round the head. */
+  fingerwaves() { return out({ f: coat((x, y, z) => { const u = Math.atan2(x + 0.05, z + 0.02), v = y - 0.35 * z + 0.011 * Math.sin(u * 5); return 0.0098 + 0.0042 * Math.sin(v * 250) + 0.0007 * Math.sin(u * 90); }, { ...SLEEK, nape: -0.004 }), box: HEAD, cell: 0.0027 }); },
+});
+/** Hair that goes down behind the shoulders to the seat, with a few locks left in front. */
+const BUTT = [-0.29, 0.8, -0.32, 0.29, 1.82, 0.22], SEAT = 0.865;
+const flowing = ({ count, seed, r, gap = 0, front = 0.22, off = 0.012, room = 0.012, steps = 48, tip = 0.5, soft = 3, wave = 0, make = null }) => {
+  const q = random(seed), rods = [], mask = { line: 0.004, ears: 0, side: -0.004, nape: -0.012 };
+  for (const p of roots(count, mask, (x, y) => y > 1.565, seed)) {
+    const s = q(), m = p[0] < gap ? -1 : 1, fore = p[2] > 0.025 && q() < front, base = parted(gap), end = fore ? 1.2 + s * 0.05 : SEAT + (s ** 2) * 0.09;
+    rods.push(...(make ?? (e => e))(lock(p, (c, t, g) => { let v = fore || c[1] > 1.63 ? base(c, t, g) : [-m * 0.4 * step(0.0, 0.05, Math.abs(c[0]) - 0.03 - Math.abs(p[0]) * 1.2), -1, -1.15 * step(-0.1 - s * 0.02, -0.02, c[2])]; if (c[1] > 1.55) { const n = len(...v) || 1, k = Math.min(1.1, Math.max(0, under(...c) - off - s * room - 0.003) * 90); v = v.map((e, i) => e / n - g[i] * k); } const l = len(...v) || 1, w = wave * step(0.12, 0.3, t) * Math.cos(t * 27 + s * 1.4 + m); return [v[0] / l + w, v[1] / l, v[2] / l]; }, (p[1] - end) * 1.1 + 0.02, r * (0.85 + s * 0.3), t => -0.003 + (off + s * room + 0.007) * step(0, 0.13, t), { steps, tip, soft, belly: 0.08 }), s));
+  }
+  return [rods.filter(e => e[1] > 0.82 && e[4] > 0.82), mask];
+};
+const woven = (a, b, w) => pieces => pieces.map((e, i) => { const k = (i % 2 ? 1 : -1) * w; return [e[0] + k, e[1], e[2], e[3] - k, e[4], e[5], e[6] * (i % 2 ? a : b), e[7] * (i % 2 ? b : a)]; });
+const long = (f, cell = 0.0035) => [{ f, box: BUTT, cell, tag: 0, slack: 1.05 }];
+Object.assign(HAIR, {
+  longstraight() { const [rods, mask] = flowing({ count: 330, seed: 131, r: 0.0108, tip: 0.6 }); return long(fuse(bunch(rods, 0.006), coat(0.013, mask), 0.004)); },
+  longwaves() { const [rods, mask] = flowing({ count: 300, seed: 137, r: 0.0114, gap: 0.03, wave: 0.55, soft: 1, tip: 0.55, off: 0.014 }); return long(fuse(bunch(rods, 0.005), coat(0.0135, mask), 0.004)); },
+  longcurls() { const [rods, mask] = flowing({ count: 84, seed: 139, r: 0.0128, off: 0.02, room: 0.022, make: (e, s) => spring(e, { wide: 0.0145, turn: 0.056 * (0.85 + s * 0.3), r: 0.0128, start: s * 6.28 }) }); return long(fuse(bunch(rods, 0.0022), coat(0.014, mask), 0.004)); },
+  longbraids() { const [rods, mask] = flowing({ count: 170, seed: 149, r: 0.0076, gap: 0.014, room: 0.018, steps: 52, tip: 0.8, make: woven(1.14, 0.86, 0.0014) }); return long(both(bunch(rods, 0.0009), coat(0.0055, mask)), 0.003); },
+  longlocs() { const [rods, mask] = flowing({ count: 112, seed: 151, r: 0.0108, room: 0.018, tip: 0.8, make: e => rolled(e) }); return long(both(bunch(rods, 0.0012), coat(0.007, mask)), 0.0032); },
+  longpony() { const at = [0, 1.712, -0.09], q = random(157), rods = []; for (let i = 0; i < 50; ++i) { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 50) * 0.022, s = q(); rods.push(...rope(drop([Math.cos(a) * r, at[1] + 0.01, at[2] + Math.sin(a) * r * 0.8], [Math.cos(a) * 0.3, 0.62, -0.62 + Math.sin(a) * 0.22], 0.93 + s * 0.05, 0.016 + s * 0.024, { n: 44, heavy: 0.36 }), 0.0112, 0.005)); } return [...long(fuse(sleek(at), bunch(rods.filter(e => e[4] > 0.82), 0.0035), 0.006)), { f: tie([0, 1.7235, -0.1015], [0, 0.69, -0.724], 0.026, 0.0068), box: [-0.05, 1.67, -0.15, 0.05, 1.78, -0.05], cell: 0.0024, tag: 4 }].map((e, i) => i ? e : { ...e, box: [-0.2, 0.8, -0.36, 0.2, 1.88, 0.19] }); },
+  longplait() { const pts = drop([0, 1.585, -0.108], [0, -0.5, -0.8], 0.75, 0.024, { n: 40, heavy: 0.3 }).filter(e => e[1] > 0.83); return long(fuse(bunch(plait(pts, 0.027, 0.09), 0.0012), sleek([0, 1.585, -0.115], 0), 0.005), 0.0031); },
+});
+/** Baby hairs: fine strands brushed flat on the skin in front of the hairline. Each is a list of [degrees round from the front, height]. */
+const laid = (swoops, seed) => {
+  const q = random(seed), rods = [], face = (x, y, z) => Math.min(skull(x, y, z), head(x, y, z)), at = (deg, y) => { const a = deg / 57.2958, s = Math.sin(a), c = Math.cos(a); let lo = 0.02, hi = 0.17; for (let i = 0; i < 22; ++i) { const r = (lo + hi) / 2; if (skull(s * r, y, -0.005 + c * r) < 0) lo = r; else hi = r; } return [s * lo, y, -0.005 + c * lo]; };
+  for (const { path: way, strands = 5, wide = 0.0085, r = 0.0014 } of swoops) for (const m of [1, -1]) for (let k = 0; k < strands; ++k) {
+    const o = strands > 1 ? k / (strands - 1) - 0.5 : 0, short = 1 - Math.abs(o) * 0.2 - q() * 0.08, N = 30; let was = null;
+    for (let i = 0; i <= N; ++i) {
+      const t = i / N * short * (way.length - 1), j = Math.min(way.length - 2, Math.floor(t)), f = t - j, P = e => way[Math.max(0, Math.min(way.length - 1, j + e))], s = c => { const [a, b, d, e] = [P(-1)[c], P(0)[c], P(1)[c], P(2)[c]]; return b + 0.5 * f * (d - a + f * (2 * a - 5 * b + 4 * d - e + f * (3 * (b - d) + e - a))); }, ds = c => { const e = 0.05, u = Math.min(way.length - 1, t + e), i0 = Math.min(way.length - 2, Math.floor(u)); return way[i0][c] + (way[i0 + 1][c] - way[i0][c]) * (u - i0) - (way[j][c] + (way[j + 1][c] - way[j][c]) * f); };
+      // The strands lie side by side at the root and come together at the tip.
+      const du = ds(0) * 0.0017, dv = ds(1), l = Math.hypot(du, dv) || 1, w = o * wide * (1 - (i / N) ** 3 * 0.75), p = at(s(0) - dv / l * w / 0.0017, s(1) + du / l * w); p[0] *= m;
+      const g = gradient(face, ...p, 0.002), d = face(...p); for (let c = 0; c < 3; ++c) p[c] += g[c] * (0.0006 - d);
+      const R = r * (i / N > 0.7 ? mix(1, 0.6, (i / N - 0.7) / 0.3) : 1); if (was) rods.push([...was.p, ...p, was.R, R]); was = { p, R };
+    }
+  }
+  return [{ f: bunch(rods, 0.0004), box: [-0.118, 1.6, -0.01, 0.118, 1.74, 0.115], cell: 0.00095, tag: 0, slack: 1.05 }];
+};
+const WISPS = [[[10, 1.722], [15, 1.713], [21, 1.71], [27, 1.714]], [[27, 1.717], [33, 1.706], [40, 1.702], [46, 1.706]], [[42, 1.708], [47, 1.692], [54, 1.684], [60, 1.687]]];
+Object.assign(HAIR, {
+  edgesoft: () => laid([...WISPS.map(path => ({ path, strands: 3, wide: 0.0088 })), { path: [[60, 1.684], [55, 1.667], [57, 1.648], [64, 1.638]], strands: 3, wide: 0.0088 }], 109),
+  edgeswoop: () => laid([{ path: [[8, 1.724], [15, 1.712], [24, 1.708], [32, 1.713], [35, 1.72]], strands: 3, wide: 0.0088 }, { path: [[33, 1.717], [39, 1.7], [48, 1.692], [56, 1.697], [59, 1.704]], strands: 3, wide: 0.0088 }, { path: [[58, 1.696], [49, 1.676], [48, 1.652], [57, 1.634], [66, 1.639], [67, 1.65]], strands: 4, wide: 0.0135 }], 113),
+  edgeswirl: () => laid([{ path: [[7, 1.726], [14, 1.712], [24, 1.707], [33, 1.712], [34, 1.72], [29, 1.721]], strands: 3, wide: 0.0088 }, { path: [[32, 1.719], [38, 1.7], [48, 1.69], [57, 1.695], [58, 1.704], [53, 1.705]], strands: 3, wide: 0.0088 }, { path: [[60, 1.698], [47, 1.68], [43, 1.652], [50, 1.625], [63, 1.617], [71, 1.63], [67, 1.643], [60, 1.639], [60, 1.631]], strands: 4, wide: 0.0135 }], 127),
 });
 const fur = (x, y, z) => 0.0011 * Math.sin((y * 3 + Math.abs(x)) * 210 + noise(x * 60, y * 40, z * 60) * 3);
 /** Under the mouth from one ear to the other, with the lips left clear. */
