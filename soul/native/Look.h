@@ -43,6 +43,9 @@ public:
     void newWindowAttemptingToLoad (const juce::String&) override;
     /** What's there until the page is: right after installing, Windows can need many seconds for the first one. */
     void paint (juce::Graphics&) override;
+    bool pageLoadHadNetworkError (const juce::String&) override;
+    /** Called when what shows the page has crashed. This view stays empty then; make a new one. */
+    std::function<void()> onGone;
 
 private:
     PageView (const juce::WebBrowserComponent::Options& options, const juce::String& address);

@@ -1,6 +1,7 @@
 #include "Look.h"
 #include "OurFolder.h"
 #include <SoulFonts.h>
+#include <utility>
 #if JUCE_MAC
  #include "Mac.h"
 #endif
@@ -167,6 +168,15 @@ bool PageView::pageAboutToLoad (const juce::String& where)
     if (where.startsWith (home) || where.startsWith ("blob:") || where == "about:blank")
         return true;
     newWindowAttemptingToLoad (where);
+    return false;
+}
+
+bool PageView::pageLoadHadNetworkError (const juce::String& what)
+{
+    if (what != "soul:gone")
+        return juce::WebBrowserComponent::pageLoadHadNetworkError (what);
+    // Later, because WebView2 is still in the middle of saying so.
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PageView> (this)] { if (safe != nullptr && safe->onGone) std::exchange (safe->onGone, nullptr)(); });
     return false;
 }
 

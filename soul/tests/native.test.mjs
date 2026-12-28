@@ -302,6 +302,11 @@ test('when the app goes, the DAW plays on and the page says so; when it’s back
   app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
 });
+test('when what shows the page crashes, the page comes back in the same window, still signed in', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
+  const pid = app.pid, crash = async () => { const line = await inner.newBrowserCDPSession(); await line.send('Browser.crash').catch(() => {}); await inner.close().catch(() => {}); await until('the old page being gone', () => fetch('http://127.0.0.1:9333/json').then(() => false, () => true)); };
+  await crash(); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  assert.equal(app.pid, pid); assert.equal(app.exitCode, null); assert.ok(now.app, 'the plugin never lost Soul');
+});
 test('Soul started again while it’s still closing waits for that, and opens', async () => {
   const old = app, pid = app.pid; await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await inner?.close().catch(() => {});
   app = startApp(); await until('the old one ending', () => old.exitCode !== null); await until('the new one being there', () => now.app); await wait(2500);

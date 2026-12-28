@@ -24,7 +24,9 @@
 class Without : public juce::Component
 {
 public:
-    explicit Without (const juce::String& a) : address (a)
+    Without (const juce::String& a, bool crashed) : address (a), why (crashed
+        ? "The studio's window keeps crashing. An overlay such as RivaTuner or MSI Afterburner can do that. Turn it off for Soul, or use your browser. Your DAW still reaches Soul."
+        : "This computer has no Microsoft Edge WebView2, so the studio opens in your browser instead. Your DAW still reaches it while this window is open.")
     {
         addAndMakeVisible (open);
         open.setLit (true);
@@ -41,12 +43,12 @@ public:
         g.drawText ("Soul is running", area.removeFromTop (30), juce::Justification::centred);
         g.setColour (soul::colour::soft);
         g.setFont (soul::font (13.5f));
-        g.drawFittedText ("This computer has no Microsoft Edge WebView2, so the studio opens in your browser instead. Your DAW still reaches it while this window is open.", area.removeFromTop (70).reduced (34, 6), juce::Justification::centredTop, 4);
+        g.drawFittedText (why, area.removeFromTop (76).reduced (34, 6), juce::Justification::centredTop, 4);
     }
     void resized() override    { open.setBounds (getLocalBounds().withSizeKeepingCentre (200, 36).translated (0, 100)); }
 
 private:
-    const juce::String address;
+    const juce::String address, why;
     soul::GlassButton open { "Open in my browser" };
 };
 
@@ -92,20 +94,9 @@ public:
 class Window : public juce::ResizableWindow
 {
 public:
-    explicit Window (const juce::String& address) : ResizableWindow ("Soul", juce::Colour (0xff343c43), false)
+    explicit Window (const juce::String& a) : ResizableWindow ("Soul", juce::Colour (0xff343c43), false), address (a)
     {
-        juce::Component* content = nullptr;
-       #if JUCE_WEB_BROWSER
-        if (auto made = soul::PageView::create (address, "Window"))
-        {
-            content = page = made.release();
-            hasOwnBar = true;
-        }
-       #endif
-        if (content == nullptr)
-            content = new Without (address);
-        inside.reset (content);
-        frame.addAndMakeVisible (*inside);
+        fillIt (false);
         setUsingNativeTitleBar (! hasOwnBar);
         setContentNonOwned (&frame, false);
         setResizable (true, false);
@@ -206,6 +197,39 @@ public:
    #endif
 
 private:
+    /** Puts the studio in the window, or what's said when it can't be shown. */
+    void fillIt (bool crashed)
+    {
+        inside.reset();
+        hasOwnBar = false;
+       #if JUCE_WEB_BROWSER
+        page = nullptr;
+        if (auto made = crashed ? nullptr : soul::PageView::create (address, "Window"))
+        {
+            made->onGone = [safe = juce::Component::SafePointer<Window> (this)] { if (safe != nullptr) safe->comeBack(); };
+            page = made.get();
+            inside = std::move (made);
+            hasOwnBar = true;
+        }
+       #endif
+        if (inside == nullptr)
+            inside = std::make_unique<Without> (address, crashed);
+        frame.addAndMakeVisible (*inside);
+    }
+   #if JUCE_WEB_BROWSER
+    /** The page crashed: opens it again, and gives up when it happens a third time within two minutes. */
+    void comeBack()
+    {
+        const auto now = juce::Time::getMillisecondCounter();
+        crashes.removeIf ([now] (juce::uint32 then) { return now - then > 120000; });
+        crashes.add (now);
+        fillIt (crashes.size() > 2);
+        if (! hasOwnBar)
+            setUsingNativeTitleBar (true);
+        resized();
+    }
+    juce::Array<juce::uint32> crashes;
+   #endif
     void fill (bool on)
     {
         if (filled == on)
@@ -217,6 +241,7 @@ private:
         resized();
     }
 
+    const juce::String address;
     juce::Component frame;
     std::unique_ptr<juce::Component> inside;
     juce::Rectangle<int> restored;

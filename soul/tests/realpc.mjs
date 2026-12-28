@@ -20,7 +20,8 @@ app = instead ? spawn(instead, ['--headless=new', '--no-sandbox', '--enable-unsa
 
 // The page in Soul's own window.
 let target; for (const end = Date.now() + 60000; !target; await wait(400)) { target = (await fetch(`http://127.0.0.1:${STEER}/json`).then(r => r.json(), () => [])).find(t => t.type === 'page' && t.url.startsWith('http')); if (Date.now() > end) { say('FAIL  Soul’s window can’t be reached'); process.exit(1); } }
-const socket = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(), wrong = []; let n = 0; await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+const socket = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(), wrong = []; let n = 0, over = false; await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+socket.onclose = async () => { if (over) return; await wait(2000); ++bad; say(`FAIL  Soul's window went away after: ${lines.at(-1)}. Soul ${app.exitCode === null ? 'is still running' : `ended with code ${app.exitCode}`}`); stop(); process.exit(1); };
 const ask = (method, params = {}) => new Promise((done, fail) => { const id = ++n; waiting.set(id, [done, fail]); socket.send(JSON.stringify({ id, method, params })); });
 socket.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { const [done, fail] = waiting.get(m.id); waiting.delete(m.id); return m.error ? fail(new Error(m.error.message)) : done(m.result); } if (m.method === 'Runtime.exceptionThrown') wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
 await ask('Runtime.enable'); await ask('Page.enable');
@@ -53,4 +54,4 @@ await check('every card table in the casino, in first person', async () => { awa
 await check('the character creator', async () => { await run('soul.app.sheet("look"), 1'); await until('it', 'document.querySelector(".creator canvas")?.width > 100', 30000); for (const tab of ['Face', 'Hair', 'Clothes', 'Extras', 'Body']) { await run(t => { [...document.querySelectorAll('.creator [role=tab]')].find(b => b.textContent.trim() === t).click(); return 1; }, tab); await wait(1200); await picture(`creator-${tab.toLowerCase()}`); } await run('soul.app.sheet(null), 1'); quiet(); });
 await check('nothing went wrong on the page', async () => quiet());
 if (!instead) await check('a second Soul doesn’t stay open', async () => { const second = spawn(path.join(here, 'Soul.exe'), [], { env, stdio: 'ignore' }), code = await Promise.race([new Promise(done => second.on('exit', done)), wait(15000).then(() => 'open')]); if (code === 'open') { second.kill(); throw new Error('it stayed open'); } if (app.exitCode !== null) throw new Error('the first one closed'); });
-say(bad ? `${bad} FAILED` : 'EVERYTHING PASSED'); stop(); await wait(1500); process.exit(bad ? 1 : 0);
+say(bad ? `${bad} FAILED` : 'EVERYTHING PASSED'); over = true; stop(); await wait(1500); process.exit(bad ? 1 : 0);

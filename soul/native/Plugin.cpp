@@ -377,6 +377,7 @@ private:
                 problem = "Showing the studio in here needs Microsoft Edge WebView2. The Soul window works without it.";
             else
             {
+                page->onGone = [safe = juce::Component::SafePointer<SoulEditor> (this)] { if (safe != nullptr) safe->showStudio (false); };
                 addAndMakeVisible (*page);
                 showing = true;
             }
