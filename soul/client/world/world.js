@@ -500,7 +500,7 @@ export class World {
     if (this.flat) { drew(); return drawPlan(this); }
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
-      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; if (this.mirrorless) this.reflect(); this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; const compile = () => {
+      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; if (this.mirrorless) this.reflect(); this.judged = this.drawn = undefined; this.cut = null; this.slow = this.real = 0; this.since = performance.now(); } }; const compile = () => {
           this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); this.renderer.compile(this.scene, this.camera);
           // Without the finishing passes the screen itself needs other programs than the room's own look at itself.
           if (!this.composer) { this.renderer.setRenderTarget(this.aside ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })); this.renderer.compile(this.scene, this.camera); } this.renderer.setRenderTarget(null); }; compile();
@@ -529,10 +529,11 @@ export class World {
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) {
       this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, this.quality.rate)), pixels = now > (this.spared ?? 0);
       // When fewer pixels don't make it quicker, it isn't the graphics card that's busy, and a blurred picture is for nothing.
-      if (this.cut && this.worse < 0.75 && this.real > this.cut.real * 0.88) { this.cut = null; this.worse = 1; this.spared = now + 120000; Character.strain = Math.min(2, Character.strain + 1); }
-      else if (this.real > 0.12) { if (pixels) { this.cut ??= { real: this.real }; this.worse = 0.5; } Character.strain = 2; }
+      const cut = this.worse < 0.75 ? this.cut : null; if (cut) this.cut = null;
+      if (cut && this.real > cut.real * 0.88) { this.worse = 1; this.spared = now + 120000; Character.strain = Math.min(2, Character.strain + 1); }
+      else if (this.real > 0.12) { if (pixels && this.worse > 0.5) { this.cut ??= { real: this.real }; this.worse = 0.5; } Character.strain = 2; }
       else if (this.slow > want * 1.35) { if (pixels && this.worse > 0.5) { this.cut ??= { real: this.real }; this.worse = Math.max(0.5, this.worse - 0.15); } else Character.strain = Math.min(2, Character.strain + 1); }
-      else if (this.slow < want * 1.02) { if (this.worse < 1) { this.worse = Math.min(1, this.worse + 0.05); if (this.worse === 1) this.cut = null; } else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } }
+      else if (this.slow < want * 1.02) { if (this.worse < 1) { this.worse = Math.min(1, this.worse + 0.05); this.cut = null; } else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } }
     }
     this.judged ??= now;
   }
