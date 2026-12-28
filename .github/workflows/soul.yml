@@ -8,15 +8,15 @@ on:
       far:
         description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
         default: ''
-      linux:
-        description: "'skip' leaves out the tests on Linux"
+      short:
+        description: "'yes' for only the app, the plugin and the installer on Windows, and two computers over the internet"
         default: ''
       tests:
         description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
         default: ''
 
 concurrency:
-  group: soul-${{ github.ref }}
+  group: soul-${{ github.ref }}${{ inputs.short == 'yes' && '-short' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   server:
-    if: ${{ !inputs.far && inputs.linux != 'skip' }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -50,7 +50,7 @@ jobs:
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
-    if: ${{ !inputs.far && inputs.linux != 'skip' }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
@@ -71,7 +71,7 @@ jobs:
 
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults: { run: { working-directory: soul } }
