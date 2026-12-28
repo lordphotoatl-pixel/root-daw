@@ -3,9 +3,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { rename, mkdir, readdir } from 'node:fs/promises';
+import { readFile, rename, mkdir, readdir } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
+import { Transform } from 'node:stream'; import { gzip } from 'node:zlib'; import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { openStore } from './store.mjs';
 import { cleanLayout, startingLayout } from './layout.mjs';
@@ -819,7 +819,10 @@ export async function createSoul(options = {}) {
   Object.assign(on, street.on);
 
   // The outside --------------------------------------------------------------------------------------------------
-  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', map: 'application/json' };
+  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', ttf: 'font/ttf', bin: 'application/octet-stream', map: 'application/json' };
+  /** The page's own files, each read once: what's in it, a mark that changes with it, and a packed copy for lines that aren't this computer's own. */
+  const pages = new Map(), pack = promisify(gzip);
+  const pageOf = async (file, packed) => { const { mtimeMs, size } = statSync(file), old = pages.get(file); let p = old?.mark === `"${size}-${Math.round(mtimeMs)}"` ? old : null; if (!p) pages.set(file, p = { mark: `"${size}-${Math.round(mtimeMs)}"`, packed: null }); if (!packed) return { mark: p.mark, body: await readFile(file) }; return { mark: p.mark, body: await (p.packed ??= readFile(file).then(b => pack(b))) }; };
   const answerAll = async (req, res) => {
     // Anyone's program may ask, since a token has to come along and there are no cookies a page could borrow.
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -831,11 +834,14 @@ export async function createSoul(options = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': 'authorization, content-type, range, x-soul-host', 'Access-Control-Max-Age': '600' }); return res.end(); }
       if (where === '/health') { store.get('SELECT 1'); return answer(200, { ok: true, online: online.size }); }
       if (!where.startsWith('/api/')) {
-        const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|jpg|ttf|woff2)$/.test(name) ? path.join(settings.client, name) : null;
+        const name = where === '/' ? 'index.html' : where.slice(1), file = settings.client && /^[\w-]+\.(html|js|css|svg|png|jpg|ttf|woff2|bin)$/.test(name) ? path.join(settings.client, name) : null;
         if (!file || !existsSync(file) || req.method !== 'GET') return answer(404, { error: 'There’s nothing here.' });
-        res.writeHead(200, { 'Content-Type': TYPES[name.split('.').pop()], 'Cache-Control': 'no-cache',
+        // Files with their contents in their name never change, so they're fetched once. The others are asked about each time, and only sent again when they're different.
+        const packed = /\.(html|js|css|svg|ttf)$/.test(name) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') && !/^(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(req.headers.host ?? ''), { mark, body } = await pageOf(file, packed), kept = /-[0-9A-Z]{8}\.(js|bin)$/.test(name) ? 'public, max-age=31536000, immutable' : 'no-cache', tag = packed ? mark.replace(/"$/, '-z"') : mark;
+        if ((req.headers['if-none-match'] ?? '').split(/, */).some(t => t.replace(/^W\//, '') === tag)) { res.writeHead(304, { ETag: tag, 'Cache-Control': kept, Vary: 'Accept-Encoding' }); return res.end(); }
+        res.writeHead(200, { 'Content-Type': TYPES[name.split('.').pop()], 'Cache-Control': kept, ETag: tag, Vary: 'Accept-Encoding', ...(packed && { 'Content-Encoding': 'gzip' }), 'Content-Length': body.length,
           'Content-Security-Policy': "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' ws: wss: http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
-        return res.end(readFileSync(file));
+        return res.end(body);
       }
       limit('address ' + address(req), 300, 60);
       for (const r of routes) {

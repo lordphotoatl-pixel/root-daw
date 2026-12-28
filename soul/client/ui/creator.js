@@ -5,6 +5,7 @@ import { OUTFITS } from '../characters/outfits.js'; import { LINES } from '../ch
 import { Portrait } from '../world/portrait.js';
 import { headOf } from '../characters/picture.js';
 import { meet, missing } from '../characters/people.js';
+import { coming, load } from '../characters/build.js';
 
 const TABS = [['people', 'People'], ['body', 'Body'], ['face', 'Face'], ['hair', 'Hair'], ['fits', 'Outfits'], ['clothes', 'Clothes'], ['jewellery', 'Jewelry'], ['extras', 'Extras']], CLOSE = { people: 0, fits: 0, body: 0, face: 1, hair: 1, clothes: 0, jewellery: 1, extras: 0 };
 const NAMES = { skin: 'Skin', hair: 'Hair colour', eyes: 'Eye colour', top: 'Top colour', legs: 'Bottoms colour', shoes: 'Shoe colour', extra: 'Second colour: hats, linings, sleeves, frames, bags', coat: 'Jacket colour', tips: 'Colour of the tips or streaks', style: 'Hair', edges: 'Baby hairs', hat: 'Hat, over any hair', over: 'Jacket, over any top', tuck: 'Tuck the top in', dye: 'Second hair colour', pattern: 'Top pattern', overPattern: 'Jacket pattern', legPattern: 'Bottoms pattern', shape: 'Head shape', chains: 'Chains', pierced: 'Piercings', hands: 'Wrists and fingers', carried: 'Belts, bags and scarves', wear: 'Top', bottom: 'Bottoms', shoe: 'Shoes', brow: 'Eyebrows', beard: 'Beard', lash: 'Lashes', paint: 'Make-up', spots: 'Freckles', glasses: 'Glasses', ear: 'Earrings', cans: 'Headphones', chain: 'Chain', grill: 'Grill', metal: 'Metal', wrist: 'Wrists', stance: 'How you stand', topBrand: 'Top line', coatBrand: 'Jacket line', legBrand: 'Bottoms line', hatBrand: 'Hat line', shoeBrand: 'Shoe line', topPrint: 'Logo on the top', coatPrint: 'Logo on the jacket', legPrint: 'Logo on the bottoms', hatPrint: 'Logo on the hat', shoePrint: 'Logo on the shoes', pendant: 'App pendant' };
@@ -16,6 +17,14 @@ const FIGURES = [['Regular', STARTS.woman], ['Curvy', STARTS.curvy]].map(([name,
 const ofDial = (turn, much, light) => '#' + [5, 3, 1].map(n => { const k = (n + turn / 60) % 6; return Math.round(255 * light * (1 - much * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
 const toDial = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), top = Math.max(r, g, b), d = top - Math.min(r, g, b); return [d ? (60 * (top === r ? (g - b) / d : top === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360 : 0, top ? d / top : 0, top]; };
 const THEIRS = ['height', 'weight', 'shoulders', 'hips'];
+
+/** What stands in the empty picture while the parts are still on their way: how far they are, or that they couldn't be had. */
+function waiting(app, s, now) {
+  if (!s.hears) { s.hears = () => { if (app.ui.sheet === s) app.change(); else coming.heard.delete(s.hears); }; coming.heard.add(s.hears); }
+  if (now.who && !missing(now.who) || coming.part === 1) return null; const done = Math.round(coming.part * 100);
+  return coming.failed ? h('div', { class: 'getting', key: 'getting', role: 'alert' }, h('b', null, 'Your character didn’t load'), h('span', null, 'The connection dropped. Soul keeps trying by itself.'), h('button', { type: 'button', class: 'button small', onClick: () => load() }, 'Try again'))
+    : h('div', { class: 'getting', key: 'getting', role: 'status' }, h('b', null, 'Getting your character'), h('progress', { max: 100, value: done, 'aria-label': 'Getting your character' }), h('span', null, `${done}%`));
+}
 
 export function creator(app, s, ends, save) {
   const { me } = app.state, now = s.now ??= lookFor(me.avatar, me.id), past = s.past ??= [], tab = s.tab ??= now.who ? 'people' : 'body', wear = () => s.portrait?.wear(now);
@@ -48,7 +57,7 @@ export function creator(app, s, ends, save) {
   const go = id => { s.tab = id; s.portrait?.look(CLOSE[id]); app.change(); };
   return h('form', { class: 'creator', onSubmit: save(now) }, h('h2', null, 'Your character'),
     h('div', { class: 'made' },
-      h('div', { class: 'stage' }, h('canvas', { key: 'stage', tabindex: 0, role: 'img', 'aria-label': 'Your character. Drag, or use the left and right arrow keys, to turn.', ready: c => queueMicrotask(() => { s.portrait = new Portrait(c, { drawn: document.body.classList.contains('plain') && app.ui.view !== 'world' }); s.portrait.look(CLOSE[s.tab]); wear(); }) }),
+      h('div', { class: 'stage' }, h('div', { class: 'mirror', key: 'mirror' }, h('canvas', { key: s.byHand ? 'drawn' : 'stage', tabindex: 0, role: 'img', 'aria-label': 'Your character. Drag, or use the left and right arrow keys, to turn.', ready: c => queueMicrotask(() => { s.portrait = new Portrait(c, { drawn: s.byHand || document.body.classList.contains('plain') && app.ui.view !== 'world' }); s.portrait.lost = () => { s.portrait?.dispose(); s.portrait = null; s.byHand = true; app.change(); }; s.portrait.look(CLOSE[s.tab]); wear(); }) }), waiting(app, s, now)),
         h('div', { class: 'starts' }, h('button', { type: 'button', class: 'button small', onClick: () => change({ ...STARTS.man, who: 0 }) }, 'Man'), h('button', { type: 'button', class: 'button small', onClick: () => change({ ...STARTS.woman, beard: 0, who: 0 }) }, 'Woman'), h('button', { type: 'button', class: 'button small', onClick: () => change({ ...anyone(), ...(Math.random() < 0.7 ? OUTFITS[Math.floor(Math.random() * OUTFITS.length)].look : {}) }) }, 'Surprise me'), h('button', { type: 'button', class: 'button small', disabled: !past.length, onClick: () => { Object.assign(now, past.pop()); wear(); app.change(); } }, 'Undo')),
         now.frame > 50 && !now.who && h('div', { class: 'figure', key: 'figure', role: 'group', 'aria-label': 'Woman’s body' }, h('span', null, 'Woman’s body'), FIGURES.map(([name, body]) => { const on = Object.keys(body).every(k => now[k] === body[k]); return h('button', { type: 'button', key: name, class: on ? 'on' : '', 'aria-pressed': String(on), onClick: () => change(body) }, name); })),
         h('p', { class: 'hint' }, 'Drag to turn. Man and Woman set the body only; everything fits everyone.')),

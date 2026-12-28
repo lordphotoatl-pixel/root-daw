@@ -14,6 +14,7 @@ export class Portrait {
       const key = new THREE.DirectionalLight('#fff1e4', 2.5), rim = new THREE.DirectionalLight('#ff8f98', 2.2), fill = new THREE.DirectionalLight('#cfe0f0', 0.7); key.position.set(-2.2, 3.2, 3.4); rim.position.set(2.8, 2.2, -2.6); fill.position.set(3, 1, 3);
       this.scene.add(new THREE.HemisphereLight('#dbe7f1', '#5c5049', 1.5), key, rim, fill);
     } catch { this.renderer = null; }
+    if (this.renderer) canvas.addEventListener('webglcontextlost', () => { if (!this.gone) this.lost?.(); });
     const off = this.off = new AbortController(), on = (name, f) => canvas.addEventListener(name, f, { signal: off.signal });
     on('pointerdown', e => { this.held = e.clientX; canvas.setPointerCapture(e.pointerId); }); on('pointermove', e => { if (this.held === undefined) return; this.turn += (e.clientX - this.held) * 0.011; this.held = e.clientX; this.stale = true; }); for (const n of ['pointerup', 'pointercancel']) on(n, () => { this.held = undefined; });
     on('keydown', e => { const d = { ArrowLeft: -0.3, ArrowRight: 0.3 }[e.key]; if (d) { this.turn += d; this.stale = true; e.preventDefault(); } });
@@ -40,5 +41,7 @@ export class Portrait {
     if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(2, devicePixelRatio)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     one.group.rotation.y = this.turn; one.update(dt, 0); this.camera.position.set(0, y + 0.06, tall / 2 / Math.tan(Math.PI / 18)); this.camera.lookAt(0, y, 0); this.renderer.render(this.scene, this.camera);
   }
-  dispose() { cancelAnimationFrame(this.running); this.off.abort(); this.one?.dispose(); if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); } }
+  /** Whether there's somebody to see yet. */
+  get here() { return !!this.one?.levels[this.one.shown ?? 1]; }
+  dispose() { this.gone = true; cancelAnimationFrame(this.running); this.off.abort(); this.one?.dispose(); if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); } }
 }
