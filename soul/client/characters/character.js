@@ -38,17 +38,21 @@ const dress = () => materials ??= [
 export const ready = look => look.who && !missing(look.who) ? !!met(look.who) : loaded();
 const fetchFor = async look => { if (!(look.who && await meet(look.who))) await load(); };
 const [A, B, C] = [0, 1, 2].map(() => new THREE.Vector3());
-/** Nearest first: how far away (metres) each level is good for. A weak computer starts further down. */
-export const DETAIL = { high: [5, 14], medium: [2.6, 9], low: [0, 4.5] };
+/** Nearest first: how far away (metres) each level is good for, and how many people at once get the finest. In a crowd that's whoever is nearest; the others keep every stitch and strand and lose only triangles. */
+export const DETAIL = { high: [14, 40, 12], medium: [9, 26, 6], low: [4, 12, 3] };
+/** Who's on screen and how far away, a quarter of a second at a time, and how far the finest goes in this crowd. */
+const crowd = { since: 0, far: new Map(), reach: Infinity, made: 0 };
+function among(who, distance, most) { const now = performance.now(); if (now - crowd.since > 250) { const all = [...crowd.far.values()].sort((a, b) => a - b); crowd.reach = all.length > most ? all[most - 1] : Infinity; crowd.far.clear(); crowd.since = now; } crowd.far.set(who, distance); return crowd.reach; }
 
 export class Character {
   static detail = 'medium';
+  /** 0 to 2: how hard this computer finds it. The room turns it up when it can't keep up, and full detail is then only for whoever is closest. */
+  static strain = 0;
   /** look: from look.js. Add `group` to a scene and call update(dt) before drawing.
    *  smooth: false moves them by hand, twelve pictures a second. It belongs to this one on screen, not to the look, so nothing saved changes.
-   *  fine: every stitch and strand, whatever the room is set to; for the creator, where there's only one person.
    *  alive: breathing, looking about and small movements nobody asked for. Off where a game says how everybody stands. */
-  constructor(look, { smooth = true, alive = true, fine = false } = {}) {
-    this.fine = fine; this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
+  constructor(look, { smooth = true, alive = true } = {}) {
+    this.smooth = smooth; this.alive = alive; this.mood = 'calm'; this.moodLeft = 0; this.eyes = [0, 0]; this.gaze = [0, 0]; this.darting = [0, 0]; this.dartAt = 1; this.fidgetAt = 4 + Math.random() * 9; this.breath = Math.random() * 6; this.tired = 0; this.face = { ...FEELINGS.calm };
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); this.time = Math.random() * 20; this.levels = [null, null, null]; this.height = 1.75; this.scale = 1; this.playing = new Map(); this.extra = [];
     this.state = { time: this.time, phase: 0, speed: 1, seed: Math.random() * 6 }; this.expression = { blink: 0, talk: 0, smile: 0, brows: 0 }; this.blinkAt = 1 + Math.random() * 3; this.pose = new Pose(); this.turns = BONES.map(() => [0, 0, 0, 1]); this.shifts = { jaw: [0, 0, 0], lipL: [0, 0, 0], lipR: [0, 0, 0], browL: [0, 0, 0], browR: [0, 0, 0] };
     this.bones = BONES.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; }); this.bones.forEach((b, i) => { if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }); this.body.add(this.bones[0]);
@@ -75,7 +79,7 @@ export class Character {
       this.joints = b.joints; this.hang = b.hang; this.drop = b.drop; this.expression.lid = b.lid ?? 0; this.expression.tilt = b.tilt ?? 0; this.scale = b.scale; this.height = b.top; this.triangles = b.triangles; this.body.scale.setScalar(b.scale);
       this.bones.forEach((q, k) => { const p = PARENT[k], a = b.joints[k], o = p < 0 ? [0, 0, 0] : b.joints[p]; q.position.set(a[0] - o[0], a[1] - o[1], a[2] - o[2]); q.userData.at = q.position.clone(); this.skeleton.boneInverses[k].makeTranslation(-a[0], -a[1], -a[2]); });
       const tall = this.height / this.scale; this.target.scale.set(1, tall, 1); this.target.position.y = tall / 2;
-      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : i < 2 && (this.fine || Character.detail !== 'low') ? puppet() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
+      const m = new THREE.SkinnedMesh(g, person ? [clothesOf(this.look.who, i)] : i < 2 ? puppet() : dress()); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); m.visible = false; this.body.add(m); this.levels[i] = m;
     }
     return this.levels[i];
   }
@@ -94,9 +98,14 @@ export class Character {
   palm(side) { this.palms ??= {}; return this.palms[side] ??= (() => { const o = new THREE.Group(); this.bone('hand' + side).add(o); return o; })(), this.setPalm(side); }
   setPalm(side) { const o = this.palms[side], w = onHand(0, 0, 0), p = onHand(0.066, 0, 0.022), l = side === 'L' ? 1 : -1, more = this.drop ? (HANG + this.drop[l > 0 ? 0 : 1]) * l : 0; o.position.set((p[0] - w[0]) * l, p[1] - w[1], p[2] - w[2]); o.rotation.z = more; o.position.applyAxisAngle(new THREE.Vector3(0, 0, 1), more); return o; }
 
+  /** Which level suits this distance. Making one takes a few hundredths of a second, so when many are wanted at once they come one after another and nothing stutters. */
+  choose(distance) {
+    const [far, mid, all] = DETAIL[Character.detail] ?? DETAIL.medium, near = far * [1, 0.55, 0.28][Character.strain], most = Math.ceil(all * [1, 0.5, 0.17][Character.strain]), k = this.shown === 0 ? 1.12 : 1, reach = Math.min(near, among(this, distance, most)) * k, want = distance <= reach ? 0 : distance < mid ? 1 : 2;
+    const has = this.shown ?? 1; if (!this.levels[want] && this.levels[has]) { const now = performance.now(); if (!this.levels[has].visible || now - crowd.made < 90) return this.show(has); this.show(want); crowd.made = performance.now(); } else this.show(want);
+  }
   update(dt, distance = 0) {
     const s = this.state; s.time = this.time += dt; if (!this.levels[this.shown ?? 1]) return;
-    const [near, mid] = DETAIL[Character.detail] ?? DETAIL.medium; this.show(distance < near ? 0 : distance < mid ? 1 : 2);
+    this.choose(distance);
     // Far away people move in bigger steps. Moved by hand, it's twelve pictures a second.
     this.owed = (this.owed ?? 0) + dt; if (this.owed < (!this.look.who && !this.smooth ? 0.082 : distance > 12 ? 0.06 : distance > 7 ? 0.028 : 0)) return; dt = this.owed; this.owed = 0; { const h = Math.max(0, this.group.position.y + this.body.position.y); this.foot.position.set(this.body.position.x, 0.013 - this.group.position.y, this.body.position.z); stand(this.foot, h, this.scale, distance < 14 && this.drawn ? this.soles ??= ['footL', 'toesL', 'footR', 'toesR'].map(n => this.bone(n)) : null); this.drawn = true; }
     const p = this.pose; p.clear(); let whole = 0, over = 0;

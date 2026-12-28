@@ -100,8 +100,11 @@ function next() {
   const job = queue.shift(); if (!job) { busy = false; return; }
   const [key, look, size] = job, one = new Character(look), big = document.createElement('canvas'), small = document.createElement('canvas'); big.width = big.height = size * 2; small.width = small.height = size;
   if (!one.levels[1]) { one.dispose(); Promise.all([load(), meet(look.who)]).then(() => { queue.unshift(job); next(); }, next); return; }
-  one.blinkAt = 9; one.shown = 1; one.update(0.05, 9); const y = headHeight(one); paint(big, one, { turn: 0.25, view: { y: y + 0.03 * headSize(one), tall: 0.42 * headSize(one) } });
+  one.blinkAt = 9; one.shown = 1; one.update(0.05, 20); const y = headHeight(one), view = { turn: 0.25, view: { y: y + 0.03 * headSize(one), tall: 0.42 * headSize(one) } }, steps = look.who ? null : finely(big, one, view);
+  if (!steps) paint(big, one, view); else { const more = () => { if (!steps.next().done) setTimeout(more, 8); else done(); }; more(); return; } done();
+  function done() {
   const g = small.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, size, size); heads.set(key, small); one.dispose(); setTimeout(next, 30);
+  }
 }
 /** How high the middle of the face is, in metres. */
 /** How much bigger than life this head is. */

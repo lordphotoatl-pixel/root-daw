@@ -104,7 +104,7 @@ Ten lines, each made from one of tone's own apps, in `lines.js`. A garment has a
 
 ## Weight
 
-Four draws per character. Near is about 45,000 triangles, middle 15,000, far 4,000; `Character.detail` (`high`, `medium`, `low`) moves the distances, and low never uses the near one. Without a graphics card, `picture.js` draws the same character with the processor.
+Four draws per character. Near is about 45,000 triangles, middle 15,000, far 4,000; `Character.detail` (`high`, `medium`, `low`) sets the distances and how many people at once get the near one (12, 6, 3); in a crowd that's whoever is closest. The middle one has the same stitches and strands, only fewer triangles. New levels are made one at a time. `Character.strain` (0 to 2) is turned up by the room when the computer can't keep up, and full detail is then only for the closest. Without a graphics card, `picture.js` draws the same character with the processor.
 
 ## Making parts again
 

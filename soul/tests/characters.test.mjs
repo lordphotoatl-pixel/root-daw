@@ -87,3 +87,13 @@ test('without a graphics card the creator still shows every stitch and strand', 
   // Fine work means neighbours differ more than on the plain one.
   const rough = d => { let sum = 0, n = 0; for (let i = 0; i + 4 < d.length; i += 4) if (d[i + 3] && d[i + 7]) { sum += Math.abs(d[i] - d[i + 4]); ++n; } return sum / n; }; assert.ok(turns > 0 && rough(full.shown) > rough(plain.shown) * 1.2, `${rough(full.shown)} against ${rough(plain.shown)}`); one.dispose();
 });
+
+test('everybody nearby is shown in full, and in a crowd the nearest are', async () => {
+  const { Character, DETAIL } = await import('../client/characters/character.js'), look = i => ({ ...lookFor({}, `p${i}`), who: 0 }), wait = t => new Promise(r => setTimeout(r, t)); Character.detail = 'medium';
+  const alone = new Character(look(0)); alone.update(0.02, 8); alone.update(0.02, 8); assert.equal(alone.shown, 0, 'eight metres away, every triangle'); alone.dispose(); await wait(300);
+  const most = DETAIL.medium[2], many = Array.from({ length: most + 5 }, (_, i) => new Character(look(i))); const end = performance.now() + 4000;
+  while (performance.now() < end) { many.forEach((c, i) => c.update(0.02, 2 + i * 0.3)); await wait(15); if (many.filter(c => c.shown === 0).length === most && performance.now() > end - 2500) break; }
+  assert.deepEqual(many.map(c => c.shown), many.map((_, i) => i < most ? 0 : 1)); 
+  // A computer that can't keep up shows only whoever is closest in full.
+  Character.strain = 2; for (let i = 0; i < 40; ++i) { many.forEach((c, k) => c.update(0.02, 2 + k * 0.3)); await wait(15); } Character.strain = 0; assert.deepEqual(many.map(c => c.shown), many.map((_, i) => i < 2 ? 0 : 1)); for (const c of many) c.dispose();
+});

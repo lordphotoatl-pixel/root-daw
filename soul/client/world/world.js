@@ -68,7 +68,7 @@ export class World {
   trim() { if (!this.room) return; const { extra, mood } = this.room, bare = extra && this.qualityName === 'low'; if (extra) extra.visible = !bare; if (mood) this.fill.intensity = mood.ambient * (bare ? mood.bare ?? 7 : 3.2); }
   setQuality(name) {
     if (this.flat) return;
-    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
+    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1; Character.strain = 0;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
     this.composer = null; this.bounced.allow(this.quality.shadows, this.room?.group); this.bounced.mirrored(this.quality.ao);
@@ -490,7 +490,7 @@ export class World {
     // With sound running, that has to be decided sooner: a page that's held up for longer than others wait makes gaps.
     if (this.real > (this.calls.sounding?.() ? 0.095 : 0.2) && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
-    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
+    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.real > 0.12) { this.worse = 0.5; Character.strain = 2; } else if (this.slow > want * 1.35) { if (this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else Character.strain = Math.min(2, Character.strain + 1); } else if (this.slow < want * 1.02) { if (this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } } }
     this.judged ??= now;
   }
   /** The pinball machines, played or not. */
