@@ -12,6 +12,7 @@ export class Bar {
   get mode() { return modeOf(this.app.state.settings); }
   /** Tells the room what to do with the view, and writes the card again while time passes. */
   listen() {
+    if (!this.app.state) return; // the window inside a DAW is told a little later
     const { app, feel, mode } = this, now = goingOn(feel), words = `${now.on.map(o => o.what + Math.ceil(o.left)).join()} ${drunkWords(now.drunk)} ${Math.ceil(now.craving)}`; app.world?.effects?.set(feel, mode); if (words === this.was) return; const shown = this.words(now); this.was = words;
     if (now.craving && !this.told) { this.told = true; app.toast('There’s a monkey on your back. It lets go by itself in a minute, or sooner with a water or a coffee.'); } if (!now.craving) this.told = false; if (shown !== this.shown || app.props.open?.thing === 'feel') { this.shown = shown; app.change(); }
   }
