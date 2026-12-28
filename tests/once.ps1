@@ -1,6 +1,8 @@
 # Starts Root twice in every way a person might, and looks at what's open afterwards.
+# It can run on a computer somebody uses: it stops if Root is open, and puts their settings back.
 param([string] $exe, [string] $song, [string] $pictures)
 $ErrorActionPreference = 'Stop'
+$exe = (Resolve-Path $exe).Path; $song = (Resolve-Path $song).Path
 New-Item -ItemType Directory -Force $pictures | Out-Null
 $settings = "$env:APPDATA/Root/Root.settings"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -36,10 +38,14 @@ function Start-Root([string[]] $with) {
     if ($with) { Start-Process $exe -ArgumentList $with -PassThru } else { Start-Process $exe -PassThru }
 }
 function Close-All {
-    Get-Roots | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Get-Roots | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Wait-For 'every Root is closed' { (Get-Roots).Count -eq 0 }
 }
 
+if ((Get-Roots).Count -ne 0) { throw 'Root is open. Close it first' }
+$theirs = if (Test-Path $settings) { [IO.File]::ReadAllBytes($settings) }
+try {
+if ($theirs) { Remove-Item $settings }
 $first = Start-Root
 Wait-For 'the first Root has a window' { (Get-Window $first.Id) -ne 0 }
 $window = Get-Window $first.Id
@@ -116,7 +122,11 @@ Start-Sleep 1
 Set-Content $settings '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="openOnce" val="1"/></PROPERTIES>'
 $two = Start-Root
 Wait-For 'with the setting on again, the second one closed by itself' { $two.HasExited }
-Close-All
-Remove-Item $settings
-Stop-Process $cover -ErrorAction SilentlyContinue
 Write-Host 'Root opens only once'
+}
+finally {
+    Get-Roots | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Start-Sleep 1
+    if ($cover) { Stop-Process $cover -ErrorAction SilentlyContinue }
+    if ($theirs) { [IO.File]::WriteAllBytes($settings, $theirs) } elseif (Test-Path $settings) { Remove-Item $settings }
+}
