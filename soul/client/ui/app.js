@@ -75,6 +75,9 @@ export class App {
     core.on('earned', ids => { for (const id of ids) { const r = REWARDS.find(one => one.id === id); if (r) this.toast(`Unlocked: ${r.name}`, 'note', [['See it', () => this.go('rewards')], ['Later', () => {}]]); } }); core.on('entered', where => { if (!where) { if (this.ui.page === 'world') this.go('home'); } else if (!where.same) { this.ui.editing = null; this.ui.games = false; if (this.ui.page === from) this.go('world'); this.enterWorld(); } this.change(); });
     core.on('gone', () => this.toast('The Soul window was closed. Open Soul to go on.', 'bad'));
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false)); addEventListener('blur', () => this.hold(false));
+    let rest = 0; addEventListener('pointermove', e => { if (!this.ui.fill || (this.sport.busy && e.clientY > 70)) return; document.body.classList.add('stir'); clearTimeout(rest); rest = setTimeout(() => document.body.classList.remove('stir'), 2600); });
+    addEventListener('pointerdown', e => { if (this.ui.views && !e.target.closest?.('.views')) { this.ui.views = false; this.change(); } });
+    document.addEventListener('fullscreenchange', () => { if (this.kind === 'browser' && !document.fullscreenElement && this.ui.fill === 'screen') this.full(null); });
     addEventListener('pointerdown', () => core.do('wake').catch(() => {}), { once: true });
     addEventListener('resize', () => { document.body.classList.toggle('floating', this.kind === 'browser' && innerWidth > 1150 && innerHeight > 640); this.change(); });
     document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden || (!!this.ui.games && !this.tabletop); });
@@ -124,9 +127,11 @@ export class App {
   hold(on, whisper = null) { if (this.holding === (on ? whisper ?? true : false)) return; if (!on && !this.holding) return; this.holding = on ? whisper ?? true : false; const { mic, settings } = this.state; if (!mic.on) { if (on) this.toast('Turn your microphone on first.'); return; } if (settings.micMode === 'open' && !whisper && !mic.whisper) return; this.run('talk', on ? { on: true, whisper } : { on: settings.micMode === 'open' }); }
   key(e, down) {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (e.code === 'F11' && this.kind !== 'view') { e.preventDefault(); if (down && !e.repeat) this.full(this.ui.fill === 'screen' ? null : 'screen'); return; }
     if (!(typing && down && !((this.dj.on || this.jam.on) && e.target.type === 'range')) && (this.band.key(e, down) || this.dj.key(e, down) || this.pin.key(e, down) || this.jam.key(e, down) || this.prem.key(e, down) || this.club.key(e, down))) return;
-    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.props.open) this.props.close(); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } return; }
+    if (down && e.code === 'Escape') { if (this.sport.active && !this.ui.sheet) this.sheet('leaveGame'); else if (this.ui.sheet) this.sheet(null); else if (this.props.open) this.props.close(); else if (this.ui.games) { this.ui.games = false; this.change(); } else if (this.ui.emoting) { this.ui.emoting = false; this.change(); } else if (this.ui.big) { this.ui.big = false; this.change(); } else if (this.ui.views) { this.ui.views = false; this.change(); } else if (this.ui.clean) this.clean(false); else if (this.ui.fill) this.full(null); return; }
     if (down && (e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); this.root.querySelector('.search input')?.focus(); return; }
+    if (down && !typing && !e.target.isContentEditable && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.ui.sheet && this.filling !== null && (e.code === 'KeyF' || e.code === 'KeyH') && e.code !== this.state.settings.talkKey) { if (e.code === 'KeyH') this.clean(!this.ui.clean); else this.full(this.ui.fill ? null : 'window'); return; }
     if (down && !typing && !e.target.isContentEditable && this.room && emoteKey(this, e)) return;
     if (e.code !== (this.state?.settings.talkKey ?? 'Space') || !this.room || (typing && down) || this.ui.sheet) return;
     if (!typing) e.preventDefault();
@@ -141,7 +146,7 @@ export class App {
     if (flat && !hasGraphics() && !this.ui.insists) { this.ui.insists = true; this.toast('No graphics card here, so this is the plan view. You can still pick 3D.'); }
     try {
       this.world = new World(canvas, {
-        onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.club.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
+        onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.club.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.person = id; this.details('people'); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
         sounding: () => this.sounding, frames: () => this.picked, drew: now => this.drew(now), beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
@@ -170,6 +175,18 @@ export class App {
   }
   /** Back to where you were before the room was drawn again. */
   standAgain() { const was = this.stood, w = this.world; this.stood = null; if (!was || !w?.room || was.studio !== this.worldOf) return; Object.assign(w.at, was.at); w.yaw = was.yaw; w.pitch = was.pitch; w.zoom = was.zoom; if (was.seat) w.use(true); else w.free(w.at); w.report(true); }
+  /** What of the window the room fills: false for the usual page around it, 'window', or 'screen', and null where there's no room to show. */
+  get filling() { return !this.room || this.ui.page !== 'world' || this.ui.editing ? null : this.ui.fill || false; }
+  /** The room over the whole Soul window ('window') or the whole screen ('screen'), or the page as usual (null). */
+  full(way) {
+    const { ui } = this, was = ui.fill === 'screen'; ui.fill = way; ui.views = false; ui.side = false; if (!way) { ui.clean = false; document.body.classList.remove('stir'); }
+    if (was !== (way === 'screen')) { if (this.kind === 'main') this.core.bridge?.say({ t: 'window', what: way === 'screen' ? 'full' : 'unfull' }); else if (this.kind === 'browser') (way === 'screen' ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen())?.catch(() => {}); }
+    document.activeElement?.blur?.(); this.change();
+  }
+  /** Hides everything but the room and what you're playing. From the usual page and back to it, or from a full view and back to that. */
+  clean(on) { const { ui } = this; if (on) { ui.before = ui.fill || null; if (!ui.fill) this.full('window'); ui.clean = true; ui.views = false; this.toast('Press H or Esc to bring the buttons back.'); } else { ui.clean = false; if (!ui.before) return this.full(null); } document.activeElement?.blur?.(); return this.change(); }
+  /** Opens the side with this on it, also over a full view. */
+  details(tab) { const { ui } = this, again = this.filling && ui.side && ui.tab === tab && tab === 'chat'; ui.tab = tab; if (this.filling) ui.side = !again; else ui.right = true; if (innerWidth <= 760) ui.panel = true; this.change(); }
   enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.world.setProps(this.state.props); this.street.came(); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */
@@ -215,12 +232,12 @@ export class App {
     if (state.stage !== 'in') { this.world?.dispose(); this.world = null; return draw(this.root, h('div', { class: 'window', key: 'out', style: 'display:block' }, this.kind === 'main' && this.frameBar(), welcome(this)), ui.sheet && sheets(this)); }
     if (ui.sheet && !this.room && OF_A_ROOM.includes(ui.sheet.name)) this.sheet(null);
     const page = (NAV.find(n => n[0] === ui.page)?.[2] ?? 0) > (this.room ? this.rank >= 1 ? 2 : 1 : 0) ? 'home' : ui.page;
-    const inWorld = page === 'world', right = ui.right && (inWorld || page === 'files' || !!this.room);
+    const inWorld = page === 'world', fill = inWorld && !!this.filling, right = fill ? ui.side && !ui.clean : ui.right && (inWorld || page === 'files' || !!this.room);
     if (this.world) { this.seatTable(inWorld); this.world.paused = document.hidden || !inWorld || (!!ui.games && !this.tabletop); if (this.world.paused) this.world.report?.(); }
-    const drawn = draw(this.root, h('div', { class: `window ${ui.left ? '' : 'no-left'} ${right ? '' : 'no-right'} ${ui.panel ? 'panel-open' : ''}`, key: 'in' },
-      this.titleBar(), this.head(), h('nav', { class: 'left', 'aria-label': 'Soul' }, this.nav(page), this.tree()),
-      h('main', { class: 'middle' }, h('div', { key: 'world', style: inWorld ? 'display:contents' : 'display:none' }, this.room && worldPage(this)), !inWorld && h('div', { key: page, style: 'display:contents' }, pages[page](this))),
-      h('aside', { class: 'right', 'aria-label': 'Details' }, right && inspector(this, page))), ui.sheet && sheets(this));
+    const drawn = draw(this.root, h('div', { class: `window ${ui.left ? '' : 'no-left'} ${right ? '' : 'no-right'} ${ui.panel ? 'panel-open' : ''} ${fill ? 'fill' : ''} ${fill && ui.clean ? 'clean' : ''}`, key: 'in' },
+      !fill && this.titleBar(), !fill && this.head(), !fill && h('nav', { class: 'left', key: 'left', 'aria-label': 'Soul' }, this.nav(page), this.tree()),
+      h('main', { class: 'middle', key: 'middle' }, h('div', { key: 'world', style: inWorld ? 'display:contents' : 'display:none' }, this.room && worldPage(this)), !inWorld && h('div', { key: page, style: 'display:contents' }, pages[page](this))),
+      h('aside', { class: 'right', key: 'right', 'aria-label': 'Details' }, right && inspector(this, page))), ui.sheet && sheets(this));
     hearTable(this); return drawn;
   }
   /** What a window needs that has no frame of its own: something to take hold of, and its three buttons. */
@@ -229,7 +246,7 @@ export class App {
   frameBar() { return h('header', { class: 'bar bare', key: 'frame', ...this.handle() }, this.dots()); }
   titleBar() {
     const { ui } = this;
-    return h('header', { class: 'bar', ...this.handle() },
+    return h('header', { class: 'bar', key: 'bar', ...this.handle() },
       this.kind === 'main' && this.dots(),
       h('button', { class: 'quiet', title: 'Sidebar', onClick: () => { ui.left = !ui.left; this.change(); } }, icon('side')), h('button', { class: 'quiet', title: 'Back', disabled: !ui.past.length, onClick: () => this.step(-1) }, icon('back')), h('button', { class: 'quiet', title: 'Forward', disabled: !ui.ahead.length, onClick: () => this.step(1) }, icon('next')),
       h('div', { class: 'search' }, icon('search', 16), h('input', { placeholder: 'Search studios, people and files, or paste an invite', value: ui.found, 'aria-label': 'Search', onInput: e => { ui.found = e.target.value; this.change(); }, onKeyDown: e => { if (e.key === 'Escape') { ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } if (e.key === 'Enter') { const f = this.finds()[0]; if (f) { f[2](); ui.found = ''; e.target.value = ''; e.target.blur(); this.change(); } } } }), ui.found && this.found()),
@@ -250,7 +267,7 @@ export class App {
   found() { const list = this.finds(); return h('div', { class: 'found tree' }, list.length ? list.map(([i, name, act, more]) => h('button', { onMouseDown: e => { e.preventDefault(); this.ui.found = ''; const input = this.root.querySelector('.search input'); input.value = ''; input.blur(); act(); this.change(); } }, h('span', { class: 'red', style: 'display:flex' }, icon(i, 16)), h('span', { class: 'cut' }, name), more && h('small', null, more))) : h('p', { class: 'hint', style: 'padding:8px' }, 'Nothing by that name.')); }
   head() {
     const { state, room } = this, { record, screen } = state, own = room?.studio.kind === 'studio';
-    return h('div', { class: 'bar head' }, h('img', { class: 'logo', src: 'logo.svg', alt: '' }),
+    return h('div', { class: 'bar head', key: 'head' }, h('img', { class: 'logo', src: 'logo.svg', alt: '' }),
       h('div', { class: 'grow' }, h('b', { class: 'cut' }, room ? `Soul: ${room.studio.name}` : 'Soul'), h('small', null, h('i', { class: `dot ${state.online ? 'on' : 'busy'}` }), state.online ? room ? `Connected, ${room.people.length} ${room.people.length === 1 ? 'person' : 'people'} here` : 'Connected' : 'Reconnecting…')),
       record.on && h('b', { class: 'red' }, h('i', { class: 'dot rec' }), `Recording ${Math.floor(record.seconds / 60)}:${String(Math.floor(record.seconds % 60)).padStart(2, '0')}`),
       this.ui.editing ? [h('button', { class: 'button', key: 'x', onClick: () => this.stopEditing(false) }, 'Cancel'), h('button', { class: 'button main', key: 's', onClick: () => this.stopEditing(true) }, icon('check', 16), 'Save studio')] : room ? [

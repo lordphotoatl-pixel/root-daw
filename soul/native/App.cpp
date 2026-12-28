@@ -117,7 +117,7 @@ public:
        #endif
         restored = getBounds();
     }
-    ~Window() override    { clearContentComponent(); }
+    ~Window() override    { full (false); clearContentComponent(); }
 
     int getDesktopWindowStyleFlags() const override
     {
@@ -128,10 +128,10 @@ public:
     {
         ResizableWindow::resized();
         // The page covers its whole area, so the edges that resize the window stay outside it.
-        inside->setBounds (frame.getLocalBounds().reduced (hasOwnBar && ! filled ? 3 : 0));
+        inside->setBounds (frame.getLocalBounds().reduced (hasOwnBar && ! filled && ! isFull() ? 3 : 0));
        #if JUCE_MAC
         if (isOnDesktop())
-            soul::mac::roundCorners (*this, filled ? 0.0f : 12.0f);
+            soul::mac::roundCorners (*this, filled || isFull() ? 0.0f : 12.0f);
        #endif
     }
     void userTriedToCloseWindow() override    { close(); }
@@ -139,6 +139,9 @@ public:
     {
         if (what == "close")      close();
         else if (what == "min")   setMinimised (true);
+        else if (what == "full")      full (true);
+        else if (what == "unfull")    full (false);
+        else if (isFull() && (what == "max" || what == "drag"))    return;       // it covers the whole screen
         else if (what == "max")
         {
            #if JUCE_MAC
@@ -220,6 +223,7 @@ private:
     /** The page crashed: opens it again, and gives up when it happens a third time within two minutes. */
     void comeBack()
     {
+        full (false);       // the new page knows nothing about it
         const auto now = juce::Time::getMillisecondCounter();
         crashes.removeIf ([now] (juce::uint32 then) { return now - then > 120000; });
         crashes.add (now);
@@ -230,6 +234,19 @@ private:
     }
     juce::Array<juce::uint32> crashes;
    #endif
+    bool isFull() const    { return juce::Desktop::getInstance().getKioskModeComponent() == this; }
+    /** Over the whole screen, taskbar and all, and back to where the window was. */
+    void full (bool on)
+    {
+        if (isFull() == on || ! isOnDesktop())
+            return;
+        juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
+       #if JUCE_WINDOWS
+        const int corners = on ? 1 : 2;
+        DwmSetWindowAttribute ((HWND) getWindowHandle(), 33, &corners, sizeof (corners));
+       #endif
+        resized();
+    }
     void fill (bool on)
     {
         if (filled == on)
