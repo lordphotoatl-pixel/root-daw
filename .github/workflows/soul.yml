@@ -14,6 +14,9 @@ on:
       tests:
         description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
         default: ''
+      than:
+        description: With far 'none', only times how long rooms take to appear with Windows' own graphics, beside this older commit
+        default: ''
 
 concurrency:
   group: soul-${{ github.ref }}${{ inputs.short == 'yes' && '-short' || '' }}
@@ -46,7 +49,7 @@ jobs:
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }
-        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
@@ -68,6 +71,24 @@ jobs:
         run: node --test --test-concurrency=1 tests/party.seats.page.test.mjs tests/party.pad.page.test.mjs
       - if: '!cancelled()'
         run: node --test tests/party.daw.test.mjs
+
+  # How long rooms take the first time. Windows makes the graphics card's programs with the processor, so that takes about as long here as on a computer with a card.
+  timing:
+    if: ${{ inputs.than }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env: { SOUL_GPU: 1 }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          foreach ($at in '${{ github.sha }}', '${{ inputs.than }}') {
+            git worktree add "../$at" $at; Push-Location "../$at/soul"; npm ci; node build.mjs; Pop-Location
+            $env:SOUL_PAGES = (Resolve-Path "../$at/soul/dist").Path; $env:SOUL_SERVER_FILE = (Resolve-Path "../$at/soul/dist-server/soul-server.mjs").Path
+            Write-Host "== $at"; node soul/tests/timing.mjs '--page=C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+          }
 
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
@@ -108,7 +129,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
       - name: Instruments, hands, a controller and the other programs
         if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
       - name: DAW sound beside a game
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs
@@ -302,7 +323,7 @@ jobs:
   # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.
   far-host:
     needs: windows
-    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.than && (inputs.far || needs.windows.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
@@ -344,7 +365,7 @@ jobs:
 
   far-friend:
     needs: windows
-    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.than && (inputs.far || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
