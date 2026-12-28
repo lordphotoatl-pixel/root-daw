@@ -27,7 +27,7 @@ test('a room looks the same after going to low detail and back, and so do the ro
 
 test('Refresh screen draws everything again: where you stood, where you sat, at a card table and in the plan', { skip, timeout: 240000 }, async () => {
   const a = await person('Fresh', null, { view: '3d', three: true, width: 1100, height: 640 }), warm = () => a.until('!!soul.app.world && soul.app.world.warm === soul.app.world.room', 90000);
-  const again = async () => { await a.run('window.old = soul.app.world, soul.app.refreshed = -9e9, 1'); await a.click('Refresh screen'); await a.until('!!soul.app.world && soul.app.world !== old && !!soul.app.world.room', 60000); };
+  const again = async () => { await a.run('window.old = soul.app.world, soul.app.refreshed = -9e9, 1'); await a.click('Refresh'); await a.until('!!soul.app.world && soul.app.world !== old && !!soul.app.world.room', 60000); };
   await a.run('soul.app.enter(soul.app.state.places.find(p => p.kind === "club").id)'); await a.until('soul.app.world?.room?.kind === "club"', 60000); await warm();
   await a.run('(w => { Object.assign(w.at, { x: 3, z: 3.4, a: 1 }); w.yaw = 0.7; w.report(true); })(soul.app.world), 1'); await again(); await warm();
   const now = await a.run('(({ at, yaw, renderer }) => ({ x: at.x, z: at.z, yaw, old: renderer === old.renderer, lost: old.renderer.getContext().isContextLost() }))(soul.app.world)'); assert.ok(Math.hypot(now.x - 3, now.z - 3.4) < 0.5, JSON.stringify(now)); assert.ok(Math.abs(now.yaw - 0.7) < 0.05); assert.ok(!now.old && now.lost);
