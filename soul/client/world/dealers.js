@@ -8,15 +8,15 @@ import { FELTS } from './casinotables.js';
 import { lookFor, STARTS } from '../characters/look.js';
 
 const { sin, cos, PI, min, max, hypot } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = v => min(1, max(0, v)), soft = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
-const { man: M, woman: W } = STARTS, plainly = { hat: 0, over: 0, pattern: 0, overPattern: 0, legPattern: 0, cans: 0, grill: 0, dye: 0, carried: 1, tuck: 1, glasses: 0, stance: 0, wear: 8, metal: 0, spots: 0 };
+const { man: M, woman: W } = STARTS, plainly = { hat: 0, over: 0, pattern: 0, overPattern: 0, legPattern: 0, cans: 0, grill: 0, dye: 0, carried: 1, tuck: 1, glasses: 0, stance: 0, wear: 8, legs_: 20, metal: 0, spots: 0 };
 /** Who deals what. Made up for the casino: everybody in a shirt and a bow tie, nobody alike. */
 export const DEALERS = {
-  blackjack: { name: 'Simone', tie: '#d93848', look: { ...W, ...plainly, skin: '#6f452b', hair: '#17120f', eyes: '#4a2c17', style: 34, top: '#e8e5de', bottom: 11, legs: '#1e2027', shoe: 10, shoes: '#17181c', extra: '#23252e', paint: 3, chains: 0, pierced: 16, hands: 5, weight: 46, height: 60, shape: 7, lips: 60 } },
-  poker: { name: 'Augustus', tie: '#c79a56', look: { ...M, ...plainly, skin: '#472b1c', hair: '#8a8d95', eyes: '#4a2c17', style: 22, beard: 5, top: '#8ea3bd', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', glasses: 1, chains: 0, pierced: 0, hands: 5, weight: 62, height: 74, shape: 4 } },
-  spades: { name: 'Delphine', tie: '#17181c', look: { ...W, ...plainly, skin: '#b0764c', hair: '#a63d2b', eyes: '#5f7a45', style: 9, top: '#d93848', bottom: 12, legs: '#1e2027', shoe: 8, shoes: '#17181c', extra: '#23252e', paint: 2, chains: 0, pierced: 8, hands: 6, weight: 58, height: 52, shape: 6 } },
-  tonk: { name: 'Terrell', tie: '#d93848', look: { ...M, ...plainly, skin: '#84532f', hair: '#17120f', eyes: '#4a2c17', style: 26, beard: 3, top: '#e8e5de', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', chains: 0, pierced: 4, hands: 1, weight: 40, height: 66, shape: 5 } },
-  mixdown: { name: 'Noelle', tie: '#c79a56', look: { ...W, ...plainly, skin: '#472b1c', hair: '#c79a56', eyes: '#4a2c17', style: 27, top: '#23252e', bottom: 11, legs: '#d93848', shoe: 10, shoes: '#17181c', extra: '#23252e', paint: 3, chains: 0, pierced: 10, hands: 7, weight: 40, height: 66, shape: 2 } },
-  dominoes: { name: 'Cyrus', tie: '#17181c', look: { ...M, ...plainly, skin: '#d39b70', hair: '#17120f', eyes: '#6b4423', style: 14, beard: 2, top: '#d93848', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', chains: 0, pierced: 0, hands: 1, weight: 74, height: 60, shape: 6 } },
+  blackjack: { name: 'Simone', tie: '#d93848', look: { ...W, ...plainly, skin: '#6f452b', hair: '#17120f', eyes: '#4a2c17', style: 34, top: '#e8e5de', bottom: 11, legs: '#1e2027', shoe: 10, shoes: '#17181c', extra: '#23252e', paint: 3, chains: 0, pierced: 16, hands: 5, weight: 46, height: 14, shape: 7, lips: 60 } },
+  poker: { name: 'Augustus', tie: '#c79a56', look: { ...M, ...plainly, skin: '#472b1c', hair: '#8a8d95', eyes: '#4a2c17', style: 22, beard: 5, top: '#8ea3bd', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', glasses: 1, chains: 0, pierced: 0, hands: 5, weight: 62, height: 26, shape: 4 } },
+  spades: { name: 'Delphine', tie: '#17181c', look: { ...W, ...plainly, skin: '#b0764c', hair: '#a63d2b', eyes: '#5f7a45', style: 9, top: '#d93848', bottom: 12, legs: '#1e2027', shoe: 8, shoes: '#17181c', extra: '#23252e', paint: 2, chains: 0, pierced: 8, hands: 6, weight: 58, height: 6, shape: 6 } },
+  tonk: { name: 'Terrell', tie: '#d93848', look: { ...M, ...plainly, skin: '#84532f', hair: '#17120f', eyes: '#4a2c17', style: 26, beard: 3, top: '#e8e5de', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', chains: 0, pierced: 4, hands: 1, weight: 40, height: 20, shape: 5 } },
+  mixdown: { name: 'Noelle', tie: '#c79a56', look: { ...W, ...plainly, skin: '#472b1c', hair: '#c79a56', eyes: '#4a2c17', style: 27, top: '#23252e', bottom: 11, legs: '#d93848', shoe: 10, shoes: '#17181c', extra: '#23252e', paint: 3, chains: 0, pierced: 10, hands: 7, weight: 40, height: 18, shape: 2 } },
+  dominoes: { name: 'Cyrus', tie: '#17181c', look: { ...M, ...plainly, skin: '#d39b70', hair: '#17120f', eyes: '#6b4423', style: 14, beard: 2, top: '#d93848', bottom: 12, legs: '#1e2027', shoe: 2, shoes: '#17181c', extra: '#23252e', chains: 0, pierced: 0, hands: 1, weight: 74, height: 12, shape: 6 } },
 };
 export const dealerLook = game => lookFor(DEALERS[game].look, DEALERS[game].name);
 const satin = colour => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.38 }), KINDS = { mixdown: 'strip', dominoes: 'bone' }, MANY = 14, HOLD = [0.35, 0.4, 0.5], FLAT = [0.06, 0.1, 0.18];
@@ -28,8 +28,8 @@ export function bowTie(character, colour) {
 
 /** What they do with their hands, one after the other. Each: how long it takes, its hands' ways, and where card k is after t seconds. */
 const TRICKS = {
-  spread: { secs: 6.4, start(d, t) { const p = u => d.on(0.46, -0.3 + 0.6 * u, 0.02), q = d.palm(); d.hands('R', [[0.5, p(0), q, HOLD], [1.5, p(1), q, FLAT], [3.7, p(1), q, FLAT], [4.7, p(0), q, HOLD], [5.3]], t); },
-    card(d, k, t) { const u = t < 2.5 ? soft(t - 0.5) : 1 - soft(t - 3.7), at = min(u, k / (MANY - 1)); return [-0.3 + 0.6 * at, 0.46 + 0.05 * sin(at * PI), k * 0.0006, 0.35 - at * 0.7]; } },
+  spread: { secs: 6.4, start(d, t) { const p = u => d.on(0.46, -0.13 + 0.44 * u, 0.02), q = d.palm(); d.hands('R', [[0.5, p(0), q, HOLD], [1.5, p(1), q, FLAT], [3.7, p(1), q, FLAT], [4.7, p(0), q, HOLD], [5.3]], t); },
+    card(d, k, t) { const u = t < 2.5 ? soft(t - 0.5) : 1 - soft(t - 3.7), at = min(u, k / (MANY - 1)); return [-0.13 + 0.44 * at, 0.46 + 0.05 * sin(at * PI), k * 0.0006, 0.35 - at * 0.7]; } },
   wash: { secs: 6.2, start(d, t) { const list = s => { const out = [[0.4, d.on(0.44, s * 0.13, 0.022), d.palm(), FLAT]]; for (let i = 0; i < 12; ++i) { const a = i * PI / 3 * s; out.push([0.7 + i * 0.28, d.on(0.44 + sin(a) * 0.07, s * 0.14 + cos(a) * 0.08, 0.022), d.palm(sin(a) * 0.4), FLAT]); } out.push([4.6, d.on(0.45, s * 0.09, 0.03), d.palm(-s * 0.5), HOLD], [5.1]); return out; }; d.hands('L', list(-1), t); d.hands('R', list(1), t); },
     card(d, k, t) { const out = soft((t - 0.4) / 1) * (1 - soft((t - 3.8) / 0.9)), a = k * 2.4 + t * 1.5 * (k % 2 ? 1 : -1) * out, r = (0.05 + (k % 5) * 0.036) * out; return [cos(a) * r * 1.5, 0.45 + sin(a) * r, k * 0.0006, a * 0.5 * out]; } },
   deal: { secs: 7.2, start(d, t) { const list = []; for (let i = 0; i < 8; ++i) { const s = d.seat(i), way = V(s.x, 0, s.z).sub(d.on(0.5, 0)).setY(0).normalize(), a = 0.4 + i * 0.26; list.push([a, d.on(0.5, 0.02, 0.025), d.palm(), HOLD], [a + 0.12, d.on(0.5, 0.02, 0.045).addScaledVector(way, 0.1), d.palm(), FLAT]); } list.push([3.2]); d.hands('R', list, t); },
@@ -48,7 +48,8 @@ export class Dealer {
   }
   get look() { return dealerLook(this.game); }
   tieFor(character) { return bowTie(character, DEALERS[this.game].tie); }
-  on(out, side, up = 0) { return this.table.ring.at('house', out, side, up); }
+  /** On a wide table they work a little nearer to themselves: an arm is only so long. */
+  on(out, side, up = 0) { const { ring } = this.table; return ring.at('house', out + (ring.wide - 0.78) * 0.5, side, up); }
   palm(turn = 0) { const w = this.table.ring.ways('house'); return this.who.lay(w.on.clone().addScaledVector(w.right, -turn)); }
   open() { const w = this.table.ring.ways('house'); return this.who.lay(w.on.clone().multiplyScalar(0.7).addScaledVector(w.right, 0.8), V(0, 1, 0)); }
   seat(i) { const { ring } = this.table, all = ring.n; return ring.at(i % all, ring.wide - 0.3, (i >= all ? 0.05 : -0.03), 0); }

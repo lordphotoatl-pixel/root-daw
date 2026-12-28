@@ -43,7 +43,7 @@ class Track {
 export class Sitter {
   constructor(table, i, look, chair) {
     this.i = i; this.table = table; this.chair = chair; const { ring, origin } = table, w = ring.ways(i), c = this.character = new Character(look, { alive: false }); this.stands = i === table.house; c.foot.visible = this.stands; c.feel('focus'); this.ways = w; this.look = JSON.stringify(look);
-    c.group.position.copy(origin).addScaledVector(w.out, this.stands ? ring.wide + 0.25 : ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change(this.stands ? 'dealing' : 'at a table'); table.group.parent.add(c.group);
+    c.group.position.copy(origin).addScaledVector(w.out, this.stands ? ring.wide + 0.2 : ring.out).setY(chair); c.group.rotation.y = ring.angle(i) + PI; c.change(this.stands ? 'dealing' : 'at a table'); table.group.parent.add(c.group);
     this.now = {}; this.track = {}; for (const side of ['L', 'R']) { const r = this.rest(side); this.now[side] = { p: r.p.clone(), q: r.q.clone() }; c.reach(side, V()); } this.busy = 0; this.lean = 0; this.down = 1;
   }
   /** They stand beside the chair, and sit down on it. */
@@ -60,10 +60,10 @@ export class Sitter {
   within(p) { const from = this.table.ring.at(this.i, this.table.ring.out - 0.1).setY(p.y), way = p.clone().sub(from), d = way.length(); return d > 0.62 ? from.addScaledVector(way, 0.62 / d) : p.clone(); }
   move(side, keys) { this.track[side] = new Track([{ t: this.table.time, p: this.now[side].p.clone(), q: this.now[side].q.clone(), curl: this.curl?.[side] }, ...keys]); }
   step(dt, voice, mouth) {
-    const { table } = this, { ring, origin, time } = table, c = this.character, s = c.state, w = this.ways, far = 1 - exp(-dt * 9); let lean = 0, turn = 0; this.curl ??= {};
+    const { table } = this, { ring, origin, time } = table, c = this.character, s = c.state, w = this.ways, far = 1 - exp(-dt * 9); let lean = this.stands ? 0.2 : 0, turn = 0; this.curl ??= {};
     for (const side of ['L', 'R']) {
       const now = this.now[side], rest = this.rest(side), track = this.track[side]; let fingers = rest.curl;
-      if (track) { const done = track.at(time, now.p, now.q); fingers = track.keys[min(track.i, track.keys.length - 1)].curl ?? rest.curl; const d = ring.at(this.i, ring.out).setY(0).distanceTo(V(now.p.x, 0, now.p.z)); lean = max(lean, clamp((d - 0.42) / 0.26) * 0.62); turn += clamp(now.p.clone().sub(ring.at(this.i, ring.out)).dot(w.right) * 0.6, -0.3, 0.3); if (done) this.track[side] = null; }
+      if (track) { const done = track.at(time, now.p, now.q); fingers = track.keys[min(track.i, track.keys.length - 1)].curl ?? rest.curl; const d = ring.at(this.i, ring.out).setY(0).distanceTo(V(now.p.x, 0, now.p.z)); lean = max(lean, clamp((d - 0.42) / 0.26) * (this.stands ? 0.85 : 0.62)); turn += clamp(now.p.clone().sub(ring.at(this.i, ring.out)).dot(w.right) * 0.6, -0.3, 0.3); if (done) this.track[side] = null; }
       else { now.p.lerp(rest.p, far); now.q.slerp(rest.q, far); }
       const was = this.curl[side] ??= [...fingers]; for (let i = 0; i < 3; ++i) was[i] += (fingers[i] - was[i]) * (1 - exp(-dt * 22)); s['curl' + side] = was;
       const size = c.scale ?? 1; c.reaching[side].point.copy(now.p).addScaledVector(V(1, 0, 0).applyQuaternion(now.q), -0.108 * size).addScaledVector(V(0, 1, 0).applyQuaternion(now.q), -0.024 * size).add(origin);
