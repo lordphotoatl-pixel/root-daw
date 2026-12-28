@@ -49,7 +49,7 @@ jobs:
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }
-        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/fullview.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
@@ -129,7 +129,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
       - name: Instruments, hands, a controller and the other programs
         if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/fullview.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
       - name: DAW sound beside a game
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs
@@ -317,7 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = Get-Item two-people.txt, two-people-44100.txt, with-root.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item two-people.txt, two-people-44100.txt, with-root.txt, Soul-window-missing.png, Soul-full-screen.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           if ($files) { gh release upload soul-draft $files --clobber }
 
   # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.

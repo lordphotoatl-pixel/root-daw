@@ -252,6 +252,13 @@ test('every room, every game and the character creator, in the app’s own windo
   }
   for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
 });
+test('full screen in the app’s own window covers the whole screen, taskbar and all, and goes back to where it was', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
+  await a.evaluate(() => soul.app.go('world')); const size = () => a.evaluate(() => [innerWidth, innerHeight, screenX, screenY]), was = await size(), screen = await a.evaluate(() => [window.screen.width, window.screen.height]); assert.ok(was[1] < screen[1], `${was} on ${screen}`);
+  await a.keyboard.press('F11'); await until('the whole screen', async () => { const now = await size(); return Math.abs(now[0] - screen[0]) < 3 && Math.abs(now[1] - screen[1]) < 3; }).catch(async e => { throw new Error(`${e.message} It’s ${await size()} on ${screen}, and was ${was}`); });
+  await a.evaluate(() => soul.app.clean(true)); await wait(4000); spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-full-screen.png')], { encoding: 'utf8', timeout: 30000 });
+  await a.keyboard.press('Escape'); await a.keyboard.press('Escape'); await until('the window as it was', async () => { const now = await size(); return now.every((n, i) => Math.abs(n - was[i]) < 3); }).catch(async e => { throw new Error(`${e.message} It’s ${await size()}, and was ${was}`); });
+  assert.equal(await a.evaluate(() => soul.app.ui.fill), null); console.log(`  ${was.slice(0, 2)} in a window, ${screen} in full`);
+});
 test('sitting down at a 3D card table in the app’s own window while the DAW plays: the sound goes on, and the window answers', { timeout: 200000 }, async () => {
   const home = await a.evaluate(() => soul.core.state.room.studio.id), mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0))), start = b.problems.length;
   for (const p of [a, b]) await p.evaluate(() => soul.app.enter(soul.core.state.places.find(p => p.kind === 'arcade').id)); for (const p of [a, b]) await until('the arcade', () => p.evaluate(() => soul.app.world?.room?.kind === 'arcade' && soul.core.state.room.people.length === 2));

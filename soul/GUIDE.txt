@@ -14,6 +14,11 @@ START
    everything fits everyone, and you can change it whenever you like. Your mouth moves when you talk.
 4. Invite people from your studio: Invite, then copy the link or the code.
 
+A BIGGER PICTURE
+- "Full view", above the room, has three ways to see more of it. F fills the Soul window with the room, F11 fills your whole
+  screen, and H hides every button, so there's only the room, like a game.
+- Move the mouse to see the strip on top with the ways back. Esc brings everything back.
+
 IN YOUR DAW (ROOT TOO)
 5. Rescan plugins if Soul doesn't show up. It's a VST3 effect.
 6. Put Soul on the track or the master that others should hear, and click "Send to everyone here". Nothing leaves your
