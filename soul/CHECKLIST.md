@@ -65,6 +65,11 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Without Soul: in by browser, or "Get Soul" | PASS | `faraway.test.mjs`, in Chromium and Edge |
 | The browser's own question before it opens Soul | NOT TESTED | it can't be pressed by a test |
 | `soulstudio:` links on a Mac | NOT BUILT | comes with the next Mac version |
+| Changing Detail keeps the old picture on until the other setting is ready | PASS | `rooms3d.page.test.mjs`, on a software renderer; not yet on a real graphics card |
+| Low detail is no longer held at 24 frames a second, except beside sound from a DAW or a take | PASS | `pace.test.mjs`; the frame rate on a real graphics card is NOT TESTED |
+| Setup panels leave the dealer in view, and nothing lies over their buttons | PASS | `casino.page.test.mjs`, `screens.page.test.mjs` at three sizes |
+| Dealers' names over their heads, off their hands | PASS | looked at, blackjack and poker |
+| The Back Alley's panel folds near Tico and Dayo | PASS | `street.page.test.mjs`, looked at |
 | A gym level or a room's button pressed again before the panel is redrawn | PASS | `screens.page.test.mjs`, 1,600 presses |
 
 ## New in 0.4.2
