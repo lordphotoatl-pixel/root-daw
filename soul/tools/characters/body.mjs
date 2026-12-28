@@ -50,7 +50,7 @@ export function head(x, y, z) {
   const e = Math.hypot(X - 0.117, (y - 1.592) * 0.8, z + 0.008); d = join(d, Math.max(e - 0.027, Math.abs(X - 0.11) - 0.007), 0.012);
   if (z > -0.01 && y < 1.6) {
     // Two lips rolled over the edge, ending in a soft corner, and the slot between them.
-    const u = Math.abs(y - seam(X)), end = Math.max(0, X - MOUTH + 0.006); d = join(d, Math.hypot(d * 0.95, (u - 0.0068) * (end ? 0.8 : 1), end) - 0.0048, 0.005);
+    const u = Math.abs(y - seam(X)), end = Math.max(0, X - MOUTH + 0.006); d = join(d, Math.hypot(d * 0.95, (u - 0.0068) * (1 - 0.2 * step(0, 0.008, end)), end) - 0.0048, 0.005);
     d = cut(d, Math.max(u - 0.0022, X - MOUTH, 0.012 - z), 0.0025); d = cut(d, egg(X, y - seam(X) + 1.5295, z, 0, 1.5295, 0.037, 0.078, 0.017, 0.058), 0.002);
   }
   d = join(d, egg(X, y, z, 0, 1.585, 0.117, 0.0235, 0.02, 0.0235), 0.003);
