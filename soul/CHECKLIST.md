@@ -61,6 +61,11 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Every room furnished; the low setting leaves it out | PASS, pictures only | `rooms.page`, drawn without a graphics card |
 | The casino: six tables, each with a dealer, every number of players | in the run for 0.4.0 | `casino.page`, `party.server` |
 | Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
+| New clothes, hair in any colour, curvy women, full detail nearby | in the run for 0.4.0 | `characters`, `characters.page`, `hands.page` |
+| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
+| Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
+| Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
+| How it runs on a real graphics card | NOT TESTED | |
 
 ## New in 0.3.0
 
