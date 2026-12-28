@@ -413,7 +413,7 @@ private:
 class LookPage : public juce::Component
 {
 public:
-    explicit LookPage (juce::PropertiesFile& settings) : extra (settings.getStorageParameters().doNotSave)
+    explicit LookPage (juce::PropertiesFile& settings) : extra (settings.getBoolValue (kExtraKey))
     {
         lively.setButtonText ("Moving liquid");
         lively.setToggleState (glass::isLively(), juce::dontSendNotification);

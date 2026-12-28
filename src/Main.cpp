@@ -1,5 +1,6 @@
 #include "devices/Plugins.h"
 #include "devices/RemotePlugin.h"
+#include "ui/Dialogs.h"
 #include "ui/RootWindow.h"
 
 #if JUCE_WINDOWS
@@ -66,6 +67,8 @@ public:
         auto options = settingsOptions();
         options.doNotSave = extra;    // or the last one to close would undo what was set in the other
         settings = std::make_unique<juce::PropertiesFile> (options);
+        if (extra)
+            settings->setValue (kExtraKey, true);
 
         const auto plugins = settings->getFile().getSiblingFile ("Plugins.xml");
         const bool firstTime = ! plugins.existsAsFile();
