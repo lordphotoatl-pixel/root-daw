@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.3.0
+# Release checklist for Soul 0.4.0
 
 As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
@@ -53,6 +53,14 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Hosting, inviting, pasting a link into the Soul app, going to a friend's server and back | PASS | `faraway.test.mjs` |
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
+
+## New in 0.4.0
+
+| What | Result | How |
+|---|---|---|
+| Every room furnished; the low setting leaves it out | PASS, pictures only | `rooms.page`, drawn without a graphics card |
+| The casino: six tables, each with a dealer, every number of players | in the run for 0.4.0 | `casino.page`, `party.server` |
+| Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
 
 ## New in 0.3.0
 

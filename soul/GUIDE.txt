@@ -88,6 +88,8 @@ GAMES
 - Football: WASD or the arrows run, Shift sprints, J shoots (hold it for power), K passes, L lobs, I turns past somebody. Without the
   ball J slides in or heads it, and K tackles. Space is still push to talk.
 - Pinball stands in the arcade too, and in your own studio if you put a machine there.
+- The Soul Casino has all six card tables, each with a dealer of its own. Its doors are in the arcade and the Soul Club.
+  It plays with the same play chips as the arcade. They can never be bought, sold or cashed out.
   With 3D on you see the match with everyone's characters. "Plan", above the studio, shows the pitch from above instead.
 - Spades, dominoes, Mixdown and Tonk: pick the rules on the table, then everyone presses "Deal". Spades has partners
   with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get

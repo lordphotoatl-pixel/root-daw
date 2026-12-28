@@ -34,7 +34,7 @@ Ten party games share `server/games/party.mjs` or `company.mjs`: go-karts, pool,
 
 The Back Alley and the Training Room are in `client/fights/` and `server/fights/`: the server decides every hit, and `client/fights/ground.js` and `flow.js` make the movement. `client/world/look/` is what makes rooms look real: scanned materials, light that bounces, and shadows traced in the background.
 
-Soul Lanes and Soul Speedway (`client/world/halls.js`) are kept as `hall` rooms. The server only tells apps about them that say they know them, so an older app never ends up in a room it can't draw, and an older server on the same data leaves them out.
+Soul Lanes and Soul Speedway (`client/world/halls.js`) are kept as `hall` rooms. The server only tells apps about them that say they know them, so an older app never ends up in a room it can't draw, and an older server on the same data leaves them out. The casino (`client/world/casino.js`, dealers in `dealers.js`) came later still: an app also says how many rooms it knows, and a room added after it takes the next number as `since`. How people sit down and get up is `client/world/seating.js`.
 
 ## Making music together
 
