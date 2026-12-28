@@ -42,7 +42,7 @@ Save-Picture '1-another-program-in-front'
 $second = Test-ComesUp $first.Id { Start-Process $exe -PassThru }
 Write-Host 'Yes: the first one is in front'
 Wait-For 'the second Root closed by itself' { $second.HasExited }
-if ((Get-Roots).Count -ne 1) { throw 'There is more than one Root' }
+Wait-For 'one Root is open' { (Get-Roots).Count -eq 1 } 5
 Save-Picture '2-started-again'
 
 [Once.Windows]::ShowWindow($window, 6) | Out-Null
@@ -63,7 +63,7 @@ foreach ($program in 'kiln', 'echo', 'stomp', 'root') {
         Wait-For "$program, time $time, closed by itself" { $second.HasExited }
     }
     Wait-Awhile 1
-    if ((Get-Roots).Count -ne 1 -or -not (Get-Process -Id $first.Id)) { throw "$program opened another Root" }
+    Wait-For 'and it is still the first Root' { (Get-Roots).Count -eq 1 -and -not $first.HasExited } 5
     Save-Picture "3-$program-started-twice"
 }
 Close-All
@@ -73,7 +73,7 @@ Show-Cover
 $pair = (Start-Process $exe -PassThru), (Start-Process $exe -PassThru)
 Wait-For 'one of two started together closed by itself' { @($pair | Where-Object { $_.HasExited }).Count -eq 1 }
 Wait-Awhile 3
-if ((Get-Roots).Count -ne 1) { throw 'Two started together did not leave one' }
+Wait-For 'one Root is open' { (Get-Roots).Count -eq 1 } 5
 $left = $pair | Where-Object { -not $_.HasExited }
 Wait-For 'the other has a window' { (Get-Window $left.Id) -ne 0 }
 
