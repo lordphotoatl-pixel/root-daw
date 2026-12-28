@@ -4,7 +4,7 @@ import { Room, shell, door, rows } from './rooms.js';
 import { surface, plain, glow, picture, random } from './textures.js';
 import { shenaniganzHead } from './emblem.js';
 import { BRASS, FELTS, pip } from './casinotables.js';
-import { staff } from './dealers.js';
+import { staff } from './dealers.js'; import { tend } from '../street/bartender.js';
 import { spare, free, at, panelling, curtain, sconce, dome, fireplace, carpet, cushion } from './look/decor.js';
 import { painting } from './look/gallery.js';
 
@@ -77,5 +77,5 @@ export function buildCasino() {
     ['henry-booked', -w + 0.26, -0.2, PI / 2, { wide: 0.96, y: 2.6 }], ['mona-echo', w - 0.26, -0.2, -PI / 2, { wide: 0.96, y: 2.6 }], ['pearl-flaunt', -w, -5.9, PI / 2, { wide: 1.04, y: 2.35 }], ['vertumnus-morph', w, -5.9, -PI / 2, { wide: 1.04, y: 2.35 }], ['swing-splice', -w, 4.22, PI / 2, { wide: 1.04, y: 2.35 }], ['venus-kiln', w, 4.22, -PI / 2, { wide: 1.6, y: 2.35 }]]) painting(room, name, x + (abs(x) === w ? -Math.sign(x) * 0.014 : 0), z + (abs(z) === d ? -Math.sign(z) * 0.014 : 0), turn, { frame: 0.15, ...how });
   for (const s of [-1, 1]) { carpet(room, s * 8.8, 7.2, 4.4, 3.0, { ground: '#2b2024', dark: '#16110f', light: '#b8924c' }); for (const [x, c] of [[-0.72, '#c9a25a'], [0.74, '#8c2434']]) cushion(room.fixed, s * 8.8 + x, 0.62, 8.72, c, { size: 0.4, rx: 0.2, ry: PI }); }
   for (const x of [-9, 0, 9]) free(room, x, 3.2, 6.8, 16, WARM, 10); for (const x of [-6, 6]) free(room, x, 3.0, -7.2, 9, WARM, 8);
-  room.mood = { ambient: 0.34, bare: 24, sky: '#ffd3a6', exposure: 1.16 }; room.spawn = { x: 0, z: 7.7, a: PI }; staff(room, tables); room.settle(); return room;
+  room.mood = { ambient: 0.34, bare: 24, sky: '#ffd3a6', exposure: 1.16 }; room.spawn = { x: 0, z: 7.7, a: PI }; staff(room, tables); tend(room, 'casino', { at: [0, -7.88], angle: 0, high: 1.115, long: 2.7 }); room.settle(); return room;
 }

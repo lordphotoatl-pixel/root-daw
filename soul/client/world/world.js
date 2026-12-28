@@ -22,7 +22,7 @@ import { emoteOf } from '../characters/emotes.js';
 import { feelingOf } from '../characters/feelings.js';
 import { lightPeople } from '../characters/light.js';
 import { spotFor } from './playing.js'; import { SWITCHED } from './props.js';
-import { lit, Show, cup } from './props.js'; import { Using } from '../street/using.js'; import { MOVES } from '../../server/street/goods.mjs';
+import { lit, Show, cup } from './props.js'; import { Using } from '../street/using.js'; import { MOVES } from '../../server/street/goods.mjs'; import { Effects } from '../street/effects.js';
 import { drawMachine, pinView } from './pinball.js';
 import { RoomLight } from './look/light.js'; import { finish } from './look/finish.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
@@ -59,6 +59,7 @@ export class World {
     this.mark.rotation.x = -Math.PI / 2;
     this.scene.add(this.mark);
     this.listen();
+    this.effects = new Effects(this);
     this.setQuality('medium');
     this.frame = this.frame.bind(this);
     this.running = requestAnimationFrame(this.frame);
@@ -175,10 +176,16 @@ export class World {
       if (!this.flat) this.scene.add(one.avatar.group);
     } else if (one.dressed !== dressed) { one.avatar.dress(look); one.dressed = dressed; }
     if (one.badge !== badge) { one.badge = badge; one.avatar.rename(p.name, { talking: p.media?.mic, music: p.media?.daw }); }
-    this.use_(p.id, one); one.zone = p.zone; one.look = look; one.hold = p.hold ?? null; if (one.avatar.character) one.avatar.hold = one.hold; one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
+    this.use_(p.id, one); one.zone = p.zone; one.look = look; one.safe = p.hold ?? null; this.pours(p.id, one); one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
   }
   /** What the server says about Tico Rico: whether this person may see him, and who is doing what with his goods. Without a yes there is nothing in here. */
-  setStreet(street) { this.street = street; if (!this.room) return; if (this.room.street?.grown(!!street?.me?.on, this.flat) && !this.flat && this.warm === this.room) this.prepare(); for (const [id, one] of this.people) this.use_(id, one); }
+  setStreet(street) { this.street = street; if (!street?.me?.on) this.effects?.set(null); if (!this.room) return; if (this.room.street?.grown(!!street?.me?.on, this.flat) && !this.flat && this.warm === this.room) this.prepare(); for (const [id, one] of this.people) { this.use_(id, one); this.pours(id, one); } }
+  /** What somebody has to drink. At a bar the bartender pours it first. The strong ones are only in here for people who may know of them. */
+  pours(id, one) {
+    const strong = this.street?.me?.on ? this.street.glasses?.[id] : null, what = strong ? `pour:${strong}` : one.safe ?? null; if (one.given === what) return; const first = one.given === undefined; one.given = what; if (one.wait) { one.wait.off = true; one.wait = null; } const give = () => { one.wait = null; one.hold = what; if (one.avatar.character) one.avatar.hold = what; };
+    const keeper = this.room?.keeper, [x0, z0, x1, z1] = this.room?.things?.find(q => q.thing === 'bar')?.box ?? [], at = id === this.me ? this.at : one, near = keeper?.c && Math.hypot(Math.max(x0 - at.x, 0, at.x - x1), Math.max(z0 - at.z, 0, at.z - z1)) < 2.6; if (first || !what || !near || !one.avatar.character || what.startsWith('soda:') || keeper.orders.length > 2) return give();
+    one.hold = null; one.avatar.hold = null; keeper.serve(one.wait = { what, where: () => id === this.me ? this.at : one, done() { if (!this.off) give(); } });
+  }
   use_(id, one) {
     const now = this.street?.me?.on ? this.street.people[id] : null, { avatar } = one; if (!avatar.character || (avatar.using?.now.since ?? null) === (now?.since ?? null)) return; avatar.using?.dispose(); avatar.using = now ? new Using(avatar, now) : null;
     if (id === this.me && now && avatar.using.secs < 1.5) this.swing = { yaw: this.yaw, pitch: this.pitch, zoom: this.swing?.zoom ?? this.zoom, first: this.swing?.first ?? this.first, until: now.since + MOVES[now.what].secs * 1000 + 300 };
@@ -342,6 +349,7 @@ export class World {
     const k = this.keys, has = (...names) => names.some(n => k.has(n));
     let fx = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), fz = (has('KeyS', 'ArrowDown') ? 1 : 0) - (has('KeyW', 'ArrowUp') ? 1 : 0), vx = 0, vz = 0, speed = has('ShiftLeft', 'ShiftRight') ? 3.6 : 2.1;
     const { stick } = this, tilt = !fx && !fz && stick ? Math.min(1, Math.hypot(stick.x, stick.y)) : 0; if (tilt) { fx = stick.x; fz = -stick.y; speed = stick.run ? 3.6 * Math.max(0.5, tilt) : 0.7 + 1.5 * tilt; }
+    { const feet = this.effects?.feet; if (feet && (fx || fz)) { const c = Math.cos(feet.turn), s = Math.sin(feet.turn); [fx, fz] = [fx * c - fz * s, fx * s + fz * c]; speed *= feet.speed; } }
     if (this.rising > 0) { this.rising -= dt; fx = fz = 0; }      // legs first, then steps
     if (fx || fz) { this.stand(); const l = Math.hypot(fx, fz), c = Math.cos(this.yaw), s = Math.sin(this.yaw); fx /= l; fz /= l; vx = fx * c + fz * s; vz = -fx * s + fz * c; }
     else if (this.path) {
@@ -448,10 +456,11 @@ export class World {
     const before = this.drawn;
     this.drawn = now;
     if (!this.fit()) return;
+    if (!this.flat) this.effects.step(dt);
     if (this.sport?.busy) { this.sport.step(dt); if (!this.flat && this.sport?.busy) this.sport.look(this.camera, dt); this.far = 3; }
     else if (this.table) this.table.step(dt);
     else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); this.sport?.beside(dt); if (!this.flat) { this.swinging(dt); this.look(dt); this.comeRound(dt); } }
-    if (!this.flat) this.glide(dt);
+    if (!this.flat) { this.glide(dt); if (!this.table && !this.sport?.busy && !this.performing && !this.editing) this.effects.tilt(this.camera); }
     this.mark.material.opacity *= 0.94;
     const pins = this.calls.pins?.(dt, key => { const one = this.room.items.find(i => i.key === key); return one ? Math.max(0, 0.55 - Math.hypot(one.item.x - this.at.x, one.item.z - this.at.z) * 0.09) : 0; });
     const t = now / 1000, decks = this.calls.decks?.(); this.pulse.hear(this.music, t); const beat = this.calls.beat?.() ?? (this.music > 0.004 ? this.pulse.now(t) : undefined);
@@ -481,12 +490,13 @@ export class World {
     for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item), by = [...this.people.values()].find(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); q.group.visible = !by; if (by) by.avatar.paint = q.item.f ?? q.item.c; }
     for (const q of this.room.items) if (q.item.stage) { const { x, z } = q.item, spot = q.spot ??= spotFor(q.item), pole = q.pole ??= { x, y: q.item.y ?? 0, z }; for (const p of this.people.values()) p.avatar.pole = Math.hypot(p.x - spot.x, p.z - spot.z) < 0.25 ? pole : null; }
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
-    this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
+    this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt); this.effects.perch();
     this.room.eye = this.camera.position;
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
-    this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark, ...(this.room.dealers ?? []).filter(d => d.who).map(d => [d.who.character.group, d.pack])), dt);
+    this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark, ...(this.room.dealers ?? []).filter(d => d.who).map(d => [d.who.character.group, d.pack]), this.room.keeper?.groups ?? [], this.effects.ape ?? []), dt);
     this.bounced.mirror(this.camera);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.effects.draw(dt);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
     // With sound running, that has to be decided sooner: a page that's held up for longer than others wait makes gaps.
@@ -508,6 +518,6 @@ export class World {
   glide(dt) { const g = this.gliding, c = this.camera; if (!g) return; g.t += dt / (g.long ??= Math.min(1.8, Math.max(0.9, 0.6 + 0.32 * g.p.distanceTo(c.position)))); if (g.t >= 1) { this.gliding = null; return; } const s = g.t * g.t * (3 - 2 * g.t); c.position.lerpVectors(g.p, c.position.clone(), s); c.quaternion.slerpQuaternions(g.q, c.quaternion.clone(), s); }
   /** Something new is in the room: the graphics card gets it ready before it's drawn. */
   prepare() { this.warm = this.warming = null; }
-  dispose() { this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  dispose() { this.effects?.dispose(); this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const turnTo = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };

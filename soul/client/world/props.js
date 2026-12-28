@@ -1,6 +1,6 @@
 // The things in a room that aren't instruments or games: what each does, how it looks when it's on or off, and cups in people's hands.
 import * as THREE from 'three';
-import { plain } from './textures.js'; import { can, doubleCup, mixed, smoke } from '../street/goods.js';
+import { plain } from './textures.js'; import { can, doubleCup, mixed, smoke } from '../street/goods.js';  import { glassOf } from '../street/pours.js';
 const { sin, min, max, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** What can be used in a room by walking up to it. In a studio some things are the way to that studio's own pages. */
@@ -45,7 +45,7 @@ const POUR = { cola: '#2a120a', tea: '#a4541a', ginger: '#d9ab4a', juice: '#ef8a
 const clear = () => plain('#dceaf2', 0.06, 0, { transparent: true, opacity: 0.24, depthWrite: false });
 /** A mug, or a glass with ice and a straw. Its middle is where the fingers go. */
 export function cup(what) {
-  const [of, one, soda] = what.split(':'); if (of === 'soda') return can(one); if (of === 'street') return one === 'cup' ? doubleCup().drink(mixed(soda, 0.55), 0.6) : smoke(one).roll(1).fillTo(1).light(true);
+  const [of, one, soda] = what.split(':'); if (of === 'pour') return glassOf(one); if (of === 'soda') return can(one); if (of === 'street') return one === 'cup' ? doubleCup().drink(mixed(soda, 0.55), 0.6) : smoke(one).roll(1).fillTo(1).light(true);
   const g = new THREE.Group(), add = (geometry, material, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = !material.transparent; g.add(m); return m; }, turn = (points, material) => add(new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), 28), material);
   if (what === 'coffee') { const mug = plain('#e9e4da', 0.35, 0, { side: THREE.DoubleSide }); turn([[0, -0.045], [0.034, -0.045], [0.038, -0.04], [0.04, 0.05], [0.036, 0.05], [0.034, -0.036], [0, -0.036]], mug); add(new THREE.CylinderGeometry(0.0355, 0.0355, 0.002, 28), plain('#2c1509', 0.15), 0, 0.036); add(new THREE.TorusGeometry(0.024, 0.0055, 10, 22, PI), mug, -0.038, 0.002, 0, 0, PI / 2); add(new THREE.CylinderGeometry(0.0408, 0.0398, 0.012, 28, 1, true), plain('#d93848', 0.4), 0, 0.018); }
   else { turn([[0, -0.06], [0.029, -0.06], [0.036, 0.068], [0.034, 0.068], [0.0275, -0.052], [0, -0.052]], clear()); add(new THREE.CylinderGeometry(0.0325, 0.0275, 0.098, 26), plain(POUR[what] ?? POUR.water, 0.08, 0, what === 'water' ? { transparent: true, opacity: 0.4 } : what === 'cola' ? {} : { transparent: true, opacity: 0.86 }), 0, -0.002); for (const [x, y, z, r] of [[0.012, 0.043, 0.008, 0.4], [-0.012, 0.046, -0.007, 1.1], [0.004, 0.049, -0.014, 2]]) add(new THREE.BoxGeometry(0.017, 0.017, 0.017), plain('#eef7fb', 0.08, 0, { transparent: true, opacity: 0.55 }), x, y, z, r, r * 0.6); add(new THREE.CylinderGeometry(0.0032, 0.0032, 0.17, 8), plain(what === 'water' ? '#8fb4d2' : '#d93848', 0.5), 0.012, 0.045, 0, 0, -0.17); }

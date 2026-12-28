@@ -20,7 +20,7 @@ import { PartySound } from './sound/party.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
-const DEFAULTS = { server: '', quality: 'medium', frames: 'auto', showFrames: false, spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false };
+const DEFAULTS = { server: '', quality: 'medium', frames: 'auto', showFrames: false, spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false, feels: '' };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */
@@ -203,7 +203,8 @@ export class Core {
     street(m) {
       const was = this.state.street ?? { me: null, people: {}, said: null }, now = { ...was }, timed = b => b && { ...b, since: Date.now() - b.ago };
       if (m.me) { now.me = m.me; if (!m.me.on) now.people = {}; } if (m.people) now.people = Object.fromEntries(Object.entries(m.people).map(([id, b]) => [id, timed(b)]));
-      if (m.who) { now.people = { ...now.people }; if (m.now) now.people[m.who] = timed(m.now); else delete now.people[m.who]; } if (m.say || m.got || m.cd || m.pull) now.said = { n: (was.said?.n ?? 0) + 1, say: m.say ?? null, to: m.to ?? null, got: m.got ?? null, cd: m.cd ?? null, pull: m.pull ?? null }; this.set({ street: now });
+      if (m.who) { now.people = { ...now.people }; if (m.now) now.people[m.who] = timed(m.now); else delete now.people[m.who]; } if (m.say || m.got || m.cd || m.pull) now.said = { n: (was.said?.n ?? 0) + 1, say: m.say ?? null, to: m.to ?? null, got: m.got ?? null, cd: m.cd ?? null, pull: m.pull ?? null }; if (m.me && !m.me.on) { now.glasses = {}; now.feel = null; }
+      if (m.glasses) now.glasses = m.glasses; if (m.glass) { now.glasses = { ...now.glasses }; if (m.glass.what) now.glasses[m.glass.who] = m.glass.what; else delete now.glasses[m.glass.who]; } if (m.feel !== undefined) now.feel = m.feel && { ...m.feel, since: Date.now() }; this.set({ street: now });
     },
     booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); }, club(m) { this.stage.heard(m); },
     /** Something they did with music was counted, and now and then it brings something. */
@@ -225,7 +226,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} }, street: this.state.street && { ...this.state.street, people: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} }, street: this.state.street && { ...this.state.street, people: {}, glasses: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */

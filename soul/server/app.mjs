@@ -810,7 +810,7 @@ export async function createSoul(options = {}) {
   // What people do together with music keeps to itself too.
   const music = createMusic({ store, settings, route, limit, refuse, tell, nameOf, isBlocked, text, id, need, receive, forget, give, mayPlay, areFriends, isAdmin, friendsOf, kindOf: studioId => studio(studioId).kind, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
   Object.assign(on, music.on);
-  const props = createProps({ limit, refuse, tellRoom, presence, mayPlay });
+  const props = createProps({ limit, refuse, tellRoom, presence, mayPlay, held: (user, hold) => street.held(user, hold) });
   Object.assign(on, props.on);
   const pinball = createPinball({ store, limit, refuse, tell, tellRoom, nameOf, peopleIn: studioId => [...rooms.get(studioId)?.here.keys() ?? []] });
   Object.assign(on, pinball.on);

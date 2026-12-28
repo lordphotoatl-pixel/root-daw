@@ -5,7 +5,7 @@ import { PLAYABLE } from './playing.js';
 import { USES } from './props.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
 import { dressBeats, dressArcade, dressClub, dressLounge } from './look/rooms.js';
-import { putMachine } from '../street/rooms.js';
+import { putMachine } from '../street/rooms.js'; import { tend } from '../street/bartender.js';
 
 export const HALF = { small: [4, 3.5], medium: [5.5, 4.5], large: [7.5, 6] };
 const MOODS = {
@@ -202,7 +202,7 @@ export function buildClub() {
   const r = random(3), tones = ['#2f6b4d', '#7a3d1e', '#c8a24a', '#7d2331', '#cfd9dc', '#2a4a78'];
   for (let s = 0; s < 3; ++s) { k.box(0.32, 0.035, 5.8, surface('oak'), w - 0.18, 1.35 + s * 0.52, -1.2, 0.006); k.box(0.012, 0.012, 5.8, glow(gold, 7), w - 0.32, 1.34 + s * 0.52, -1.2, 0); for (let z = -3.95; z < 1.6; z += 0.125 + r() * 0.07) k.add(new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.036, 0.17], [0.013, 0.225], [0.013, 0.3], [0, 0.3]].map(p => new THREE.Vector2(...p)), 14), plain(tones[Math.floor(r() * 6)], 0.12, 0.1), w - 0.2 + (r() - 0.5) * 0.08, 1.385 + s * 0.52, z); }
   for (const z of [-3.6, -2.4, -1.2, 0, 1.2]) { k.tube(0.19, 0.06, surface('leather', '#e0a078'), w - 3.55, 0.72, z, 0.18); k.tube(0.022, 0.72, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); k.tube(0.2, 0.015, plain('#c9ccd2', 0.2, 1), w - 3.55, 0, z); room.seats.push({ x: w - 3.55, y: 0.78, z, a: Math.PI / 2, side: true }); }
-  room.things.push({ thing: 'bar', use: true, key: 'bar:0', item: {}, box: [w - 3, -4.3, w - 2.1, 1.9], words: '', reach: 1.0, colour: gold });
+  room.things.push({ thing: 'bar', use: true, key: 'bar:0', item: {}, box: [w - 3, -4.3, w - 2.1, 1.9], words: '', reach: 1.0, colour: gold }); tend(room, 'club', { at: [w - 1.875, -1.2], angle: -Math.PI / 2, high: 1.13, long: 2.6 });
   for (const z of [-3.6, -1.2, 1.2]) { k.tube(0.006, 1.6, plain('#111', 0.5), w - 2.55, h - 1.6, z); k.add(new THREE.SphereGeometry(0.13, 24, 18), glow('#ffcb8a', 5), w - 2.55, h - 1.72, z); }
   room.light(gold, 14, w - 2.0, 2.5, -2.6, 7); room.light(gold, 14, w - 2.0, 2.5, 0.4, 7);
   // From over the stage onto whoever faces it, so the DJ sees faces.

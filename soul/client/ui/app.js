@@ -18,7 +18,7 @@ import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 import { Programs } from './programs.js';
 import { Controller } from './controller.js';
-import { Props } from './props.js'; import { Street } from './street.js';
+import { Props } from './props.js'; import { Street } from './street.js'; import { Bar } from './bar.js';
 import { Pin } from './pinball.js';
 import { Jam } from './jam.js';
 import { Premieres } from './premiere.js';
@@ -45,7 +45,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.street = new Street(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.club = new Club(this); this.programs = new Programs(this); this.pads = new Controller(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.street = new Street(this); this.bar = new Bar(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.club = new Club(this); this.programs = new Programs(this); this.pads = new Controller(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -63,7 +63,7 @@ export class App {
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('mouths', m => this.world?.speak(m));
-    core.on('state', part => { if (part.props) this.world?.setProps(part.props); if (part.street) this.street.heard(part.street); });
+    core.on('state', part => { if (part.props) this.world?.setProps(part.props); if (part.street) { this.street.heard(part.street); this.bar.listen(); } });
     core.on('programs', m => this.programs.heard(m));
     core.on('toast', m => this.toast(m.text, m.kind));
     core.on('spoke', m => this.world?.felt(m.from, m.text));

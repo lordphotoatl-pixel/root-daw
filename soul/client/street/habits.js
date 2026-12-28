@@ -138,3 +138,4 @@ export class RollUp extends Habit {
   }
 }
 export const HABITS = { weed: RollUp, percs: Pill, lean: Pour, blow: Sniff };
+export { along, flat, full, Stream };
