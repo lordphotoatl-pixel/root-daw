@@ -2,6 +2,7 @@
 #include "Companion.h"
 #include "Look.h"
 #include <SoulPages.h>
+#include <utility>
 
 #if JUCE_MAC
  #include "Mac.h"
@@ -296,6 +297,8 @@ public:
         const auto has = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}).isNotEmpty(); };
         if (has ("SOUL_LINK") && ! has ("SOUL_ONCE"))
             return true;
+        // One that's still opening can't be asked for anything yet, and one that's closing is about to be gone.
+        isComing = comingOrGoing().enter (20000);
        #if JUCE_WINDOWS
         // Windows lets only the program that was just started come to the front. It passes that on to the one that's already open.
         AllowSetForegroundWindow (ASFW_ANY);
@@ -347,6 +350,7 @@ public:
             juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withTitle ("Soul").withMessage ("Soul couldn't start. If it's already open, look " SOUL_BESIDE ".").withButton ("OK"), [] (int) { quit(); });
             return;
         }
+        juce::MessageManager::callAsync ([] { if (std::exchange (isComing, false)) comingOrGoing().exit(); });    // by then JUCE listens for others
         const bool testing = juce::SystemStats::getEnvironmentVariable ("SOUL_LINK", {}).isNotEmpty();
        #if JUCE_MAC
         soul::mac::stayAwake();
@@ -378,6 +382,8 @@ public:
     }
     void shutdown() override
     {
+        if (window != nullptr)
+            comingOrGoing().enter (0);    // until the very end: one that's started now waits for it, and then opens
         stopTimer();
        #if JUCE_MAC
         talkKey.reset();
@@ -392,6 +398,14 @@ public:
 
 private:
     static SoulApp& self()    { return *static_cast<SoulApp*> (getInstance()); }
+
+    /** Held while Soul opens and while it closes. It outlives the application, and with it JUCE's own lock. */
+    static juce::InterProcessLock& comingOrGoing()
+    {
+        static juce::InterProcessLock lock ("Soul is opening or closing");
+        return lock;
+    }
+    static inline bool isComing = false;
 
     /** One key that works while the DAW is in front. It's only watched while the page asks for it, and no other key ever is. */
     void setTalkKey (const juce::String& name)

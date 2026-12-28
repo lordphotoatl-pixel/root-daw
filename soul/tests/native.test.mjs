@@ -300,3 +300,8 @@ test('when the app goes, the DAW plays on and the page says so; when it’s back
   app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
 });
+test('Soul started again while it’s still closing waits for that, and opens', async () => {
+  const old = app, pid = app.pid; await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await inner?.close().catch(() => {});
+  app = startApp(); await until('the old one ending', () => old.exitCode !== null); await until('the new one being there', () => now.app); await wait(2500);
+  assert.notEqual(app.pid, pid); assert.equal(app.exitCode, null, 'it stayed open'); assert.ok(now.app);
+});
