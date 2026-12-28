@@ -97,6 +97,10 @@ public:
         window->setMinimised (false);
         juce::Process::makeForegroundProcess();
         window->toFront (true);
+       #if JUCE_WINDOWS
+        if (auto* peer = window->getPeer())     // JUCE only moves a window up among a program's own, unless that program is in front already
+            SetForegroundWindow ((HWND) peer->getNativeHandle());
+       #endif
         follow (commandLine);
     }
 
