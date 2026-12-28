@@ -272,7 +272,10 @@ void testRemote (const juce::File& folder)
     CHECK (soul.ask ("kiln.on", true, effect).isEmpty() && ! its (effect).bypass);
     CHECK (soul.ask ("kiln.amount", 0.25, effect).isEmpty() && near (its (effect).blend, 0.25, 1e-6) && soul.ask ("kiln.amount", 0.25, pedal).isNotEmpty());
     CHECK (soul.ask ("stomp.on", false, pedal).isEmpty() && its (pedal).bypass && soul.ask ("stomp.on", false, effect).isNotEmpty());
-    CHECK (soul.ask ("stomp.gain", 0.8).isEmpty() && near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001));
+    CHECK (soul.ask ("stomp.gain", 0.8).isEmpty());
+    for (int i = 0; i < 20 && ! near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001); ++i)
+        soul.listen (100);    // a busy computer takes a moment longer to say so
+    CHECK (near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001));
     juce::ignoreUnused (amp);
 
     // Nonsense
