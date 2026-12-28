@@ -12,7 +12,7 @@ export function welcome(app) {
   const tab = (id, name) => h('button', { type: 'button', class: way === id ? 'on' : '', onClick: () => { f.way = id; f.wrong = ''; app.change(); } }, name);
   // The same question as in Settings, kept by the server with the account. Nothing is picked for anybody, leaving it is fine, and an answer the account already has is never changed from here.
   const grown = h('div', { class: 'grown', key: 'grown', role: 'group', 'aria-label': 'Are you 18 or older?' }, h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Are you 18 or older?'), h('div', { class: 'tabs calm' }, [['yes', 'Yes'], ['under', 'No']].map(([id, name]) => h('button', { type: 'button', key: id, class: f.grown === id ? 'on' : '', 'aria-pressed': String(f.grown === id), onClick: () => { f.grown = f.grown === id ? null : id; app.change(); } }, name)))),
-    h('p', { class: 'hint' }, 'Yes turns on the 18+ corner: cartoon drugs, swearing and rude jokes. Skip it and it stays off. It’s in Settings too.'));
+    h('p', { class: 'hint' }, 'Yes turns on the 18+ corner: cartoon drugs, strong drinks, swearing and rude jokes. Skip it and it stays off. It’s in Settings too.'));
   const keepAge = async () => {
     const { grown: said } = f; if (!said) return;
     try { await app.core.do('street', { do: 'look' }); const me = app.state.street?.me; if (me && !me.answer) await app.core.do('street', { do: 'answer', answer: said }); else if (me && said === 'yes' && !me.on) app.toast('The 18+ corner stays off, because of your answer from before. It’s in Settings.', 'note', [['Settings', () => app.go('settings')]]); } catch { app.toast('Your 18+ answer didn’t get through. You can give it in Settings.', 'bad', [['Settings', () => app.go('settings')]]); }
