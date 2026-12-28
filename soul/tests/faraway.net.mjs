@@ -31,6 +31,9 @@ const hush = page => page.evaluate(() => { clearInterval(window.playing); return
 /** Music from the other side: how long it holds out without a gap. */
 async function listen(page, how) { await until('their music', page, () => Object.values(soul.app.levels).some(l => l.music > 0.1)); await wait(3000); const gaps = () => page.evaluate(() => Math.max(...Object.values(soul.app.levels).map(l => l.gaps ?? 0))), was = await gaps(); await wait(15000); tell(`music ${how}: ${await gaps() - was} gaps in 15 s, held ${await page.evaluate(() => Math.round(Math.max(...Object.values(soul.app.levels).map(l => l.held ?? 0)) * 1000))} ms`); }
 
+/** Google and Discord come first once the website offers them, which it says a moment after the start; this test goes in by name. */
+const byName = async page => { for (const end = Date.now() + 15000; Date.now() < end && !await page.evaluate(() => soul.core.state.site.open); await wait(200)); if (await page.getByRole('button', { name: 'Name and password', exact: true }).count()) await press(page, 'Name and password'); };
+
 async function host() {
   let page;
   if (real) {
@@ -42,8 +45,8 @@ async function host() {
     const app = new Companion(dist), server = spawn(process.execPath, [path.join(here, '..', 'dist-server', 'soul-server.mjs'), '--port=8787', `--client=${dist}`, `--data=${folder}`, `--tunnel=${process.env.FAR_TUNNEL}`], { stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(done => server.stdout.once('data', done)); stop = () => { app.close(); server.kill(); };
     app.host = () => ({ url: 'http://192.168.7.7:8787', local: 'http://127.0.0.1:8787', key: readFileSync(path.join(folder, 'host.key'), 'utf8') }); browser = await chromium.launch({ args: FLAGS, ...(process.env.SOUL_BROWSER && { channel: process.env.SOUL_BROWSER }) }); page = await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1360, height: 860 } })).newPage(); await page.goto(await app.start() + '?test');
   }
-  await ready(page); await press(page, 'Make my studio'); await until('the question which server', page, () => soul.app.ui.sheet?.name === 'server'); await press(page, 'Start it'); await until('the server', page, () => !soul.app.ui.sheet && soul.core.state.hosting); assert.equal(await page.evaluate(() => soul.core.state.hosting.far), true);
-  await page.fill('input[autocomplete=username]', 'tone'); await page.fill('input[type=password]', 'password1'); await press(page, 'Make my studio'); await until('being in', page, () => soul.core.state.room?.people.length === 1 && soul.core.state.desk);
+  await ready(page); await byName(page); await press(page, 'Make my studio'); await until('the question which server', page, () => soul.app.ui.sheet?.name === 'server'); await press(page, 'Start it'); await until('the server', page, () => !soul.app.ui.sheet && soul.core.state.hosting); assert.equal(await page.evaluate(() => soul.core.state.hosting.far), true);
+  await byName(page); await page.fill('input[autocomplete=username]', 'tone'); await page.fill('input[type=password]', 'password1'); await press(page, 'Make my studio'); await until('being in', page, () => soul.core.state.room?.people.length === 1 && soul.core.state.desk);
   await press(page, 'Invite'); const asked = Date.now(); await press(page, 'Make a link'); const link = await until('the link', page, () => { if (soul.app.ui.sheet?.wrong) throw new Error(soul.app.ui.sheet.wrong); return document.querySelector('.sheet .link')?.textContent; }, null, 120000);
   assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#join=[\w-]{20}$/); tell(`the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s; Soul reached it itself: ${await page.evaluate(() => soul.core.state.hosting.sure)}`); if (await page.evaluate(() => soul.core.state.hosting.looking)) { await see(page, 'host-wait'); await page.waitForFunction(() => !soul.core.state.hosting.looking, null, { timeout: 320000 }); tell(`Soul said to wait, until ${((Date.now() - asked) / 1000).toFixed(1)} s`); }
   await see(page, 'host-link');
