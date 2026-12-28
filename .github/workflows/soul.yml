@@ -251,7 +251,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
+          Copy-Item soul/tests/realpc.mjs package/; Compress-Archive package/* Soul-Windows.zip      # to look at it on a real computer without installing it
+          $files = Get-Item Soul-Setup.exe, Soul-Windows.zip, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
       - name: Let the tests into Soul's own window
         if: '!cancelled()'
