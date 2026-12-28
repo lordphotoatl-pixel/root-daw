@@ -70,6 +70,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Setup panels leave the dealer in view, and nothing lies over their buttons | PASS | `casino.page.test.mjs`, `screens.page.test.mjs` at three sizes |
 | Dealers' names over their heads, off their hands | PASS | looked at, blackjack and poker |
 | The Back Alley's panel folds near Tico and Dayo | PASS | `street.page.test.mjs`, looked at |
+| Mute, Solo, a machine or a pedal pressed twice before the panel is redrawn | PASS | `programs.page.test.mjs`, and the real Root on Windows |
 | A gym level or a room's button pressed again before the panel is redrawn | PASS | `screens.page.test.mjs`, 1,600 presses |
 
 ## New in 0.4.2
