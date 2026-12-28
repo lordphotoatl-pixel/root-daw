@@ -1,6 +1,6 @@
 # Release checklist for Soul 0.4.0
 
-As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
+As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes, except switching to low detail on a real graphics card, which wasn't shown to work. What hasn't been tried is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -70,7 +70,8 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | PASS | `pace`, `frames.page` |
 | Rooms get ready before they are shown, in 1 to 12 seconds the first time (club slowest), with no freeze over 1.2 s | PASS, Windows without a graphics card | `rooms3d.page`, `timing.mjs`, against the build before it |
 | Soul's page comes back by itself after its browser part is ended from outside | PASS | `native` |
-| How it runs on a real graphics card | NOT TESTED | |
+| How it runs on a real graphics card | PASS on High, on one Windows computer (RTX 4060) | `realpc.mjs`: the studio after 13.3 s at the first start, the other eleven rooms after 0.2 to 5.0 s, 40 to 53 frames a second |
+| Switching to low detail on a real graphics card | NOT SHOWN | nothing was drawn in the 8 s after the switch; on Linux the first switch takes about 14 s, then it runs |
 
 ## New in 0.3.0
 
@@ -100,7 +101,8 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | What | Result | How |
 |---|---|---|
 | No graphics card: opens in plan view, and the sound keeps up | PASS | two processors on Linux and Windows. Soul's window takes about 13% of one, seen from above |
-| Graphics card use and frame rate, open and minimized | NOT TESTED | needs a real computer |
+| Frame rate on a real graphics card, window open | PASS on High | 40 to 53 frames a second on an RTX 4060 |
+| How much of the graphics card it uses, open and minimized | NOT TESTED | needs a real computer |
 | Sound dropouts against Root without Soul | NOT TESTED | needs a real sound card |
 
 ## Characters, games, gym and basketball
