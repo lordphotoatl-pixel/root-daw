@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { Room, shell, door, rows } from './rooms.js';
 import { surface, plain, glow, picture, random } from './textures.js';
+import { shenaniganzHead } from './emblem.js';
 import { BRASS, FELTS, pip } from './casinotables.js';
 import { staff } from './dealers.js';
 import { spare, free, at, panelling, curtain, sconce, dome, fireplace, carpet, cushion } from './look/decor.js';
+import { painting } from './look/gallery.js';
 
 const { PI, sin, cos, abs } = Math, RED = '#d93848', ICE = '#7fb0dc', GOLD = '#ffb35c', WINE = '#5e1522', WARM = '#ffcf9a', kept = new Map(), once = (key, make) => { if (!kept.has(key)) { const m = make(); m.userData = { metres: 1, shared: true, ...m.userData }; kept.set(key, m); } return kept.get(key); };
 const lathe = (points, sides = 40) => new THREE.LatheGeometry(points.map(p => new THREE.Vector2(...p)), sides);
@@ -38,11 +40,12 @@ const chandelier = spare((room, x, z, y, size = 1, power = 24) => { const { h } 
 function pillar(room, x, z) { const k = room.fixed, { h } = room.size, brass = BRASS(), g = new THREE.CylinderGeometry(0.2, 0.22, h - 0.9, 64, 1, true), p = g.attributes.position; for (let i = 0; i < p.count; ++i) { const a = Math.atan2(p.getZ(i), p.getX(i)), s = 1 - 0.05 * abs(sin(a * 8)); p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s); } g.computeVertexNormals();
   k.add(g, plain('#2a1d20', 0.22, 0.1), x, h / 2, z); k.box(0.6, 0.2, 0.6, surface('walnut'), x, 0, z, 0.02); k.add(lathe([[0.3, 0], [0.3, 0.05], [0.25, 0.08], [0.27, 0.14], [0.23, 0.2], [0.21, 0.27]]), brass, x, 0.2, z); k.add(lathe([[0.2, 0], [0.24, 0.05], [0.21, 0.09], [0.26, 0.22], [0.34, 0.3], [0.34, 0.36], [0.2, 0.36]]), brass, x, h - 0.6, z); k.box(0.72, 0.24, 0.72, surface('walnut'), x, h - 0.24, z, 0.02); room.walls.push([x - 0.3, z - 0.3, x + 0.3, z + 0.3]); }
 
-/** In the middle, under the crystal: a spade of gold on black marble, and a round couch to sit on and look at it all. */
+/** In the middle, under the crystal: the Shenaniganz head in gold on black marble, turning slowly, and a round couch to sit on and look at it all. */
 function centre(room, x, z) { const k = room.fixed, brass = BRASS(), hide = surface('leather', '#7a2230'), stone = plain('#1a1519', 0.12, 0.2);
   k.add(lathe([[0.4, 0], [1.02, 0], [1.02, 0.1], [0.96, 0.12], [0.96, 0.2]], 72), surface('walnut'), x, 0, z); k.add(lathe([[0.42, 0.2], [0.97, 0.2], [1.03, 0.25], [1.05, 0.33], [1.03, 0.41], [0.96, 0.455], [0.6, 0.46]], 72), hide, x, 0, z); k.add(lathe([[0.62, 0.44], [0.6, 0.6], [0.55, 0.86], [0.5, 0.93], [0.43, 0.93], [0.4, 0.88]], 72), hide, x, 0, z); for (const [r, y] of [[1.025, 0.105], [0.47, 0.94]]) k.add(new THREE.TorusGeometry(r, 0.008, 8, 72), brass, x, y, z, PI / 2); for (let i = 0; i < 24; ++i) { const a = i * PI / 12; k.add(new THREE.SphereGeometry(0.013, 8, 6), brass, x + sin(a) * 0.585, 0.72, z + cos(a) * 0.585); }
   k.add(lathe([[0.42, 0.8], [0.4, 1.0], [0.3, 1.04], [0.28, 1.3], [0.32, 1.34], [0.32, 1.4], [0, 1.4]], 56), stone, x, 0, z); k.add(new THREE.TorusGeometry(0.325, 0.012, 8, 56), brass, x, 1.37, z, PI / 2);
-  const s = new THREE.Shape(); s.moveTo(0, 0.86); s.bezierCurveTo(0.06, 0.68, 0.36, 0.52, 0.36, 0.32); s.bezierCurveTo(0.36, 0.14, 0.12, 0.1, 0.035, 0.24); s.bezierCurveTo(0.04, 0.12, 0.08, 0.05, 0.15, 0); s.lineTo(-0.15, 0); s.bezierCurveTo(-0.08, 0.05, -0.04, 0.12, -0.035, 0.24); s.bezierCurveTo(-0.12, 0.1, -0.36, 0.14, -0.36, 0.32); s.bezierCurveTo(-0.36, 0.52, -0.06, 0.68, 0, 0.86); const g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 5, curveSegments: 20 }); g.translate(0, 0.03, -0.05); k.add(g, brass, x, 1.4, z);
+  // Once around in 26 seconds. It moves, so it's left out of the light that's worked out beforehand.
+  const head = shenaniganzHead(1.05, 0.2, brass); head.userData.living = true; head.name = 'emblem'; head.traverse(o => { o.userData.apart = true; }); head.position.set(x, 1.43, z); room.group.add(head); k.add(lathe([[0.13, 0], [0.13, 0.02], [0.07, 0.045], [0.05, 0.06], [0, 0.06]], 40), brass, x, 1.395, z); room.moving.push(t => { head.rotation.y = t * Math.PI * 2 / 26; });
   for (let i = 0; i < 8; ++i) { const a = (i + 0.5) * PI / 4; room.seats.push({ x: x + sin(a) * 0.8, y: 0.46, z: z + cos(a) * 0.8, a }); } room.walls.push([x - 0.98, z - 0.55, x + 0.98, z + 0.55], [x - 0.55, z - 0.98, x + 0.55, z + 0.98], [x - 0.8, z - 0.8, x + 0.8, z + 0.8]); }
 
 /** The bar: a brass rail, a lit front, and bottles on glass under the sign. */
@@ -59,9 +62,6 @@ function bar(room) { const k = room.fixed, { d } = room.size, brass = BRASS(), f
 
 /** Rays of gold round the sign over the bar. */
 const sunrise = spare(room => { const { d } = room.size, k = room.fixed, brass = BRASS(), y = 3.36, z = -d + 0.05; for (let i = 0; i <= 20; ++i) { const a = i * PI / 20, long = i % 2 ? 1.0 : 1.34, r = 1.32; k.rod([cos(a) * r * 1.5, y + sin(a) * 0.62, z], [cos(a) * (r + long) * 1.5, y + sin(a) * (0.62 + long * 0.92), z], i % 2 ? 0.012 : 0.018, brass, 8); } for (const [a, t] of [[1.98, 0.02], [1.84, 0.009]]) { const arc = k.add(new THREE.TorusGeometry(a, t, 8, 60, PI), brass, 0, y, z); arc.scale.y = 0.31; } });
-/** Two cards and a suit in a gold frame. */
-const poster = spare((room, x, z, turn, suit, ground) => at(room, x, z, turn, k => { const m = once(`casino picture ${suit}`, () => new THREE.MeshStandardMaterial({ map: picture(`casino picture ${suit}`, 512, 704, (g, w, h) => { g.fillStyle = ground; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = '#c9a25a'; g.lineWidth = 3; for (let i = 0; i < 26; ++i) { const a = PI + i * PI / 25; g.beginPath(); g.moveTo(w / 2 + cos(a) * 128, h * 0.66 + sin(a) * 128); g.lineTo(w / 2 + cos(a) * 420, h * 0.66 + sin(a) * 420); g.stroke(); } g.fillStyle = ground; g.beginPath(); g.arc(w / 2, h * 0.52, 168, 0, 7); g.fill(); g.lineWidth = 6; g.stroke(); g.fillStyle = suit === 'h' || suit === 'd' ? '#c9303f' : '#eadfc6'; pip(g, suit, w / 2, h * 0.52, 220); g.fillStyle = '#c9a25a'; g.font = '600 46px Georgia, serif'; g.textAlign = 'center'; g.fillText('SOUL CASINO', w / 2, h - 66); g.strokeRect(20, 20, w - 40, h - 40); }), roughness: 0.6 })); k.box(0.92, 1.24, 0.03, BRASS(), 0, -0.62, 0.016, 0.006); k.face(0.84, 1.16, m, 0, 0, 0.034); }, 2.35));
-
 export function buildCasino() {
   const room = new Room('casino'), w = 12, d = 9.5, h = 5.0, k = room.fixed;
   shell(room, w, d, h, 'fabricWall', 'walnutFloor', { tint: '#a34a55', over: 'walnutWall', overTint: '#a87a5c' }); sheet(k, w * 2 - 1.5, d * 2 - 1.5, woven(), 1.5, 0, 0.004, 0, -PI / 2, 0, 0);
@@ -73,7 +73,8 @@ export function buildCasino() {
   paper(room); panelling(room, 1.1, 'walnut', { front: [[-4, 4]] }, '#8a5a44'); coffers(room); sunrise(room); chandelier(room, 0, 0.3, 3.05, 1.3, 40); for (const x of [-7.2, 7.2]) chandelier(room, x, -0.3, 3.35, 0.78, 26);
   for (const [game, x, z] of tables) dome(room, x, z, { y: 2.3, wide: 0.4, colour: FELTS[game][0], power: 8 });
   fireplace(room, -w, -0.2, PI / 2); fireplace(room, w, -0.2, -PI / 2); for (const s of [-1, 1]) { for (const z of [-7.2, -4.6, 3.0, 5.4]) sconce(room, s * w, z, -s * PI / 2, { y: 2.0, power: z === -4.6 || z === 3 ? 7 : 0 }); for (const x of [4.6, 11.4]) sconce(room, s * x, -d, 0, { y: 2.0, power: x > 5 ? 7 : 0 }); for (const x of [3.2, 7.2, 11.4]) sconce(room, s * x, d, PI, { y: 2.0, power: x === 7.2 ? 8 : 0 }); for (const x of [5.6, 10.4]) curtain(room, s * x, -d, 0, 1.0, 4.4, WINE); curtain(room, s * 5.2, d, PI, 1.0, 4.4, WINE); }
-  poster(room, -8.0, -d, 0, 's', '#1b2436'); poster(room, 8.0, -d, 0, 'h', '#20161a'); poster(room, -w, -5.9, PI / 2, 'd', '#20161a'); poster(room, w, -5.9, -PI / 2, 'c', '#1d3028'); poster(room, -w, 4.2, PI / 2, 'h', '#20161a'); poster(room, w, 4.2, -PI / 2, 's', '#1b2436');
+  for (const [name, x, z, turn, how] of [['nightwatch-hooligan', -8.05, -d, 0, { wide: 2.25, y: 2.4 }], ['athens-wordsmith', 8.05, -d, 0, { wide: 2.25, y: 2.4 }], ['dogs-loot', -9.25, d, PI, { wide: 2.4, y: 2.4 }], ['liberty-troublemakers', 9.25, d, PI, { wide: 2.4, y: 2.4 }],
+    ['henry-booked', -w + 0.26, -0.2, PI / 2, { wide: 0.96, y: 2.6 }], ['mona-echo', w - 0.26, -0.2, -PI / 2, { wide: 0.96, y: 2.6 }], ['pearl-flaunt', -w, -5.9, PI / 2, { wide: 1.04, y: 2.35 }], ['vertumnus-morph', w, -5.9, -PI / 2, { wide: 1.04, y: 2.35 }], ['swing-splice', -w, 4.22, PI / 2, { wide: 1.04, y: 2.35 }], ['venus-kiln', w, 4.22, -PI / 2, { wide: 1.6, y: 2.35 }]]) painting(room, name, x + (abs(x) === w ? -Math.sign(x) * 0.014 : 0), z + (abs(z) === d ? -Math.sign(z) * 0.014 : 0), turn, { frame: 0.15, ...how });
   for (const s of [-1, 1]) { carpet(room, s * 8.8, 7.2, 4.4, 3.0, { ground: '#2b2024', dark: '#16110f', light: '#b8924c' }); for (const [x, c] of [[-0.72, '#c9a25a'], [0.74, '#8c2434']]) cushion(room.fixed, s * 8.8 + x, 0.62, 8.72, c, { size: 0.4, rx: 0.2, ry: PI }); }
   for (const x of [-9, 0, 9]) free(room, x, 3.2, 6.8, 16, WARM, 10); for (const x of [-6, 6]) free(room, x, 3.0, -7.2, 9, WARM, 8);
   room.mood = { ambient: 0.34, bare: 24, sky: '#ffd3a6', exposure: 1.16 }; room.spawn = { x: 0, z: 7.7, a: PI }; staff(room, tables); room.settle(); return room;
