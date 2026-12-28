@@ -1,5 +1,5 @@
 // The back alley and the training room, joined to Soul: one ring that everybody in the alley watches, a line for it, and in either place
-// the computer to spar with, which only you see. All that's kept is which styles somebody has and how well they know them. Nothing can be bought.
+// the computer to spar with, which only you see: one-on-one that's Dapper Dayo, who sells CDs in the alley. All that's kept is which styles somebody has and how well they know them. Nothing can be bought.
 import { randomBytes } from 'node:crypto';
 import { Fight, TICK } from './fight.mjs';
 import { Bot, LEVELS } from './bots.mjs';
@@ -37,8 +37,8 @@ export function createFights({ store, tell, nameOf, refuse, isBlocked, limit, no
     for (const user of crowd(ring)) send(user, 'start', { fight: brief(ring, user) }); news(); wake();
   }
   function spar(user, level, against) {
-    idle(user); if (spars.size >= 200) refuse(409, 'It’s too busy just now. Try again soon.'); forget(user); const which = Object.hasOwn(LEVELS, level) ? level : 'normal', id = `bot-${randomBytes(4).toString('hex')}`;
-    const g = make([user], { spar: which, bot: new Bot(id, which) }); g.play = new Fight({ practice: which === 'dummy', players: [fighter(user, which === 'dummy'), { id, name: `${LEVELS[which].name} (computer)`, bot: true, style: Object.hasOwn(STYLES, against) ? against : any(Object.keys(STYLES)) }] }); spars.set(user, g); send(user, 'start', { fight: brief(g, user) }); news(); wake();
+    idle(user); if (spars.size >= 200) refuse(409, 'It’s too busy just now. Try again soon.'); forget(user); const which = Object.hasOwn(LEVELS, level) ? level : 'normal', dayo = which !== 'dummy', id = `bot-${dayo ? 'dayo-' : ''}${randomBytes(4).toString('hex')}`;
+    const g = make([user], { spar: which, bot: new Bot(id, which) }); g.play = new Fight({ practice: which === 'dummy', players: [fighter(user, which === 'dummy'), { id, name: `${dayo ? 'Dapper Dayo' : LEVELS[which].name} (computer)`, bot: true, style: Object.hasOwn(STYLES, against) ? against : any(Object.keys(STYLES)) }] }); spars.set(user, g); send(user, 'start', { fight: brief(g, user) }); news(); wake();
   }
   /** One after another, each harder, until somebody loses. A little health comes back in between. */
   function run(user, beaten = 0, health = HEALTH) {

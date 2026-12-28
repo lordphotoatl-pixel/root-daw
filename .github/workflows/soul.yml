@@ -8,6 +8,9 @@ on:
       far:
         description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
         default: ''
+      linux:
+        description: "'skip' leaves out the tests on Linux"
+        default: ''
       tests:
         description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
         default: ''
@@ -21,7 +24,7 @@ permissions:
 
 jobs:
   server:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.linux != 'skip' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -37,17 +40,17 @@ jobs:
       # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
-        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs tests/casino.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }
-        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.linux != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
@@ -93,7 +96,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/games.page.test.mjs tests/games.tables.page.test.mjs
       - name: The 3D tables, with every number of players
         if: '!cancelled()'
-        run: node --test tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/games.seated.page.test.mjs tests/casino.page.test.mjs
       - name: Basketball and the gym
         if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
@@ -105,7 +108,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
       - name: Instruments, hands, a controller and the other programs
         if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
       - name: DAW sound beside a game
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs

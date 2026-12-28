@@ -50,7 +50,7 @@ export function head(x, y, z) {
   const e = Math.hypot(X - 0.117, (y - 1.592) * 0.8, z + 0.008); d = join(d, Math.max(e - 0.027, Math.abs(X - 0.11) - 0.007), 0.012);
   if (z > -0.01 && y < 1.6) {
     // Two lips rolled over the edge, ending in a soft corner, and the slot between them.
-    const u = Math.abs(y - seam(X)), end = Math.max(0, X - MOUTH + 0.006); d = join(d, Math.hypot(d * 0.95, (u - 0.0068) * (end ? 0.8 : 1), end) - 0.0048, 0.005);
+    const u = Math.abs(y - seam(X)), end = Math.max(0, X - MOUTH + 0.006); d = join(d, Math.hypot(d * 0.95, (u - 0.0068) * (1 - 0.2 * step(0, 0.008, end)), end) - 0.0048, 0.005);
     d = cut(d, Math.max(u - 0.0022, X - MOUTH, 0.012 - z), 0.0025); d = cut(d, egg(X, y - seam(X) + 1.5295, z, 0, 1.5295, 0.037, 0.078, 0.017, 0.058), 0.002);
   }
   d = join(d, egg(X, y, z, 0, 1.585, 0.117, 0.0235, 0.02, 0.0235), 0.003);
@@ -66,12 +66,13 @@ const mitt = (() => {
   return (x, y, z) => { const X = Math.abs(x), u = X - W[0], v = y - W[1], w = z - W[2], a = u * ARM.x + v * ARM.y, n = u * ARM.y - v * ARM.x; let d = join(egg(a, w, n, 0.05, 0.001, 0, 0.062, 0.045, 0.021), rod(a, w, n, -0.06, 0, 0, 0.03, 0, 0, 0.029, 0.026), 0.02); for (const [q, r, r1, r2] of p) d = join(d, rod(X, y, z, ...q, ...r, r1, r2), 0.006); return d; };
 })();
 export const hand = mitt;
-export const NECKLINE = 1.455;
+export const NECKLINE = 1.43;
 export function skin(x, y, z) {
   const X = Math.abs(x);
-  if (y > 1.4 && X < 0.17) return join(head(x, y, z), y < 1.5 ? form(x, y, z) + 0.0012 : 1, 0.02);
+  const upper = () => join(head(x, y, z), y < 1.5 ? form(x, y, z) + 0.0012 : 1, 0.02); if (y > 1.42 && X < 0.17) return upper();
   if (X > 0.475 && y < 1.07 && y > 0.83) return mitt(x, y, z);
   // Skin never reaches outside the smooth form that clothes are cut round.
-  let d = split(skins(x, y, z), x, y, 0.016); if (y > 0.2 && y < 1.4 && X < 0.46) d = Math.max(d, form(x, y, z) + 0.0012); return y > 0.13 ? d : Math.max(d + (foot(x, y, z) - d) * step(0.13, 0.085, y), 0.001 - y);
+  let d = split(skins(x, y, z), x, y, 0.016); if (y > 0.2 && y < 1.4 && X < 0.46) d = Math.max(d, form(x, y, z) + 0.0012); if (y > 1.37 && X < 0.17) d += (upper() - d) * step(1.37, 1.42, y);      // the neck grows out of the chest without a step
+  return y > 0.13 ? d : Math.max(d + (foot(x, y, z) - d) * step(0.13, 0.085, y), 0.001 - y);
 }
 void EYE; void EYE_R;

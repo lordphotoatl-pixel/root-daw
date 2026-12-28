@@ -21,3 +21,5 @@ Copies were taken from the npm packages `fitout-assets` 1.2.0 and `com.mavrodiev
 | table | Amin | https://polyhaven.com/a/modern_coffee_table_01 |
 
 The city in the window is drawn by Soul itself (`view.js`).
+
+The paintings (`look-art-*.jpg`) are parodies made for Soul with the owner’s own ElevenLabs account. The head (`look-emblem.jpg`, `emblem.js`) is the Shenaniganz logo.

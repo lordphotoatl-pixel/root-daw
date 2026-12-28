@@ -80,9 +80,31 @@ Everything fits every body. A team kit is only a look: `{ ...look, wear: 5, bott
 
 Looks saved before this existed still work.
 
+## Baby hairs
+
+`edges` in a look lays baby hairs along the hairline (`None`, `Soft`, `Swoops`, `Big swirls`) and goes with any hairstyle; a mask or a hijab covers them. `laid()` in `tools/characters/hair.mjs` draws them as paths on the skin. The combed-back styles use `SLEEK`, a hairline further back, so there is room for them. Looks saved before this have none.
+
+## Long hair and hair colours
+
+The extra long styles (`flowing()` and `longpony`, `longplait` in `hair.mjs`) reach the seat. Below the shoulders hair follows chest, spine and hips (`weigh`), lies over whatever chest or seat is under it (`swell`) and falls outside a jacket (`build.js`). In the creator, hair has the natural colours (`COLOURS.hair`; the first six are also what people get by themselves) in one row and a wheel for every other colour.
+
+## Strands, and computers without a graphics card
+
+The fine work is drawn twice: `WORK` in `stuff.js` for the graphics card and `fine.js` for `picture.js` without one. Change both. Hair has three kinds: `strands` (combed), `plait` (thin braids, woven) and `loc`; the scalp between braids and locs is combed (`scalp()`). In the creator `paint()` draws a quick plain picture while something changes, and `finely()` replaces it with every triangle, stitch and strand once it holds still, a few milliseconds at a time.
+
+## Clothing lines
+
+Ten lines, each made from one of tone's own apps, in `lines.js`. A garment has a line (`topBrand`, `coatBrand`, `legBrand`, `hatBrand`, `shoeBrand`: 0 is none, then 1 to 10) and a way of wearing it (`topPrint` and so on, into `PRINTS`). One app to a garment, never several. `pendant` hangs a line's icon on a chain. The cuts, names and marks are our own: don't add another company's logo, stripes or artwork.
+
+- `marks.js` is the icons and names, drawn by `tools/characters/marks.mjs`. `prints.js` lays them on the cloth, on the graphics card and, plainer, without one (`inkAt`).
+- `outfits.js` has whole outfits, four from each line, the third cut close to the body and the fourth for a night out. They only change clothes and jewelry.
+- `forSport` takes prints, masks and jewelry off, so a team kit stays a team kit.
+- A ski mask has one opening for both eyes and none for the mouth, for the same reason lips stay close to the skin.
+- The new pieces are sculpted in `tools/characters/streetwear.mjs`.
+
 ## Weight
 
-Four draws per character. Near is about 45,000 triangles, middle 15,000, far 4,000; `Character.detail` (`high`, `medium`, `low`) moves the distances, and low never uses the near one. Without a graphics card, `picture.js` draws the same character with the processor.
+Four draws per character. Near is about 45,000 triangles, middle 15,000, far 4,000; `Character.detail` (`high`, `medium`, `low`) sets the distances and how many people at once get the near one (12, 6, 3); in a crowd that's whoever is closest. The middle one has the same stitches and strands, only fewer triangles. New levels are made one at a time. `Character.strain` (0 to 2) is turned up by the room when the computer can't keep up, and full detail is then only for the closest. Without a graphics card, `picture.js` draws the same character with the processor.
 
 ## Making parts again
 

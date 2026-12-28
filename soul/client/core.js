@@ -20,14 +20,14 @@ import { PartySound } from './sound/party.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
-const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false };
+const DEFAULTS = { server: '', quality: 'medium', frames: 'auto', showFrames: false, spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false, feels: '' };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */
   constructor({ bridge, store, worklet, server }) {
     this.bridge = bridge; this.store = store; this.listeners = {}; this.server = server;
     this.state = { stage: 'start', online: false, me: null, studios: [], places: [], open: [], blocked: [], friends: [], room: null, desk: null, chat: [], knocks: [], status: 'Available', settings: { ...DEFAULTS }, mic: { on: false, talking: false, whisper: null, devices: [], outputs: [] },
-      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, toRoot: {}, props: { off: [], tv: {} } };
+      music: { kind: null, name: '', sources: [] }, screen: { mine: false, from: null }, record: { on: false, counting: 0, seconds: 0, shared: false }, takes: [], app: !!bridge, returning: false, busy: {}, programs: null, band: null, booth: FRESH, crate: null, jam: null, beats: null, hearing: null, premiere: null, premieres: null, again: null, club: null, rewards: null, offset: 0, around: [], hosting: null, toRoot: {}, props: { off: [], tv: {} }, street: null };
     this.booth = new BoothSound(this);
     this.mixer = new Mixer(worklet); this.jam = new JamSound(this); this.premiere = new PremiereSound(this); this.stage = new StageSound(this); this.party = new PartySound(this);
     this.mesh = new Mesh((to, data) => this.say({ t: 'signal', to, data }), {
@@ -99,14 +99,14 @@ export class Core {
     if (this.watching === url) this.watching = null;
   }
   async begin() {
-    const all = await this.api.get('/me?halls=1');
+    const all = await this.api.get('/me?halls=2');
     this.set({ stage: 'in', me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked });
-    await this.loadWays();
+    await this.loadWays(); this.can.street.call(this, { do: 'look' });
     this.connect(); this.loadFriends(); this.listDevices(); this.sendKept();
   }
   /** What helps two computers find each other. */
   async loadWays() { this.mesh.servers = (await this.api.get('/ice').catch(() => ({ iceServers: [] }))).iceServers; }
-  async refresh() { const all = await this.api.get('/me?halls=1'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
+  async refresh() { const all = await this.api.get('/me?halls=2'); this.set({ me: all.you, studios: all.studios, places: all.places, open: all.open, blocked: all.blocked }); }
   async loadFriends() {
     if (!this.state.me) return;
     try { this.set({ friends: this.state.me.guest ? [] : await this.api.get('/friends') }); }
@@ -115,7 +115,7 @@ export class Core {
   connect() {
     clearTimeout(this.again); this.socket?.close();
     const socket = this.socket = new WebSocket(this.api.base.replace(/^http/, 'ws') + '/ws');
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: this.api.token, halls: true, rooms: 2 }));
     socket.binaryType = 'arraybuffer';
     socket.onmessage = ({ data }) => { if (typeof data !== 'string') return this.cameAround(data); const m = JSON.parse(data); return this.heard[m.t]?.call(this, m); };
     socket.onclose = ({ code }) => {
@@ -199,6 +199,13 @@ export class Core {
       this.set({ games }); return this.party.sync();
     },
     props(m) { this.set({ props: { off: m.off, tv: m.tv } }); },
+    /** Tico Rico and the vending machine. `people` only ever has somebody in it for whoever told the server they are 18 or older and want to see it. */
+    street(m) {
+      const was = this.state.street ?? { me: null, people: {}, said: null }, now = { ...was }, timed = b => b && { ...b, since: Date.now() - b.ago };
+      if (m.me) { now.me = m.me; if (!m.me.on) now.people = {}; } if (m.people) now.people = Object.fromEntries(Object.entries(m.people).map(([id, b]) => [id, timed(b)]));
+      if (m.who) { now.people = { ...now.people }; if (m.now) now.people[m.who] = timed(m.now); else delete now.people[m.who]; } if (m.say || m.got || m.cd || m.pull) now.said = { n: (was.said?.n ?? 0) + 1, say: m.say ?? null, to: m.to ?? null, got: m.got ?? null, cd: m.cd ?? null, pull: m.pull ?? null }; if (m.me && !m.me.on) { now.glasses = {}; now.feel = null; }
+      if (m.glasses) now.glasses = m.glasses; if (m.glass) { now.glasses = { ...now.glasses }; if (m.glass.what) now.glasses[m.glass.who] = m.glass.what; else delete now.glasses[m.glass.who]; } if (m.feel !== undefined) now.feel = m.feel && { ...m.feel, since: Date.now() }; this.set({ street: now });
+    },
     booth(m) { this.booth.heard(m); }, jam(m) { this.jam.heard(m); }, premiere(m) { this.premiere.heard(m); }, club(m) { this.stage.heard(m); },
     /** Something they did with music was counted, and now and then it brings something. */
     rewards({ counts, have, fresh }) { this.set({ rewards: { counts, have } }); if (fresh.length) this.emit('earned', fresh); },
@@ -219,7 +226,7 @@ export class Core {
   leaveRoom(staying = false) {
     this.stopAll(); this.mesh.closeAll();
     for (const id of [...this.mixer.people.keys()]) this.mixer.forget(id);
-    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} } });
+    this.lastMove = this.drink = null; this.onDecks = false; this.booth.stop(); this.jam.leave(); this.premiere.leave(); this.stage.leave(); this.party.leave(); this.set({ club: null, games: null, beats: null, premiere: null, premieres: null, booth: FRESH, props: { off: [], tv: {} }, street: this.state.street && { ...this.state.street, people: {}, glasses: {} } });
     if (!staying) { this.set({ room: null, desk: null, chat: [], knocks: [] }); this.tellApp(); }
   }
   /** Somebody else picked up an instrument, or put it down. */
@@ -551,6 +558,8 @@ export class Core {
       else if (what === 'match') { if (!b.match(n)) this.tell('These two are too far apart to match'); } else if (what === 'scratch') b.scratch(n, m.on); else if (what === 'hold') return void b.hold(n); else if (what === 'drag') b.drag(n, m.pos); else if (what === 'let') b.letGo(n, true);
     },
     pin(m) { this.say({ t: 'pin', ...m }); },
+    /** What an older server doesn't know about isn't there: then nothing of it shows. */
+    async street(m) { if (m.do === 'look') { const me = await this.api.get('/street').catch(() => null); if (me) this.set({ street: { people: {}, said: null, ...this.state.street, me } }); } else if (m.do === 'answer') { const me = await this.api.post('/street', { answer: m.answer }); this.set({ street: { people: {}, said: null, ...this.state.street, me } }); } else this.say({ ...m, t: 'street' }); },
     /** Everything at a desk in the Beat Room. */
     jam(m) { return this.jam.do(m); }, premiere(m) { return this.premiere.do(m); }, club(m) { return this.stage.do(m); }, async rewards() { if (!this.rewarding) try { this.rewarding = true; this.set({ rewards: this.state.me.guest ? { counts: {}, have: [] } : await this.api.get('/music/rewards') }); } finally { this.rewarding = false; } },
     /** The beats that were kept and the ones on the shelf: { save, take, back, drop } does something with one first. */

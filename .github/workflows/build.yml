@@ -293,7 +293,7 @@ jobs:
       - name: Every page
         run: |
           failed=
-          for page in site party rooms rewards jam premieres club dj band hands programs games games.tables; do
+          for page in street bar casino walkup characters site party rooms rewards jam premieres club dj band hands programs games games.tables; do
             echo "== $page"
             timeout 900 node --test --test-timeout=880000 tests/$page.page.test.mjs || failed="$failed $page"
           done

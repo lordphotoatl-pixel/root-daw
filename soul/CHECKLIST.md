@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.3.0
+# Release checklist for Soul 0.4.0
 
 As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
@@ -53,6 +53,22 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Hosting, inviting, pasting a link into the Soul app, going to a friend's server and back | PASS | `faraway.test.mjs` |
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
+
+## New in 0.4.0
+
+| What | Result | How |
+|---|---|---|
+| Every room furnished; the low setting leaves it out | PASS, pictures only | `rooms.page`, drawn without a graphics card |
+| The casino: six tables, each with a dealer, every number of players | in the run for 0.4.0 | `casino.page`, `party.server` |
+| Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
+| New clothes, hair in any colour, curvy women, full detail nearby | in the run for 0.4.0 | `characters`, `characters.page`, `hands.page` |
+| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
+| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | in the run for 0.4.0 | `street.page` |
+| Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
+| The bartenders, six strong drinks and what they do to your own screen: only after an 18-or-older yes; everybody else sees ordinary drinks | in the run for 0.4.0 | `bar`, `bar.page` |
+| Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
+| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | in the run for 0.4.0 | `pace`, `frames.page` |
+| How it runs on a real graphics card | NOT TESTED | |
 
 ## New in 0.3.0
 

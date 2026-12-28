@@ -1,5 +1,5 @@
 // Draws the room and the people in it, and moves you around. It knows nothing about networks or sound.
-import { Trail } from './trail.js';
+import { besideSeat, lowered } from './seating.js'; import { Trail } from './trail.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { buildStudio, buildClub, buildBeats, buildLounge, buildArcade } from './rooms.js';
-import { buildLanes, buildSpeedway } from './halls.js';
+import { buildLanes, buildSpeedway } from './halls.js'; import { buildCasino } from './casino.js';
 import { buildGym, buildCourt } from '../sports/rooms.js';
 import { buildAlley } from '../fights/alley.js';
 import { buildDojo } from '../fights/dojo.js';
@@ -22,14 +22,15 @@ import { emoteOf } from '../characters/emotes.js';
 import { feelingOf } from '../characters/feelings.js';
 import { lightPeople } from '../characters/light.js';
 import { spotFor } from './playing.js'; import { SWITCHED } from './props.js';
-import { lit, Show, cup } from './props.js';
+import { lit, Show, cup } from './props.js'; import { Using } from '../street/using.js'; import { MOVES } from '../../server/street/goods.mjs'; import { Effects } from '../street/effects.js';
 import { drawMachine, pinView } from './pinball.js';
 import { RoomLight } from './look/light.js'; import { finish } from './look/finish.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
+import { Pace, rateFor } from './pace.js';
 
 export const QUALITY = {
   low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, lights: 14 } };
-const RADIUS = 0.24, EYE = 1.62;
+const RADIUS = 0.24, EYE = 1.62, SEATED = new Set([2, 5, 12, 14]), onIt = (p, list) => list?.find(s => Math.abs(s.x - p.x) < 0.06 && Math.abs(s.z - p.z) < 0.06);
 
 const PLACE_OF = { mic: 'booth', console: 'desk', desk: 'desk', guitar: 'band', bass: 'band', amp: 'band' };
 /** The pass that darkens corners would draw glass, steam and name tags as solid boards, so it doesn't see them. */
@@ -58,15 +59,18 @@ export class World {
     this.mark.rotation.x = -Math.PI / 2;
     this.scene.add(this.mark);
     this.listen();
+    this.effects = new Effects(this);
     this.setQuality('medium');
     this.frame = this.frame.bind(this);
     this.running = requestAnimationFrame(this.frame);
   }
 
   // How much work it does ----------------------------------------------------------------------------------------
+  /** The low setting leaves out what's only there to look good, wall lamps too, so it gets more light from all round instead. */
+  trim() { if (!this.room) return; const { extra, mood } = this.room, bare = extra && this.qualityName === 'low'; if (extra) extra.visible = !bare; if (mood) this.fill.intensity = mood.ambient * (bare ? mood.bare ?? 7 : 3.2); }
   setQuality(name) {
     if (this.flat) return;
-    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1;
+    Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1; Character.strain = 0;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
     this.composer = null; this.bounced.allow(this.quality.shadows, this.room?.group); this.bounced.mirrored(this.quality.ao);
@@ -78,7 +82,7 @@ export class World {
       this.composer.addPass(finish(new OutputPass()));
       if (this.quality.ao) this.composer.addPass(new SMAAPass());
     }
-    this.size = null;
+    this.trim(); this.size = null;
     if (this.room) this.lightRoom();
   }
   fit() {
@@ -96,17 +100,17 @@ export class World {
     if (spawn) this.performing = null;
     const videos = this.video;
     this.room?.dispose();
-    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'lanes' ? buildLanes() : kind === 'karts' ? buildSpeedway() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : kind === 'alley' ? buildAlley() : kind === 'dojo' ? buildDojo() : buildStudio(layout, { editing: !!this.editing });
+    this.room = kind === 'club' ? buildClub() : kind === 'beats' ? buildBeats() : kind === 'lounge' ? buildLounge() : kind === 'arcade' ? buildArcade() : kind === 'casino' ? buildCasino() : kind === 'lanes' ? buildLanes() : kind === 'karts' ? buildSpeedway() : kind === 'gym' ? buildGym() : kind === 'court' ? buildCourt() : kind === 'alley' ? buildAlley() : kind === 'dojo' ? buildDojo() : buildStudio(layout, { editing: !!this.editing });
     this.kind = kind; this.layout = layout;
     this.scene.add(this.room.group); this.bounced?.teach(this.room.group);
     this.lightRoom();
     if (spawn) { this.at = { x: this.room.spawn.x + (Math.random() - 0.5) * 0.8, y: 0, z: this.room.spawn.z + (Math.random() - 0.5) * 0.5, a: this.room.spawn.a }; this.yaw = this.flat ? 0 : this.at.a - Math.PI; this.pose = 0; this.seat = this.path = null; this.free(this.at); this.report(true); }
-    this.props = null; this.setProps(this.wanted ?? { off: [], tv: {} }); if (videos) this.showVideo(videos);
+    this.props = null; this.setProps(this.wanted ?? { off: [], tv: {} }); if (videos) this.showVideo(videos); this.setStreet(this.street);
   }
   lightRoom() {
     if (this.flat) return;
     const { room, quality } = this, { mood } = room;
-    this.fill.color.set(mood.sky); this.fill.intensity = mood.ambient * 3.2;
+    this.fill.color.set(mood.sky); this.trim();
     this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
     // The strongest lights stay on; a weak computer gets fewer of them.
     const soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
@@ -172,7 +176,25 @@ export class World {
       if (!this.flat) this.scene.add(one.avatar.group);
     } else if (one.dressed !== dressed) { one.avatar.dress(look); one.dressed = dressed; }
     if (one.badge !== badge) { one.badge = badge; one.avatar.rename(p.name, { talking: p.media?.mic, music: p.media?.daw }); }
-    one.zone = p.zone; one.look = look; one.hold = p.hold ?? null; if (one.avatar.character) one.avatar.hold = one.hold; one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
+    this.use_(p.id, one); one.zone = p.zone; one.look = look; one.safe = p.hold ?? null; this.pours(p.id, one); one.band = p.band; if (one.avatar.character) one.avatar.band = p.band?.kind ?? null;
+  }
+  /** What the server says about Tico Rico: whether this person may see him, and who is doing what with his goods. Without a yes there is nothing in here. */
+  setStreet(street) { this.street = street; if (!street?.me?.on) this.effects?.set(null); if (!this.room) return; if (this.room.street?.grown(!!street?.me?.on, this.flat) && !this.flat && this.warm === this.room) this.prepare(); for (const [id, one] of this.people) { this.use_(id, one); this.pours(id, one); } }
+  /** What somebody has to drink. At a bar the bartender pours it first. The strong ones are only in here for people who may know of them. */
+  pours(id, one) {
+    const strong = this.street?.me?.on ? this.street.glasses?.[id] : null, what = strong ? `pour:${strong}` : one.safe ?? null; if (one.given === what) return; const first = one.given === undefined; one.given = what; if (one.wait) { one.wait.off = true; one.wait = null; } const give = () => { one.wait = null; one.hold = what; if (one.avatar.character) one.avatar.hold = what; };
+    const keeper = this.room?.keeper, [x0, z0, x1, z1] = this.room?.things?.find(q => q.thing === 'bar')?.box ?? [], at = id === this.me ? this.at : one, near = keeper?.c && Math.hypot(Math.max(x0 - at.x, 0, at.x - x1), Math.max(z0 - at.z, 0, at.z - z1)) < 2.6; if (first || !what || !near || !one.avatar.character || what.startsWith('soda:') || keeper.orders.length > 2) return give();
+    one.hold = null; one.avatar.hold = null; keeper.serve(one.wait = { what, where: () => id === this.me ? this.at : one, done() { if (!this.off) give(); } });
+  }
+  use_(id, one) {
+    const now = this.street?.me?.on ? this.street.people[id] : null, { avatar } = one; if (!avatar.character || (avatar.using?.now.since ?? null) === (now?.since ?? null)) return; avatar.using?.dispose(); avatar.using = now ? new Using(avatar, now) : null;
+    if (id === this.me && now && avatar.using.secs < 1.5) this.swing = { yaw: this.yaw, pitch: this.pitch, zoom: this.swing?.zoom ?? this.zoom, first: this.swing?.first ?? this.first, until: now.since + MOVES[now.what].secs * 1000 + 300 };
+  }
+  /** While both of your hands are busy with it the view comes round to the front, and goes back afterwards, or as soon as you walk or look somewhere yourself. */
+  swinging(dt) {
+    const w = this.swing; if (!w) return; const mine = w.set !== undefined && Math.abs(this.yaw - w.set) > 1e-4, back = w.back || mine || this.pose !== 0 || Date.now() > w.until, ease = 1 - Math.exp(-dt * 5.5); this.first = false;
+    if (back) { w.back = (w.back ?? 0) + dt; this.zoom += (w.zoom - this.zoom) * ease; if (!mine && !w.free) this.yaw += turnTo(this.yaw, w.yaw) * ease; else w.free = true; if (w.back > (w.first ? 0.35 : 0.9)) { this.zoom = w.zoom; this.first = w.first; this.swing = null; } }
+    else { this.zoom += (1.45 - this.zoom) * ease; this.yaw += turnTo(this.yaw, this.at.a + 0.3) * ease; this.pitch += (0.08 - this.pitch) * ease; } w.set = this.yaw;
   }
   removePerson(id) { const one = this.people.get(id); if (one) { one.avatar.dispose(); this.people.delete(id); } }
   movePerson(id, x, y, z, a, pose, zone) { const one = this.people.get(id); if (!one || id === this.me) return; one.zone = zone; (one.trail ??= new Trail(one)).add(performance.now(), { x, y, z, a, pose }); }
@@ -281,8 +303,14 @@ export class World {
   speak(shapes) { for (const [id, m] of Object.entries(shapes)) this.mouths.set(id, m); }
   /** Somebody played these notes. */
   played(id, list) { const one = this.people.get(id); if (!one) return; one.lit = performance.now(); one.avatar.played?.(list); }
-  stand() { if (this.seat) { this.seat = null; this.at.y = 0; this.pose = 0; this.free(this.at); } }
-  sitDown(seat) { this.seat = seat; Object.assign(this.at, { x: seat.x, z: seat.z, a: seat.a, y: seat.y - 0.44 }); this.pose = seat.desk ? 5 : 2; this.report(true); }
+  stand() {
+    const { seat } = this; if (!seat) return; const from = this.before ?? this.at; this.seat = this.before = null; this.at.y = 0; this.pose = 0; this.rising = 0.42;
+    // Beside the seat, on the side they came from if that's free.
+    const other = { x: seat.x * 2 - from.x, z: seat.z * 2 - from.z }; for (const one of [from, other]) { const p = besideSeat(seat, one); if (!this.blocked(p.x, p.z)) { this.at.x = p.x; this.at.z = p.z; return; } } this.free(this.at);
+  }
+  sitDown(seat) { this.before ??= { x: this.at.x, z: this.at.z }; this.seat = seat; Object.assign(this.at, { x: seat.x, z: seat.z, a: seat.a, y: seat.y - 0.44 }); this.pose = seat.desk ? 5 : 2; this.report(true); }
+  /** Which seat somebody is on. */
+  seatOf(p) { return onIt(p, this.table?.chairs) ?? onIt(p, this.room.seats); }
   /** The nearest thing to do: go through a door, sit, or get up. */
   use(seats = false) {
     if (this.performing) return this.calls.onDoor?.(null);
@@ -321,6 +349,8 @@ export class World {
     const k = this.keys, has = (...names) => names.some(n => k.has(n));
     let fx = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), fz = (has('KeyS', 'ArrowDown') ? 1 : 0) - (has('KeyW', 'ArrowUp') ? 1 : 0), vx = 0, vz = 0, speed = has('ShiftLeft', 'ShiftRight') ? 3.6 : 2.1;
     const { stick } = this, tilt = !fx && !fz && stick ? Math.min(1, Math.hypot(stick.x, stick.y)) : 0; if (tilt) { fx = stick.x; fz = -stick.y; speed = stick.run ? 3.6 * Math.max(0.5, tilt) : 0.7 + 1.5 * tilt; }
+    { const feet = this.effects?.feet; if (feet && (fx || fz)) { const c = Math.cos(feet.turn), s = Math.sin(feet.turn); [fx, fz] = [fx * c - fz * s, fx * s + fz * c]; speed *= feet.speed; } }
+    if (this.rising > 0) { this.rising -= dt; fx = fz = 0; }      // legs first, then steps
     if (fx || fz) { this.stand(); const l = Math.hypot(fx, fz), c = Math.cos(this.yaw), s = Math.sin(this.yaw); fx /= l; fz /= l; vx = fx * c + fz * s; vz = -fx * s + fz * c; }
     else if (this.path) {
       const next = this.path.points[0];
@@ -392,7 +422,8 @@ export class World {
   look(dt) {
     const c = this.camera, { w, d, h } = this.room.size, s = Math.sin(this.yaw), k = Math.cos(this.yaw), ease = 1 - Math.exp(-dt * 14);
     if (this.editing) { c.position.set(s * Math.cos(this.pitch) * this.zoom, Math.sin(this.pitch) * this.zoom, k * Math.cos(this.pitch) * this.zoom); c.lookAt(0, 0.4, 0); return; }
-    const eye = new THREE.Vector3(this.at.x, this.at.y + EYE - (this.seat ? 0.02 : this.performing && (this.pose === 5 || this.pose === 12 || this.pose === 14) ? 0.4 : 0), this.at.z), forward = new THREE.Vector3(-s * Math.cos(this.pitch), -Math.sin(this.pitch), -k * Math.cos(this.pitch));
+    const mine = this.people.get(this.me)?.avatar.seating, way = mine?.busy ? mine.shown : this.at, low = mine ? lowered(mine.on ? mine.bent ?? 0 : mine.down) : this.seat ? 1 : 0,
+      eye = new THREE.Vector3(way.x, way.y + EYE - low * (this.performing || this.first ? 0.4 : 0.2), way.z), forward = new THREE.Vector3(-s * Math.cos(this.pitch), -Math.sin(this.pitch), -k * Math.cos(this.pitch));
     // The panel covers the bottom of the view, so whoever's playing is drawn higher up.
     if (this.performing || this.raised) { this.raised = (this.raised ?? 0) + ((this.performing ? this.first ? this.pose === 16 ? 0.05 : this.pose === 15 || this.pose === 5 ? 0.33 : 0.2 : this.pose === 16 ? 0.07 : this.pose === 5 ? 0.36 : 0.27 : 0) - (this.raised ?? 0)) * ease; if (this.raised < 0.002) { this.raised = 0; c.clearViewOffset(); } else { const { clientWidth: W, clientHeight: H } = this.canvas; c.setViewOffset(W, H, 0, H * this.raised, W, H); } }
     if (this.performing?.thing.thing === 'pinball') { const view = pinView(this.performing.thing.item, this.first), q = 1 - Math.exp(-dt * 7); this.pinLook ??= forward.clone().add(c.position); c.position.lerp(view.from, q); this.pinLook.lerp(view.to, q); c.lookAt(this.pinLook); if (Math.abs(c.fov - view.fov) > 0.05) { c.fov += (view.fov - c.fov) * q; c.updateProjectionMatrix(); } this.far = 2; this.wasFirst = false; return; } this.pinLook = null;
@@ -411,17 +442,25 @@ export class World {
     c.position.copy(from).addScaledVector(forward, -this.far);
     c.lookAt(from.clone().addScaledVector(forward, 3));
   }
+  /** While somebody in the room is being talked to, the view comes round in front of them, with room on the left for their card. `talkTo` is where they stand and which way they face. */
+  comeRound(dt) {
+    const on = this.talkTo && !this.performing && !this.editing && !this.sport?.busy && !this.swing ? 1 : 0; this.round = (this.round ?? 0) + (on - (this.round ?? 0)) * (1 - Math.exp(-dt * 6)); if (on) this.talked = this.talkTo; if (this.round < 0.004) { this.round = 0; return; }
+    const c = this.camera, { x, z, a } = this.talked, s = Math.sin(a), k = Math.cos(a), { clientWidth: W, clientHeight: H } = this.canvas, wide = W > 420 && innerWidth > 760 ? Math.min(0.72, 306 / W * 2.02 * Math.tan(c.fov * Math.PI / 360) * W / H) : 0, was = c.position.clone(), turned = c.quaternion.clone(); c.position.set(x + s * 2.02 - k * wide * 0.4, 1.56, z + k * 2.02 + s * wide * 0.4); c.lookAt(x - k * wide, wide ? 1.12 : 0.8, z + s * wide); c.position.lerp(was, 1 - this.round); c.quaternion.slerp(turned, 1 - this.round);
+  }
   frame(now) {
     this.running = requestAnimationFrame(this.frame);
     if (this.paused || !this.room) return;
-    if (now - (this.drawn ?? 0) < 1000 / (this.rate ?? this.quality.rate) - 3) return;
+    const picked = this.flat ? undefined : this.calls.frames?.(), rate = rateFor(this.quality.rate, this.rate, picked);
+    if (!(this.pace ??= new Pace()).now(now, rate, !!picked || rate >= 60)) return;
     const dt = Math.min(0.1, (now - (this.drawn ?? now - 16)) / 1000);
     const before = this.drawn;
     this.drawn = now;
     if (!this.fit()) return;
+    if (!this.flat) this.effects.step(dt);
     if (this.sport?.busy) { this.sport.step(dt); if (!this.flat && this.sport?.busy) this.sport.look(this.camera, dt); this.far = 3; }
     else if (this.table) this.table.step(dt);
-    else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); this.sport?.beside(dt); if (!this.flat) this.look(dt); }
+    else { this.sport?.input.poll(); if (!this.editing) this.walk(dt); this.sport?.beside(dt); if (!this.flat) { this.swinging(dt); this.look(dt); this.comeRound(dt); } }
+    if (!this.flat) { this.glide(dt); if (!this.table && !this.sport?.busy && !this.performing && !this.editing) this.effects.tilt(this.camera); }
     this.mark.material.opacity *= 0.94;
     const pins = this.calls.pins?.(dt, key => { const one = this.room.items.find(i => i.key === key); return one ? Math.max(0, 0.55 - Math.hypot(one.item.x - this.at.x, one.item.z - this.at.z) * 0.09) : 0; });
     const t = now / 1000, decks = this.calls.decks?.(); this.pulse.hear(this.music, t); const beat = this.calls.beat?.() ?? (this.music > 0.004 ? this.pulse.now(t) : undefined);
@@ -431,14 +470,14 @@ export class World {
       else if (p.trail) p.trail.follow(performance.now(), p, dt);
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
-      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
-      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.mouth = this.mouths.get(id); p.avatar.music = this.music; p.avatar.beat = beat;
+      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55 || this.round > 0.3))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
+      p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.chair = SEATED.has(p.pose) ? this.seatOf(p) : null; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.mouth = this.mouths.get(id); p.avatar.music = this.music; p.avatar.beat = beat;
       if (p.avatar.character && (p.looked ?? 0) < t) { p.looked = t + 0.4 + Math.random() * 0.5; p.watching = this.watch(id, p); } if (p.avatar.character) p.avatar.lookAt(p.watching && this.people.has(p.watching.id) ? p.watching : null);
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.eyes = self && this.first && !!this.performing; if (p.avatar.playing?.kind === 'dj') p.avatar.playing.decks = decks; if (p.avatar.playing?.kind === 'pinball') p.avatar.playing.pressed = [...pins?.games.values() ?? []].find(q => q.by === id)?.game.held; p.avatar.update(dt, distance);
       p.avatar.tag.material.opacity = Math.max(0, Math.min(1, (18 - distance) / 6));
     }
-    this.frames = (this.frames ?? 0) + 1;
+    this.frames = (this.frames ?? 0) + 1; this.calls.drew?.(now);
     if (this.flat) return drawPlan(this);
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
@@ -451,30 +490,34 @@ export class World {
     for (const q of this.room.items) if (q.item.k === 'guitar' || q.item.k === 'bass') { const spot = q.spot ??= spotFor(q.item), by = [...this.people.values()].find(p => p.pose === 13 && Math.hypot(p.x - spot.x, p.z - spot.z) < 0.5 && (p.band?.kind ?? q.item.k) === q.item.k); q.group.visible = !by; if (by) by.avatar.paint = q.item.f ?? q.item.c; }
     for (const q of this.room.items) if (q.item.stage) { const { x, z } = q.item, spot = q.spot ??= spotFor(q.item), pole = q.pole ??= { x, y: q.item.y ?? 0, z }; for (const p of this.people.values()) p.avatar.pole = Math.hypot(p.x - spot.x, p.z - spot.z) < 0.25 ? pole : null; }
     for (const q of this.room.items) if (q.info.platters) q.info.platters.forEach((m, i) => { const n = q.item.flip ? 1 - i : i; if (decks) m.rotation.y = -(decks[n]?.[0] ?? 0) * 3.4907; });
-    this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt);
+    this.drawPins(pins, t); for (const s of this.shows ?? []) s.draw(t, this.music, this.calls.playing?.()); this.holdUp(dt); this.effects.perch();
+    this.room.eye = this.camera.position;
     for (const move of this.room.moving) move(t, this.music, dt, this.people);
-    this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark), dt);
+    this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark, ...(this.room.dealers ?? []).filter(d => d.who).map(d => [d.who.character.group, d.pack]), this.room.keeper?.groups ?? [], this.effects.ape ?? []), dt);
     this.bounced.mirror(this.camera);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.effects.draw(dt);
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
     this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
     // With sound running, that has to be decided sooner: a page that's held up for longer than others wait makes gaps.
     if (this.real > (this.calls.sounding?.() ? 0.095 : 0.2) && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
-    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.slow > want * 1.35 && this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else if (this.slow < want * 1.02 && this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); }
+    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, this.quality.rate)); if (this.real > 0.12) { this.worse = 0.5; Character.strain = 2; } else if (this.slow > want * 1.35) { if (this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else Character.strain = Math.min(2, Character.strain + 1); } else if (this.slow < want * 1.02) { if (this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } } }
     this.judged ??= now;
   }
   /** The pinball machines, played or not. */
   drawPins(pins, t) { for (const one of this.room.items) if (one.info.pin && this.camera.position.distanceTo(one.group.position) < 14) drawMachine(one.info.pin, pins?.games.get(one.key), pins?.top, t); }
   /** Your own cup, when you look out of your own eyes. */
   holdUp(dt) {
-    const mine = this.people.get(this.me), what = this.first && !this.performing && !this.table && !this.sport?.busy && !this.editing && (this.pose < 3) && mine?.hold || null; if ((this.cup?.what ?? null) !== what) { this.cup?.mesh.removeFromParent(); this.cup = what && { what, mesh: cup(what), t: 0 }; if (what) this.scene.add(this.cup.mesh); } if (!this.cup) return;
+    const mine = this.people.get(this.me), what = this.first && !this.performing && !this.table && !this.sport?.busy && !this.editing && (this.pose < 3) && (mine?.avatar.using ? mine.avatar.using.inHand : mine?.hold) || null; if ((this.cup?.what ?? null) !== what) { this.cup?.mesh.removeFromParent(); this.cup = what && { what, mesh: cup(what), t: 0 }; if (what) this.scene.add(this.cup.mesh); } if (!this.cup) return;
     const c = this.camera, { mesh } = this.cup, up = mine.avatar.drink?.up ?? 0, step = this.pose === 1 ? Math.sin((this.cup.t += dt) * 9) * 0.006 : 0; mesh.position.set(0.25 - 0.2 * up, -0.19 + 0.09 * up + step, -0.46 + 0.16 * up).applyQuaternion(c.quaternion).add(c.position); mesh.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.95 * up, 0, 0.06)));
   }
   /** Sitting down at a table: it has the keys, the mouse and the camera until it's given null. */
-  seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera) { this.camera.fov = 58; this.camera.updateProjectionMatrix(); } this.far = 3; this.wasFirst = false; }
+  seatAt(table) { this.table = table; this.keys.clear(); this.path = null; if (this.camera && !this.flat && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.gliding = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), t: 0 }; this.far = 3; this.wasFirst = false; }
+  /** The view goes to a chair at a table, and back, in one movement and never in a jump. */
+  glide(dt) { const g = this.gliding, c = this.camera; if (!g) return; g.t += dt / (g.long ??= Math.min(1.8, Math.max(0.9, 0.6 + 0.32 * g.p.distanceTo(c.position)))); if (g.t >= 1) { this.gliding = null; return; } const s = g.t * g.t * (3 - 2 * g.t); c.position.lerpVectors(g.p, c.position.clone(), s); c.quaternion.slerpQuaternions(g.q, c.quaternion.clone(), s); }
   /** Something new is in the room: the graphics card gets it ready before it's drawn. */
   prepare() { this.warm = this.warming = null; }
-  dispose() { this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  dispose() { this.effects?.dispose(); this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const turnTo = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };

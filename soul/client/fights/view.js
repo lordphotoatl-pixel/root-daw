@@ -13,6 +13,7 @@ import { hands } from './hands.js';
 import { APART, choose, DODGE, lockOf, MOVES, PACE, RING } from '../../server/fights/rules.mjs';
 import { sound } from './sounds.js';
 import { Fluff, Wounds } from './stuffing.js';
+import { DAYO } from '../street/people.js'; import { dress } from '../street/dayo.js';
 
 const { PI, sin, cos, min, max, hypot, abs, atan2 } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 const turnTo = (from, to) => { const d = to - from; return atan2(sin(d), cos(d)); }, SIDES = ['#d93848', '#dfe7ec'];
@@ -30,10 +31,12 @@ export class Bout {
   stage(world) {
     this.world = world; this.eye = null; this.ahead = null; this.sparks = []; this.fighters = this.cards.map((p, i) => {
       const one = { ...p, i, x: i ? 0.95 : -0.95, z: RING.at, a: i ? -PI / 2 : PI / 2, speed: 0, along: 1, across: 0, phase: i * 2, doing: '', t: 0, k: -1, health: 100, wind: 100 }; if (world.flat) { one.avatar = nobody(); return one; }
-      Character.detail = world.qualityName === 'high' ? 'high' : world.qualityName === 'low' ? 'low' : 'medium'; one.avatar = player({ ...lookFor(this.people.find(o => o.id === p.id)?.avatar, p.id), cans: 0, carried: 0 }); world.scene.add(one.avatar.group); return one; }); this.stuff(this.torn);
+      Character.detail = world.qualityName === 'high' ? 'high' : world.qualityName === 'low' ? 'low' : 'medium'; one.avatar = player({ ...lookFor(p.id.startsWith('bot-dayo-') ? DAYO : this.people.find(o => o.id === p.id)?.avatar, p.id), cans: 0, carried: 0 }); world.scene.add(one.avatar.group); return one; }); this.stuff(this.torn);
     // Every level of detail is made before the first bell, one at a time, so nothing has to be made in the middle of a fight.
-    if (!world.flat) load().then(() => this.fighters.forEach((f, i) => [0, 1, 2].forEach(n => setTimeout(() => { if (!this.over && this.fighters.includes(f) && f.avatar.levels && !f.avatar.look.who) f.avatar.level(n); }, 60 + (i * 3 + n) * 90))));
+    if (!world.flat) load().then(() => this.fighters.forEach((f, i) => [0, 1, 2].forEach(n => setTimeout(() => { if (!this.over && this.fighters.includes(f) && f.avatar.levels && !f.avatar.look.who) { f.avatar.level(n); if (n === 1 && f.id.startsWith('bot-dayo-')) dress(f.avatar); } }, 60 + (i * 3 + n) * 90))));
   }
+  /** The computer's fighter says something, `mouth` being its shape so many seconds in. */
+  says(who, secs, mouth) { const at = performance.now(); this.words = { who, at, mouth: t => t < secs ? mouth(t) : [0, 0, 0] }; }
   /** Turns split seams, the cotton that comes out of them and bruises on or off. */
   stuff(on) { this.torn = on; for (const f of this.fighters) { f.wounds?.dispose(); f.wounds = null; } this.fluff?.dispose(); this.fluff = null; if (!on || this.world.flat) return; this.fluff = new Fluff(this.world.scene); for (const f of this.fighters) { f.wounds = new Wounds(f.avatar, f.i + 1); f.wounds.set(this.worst[f.i]); } }
   clear() { for (const f of this.fighters) f.wounds?.dispose(); this.fluff?.dispose(); this.fluff = null; for (const f of this.fighters) if (f.avatar.bones) gone(f.avatar); else f.avatar.dispose(); for (const s of this.sparks) this.out(s); this.sparks = []; this.fighters = []; }
@@ -104,7 +107,7 @@ export class Bout {
     const { avatar } = one, px = one.x - (one.px ?? one.x), pz = one.z - (one.pz ?? one.z), going = hypot(px, pz), e = 1 - Math.exp(-dt * 12); one.px = one.x; one.pz = one.z; if (going > 0.7) one.speed = 0; else if (dt > 0) one.speed = mix(one.speed, going / dt, 1 - Math.exp(-dt * 16));
     if (going > 0.002 && going < 0.7) { one.along = mix(one.along, (px * sin(one.a) + pz * cos(one.a)) / going, e); one.across = mix(one.across, (px * cos(one.a) - pz * sin(one.a)) / going, e); }
     if (this.world.flat) return; const size = avatar.joints ? max(0.7, avatar.scale * avatar.joints[BONE.thighL][1] / 0.9) : 1, free = one.doing === '' || one.doing === 'guard'; if (free) one.phase += dt * one.speed * RATE / size;
-    avatar.tired = clamp(1 - one.wind / 100) * 0.8; avatar.speak?.(this.world.mouths?.get(one.id), this.world.levels?.get(one.id) ?? 0, dt);
+    avatar.tired = clamp(1 - one.wind / 100) * 0.8; { const w = this.words, shape = w && one.id.startsWith(w.who) ? w.mouth((performance.now() - w.at) / 1000) : null; if (shape) avatar.speak?.(shape, shape[0], dt); else avatar.speak?.(this.world.mouths?.get(one.id), this.world.levels?.get(one.id) ?? 0, dt); }
     avatar.ground = plants(one.doing, one.t, one.long); avatar.flying = 0;
     const s = { style: one.style, doing: one.doing, t: max(0, one.t - this.late(one)), long: one.long || 0.32, stay: one.doing === 'down' ? one.long : undefined, high: one.high, side: one.side, hard: one.hard, speed: one.speed, along: one.along, across: one.across, phase: one.phase, clock: this.clock + one.i * 1.7, tired: clamp((45 - one.wind) / 45), size: avatar.scale ?? 1 }, o = this.fighters[1 - one.i]; if (o?.avatar.joints) s.lifter = hipsOf(o.avatar) / 0.93;
     const pose = fighting(s), lock = lockOf(one.doing), was = lockOf(one.shown ?? ''), loosed = was && !lock, held = lock || loosed, e2 = 1 - Math.exp(-dt * 13), near = pose.near ?? 0, yaw = pose.yaw ?? 0; one.shown = one.doing;

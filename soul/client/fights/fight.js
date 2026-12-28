@@ -39,7 +39,7 @@ export class Fights {
   begin(f) {
     const { app } = this, { world } = app; if (this.bout?.id === f.id && this.bout.watching === f.watching) return; if (this.mine && f.watching) return; this.end();
     if (!world || !rings(world.room?.kind)) { this.waiting = f; return; }
-    this.waiting = null; this.bout = new Bout({ id: f.id, me: app.state.me.id, players: f.players, people: app.room.people, world, watching: f.watching, torn: this.blood === 'yes' }); this.spar = f.spar; this.practice = f.practice; this.running = f.run; this.shown = null;
+    this.waiting = null; this.bout = new Bout({ id: f.id, me: app.state.me.id, players: f.players, people: app.room.people, world, watching: f.watching, torn: this.blood === 'yes' }); this.spar = f.spar; this.practice = f.practice; this.running = f.run; this.shown = null; app.street?.fighting(f);
     if (!f.watching) { this.over = null; if (app.ui.page !== 'world') app.go('world'); app.ui.games = false; app.ui.emoting = false; world.stand(); world.keys.clear(); world.path = null; world.canvas.focus({ preventScroll: true }); } app.change();
   }
   attach(world) { if (this.bout) { this.bout.clear(); this.bout.stage(world); } }
@@ -50,6 +50,7 @@ export class Fights {
   quit() { this.say('quit'); }
 
   happened(e) {
+    this.app.street?.saw(e);
     const b = this.bout, me = b.watching ? null : b.me, name = id => b.of(id)?.name ?? '', big = (text, kind = '', more = '', ms = 1000) => { this.big = { text, kind, more, until: performance.now() + ms }; }, shake = (...a) => this.input.shake(...a);
     if (e.what === 'go') big(this.practice ? 'Practice' : 'Fight', '', this.practice ? 'Try every move. Leave when you’ve had enough.' : '', this.practice ? 2200 : 800); if (e.what === 'style' && e.id === me) big(STYLES[styleOf(e.style)].name, '', '', 700);
     if (e.what === 'hit') { if (e.id === me) shake(e.down ? 1 : 0.6, 0.4, e.down ? 300 : 110); if (e.by === me) { shake(0.2, 0.5, 60); if (e.chain > 1) big(`${e.chain} in a row`, 'good', MOVES[e.move].name); else if (e.early) big('Beat them to it', 'good'); if (e.down) big(e.chain > 1 ? `${e.chain} in a row` : MOVES[e.move].name, 'good', 'Knocked down'); } if (e.id === me && e.down) big('Knocked down', 'bad', 'Press anything to get up sooner'); }
@@ -113,7 +114,7 @@ export class Fights {
         spot < 0 ? go('Got next', () => this.say('line'), 'main wide') : h('div', { key: 'inline' }, h('p', null, spot ? `You’re number ${spot + 1} in line.` : news.ring ? 'You’re up next.' : 'Waiting for somebody to fight.'), go('Leave the line', () => this.say('unline'), 'wide')),
         others.length > 0 && h('div', { key: 'who' }, h('p', { class: 'label' }, 'Call somebody out'), others.slice(0, 8).map(p => h('div', { class: 'row', key: p.id, 'data-call': p.id, style: 'margin-bottom:6px' }, h('span', { class: 'grow cut' }, p.name), news.called === p.id ? h('button', { class: 'button small', onClick: () => this.say('uncall') }, 'Take it back') : h('button', { class: 'button small', onClick: () => this.say('call', { to: p.id }) }, 'Fight')))),
       ],
-      !this.folded && [h('div', { key: 'spar' }, h('p', { class: 'label' }, 'Spar with the computer'), h('div', { class: 'adds' }, LEVELS.map(([id, n]) => go(n, () => this.say('spar', { level: id }), 'small')))), this.styles(), ['yes', 'off'].includes(this.blood) && h('label', { class: 'check', key: 'blood' }, h('input', { type: 'checkbox', checked: this.blood === 'yes', onChange: e => { this.blood = e.target.checked ? 'yes' : 'off'; } }), h('span', null, 'Stuffing and bruises')), h('button', { class: 'plainlink', key: 'keys', onClick: () => { app.ui.sports = 'controls'; app.go('sports'); } }, 'See or change the buttons')]);
+      !this.folded && [h('div', { key: 'spar' }, h('p', { class: 'label' }, 'Fight Dapper Dayo, the computer'), h('div', { class: 'adds' }, LEVELS.map(([id, n]) => go(n, () => this.say('spar', { level: id }), 'small')))), this.styles(), ['yes', 'off'].includes(this.blood) && h('label', { class: 'check', key: 'blood' }, h('input', { type: 'checkbox', checked: this.blood === 'yes', onChange: e => { this.blood = e.target.checked ? 'yes' : 'off'; } }), h('span', null, 'Stuffing and bruises')), h('button', { class: 'plainlink', key: 'keys', onClick: () => { app.ui.sports = 'controls'; app.go('sports'); } }, 'See or change the buttons')]);
   }
   overBoard(go, wrap) {
     const o = this.over, me = this.app.state.me.id, list = Object.entries(o.lines), won = o.winner === me, done = () => { this.over = null; this.app.change(); };

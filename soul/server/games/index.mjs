@@ -19,7 +19,7 @@ import { BeatPads } from './beatpads.mjs';
 import { FlipIt } from './flipit.mjs';
 import { Karts } from './karts.mjs';
 
-export const GAMES_SPACES = [{ id: 'arcade', kind: 'arcade', name: 'Soul Arcade' }, { id: 'lanes', kind: 'lanes', name: 'Soul Lanes', privacy: 'hall' }, { id: 'karts', kind: 'karts', name: 'Soul Speedway', privacy: 'hall' }];
+export const GAMES_SPACES = [{ id: 'arcade', kind: 'arcade', name: 'Soul Arcade' }, { id: 'lanes', kind: 'lanes', name: 'Soul Lanes', privacy: 'hall' }, { id: 'karts', kind: 'karts', name: 'Soul Speedway', privacy: 'hall' }, { id: 'casino', kind: 'casino', name: 'Soul Casino', privacy: 'hall', since: 2 }];
 const GAMES = { blackjack: Blackjack, poker: Poker, football: Football, pong: Pong, code: Codebreaker, mines: Minefield, spades: Spades, dominoes: Dominoes, mixdown: Mixdown, tonk: Tonk,
   karts: Karts, pool: Pool, bowling: Bowling, darts: Darts, ceelo: Ceelo, ghost: Ghostwriter, sample: NameSample, bars: FinishBar, pads: BeatPads, flip: FlipIt };
 const free = t => t.hasRoom ?? t.seats.includes(null), places = t => t.places ?? t.constructor.most;

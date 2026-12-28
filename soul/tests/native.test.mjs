@@ -22,7 +22,7 @@ const find = name => { const all = readdirSync(process.env.SOUL_BUILD, { recursi
 const usual = (mac || windows) && !!process.env.SOUL_ROOT;
 const note = usual ? path.join(...(mac ? [homedir(), 'Library', 'Application Support'] : [process.env.APPDATA]), 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
 const site = await new Site().listen(), opened = path.join(folder, 'opened'); site.open = false;      // a stand-in for the website, which offers nothing until its own test
-const env = { ...process.env, SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(usual ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+const env = { ...process.env, SOUL_ONCE: '1', SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(usual ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -241,7 +241,7 @@ test('every room, every game and the character creator, in the app’s own windo
   await a.evaluate(() => soul.app.sheet('look')); await text(() => document.querySelector('.creator canvas')?.width > 100); for (const tab of ['Face', 'Hair', 'Clothes', 'Extras', 'Body']) { await within(tab, 20000, a.getByRole('tab', { name: tab }).click()); await wait(200); }
   await press('Surprise me'); await press('Save'); await text(() => !document.querySelector('.creator')); await until('the new look on the other side', () => b.evaluate(() => { const p = soul.core.state.room.people.find(p => p.id !== soul.core.state.me.id); return p?.avatar && JSON.stringify(p.avatar) !== '{}'; }));
   const mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0)));
-  for (const kind of ['club', 'beats', 'lounge', 'arcade', 'lanes', 'karts', 'gym', 'court']) {
+  for (const kind of ['club', 'beats', 'lounge', 'arcade', 'casino', 'lanes', 'karts', 'gym', 'court']) {
     for (const p of [a, b]) await p.evaluate(k => soul.app.enter(soul.core.state.places.find(p => p.kind === k).id), kind); for (const p of [a, b]) await until(`the ${kind}`, () => p.evaluate(k => soul.app.world?.room?.kind === k && soul.core.state.room.people.length === 2, kind));
     await run(a, 'sendDaw', { source: mix }); await until(`music in the ${kind}`, () => b.evaluate(() => Object.values(soul.app.levels).some(l => l.music > 0.02))); await wait(1000); const before = await lost();
     if (kind === 'arcade') { await a.evaluate(() => soul.app.openGames()); const names = await until('the games', () => a.evaluate(() => { const all = [...document.querySelectorAll('.game > b')].map(b => b.innerText); return all.length && all; })); assert.equal(names.length, 20);
@@ -285,9 +285,25 @@ test('a Root project goes round: opened here, changed, saved as a new version, a
 test('a server on this computer, which stops with the app', async () => {
   const { url } = await run(a, 'host'); assert.match(url, /:8787$/); assert.equal((await fetch('http://127.0.0.1:8787/api/ice')).status, 401);
 });
+test('Soul opens once: a second start ends by itself and brings the first window back up', async () => {
+  const asked = () => spawnSync('pwsh', ['-File', path.join(here, 'minimised.ps1'), String(app.pid)], { encoding: 'utf8', timeout: 30000 }).stdout.trim();
+  if (windows) { await a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'min' }); }); await until('the window going down to the taskbar', () => asked().includes('minimised=True')); }
+  const second = startApp(); let ended = null; second.on('exit', code => { ended = code ?? 'killed'; });
+  try { await until('the second one ending', () => ended !== null, 15000); } finally { if (ended === null) second.kill(); }
+  assert.equal(ended, 0); assert.equal(app.exitCode, null, 'the first one is still there');
+  if (windows) { let says; await until('the first window coming back up', () => (says = asked()).includes('minimised=False')); console.log(`  after the second start: ${says}`); }
+  // While somebody works in another program, which is what Windows guards the front for.
+  if (windows) { const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'comesup.ps1'), '-id', String(app.pid), '-exe', process.env.SOUL_APP_BINARY || find('Soul.exe')], { env, encoding: 'utf8', timeout: 150000 }); console.log(`  over another program: ${r.stdout.trim()}`); assert.equal(r.status, 0, r.stdout + r.stderr); }
+  assert.ok(await a.evaluate(() => !!soul.core.state.me), 'and nothing in it was lost');
+});
 test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
   app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
   assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await within('closing the old window', 10000, a.close()).catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
   app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
+});
+test('Soul started again while it’s still closing waits for that, and opens', async () => {
+  const old = app, pid = app.pid; await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await inner?.close().catch(() => {});
+  app = startApp(); await until('the old one ending', () => old.exitCode !== null); await until('the new one being there', () => now.app); await wait(2500);
+  assert.notEqual(app.pid, pid); assert.equal(app.exitCode, null, 'it stayed open'); assert.ok(now.app);
 });

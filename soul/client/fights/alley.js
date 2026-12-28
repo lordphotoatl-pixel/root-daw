@@ -1,7 +1,9 @@
 // The back alley behind Soul Club: wet asphalt, brick, a fire escape, a wall somebody painted, and a ring sprayed on the ground.
+import { dressAlley } from '../world/look/rooms.js';
 import * as THREE from 'three';
 import { Room, door, rows } from '../world/rooms.js';
 import { surface, plain, glow, picture, skyline, clouds, random } from '../world/textures.js';
+import { putTico } from '../street/rooms.js';
 import { RING } from '../../server/fights/rules.mjs';
 
 const RED = '#d93848', ICE = '#a9c4d6', WARM = '#ffb35c', { PI, sin, cos } = Math;
@@ -100,7 +102,7 @@ export function buildAlley() {
   room.spot('#ffe3c2', 330, 1.8, 7.2, 3.4, -0.2, -0.8, 0.72, true); room.spot('#b9d3e4', 190, -4.6, 6.8, 1.0, 0, -1.4, 0.7); room.spot('#ffe6d2', 34, -0.4, 5.2, -1.2, -0.4, -5.4, 1.05); for (const l of room.lights) if (l.isSpotLight) l.distance = 22; room.lights.find(l => l.isSpotLight && !l.userData.wantsShadow && l.position.z < 0).target.position.y = 2;
   room.doors.push(door(room, 7.4, -d + 0.001, 0, 'club', 'Soul Club', ICE), door(room, 7.6, d - 0.001, PI, 'dojo', 'Training Room', RED));
   room.plan = (g, X, Y, s) => { g.save(); g.translate(X(0), Y(RING.at)); ringLines(g, s, 'rgba(242,245,247,.75)'); g.restore(); };
-  room.mood = { ambient: 0.3, sky: '#93a9ba', exposure: 1.12 }; room.spawn = { x: 7.0, z: -2.6, a: -1.2 };
+  dressAlley(room); room.mood = { ambient: 0.3, sky: '#93a9ba', exposure: 1.12 }; room.spawn = { x: 7.0, z: -2.6, a: -1.2 };
   const own = room.dispose.bind(room); room.dispose = () => { room.gone = true; wall.map?.dispose(); wall.alphaMap?.dispose(); wall.dispose(); wire.dispose(); for (const s of steam) s.material.dispose(); for (const f of flames) f.material.dispose(); for (const m of [water, net, far, up]) m.dispose(); own(); };
-  room.settle(); return room;
+  room.settle(); return putTico(room);
 }

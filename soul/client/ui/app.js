@@ -18,7 +18,7 @@ import { OF_A_ROOM, sheets } from './sheets.js';
 import { Sport } from '../sports/sport.js';
 import { Programs } from './programs.js';
 import { Controller } from './controller.js';
-import { Props } from './props.js';
+import { Props } from './props.js'; import { Street } from './street.js'; import { Bar } from './bar.js';
 import { Pin } from './pinball.js';
 import { Jam } from './jam.js';
 import { Premieres } from './premiere.js';
@@ -26,6 +26,7 @@ import { Club } from './club.js';
 import { backingBeat } from '../sound/stage.js';
 import { premiereBeat, isOn } from '../sound/premiere.js';
 import { stepAt } from '../play/beat.js';
+import { Counter, chosen } from '../world/pace.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['rewards', 'Rewards'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
 const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', rewards: 'star', files: 'folder' };
@@ -44,7 +45,7 @@ export class App {
     this.core = core; this.root = root; this.kind = kind; this.levels = {}; this.waves = new Map(); this.said = [];
     document.body.classList.toggle('plain', !hasGraphics());
     this.ui = { page: 'home', canvas: 0, past: [], ahead: [], view: hasGraphics() ? 'world' : 'plan', tab: 'session', left: true, right: true, folds: {}, sheet: null, found: '', near: null, form: {}, editing: null, busy: {}, lost: false };
-    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.club = new Club(this); this.programs = new Programs(this); this.pads = new Controller(this);
+    this.sport = new Sport(this); this.band = new Band(this); this.dj = new Dj(this); this.props = new Props(this); this.street = new Street(this); this.bar = new Bar(this); this.pin = new Pin(this); this.jam = new Jam(this); this.prem = new Premieres(this); this.club = new Club(this); this.programs = new Programs(this); this.pads = new Controller(this);
     document.body.classList.toggle('floating', kind === 'browser' && innerWidth > 1150 && innerHeight > 640);
     document.body.style.setProperty('--clouds', `url(${clouds(960, 540).toDataURL('image/jpeg', 0.9)})`);
   }
@@ -62,7 +63,7 @@ export class App {
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('mouths', m => this.world?.speak(m));
-    core.on('state', part => { if (part.props) this.world?.setProps(part.props); });
+    core.on('state', part => { if (part.props) this.world?.setProps(part.props); if (part.street) { this.street.heard(part.street); this.bar.listen(); } });
     core.on('programs', m => this.programs.heard(m));
     core.on('toast', m => this.toast(m.text, m.kind));
     core.on('spoke', m => this.world?.felt(m.from, m.text));
@@ -142,20 +143,25 @@ export class App {
       this.world = new World(canvas, {
         onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.club.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
-        sounding: () => this.sounding, beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
+        sounding: () => this.sounding, frames: () => this.picked, drew: now => this.drew(now), beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
       this.world.sport = this.sport; this.enterWorld(); this.band.again(); this.dj.again(); this.pin.again(); this.jam.again(); this.club.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   /** Whether a DAW's sound or a take is running here. */
   get sounding() { return !!this.state.music.kind || this.state.record.on || Object.values(this.levels ?? {}).some(l => l.music > 0.001); }
+  /** How many pictures a second were picked in Settings, or nothing. */
+  get picked() { return chosen(this.state.settings.frames, this.sounding); }
+  /** A 3D view was drawn. The number in the bar is written straight there, so counting doesn't draw the page again. */
+  drew(now) { if (!(this.counter ??= new Counter()).drew(now) || !this.state.settings.showFrames) return; const at = this.root.querySelector('[data-frames]'); if (at) at.textContent = this.framesText(); }
+  framesText() { const n = this.counter?.value; return n ? `${n} frames/s` : ''; }
   /** Drawing too slowly makes sound stutter too. Whoever picks 3D again gets it, unless there's sound to protect: that always comes first. */
   tooSlow(instead) { const { ui, sounding } = this; if (ui.insists && !sounding) return ''; ui.insists = true; return `3D is too much for this computer${sounding ? ' while sound is running' : ''}, so ${instead}.`; }
   /** Without a graphics card, building anything in 3D can hold the whole window up for most of a minute, sound included. So with sound running it isn't even tried. */
   get tooMuch() { return !hasGraphics() && this.sounding; }
   /** Every switch gets a canvas of its own. There and back before the page is drawn again would otherwise keep the old one, and nothing would start on it. */
   setView(view) { if (view === this.ui.view && this.world) return; if (view === 'world' && !hasGraphics()) { if (this.sounding) this.toast('3D needs a graphics card while sound is running, so this stays the plan view.'); else this.toast('No graphics card here, so 3D can take a minute to open.'); if (this.sounding) { if (this.world?.flat) return; view = 'plan'; } } this.ui.view = view; ++this.ui.canvas; this.ui.flatPitch = false; this.tabletop?.dispose(); this.tabletop = null; this.world?.dispose(); this.world = null; this.change(); }
-  enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.world.setProps(this.state.props); this.showScreen(); }
+  enterWorld() { if (!this.world || !this.room) return; const { studio } = this.room; this.world.enter(studio.kind, studio.layout); this.worldOf = studio.id; this.layoutOf = JSON.stringify(studio.layout); this.world.setPeople(this.room.people, this.state.me.id); this.world.setProps(this.state.props); this.street.came(); this.showScreen(); }
   syncWorld(room) { if (this.worldOf !== room.studio.id) return; const layout = JSON.stringify(room.studio.layout); if (layout !== this.layoutOf && !this.ui.editing) { this.layoutOf = layout; this.world.enter(room.studio.kind, room.studio.layout, false); this.world.free(this.world.at); } this.world.setPeople(room.people, this.state.me.id); }
   /** Asks the server for something in a game. */
   play(what, more = {}) { return this.run('play', { ...more, do: what }); }

@@ -4,6 +4,7 @@ import { Kit } from '../world/models.js';
 import { Room, shell, door, rows, cityWindow } from '../world/rooms.js';
 import { surface, plain, glow, picture, canvasTexture } from '../world/textures.js';
 import { barbell, dumbbell, drawMark } from './moves.js';
+import { dressGym, dressCourt } from '../world/look/rooms.js';
 import { COURT } from '../../server/sports/rules.mjs';
 
 const RED = '#d93848', ICE = '#a9c4d6', WARM = '#ffd9b0', { PI } = Math;
@@ -38,9 +39,9 @@ function station(room, id, x, z, r) {
 
 export function buildGym() {
   const room = new Room('gym'), w = 9, d = 7, h = 4.2, k = room.fixed;
-  shell(room, w, d, h, 'charcoalWall', 'concreteFloor', { gaps: [['front', -6.5, 6.5, 0.7, 3.5]] });
+  shell(room, w, d, h, 'brickWall', 'concreteFloor', { gaps: [['front', -6.5, 6.5, 0.7, 3.5]], over: 'walnutFloor', tint: '#a39b98', overTint: '#625952' });
   cityWindow(room, -6.5, 6.5, 0.7, 3.5, -d, 'overcast', 1.1);
-  k.box(13.4, 0.014, 4.4, plain('#202329', 0.95), 0, 0, -4.3, 0.005); k.box(13.4, 0.014, 4.6, plain('#23262c', 0.95), 0, 0, 1.2, 0.005); k.box(13.4, 0.016, 0.05, plain(RED, 0.6), 0, 0, -2.06, 0);
+  k.box(13.4, 0.016, 0.05, plain(RED, 0.6), 0, 0, -2.06, 0);
   for (const x of [-5, -2.5, 0]) station(room, 'treadmill', x, -4.4, PI);
   for (const x of [3.0, 5.8]) station(room, 'bike', x, -4.4, PI);
   for (const x of [-5.4, -2.6]) station(room, 'bench', x, 1.0, 0);
@@ -52,7 +53,7 @@ export function buildGym() {
   for (const x of [-5, 0, 5]) for (const z of [-4.2, 1.2]) { k.box(2.6, 0.05, 0.12, dark(), x, h - 0.5, z, 0.01); k.box(2.5, 0.012, 0.09, glow('#fff1e0', 7), x, h - 0.512, z, 0); }
   room.spot(WARM, 90, -3, h - 0.3, 3, -3, 0.8, 1.15, true); room.spot(WARM, 90, 3.4, h - 0.3, 3, 2.6, 0.4, 1.15, true); room.light('#cfe0ec', 26, 0, 2.6, -5.6, 12); room.light(RED, 12, -7.8, 2.6, 0.4, 7); room.light(WARM, 14, 0, 3.2, 5, 9);
   room.doors.push(door(room, w - 0.001, 5.2, -PI / 2, 'club', 'Soul Club', RED), door(room, 3.4, d - 0.001, PI, 'court', 'Soul Court', ICE), door(room, 0.4, d - 0.001, PI, 'dojo', 'Training Room', RED));
-  room.mood = { ambient: 0.34, sky: '#cdd9e2', exposure: 1.06 }; room.spawn = { x: 6.4, z: 4.4, a: PI * 1.15 }; room.settle();
+  dressGym(room); room.mood = { ambient: 0.3, sky: '#dcd6cf', exposure: 1.06 }; room.spawn = { x: 6.4, z: 4.4, a: PI * 1.15 }; room.settle();
   return room;
 }
 
@@ -91,13 +92,13 @@ function hoop(room, m) {
 }
 export function buildCourt() {
   const room = new Room('court'), w = 17, d = 11, h = 8, k = room.fixed;
-  shell(room, w, d, h, 'charcoalWall', 'oakFloor', { gaps: [['front', -12, 12, 3.4, 6.8]] });
+  shell(room, w, d, h, 'plasterWall', 'oakFloor', { gaps: [['front', -12, 12, 3.4, 6.8]], over: 'oakWall', tint: '#cbbfb2', overTint: '#8d7560' });
   cityWindow(room, -12, 12, 3.4, 6.8, -d, 'overcast', 1.15);
   const floor = new THREE.MeshStandardMaterial({ map: picture('court lines', 2048, 1152, (g, W, H) => { const s = W / 30; g.translate(W / 2, H / 2); g.fillStyle = 'rgba(28,33,39,.9)'; g.fillRect(-15 * s, -8.44 * s, 30 * s, 16.9 * s); g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.86)'; g.fillRect(-14 * s, -7.5 * s, 28 * s, 15 * s); g.globalCompositeOperation = 'source-over'; drawLines(g, s); drawMark(g, 'wave', 0, 0, 2.3 * s, '#fff'); }), transparent: true, roughness: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); floor.userData = { clear: true, metres: 1 };
   const lines = new THREE.Mesh(new THREE.PlaneGeometry(30, 16.875), floor); lines.rotation.x = -PI / 2; lines.position.y = 0.004; lines.receiveShadow = true; lines.renderOrder = 1; lines.userData.apart = true; room.group.add(lines);
   hoop(room, 1); hoop(room, -1);
   // Three steps of seats along one side.
-  for (let i = 0; i < 3; ++i) { const z = 9.1 + i * 0.68, y = 0.36 * (i + 1); k.box(20, y, 0.68, surface('walnut'), 0, 0, z, 0.02); k.box(20, 0.012, 0.012, glow(RED, 2.4), 0, y - 0.05, z - 0.345, 0); for (let x = -9; x <= 9; x += 1.5) room.seats.push({ x, y: y + 0.02, z, a: PI }); }
+  for (let i = 0; i < 3; ++i) { const z = 9.1 + i * 0.68, y = 0.36 * (i + 1); k.box(20, y, 0.68, surface('oak', '#c4a482'), 0, 0, z, 0.02); k.box(20, 0.012, 0.012, glow(RED, 2.4), 0, y - 0.05, z - 0.345, 0); for (let x = -9; x <= 9; x += 1.5) room.seats.push({ x, y: y + 0.02, z, a: PI, tier: true }); }
   room.walls.push([-10, 8.75, 10, 10.8]); room.items.push({ item: { k: 'seats', name: 'Seats' }, group: { position: { x: 0, z: 9.8 }, rotation: { y: 0 } }, info: { w: 20, d: 2.0, h: 1.1 }, box: [-10, 8.75, 10, 10.8] });
   // The board: a meter bridge with the score on it.
   const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256; const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
@@ -110,6 +111,6 @@ export function buildCourt() {
   for (const l of room.lights) if (l.isSpotLight) l.distance = 24;
   room.doors.push(door(room, w - 0.001, 7.6, -PI / 2, 'club', 'Soul Club', RED), door(room, w - 0.001, -8.6, -PI / 2, 'gym', 'Soul Gym', ICE));
   room.plan = (g, X, Y, s) => { g.save(); g.translate(X(0), Y(0)); drawLines(g, s, { line: 'rgba(242,245,247,.8)' }); g.restore(); };
-  room.mood = { ambient: 0.3, sky: '#c3d2de', exposure: 0.98 }; room.spawn = { x: 13.5, z: 8.6, a: PI * 1.3 }; room.settle();
+  dressCourt(room); room.mood = { ambient: 0.28, sky: '#d9d4cc', exposure: 0.92 }; room.spawn = { x: 13.5, z: 8.6, a: PI * 1.3 }; room.settle();
   return room;
 }

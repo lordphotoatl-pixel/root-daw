@@ -2,8 +2,10 @@
 // Plain 2D drawing, except football where there's a graphics card for it.
 import { Pitch } from '../world/pitch.js';
 import { quietGames } from './seated.js';
+import { Pace, rateFor } from '../world/pace.js';
 
 const DELAY = 90;       // draws a little in the past, so there's always a next position to move towards
+const OWN = 1000 / 33;  // pictures a second, unless Settings say otherwise
 const mix = (a, b, t) => a + (b - a) * t;
 
 export class LiveView {
@@ -37,7 +39,8 @@ export class LiveView {
     if (this.over) return undefined;
     if (!this.canvas.isConnected) return this.end();
     requestAnimationFrame(this.draw);
-    if (document.hidden || !this.table || t - (this.drawn ?? 0) < 30) return undefined;
+    if (document.hidden || !this.table || !(this.pace ??= new Pace()).now(t, rateFor(OWN, this.app.sounding ? OWN : undefined, this.app.picked), !!this.app.picked)) return undefined;
+    this.app.drew(t);
     this.drawn = t; if (this.charge) { this.meter(); if (!this.mine && t - this.charge > 250) { this.charge = null; this.meter(); } }
     // Between points the table says where everything is, and older positions don't count.
     if (!['on', 'ready'].includes(this.table.view.phase)) this.frames = [];

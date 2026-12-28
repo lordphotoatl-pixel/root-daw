@@ -1,4 +1,5 @@
 // The training room: a mat to fight on, heavy bags on their chains, padded walls and a long window. What's taught here is up to the server.
+import { dressDojo } from '../world/look/rooms.js';
 import * as THREE from 'three';
 import { Room, shell, door, rows, cityWindow } from '../world/rooms.js';
 import { surface, plain, glow, canvasTexture } from '../world/textures.js';
@@ -23,7 +24,7 @@ function bag(room, x, z, h, colour, i) {
 }
 
 export function buildDojo() {
-  const room = new Room('dojo'), w = 10, d = 5.2, h = 4.2, k = room.fixed; shell(room, w, d, h, 'charcoalWall', 'concreteFloor', { gaps: [['front', -5.2, 5.2, 1.5, 3.4]] }); cityWindow(room, -5.2, 5.2, 1.5, 3.4, -d, 'overcast', 1.1);
+  const room = new Room('dojo'), w = 10, d = 5.2, h = 4.2, k = room.fixed; shell(room, w, d, h, 'plasterWall', 'oakFloor', { gaps: [['front', -5.2, 5.2, 1.5, 3.4]], over: 'oakWall', tint: '#c9bdae', overTint: '#8a7058' }); cityWindow(room, -5.2, 5.2, 1.5, 3.4, -d, 'overcast', 1.1);
   // The mat, with its lines printed on it.
   k.box(RING.x * 2 + 1.0, 0.02, RING.z * 2 + 1.0, plain('#2a2e34', 0.92), 0, -0.012, RING.at, 0.004);
   const wide = RING.x * 2 + 0.8, deep = RING.z * 2 + 0.8, printed = canvasTexture(1536, Math.round(1536 * deep / wide), (g, W, H) => { g.translate(W / 2, H / 2); matLines(g, W / wide); });
@@ -42,6 +43,6 @@ export function buildDojo() {
   room.spot(WARM, 120, 1.6, h - 0.2, 2.4, 0, -0.9, 1.15, true); room.spot(WARM, 60, -7, h - 0.3, 1.6, -7.6, -2, 1.0); room.spot(WARM, 60, 7, h - 0.3, 1.6, 7.6, -2, 1.0); room.light('#cfe0ec', 26, 0, 2.6, -3.9, 12); room.light(RED, 4, -7.6, 2.8, 1.2, 6); room.light(WARM, 14, 3, 3.1, 3.6, 9);
   room.doors.push(door(room, 5.2, d - 0.001, PI, 'alley', 'Back Alley', RED), door(room, w - 0.001, 3.2, -PI / 2, 'gym', 'Soul Gym', ICE));
   room.plan = (g, X, Y, s) => { g.save(); g.translate(X(0), Y(RING.at)); matLines(g, s, 'rgba(242,245,247,.75)'); g.restore(); };
-  room.mood = { ambient: 0.34, sky: '#cdd9e2', exposure: 1.06 }; room.spawn = { x: 5.6, z: 3.0, a: PI * 1.2 };
+  dressDojo(room); room.mood = { ambient: 0.3, sky: '#ddd3c6', exposure: 1.06 }; room.spawn = { x: 5.6, z: 3.0, a: PI * 1.2 };
   const own = room.dispose.bind(room); room.dispose = () => { lines.map.dispose(); lines.dispose(); own(); }; room.settle(); return room;
 }

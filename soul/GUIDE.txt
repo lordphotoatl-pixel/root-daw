@@ -68,6 +68,10 @@ FIGHTING
   line or call somebody out, and they can say no.
 - Hard hits split people's seams, and fluffy cotton stuffing comes out. There's no blood. The cuts and bruises
   only show if you say you're 18 or older, and you can turn them off.
+- Dapper Dayo stands in the alley, and he's who you fight when you fight the computer. He also has CDs of your own mixes:
+  songs you shared in a studio, or put in a DJ crate, the lounge or the club. They cost play chips, and only you hear them.
+- The vending machine in the arcade has five sodas. Part of the alley, and some of what's in that machine, is only for people
+  18 or older. It's off until you say yes when you sign in or in Settings, and you can turn it off again.
 
 GOOD TO KNOW
 - Wear headphones when your microphone is on.
@@ -77,7 +81,8 @@ GOOD TO KNOW
   put it there by themselves.
 - A plugin can't press play in your DAW, so when someone asks you to play, Soul shows you a message.
 - Bouncing or exporting never sends anything, and never brings anyone's voice into your song.
-- Low on power? "Plan", above the studio, shows it from above without 3D.
+- Is it choppy, or is your computer busy? Settings, 3D view, has Detail and Frames: Low is 30 a second, High is 60, or as
+  many as your screen can. It can show the number too. "Plan", above the studio, shows it from above without 3D.
 - Windows may warn you about the installer, because it isn't signed.
 
 GAMES
@@ -87,8 +92,13 @@ GAMES
   dominoes (2 to 4), Mixdown (2 to 6) and Tonk (2 to 4). Computer players can fill empty places in most of them.
 - Football: WASD or the arrows run, Shift sprints, J shoots (hold it for power), K passes, L lobs, I turns past somebody. Without the
   ball J slides in or heads it, and K tackles. Space is still push to talk.
-- Pinball stands in the arcade too, and in your own studio if you put a machine there.
   With 3D on you see the match with everyone's characters. "Plan", above the studio, shows the pitch from above instead.
+- Pinball stands in the arcade too, and in your own studio if you put a machine there.
+- The Soul Casino has all six card tables, each with a dealer of its own. Its doors are in the arcade and the Soul Club.
+  It plays with the same play chips as the arcade. They can never be bought, sold or cashed out.
+- Bartenders work behind the casino's bar and the club's. Drinks are free. If you've said you're 18 or
+  older they also pour strong ones, which change how your own screen looks for a minute. Water or coffee
+  clears your head, and Settings has a choice for less of it, or none. Your sound is never touched.
 - Spades, dominoes, Mixdown and Tonk: pick the rules on the table, then everyone presses "Deal". Spades has partners
   with four people, and starts as Joker Joker Deuce Deuce: big joker, little joker, 2 of hearts, 2 of spades. If you get
   up in the middle, a computer player finishes for you, and you lose the chips you put in. The same happens after three

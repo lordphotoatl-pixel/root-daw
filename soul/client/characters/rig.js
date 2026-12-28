@@ -39,7 +39,7 @@ export function weigh(x, y, z, kind, out) {
   if (BONE[kind] !== undefined && kind !== 'head') { out.push(BONE[kind], 1); return out; }
   if (BONE[kind + 'L'] !== undefined) { out.push(BONE[kind + s], 1); return out; }
   const headness = kind === 'head' ? 1 : step(1.462, 1.512, y + z * 0.5);
-  if (kind === 'hair') { const w = step(1.36, 1.5, y); add('head', w); add('neck', (1 - w) * w); add('chest', (1 - w) * (1 - w)); return out; }
+  if (kind === 'hair') { const w = step(1.36, 1.5, y); add('head', w); add('neck', (1 - w) * w); const low = (1 - w) * (1 - w), c = step(1.1, 1.24, y), b = step(0.965, 1.085, y); add('chest', low * c); add('spine', low * (1 - c) * b); add('hips', low * (1 - c) * (1 - b)); return out; }
   if (kind === 'head' || headness > 0.999) {
     // Everything under the mouth follows the jaw, all the way across; the corners can be pulled.
     const lower = step(0.0012, -0.0012, y - seam(Math.min(0.085, ax))), jaw = kind === 'head' || ax < 0.115 ? lower * step(-0.012, 0.03, z) * step(0.108, 0.082, ax) * step(1.462, 1.485, y) : 0;
@@ -138,8 +138,9 @@ export function head_(x, y, z, h) {
 /** The soft parts: bellies, busts, muscles, noses. Adds to o where this spot moves before the bones stretch it. */
 export function swell(x, y, z, g, kind, o) {
   if (kind === 'cloth' && y > 1.455) { o[0] = o[1] = o[2] = 0; return; }
-  if (y > 1.455 || kind === 'head' || kind === 'hair') { if (y > 1.44) face(x, y, z, g, kind, o); else o[0] = o[1] = o[2] = 0; return; }
-  moved(x, y, z, g.much, o); if (z > 0 && y > 0.86 && y < 1.3 && g.big) { const belly = bump(x, y, z, 0, 1.05, 0.08, 0.2, 0.2, 0.2) * g.big; o[2] += belly * 0.075; o[1] -= belly * 0.012; }
+  if (y > 1.455 || kind === 'head' || kind === 'hair') { if (y > 1.44) face(x, y, z, g, kind, o); else if (kind === 'hair') { moved(clamp(x, -0.1, 0.1), y, z < 0 ? -0.1 : 0.1, g.much, o); o[0] = o[1] = 0; o[2] = (z < 0 ? Math.min(0, o[2]) : Math.max(0, o[2])) * step(0, 0.05, Math.abs(z)) * step(1.44, 1.36, y); } else o[0] = o[1] = o[2] = 0; return; }      // long hair lies over whatever chest or seat is under it
+  moved(x, y, z, g.much, o); if (y > 1.415) { const q = step(1.455, 1.415, y); o[0] *= q; o[1] *= q; o[2] *= q; }      // the body's shapes fade out up the neck, so that no edge shows
+  if (z > 0 && y > 0.86 && y < 1.3 && g.big) { const belly = bump(x, y, z, 0, 1.05, 0.08, 0.2, 0.2, 0.2) * g.big; o[2] += belly * 0.075; o[1] -= belly * 0.012; }
 }
 /** A puppet's face is soft foam: wider, longer, rounder. Its nose is a ball, its mouth goes all the way across. */
 function face(x, y, z, g, kind, o) {
