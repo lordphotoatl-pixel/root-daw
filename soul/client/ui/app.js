@@ -26,6 +26,7 @@ import { Club } from './club.js';
 import { backingBeat } from '../sound/stage.js';
 import { premiereBeat, isOn } from '../sound/premiere.js';
 import { stepAt } from '../play/beat.js';
+import { Counter, chosen } from '../world/pace.js';
 
 const NAV = [['home', 'Home'], ['world', 'Studio', 1], ['sports', 'Gym & court'], ['friends', 'Friends'], ['rewards', 'Rewards'], ['files', 'Files', 2], ['board', 'Board', 2], ['projects', 'Projects', 2], ['notes', 'Notes', 2], ['history', 'History', 2], ['settings', 'Settings']];
 const NAVICON = { sports: 'bolt', world: 'world', friends: 'people', rewards: 'star', files: 'folder' };
@@ -142,13 +143,18 @@ export class App {
       this.world = new World(canvas, {
         onMove: at => this.core.do('move', at), may: near => !!this.props.words(near), onDoor: door => this.through(door), onNear: near => { this.ui.near = near; this.props.near(near); this.jam.near(near); this.prem.near(near); this.club.near(near); this.change(); }, onPlace: place => { this.ui.place = place; this.change(); }, onPerson: id => { this.ui.tab = 'people'; this.ui.person = id; this.ui.right = true; this.change(); },
         onChoose: () => this.change(), onItem: () => { this.ui.touched = true; this.change(); }, onRemove: () => this.removeItem(), onLost: () => { this.toast('The graphics card dropped out, so here’s the plan view.', 'bad'); this.setView('plan'); },
-        sounding: () => this.sounding, beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
+        sounding: () => this.sounding, frames: () => this.picked, drew: now => this.drew(now), beat: () => this.beatNow(), playing: () => this.nowPlaying(), pins: (dt, near) => this.pin.step(dt, near), decks: () => this.state.booth.decks.some(d => d.track) ? this.dj.look : null, onSlow: () => { const words = this.tooSlow('here’s the plan view'); if (words) { this.toast(words); this.setView('plan'); } return !!words; } }, { flat });
       if (!flat) { this.world.setQuality(this.state.settings.quality); this.world.first = this.state.settings.look === 'eyes'; }
       this.world.sport = this.sport; this.enterWorld(); this.band.again(); this.dj.again(); this.pin.again(); this.jam.again(); this.club.again(); if (this.ui.editing) this.world.startEditing(this.ui.editing); this.sport.attach(this.world); if (this.ui.games) this.change();
     } catch (error) { if (flat) throw error; console.warn(error); this.toast('This computer can’t draw the 3D view, so here’s the plan.', 'bad'); setTimeout(() => this.setView('plan')); }
   }
   /** Whether a DAW's sound or a take is running here. */
   get sounding() { return !!this.state.music.kind || this.state.record.on || Object.values(this.levels ?? {}).some(l => l.music > 0.001); }
+  /** How many pictures a second were picked in Settings, or nothing. */
+  get picked() { return chosen(this.state.settings.frames, this.sounding); }
+  /** A 3D view was drawn. The number in the bar is written straight there, so counting doesn't draw the page again. */
+  drew(now) { if (!(this.counter ??= new Counter()).drew(now) || !this.state.settings.showFrames) return; const at = this.root.querySelector('[data-frames]'); if (at) at.textContent = this.framesText(); }
+  framesText() { const n = this.counter?.value; return n ? `${n} frames/s` : ''; }
   /** Drawing too slowly makes sound stutter too. Whoever picks 3D again gets it, unless there's sound to protect: that always comes first. */
   tooSlow(instead) { const { ui, sounding } = this; if (ui.insists && !sounding) return ''; ui.insists = true; return `3D is too much for this computer${sounding ? ' while sound is running' : ''}, so ${instead}.`; }
   /** Without a graphics card, building anything in 3D can hold the whole window up for most of a minute, sound included. So with sound running it isn't even tried. */

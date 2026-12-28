@@ -65,6 +65,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
 | Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
 | Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
+| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | in the run for 0.4.0 | `pace`, `frames.page` |
 | How it runs on a real graphics card | NOT TESTED | |
 
 ## New in 0.3.0

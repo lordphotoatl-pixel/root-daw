@@ -26,7 +26,7 @@ export class Pin {
 
   // Stepping up and down -------------------------------------------------------------------------------------------
   open(q) { const { app } = this, one = this.games.get(q.key); if (this.thing || !app.world) return; if (one && one.by !== app.state.me.id) { app.toast(`${one.name} is playing this one`); return; } this.thing = q; this.over = null; app.ui.pin = true; app.ui.emoting = false; app.world.perform(q); this.pace(); this.start(); app.change(); }
-  pace() { const { world } = this.app; if (world) world.rate = this.thing && !this.app.sounding ? 60 : undefined; }
+  pace() { const { world } = this.app; if (world) world.rate = this.thing && !this.app.sounding && !this.app.picked ? 60 : undefined; }
   start() { this.over = null; this.letGo(); this.say({ do: 'start', key: this.thing.key }); }
   again() { if (!this.games.size) this.say({ do: 'look' }); if (!this.thing) return; const one = this.app.world?.room?.things.find(t => t.key === this.thing.key); if (one) { this.thing = one; this.app.world.perform(one); this.pace(); } else this.close(); }
   close(gone) { if (!this.thing) return; this.letGo(); this.thing = null; this.over = null; this.app.ui.pin = false; this.app.world?.finish(); this.pace(); if (!gone) this.say({ do: 'end' }); this.app.change(); }

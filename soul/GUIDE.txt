@@ -81,7 +81,8 @@ GOOD TO KNOW
   put it there by themselves.
 - A plugin can't press play in your DAW, so when someone asks you to play, Soul shows you a message.
 - Bouncing or exporting never sends anything, and never brings anyone's voice into your song.
-- Low on power? "Plan", above the studio, shows it from above without 3D.
+- Is it choppy, or is your computer busy? Settings, 3D view, has Detail and Frames: Low is 30 a second, High is 60, or as
+  many as your screen can. It can show the number too. "Plan", above the studio, shows it from above without 3D.
 - Windows may warn you about the installer, because it isn't signed.
 
 GAMES

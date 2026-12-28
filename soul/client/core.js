@@ -20,7 +20,7 @@ import { PartySound } from './sound/party.js';
 import { cleanBeat } from './play/beat.js';
 
 const NEAR = 9, FAR = 13, MOST_LINES = 8, AUDIENCE = 24;
-const DEFAULTS = { server: '', quality: 'medium', spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false };
+const DEFAULTS = { server: '', quality: 'medium', frames: 'auto', showFrames: false, spatial: true, micMode: 'push', micDevice: '', speaker: '', voiceVolume: 1, musicVolume: 1, musicQuality: 'high', musicDelay: 0.18, ownDelay: null, cleanMic: true, talkKey: 'Space', look: 'over', toRoot: false };
 
 export class Core {
   /** bridge: the line to the app, or null in a plain browser. store: { load(), save(settings) }. */

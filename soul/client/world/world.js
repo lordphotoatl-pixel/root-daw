@@ -26,6 +26,7 @@ import { lit, Show, cup } from './props.js'; import { Using } from '../street/us
 import { drawMachine, pinView } from './pinball.js';
 import { RoomLight } from './look/light.js'; import { finish } from './look/finish.js'; import { arrived } from './look/surfaces.js'; import { fetchShapes, ready } from './look/furniture.js';
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
+import { Pace, rateFor } from './pace.js';
 
 export const QUALITY = {
   low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, lights: 14 } };
@@ -441,7 +442,8 @@ export class World {
   frame(now) {
     this.running = requestAnimationFrame(this.frame);
     if (this.paused || !this.room) return;
-    if (now - (this.drawn ?? 0) < 1000 / (this.rate ?? this.quality.rate) - 3) return;
+    const picked = this.flat ? undefined : this.calls.frames?.(), rate = rateFor(this.quality.rate, this.rate, picked);
+    if (!(this.pace ??= new Pace()).now(now, rate, !!picked || rate >= 60)) return;
     const dt = Math.min(0.1, (now - (this.drawn ?? now - 16)) / 1000);
     const before = this.drawn;
     this.drawn = now;
@@ -466,7 +468,7 @@ export class World {
       p.avatar.eyes = self && this.first && !!this.performing; if (p.avatar.playing?.kind === 'dj') p.avatar.playing.decks = decks; if (p.avatar.playing?.kind === 'pinball') p.avatar.playing.pressed = [...pins?.games.values() ?? []].find(q => q.by === id)?.game.held; p.avatar.update(dt, distance);
       p.avatar.tag.material.opacity = Math.max(0, Math.min(1, (18 - distance) / 6));
     }
-    this.frames = (this.frames ?? 0) + 1;
+    this.frames = (this.frames ?? 0) + 1; this.calls.drew?.(now);
     if (this.flat) return drawPlan(this);
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
@@ -490,7 +492,7 @@ export class World {
     // With sound running, that has to be decided sooner: a page that's held up for longer than others wait makes gaps.
     if (this.real > (this.calls.sounding?.() ? 0.095 : 0.2) && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
-    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / Math.min(30, this.quality.rate); if (this.real > 0.12) { this.worse = 0.5; Character.strain = 2; } else if (this.slow > want * 1.35) { if (this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else Character.strain = Math.min(2, Character.strain + 1); } else if (this.slow < want * 1.02) { if (this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } } }
+    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, this.quality.rate)); if (this.real > 0.12) { this.worse = 0.5; Character.strain = 2; } else if (this.slow > want * 1.35) { if (this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else Character.strain = Math.min(2, Character.strain + 1); } else if (this.slow < want * 1.02) { if (this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } } }
     this.judged ??= now;
   }
   /** The pinball machines, played or not. */
