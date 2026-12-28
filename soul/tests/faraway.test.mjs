@@ -40,7 +40,7 @@ test('an invite works from anywhere unless it’s for the same network', async (
   outside = `http://127.0.0.1:${await soul.farPort()}`; link = `${outside}/${link.slice(link.indexOf('#'))}`;
 });
 test('a friend opens it in a browser, gives a name, and is in the studio', async () => {
-  b = await open(link.replace('/#', '/?test#')); await see(b, '5-friend'); assert.match(await b.evaluate(() => document.body.innerText), /tone invited you to tone’s Studio/); assert.equal(await b.getByText('Open in the Soul app').count(), 0, 'only where the app is made for');
+  b = await open(link.replace('/#', '/?test#')); await see(b, '5-friend'); assert.match(await b.evaluate(() => document.body.innerText), /tone invited you to tone’s Studio/); assert.equal(await b.getByText('Open in the Soul app').count(), await b.evaluate(() => /Windows NT/.test(navigator.userAgent)) ? 1 : 0, 'only where the app is made for');
   await b.fill('input[autocomplete=username]', 'Ana'); await press(b, 'Go in'); await until('being asked for the PIN', b, () => /has a PIN/.test(document.querySelector('[role=alert]')?.textContent)); await b.fill('.pin input', pin === '0000' ? '1111' : '0000'); await press(b, 'Go in'); await until('the wrong PIN', b, () => /not the PIN\. 9 tries left/.test(document.querySelector('[role=alert]')?.textContent)); await see(b, '5-wrong-pin');
   await b.fill('.pin input', pin); await press(b, 'Go in'); await until('both being there', b, () => soul.core.state.room?.people.length === 2);
   assert.match((await b.evaluate(() => soul.core.mesh.servers[0].urls[0])), /^stun:/); assert.match(await until('the host knowing it too', a, () => soul.core.mesh.servers[0]?.urls[0]), /^stun:/);
