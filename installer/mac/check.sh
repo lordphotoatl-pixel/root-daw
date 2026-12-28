@@ -252,6 +252,42 @@ open "$song"    # double-clicking a song opens it in Root
 sleep 8
 running
 picture mac-opened
+
+# Root opens once. `open -n` is somebody starting a second copy on purpose.
+number() { pgrep -x Root | wc -l | tr -d ' '; }
+one() {
+    for _ in $(seq 1 25); do [ "$(number)" = 1 ] && break; sleep 1; done
+    [ "$(number)" = 1 ] || { echo "$(number) Roots are open after $1"; picture mac-not-once; exit 1; }
+    echo "One Root is open after $1"
+}
+first=$(pgrep -x Root)
+osascript -e 'tell application "System Events" to tell process "Root" to set value of attribute "AXMinimized" of window 1 to true'
+osascript -e 'tell application "Finder" to activate'
+sleep 3
+open -n /Applications/Root.app
+sleep 3
+one "starting it again while it's put away"
+[ "$(pgrep -x Root)" = "$first" ] || { echo "The second Root took the place of the first"; exit 1; }
+[ "$(ask 'get value of attribute "AXMinimized" of window 1')" = false ] || { echo "Starting Root again leaves its window put away"; picture mac-not-once; exit 1; }
+infront "starting it again"
+picture mac-started-again
+open -n /Applications/Root.app --args --program=kiln
+sleep 3
+one "starting it for Kiln"
+picture mac-started-for-kiln
+ask 'keystroke "q" using command down'
+open -n /Applications/Root.app    # before the first has gone
+sleep 6
+one "closing it and starting it straight away"
+[ "$(pgrep -x Root)" != "$first" ] || { echo "Root didn't close"; exit 1; }
+running
+# Two at the same moment.
+killall Root; sleep 3
+open -n /Applications/Root.app & open -n /Applications/Root.app & wait
+sleep 6
+one "starting it twice at once"
+sleep 3
+osascript -e 'tell application "System Events" to count windows of process "Root"'
 killall Root
 
 # Plugins, run by the app itself rather than by the tests.

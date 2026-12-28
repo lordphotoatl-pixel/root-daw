@@ -6,7 +6,7 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS it runs on")
 
-project(Root VERSION 0.8.5 LANGUAGES C CXX)
+project(Root VERSION 0.8.6 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJC OBJCXX)

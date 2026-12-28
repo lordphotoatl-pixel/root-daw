@@ -344,6 +344,11 @@ jobs:
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
           $image.Save("$pwd/Root-screenshot.png")
           Stop-Process $app
+      - name: Check that it opens only once
+        run: ./tests/once.ps1 "$pwd/Root/Root.exe" "$pwd/tests/check.root" "$pwd/once"
+      - name: Keep the pictures of that
+        if: github.event_name == 'pull_request' && !cancelled()
+        run: Compress-Archive once/* once.zip
       - name: Check the installer
         run: |
           $setup = Start-Process ./Root-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
@@ -392,7 +397,7 @@ jobs:
           NAME: draft-${{ github.event.number }}
         run: |
           gh release delete $env:NAME --yes 2>$null
-          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
+          gh release create $env:NAME Root-Setup.exe Root-Windows.zip Root-screenshot.png Root-song.png Root-moved.png once.zip --draft --title "Draft of pull request ${{ github.event.number }}" --notes "Not published. For looking over."
           exit $LASTEXITCODE
       - name: Test the engine
         # The last step fails the build if this did. The files are kept for looking into it.
