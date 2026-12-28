@@ -1,4 +1,4 @@
-# Release checklist for Soul 0.4.1
+# Release checklist for Soul 0.4.3
 
 As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes. In 0.4.0 the club went black on a real graphics card after going to low detail and back; that is fixed here, checked without a graphics card. What hasn't been tried is marked NOT TESTED.
 
@@ -53,6 +53,26 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Hosting, inviting, pasting a link into the Soul app, going to a friend's server and back | PASS | `faraway.test.mjs` |
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
+
+## New in 0.4.3
+
+| What | Result | How |
+|---|---|---|
+| The character's picture on a slow line: how far it is, tries again by itself, a "Try again" button, and a drawn picture when 3D is lost | PASS | `preview.page.test.mjs`, at 10 Mbit and with downloads cut off. Before, it stayed empty 17 to 21 s, and for good after one cut-off download |
+| An invite with a four-number PIN; the tenth wrong try ends it | PASS | `far.test.mjs`, `faraway.test.mjs` |
+| A clicked invite opens Soul with it filled in, and Soul asks before it connects | PASS | the Soul workflow opens a real `soulstudio:` link on Windows after installing, and keeps a picture |
+| Two computers over the internet, with link and PIN: voices, and a 120 MB file | PASS | `faraway.net.mjs`: Soul installed on Windows, the friend in a browser on Linux |
+| Without Soul: in by browser, or "Get Soul" | PASS | `faraway.test.mjs`, in Chromium and Edge |
+| The browser's own question before it opens Soul | NOT TESTED | it can't be pressed by a test |
+| `soulstudio:` links on a Mac | NOT BUILT | comes with the next Mac version |
+| A gym level or a room's button pressed again before the panel is redrawn | PASS | `screens.page.test.mjs`, 1,600 presses |
+
+## New in 0.4.2
+
+| What | Result | How |
+|---|---|---|
+| Full window (F), full screen (F11), buttons hidden (H), back with Esc | PASS | `fullview.page.test.mjs`, and `native.test.mjs` on Windows |
+| Full screen in 3D on a real graphics card | NOT TESTED | |
 
 ## New in 0.4.1
 
