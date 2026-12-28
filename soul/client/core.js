@@ -1,6 +1,6 @@
 // The session itself: signing in, being somewhere, talking, sending music, recording. It draws nothing.
 // A screen asks it to do things by name and hears back what changed, so the screen may live in another window.
-import { Api, readInvite } from './api.js';
+import { Api, readInvite, writeInvite, fromApp } from './api.js';
 import { onMac } from './bridge.js';
 import { SiteLine } from './site.js';
 import { loudest, Mixer } from './sound/mixer.js';
@@ -40,7 +40,7 @@ export class Core {
     this.ownSong = new SongClock();
     this.offset = 0; this.retry = 0; this.wants = null;
     this.site = new SiteLine(this);
-    if (bridge) this.wireBridge();
+    if (bridge) { this.wireBridge(); bridge.on.invited = () => this.lookForInvite(); }
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.listDevices());
     setInterval(() => this.tick(), 100); setInterval(() => this.lips(), 33);
     setInterval(() => this.chooseLines(), 1000);
@@ -66,6 +66,8 @@ export class Core {
     if (this.api.token) await this.begin().catch(error => { if (error.status === 401) { this.api.token = null; this.save(); } this.set({ stage: error.offline ? 'offline' : 'sign-in' }); if (error.offline) setTimeout(() => this.state.stage === 'offline' && this.start(), 4000); });
     else this.set({ stage: 'sign-in' });
   }
+  /** An invite somebody clicked in their browser. The app holds it until the page is there to take it. */
+  async lookForInvite() { const link = fromApp(await this.bridge?.ask('invited').catch(() => '')); if (link) this.emit('invited', { link }); }
   /** Whoever goes to a friend's server and comes back is still signed in at both. */
   save() {
     if (this.api) { const { base, token } = this.api, { [base]: _, ...rest } = this.tokens ?? {}; this.tokens = Object.fromEntries(Object.entries({ ...rest, ...(token && { [base]: token }) }).slice(-8)); }
@@ -384,21 +386,22 @@ export class Core {
     async useInvite({ invite, name }) {
       const it = readInvite(invite); if (!it) throw new Error('That isn’t an invite. It ends in 20 letters and numbers.');
       if (it.server && it.server !== this.api?.base && ![this.hosted?.url, this.hosted?.local].includes(it.server)) {
-        if (!this.bridge) { location.href = `${it.server}/#join=${it.code}`; return null; }
+        if (!this.bridge) { location.href = writeInvite(it.server, it.code, it.pin); return null; }
         await this.can.server.call(this, { url: it.server }).catch(error => { throw error.offline ? new Error('Soul can’t reach the studio that link is for. It only works while whoever sent it has Soul open; if they closed it, ask for a new link.') : error; });
       }
       if (this.state.stage === 'in') return this.can.accept.call(this, { code: it.code });
       if (name) return this.can.guest.call(this, { code: it.code, name });
       // Whoever signed in with Google or Discord is known everywhere, so there's nothing to fill in.
       if (this.state.site.in) try { return await this.can.siteEnter.call(this, { join: it.code, make: true }); } catch (error) { this.tell(error.message, 'bad'); }
+      if (it.code.includes('.')) await this.can.look.call(this, { code: it.code });       // a wrong PIN is said here, not after they've typed a name
       return { signIn: it.code };
     },
     /** Makes an invite and gives back its link. `far` is for people anywhere, `near` for people on the same network. */
-    async invite({ role, hours, uses, reach }) {
+    async invite({ role, hours, uses, reach, pin }) {
       let { base } = this.api;
       if (base === this.hosted?.local) base = reach === 'near' ? this.hosted.url : (await this.can.far.call(this, { on: true })).url;
-      const { code } = await this.can.desk.call(this, { method: 'POST', where: '/invites', body: { role, hours, uses } });
-      return { link: `${base}/#join=${code}` };
+      const made = await this.can.desk.call(this, { method: 'POST', where: '/invites', body: { role, hours, uses, pin: !!pin } });
+      return { link: writeInvite(base, made.code, !!made.pin), pin: made.pin ?? null };
     },
     /** Opens or closes the way in for people who are somewhere else. Only ever because of a click here. */
     async far({ on }) {

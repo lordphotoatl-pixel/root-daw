@@ -11,7 +11,7 @@ import { createSoul } from '../server/app.mjs';
 import { Far } from '../server/far.mjs';
 import { numberOf } from '../server/passes.mjs';
 import { Site } from './site.mjs';
-import { Api, readInvite } from '../client/api.js';
+import { Api, readInvite, withPin, forApp, fromApp } from '../client/api.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), folder = mkdtempSync(path.join(tmpdir(), 'soul-far-')), log = path.join(folder, 'log'), KEY = 'k'.repeat(32);
 process.env.FAKE_TUNNEL_LOG = log; writeFileSync(log, '');
@@ -108,7 +108,22 @@ test('sound goes through the server only between people in the same room who may
   for (let i = 0; i < 3000; ++i) host.s.send(pack(1, [two.id], 'x'.repeat(200))); await wait(300); assert.ok(two.sounds.length < 700, `a flood gets cut down: ${two.sounds.length}`); assert.equal(host.s.readyState, 1);
   for (const junk of [[], [1], [9, 1], [1, 200, 3], [1, 0, 5]]) host.s.send(Buffer.from(junk)); host.s.send(pack(1, [two.id], 'x'.repeat(13000))); await wait(100); assert.equal(host.s.readyState, 1); for (const l of lines) l.s.close();
 });
+test('with a PIN the link alone opens nothing, wrong ones are counted, and the tenth ends it', async () => {
+  const make = async () => (await ask(near, 'POST', `/studios/${owner.home}/invites`, { token: owner.token, body: { role: 'artist', pin: true } })).body, from = n => ({ 'cf-connecting-ip': `203.0.113.${n}` });
+  const one = await make(); assert.match(one.pin, /^\d{4}$/); const wrong = String((Number(one.pin) + 1) % 10000).padStart(4, '0'), guest = (code, n) => ask(far, 'POST', '/guest', { body: { name: 'Pin', code }, headers: from(n) });
+  const seen = await ask(far, 'POST', '/invites/look', { body: { code: one.code }, headers: from(1) }); assert.equal(seen.status, 200); assert.equal(seen.body.pin, true); assert.ok(!JSON.stringify(seen.body).includes(one.pin), 'and it doesn’t say which');
+  for (const code of [one.code, `${one.code}.`, `${one.code}.${wrong}`]) { const r = await guest(code, 2); assert.equal(r.status, 403, code); assert.match(r.body.error, /PIN/); }
+  assert.equal((await sign(far, 'Pinless', { join: one.code })).status, 403); const into = await guest(`${one.code}.${one.pin}`, 3); assert.equal(into.status, 200);
+  assert.equal((await ask(far, 'POST', '/invites/accept', { token: into.body.token, body: { code: one.code } })).status, 403); assert.equal((await ask(far, 'POST', '/invites/accept', { token: into.body.token, body: { code: `${one.code}.${one.pin}` } })).status, 200); assert.equal((await ask(far, 'POST', '/invites/accept', { token: into.body.token, body: { code: one.code } })).status, 200, 'a member isn’t asked again');
+  const two = await make(), no = String((Number(two.pin) + 1) % 10000).padStart(4, '0'), said = []; for (let i = 0; i < 10; ++i) said.push(await guest(`${two.code}.${no}`, 10 + i)); assert.deepEqual(said.map(r => r.status), [...Array(9).fill(403), 410]); assert.match(said[8].body.error, /1 try left/);
+  assert.equal((await guest(`${two.code}.${two.pin}`, 30)).status, 410, 'the right one is too late now');
+});
+test('an invite for the Soul app says the same as its link, and nothing else gets through', () => {
+  const code = 'Ab_-5678901234567890', link = `https://a-b.trycloudflare.com/#pin&join=${code}`; assert.deepEqual(readInvite(link), { code, server: 'https://a-b.trycloudflare.com', pin: true }); assert.equal(fromApp(forApp('https://a-b.trycloudflare.com', code, true)), link); assert.equal(withPin(link, ' 0042 '), `${link}.0042`); assert.equal(readInvite(withPin(`${link}.1111`, '0042')).code, `${code}.0042`); assert.throws(() => withPin(link, '12'), /4 numbers/);
+  assert.equal(fromApp(forApp('http://192.168.1.4:8787', code)), `http://192.168.1.4:8787/#join=${code}`);
+  for (const bad of ['', null, `soulstudio://join/http/evil.example/${code}`, `soulstudio://join/file/x/${code}`, `soulstudio://join/https/a@b/${code}`, `soulstudio://join/https/a.b/../${code}`, `soulstudio://join/https/a.b/${code}?x=1`, 'soulstudio://join/https/a.b/short', `https://a.b/#join=${code}`]) assert.equal(fromApp(bad), null, String(bad));
+});
 test('an invite is read from a code or a whole link, and only then', () => {
-  const code = 'Ab_-5678901234567890'; assert.deepEqual(readInvite(` ${code} `), { code, server: null }); assert.deepEqual(readInvite(`https://a-b.trycloudflare.com/#join=${code}`), { code, server: 'https://a-b.trycloudflare.com' }); assert.deepEqual(readInvite(`http://192.168.1.4:8787/#join=${code}`), { code, server: 'http://192.168.1.4:8787' });
+  const code = 'Ab_-5678901234567890'; assert.deepEqual(readInvite(` ${code} `), { code, server: null, pin: false }); assert.deepEqual(readInvite(`https://a-b.trycloudflare.com/#join=${code}`), { code, server: 'https://a-b.trycloudflare.com', pin: false }); assert.deepEqual(readInvite(`http://192.168.1.4:8787/#join=${code}`), { code, server: 'http://192.168.1.4:8787', pin: false });
   assert.equal(readInvite(''), null); assert.equal(readInvite('https://example.com/'), null); assert.equal(readInvite('hello there'), null); assert.equal(readInvite(`javascript:alert(1)//#join=${code}`).server, null);
 });

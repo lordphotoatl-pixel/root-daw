@@ -1,7 +1,7 @@
 // The Soul server. It decides who may do what; what the screens show is only a courtesy.
 import http from 'node:http';
 import path from 'node:path';
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { readFile, rename, mkdir, readdir } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
@@ -31,6 +31,7 @@ const hashPassword = (password, salt) => new Promise((done, fail) =>
 class Refused extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
 const refuse = (status, message, more) => { throw new Refused(status, message, more); };
 
+const WRONG_PINS = 10;
 const RANK = { visitor: 0, listener: 1, artist: 2, editor: 3, owner: 4 };
 const STATUSES = ['Available', 'Recording', 'Mixing', 'Do not disturb'];
 const SPACES = [
@@ -482,15 +483,23 @@ export async function createSoul(options = {}) {
     return { token: newToken(row.id, 30), you: card(person(row.id)) };
   }, true);
   /** Looks at an invitation without using it up. */
-  const findInvite = code => {
-    const invite = store.get('SELECT * FROM invites WHERE hash = ?', sha256(String(code ?? '')));
+  const inviteOf = code => {
+    const invite = store.get('SELECT * FROM invites WHERE hash = ?', sha256(String(code ?? '').split('.')[0]));
     if (!invite || invite.expires < Date.now() || invite.uses < 1) refuse(410, 'This invite has run out or was taken back.');
     return invite;
   };
+  /** The same, for whoever may use it: with a PIN, that comes after the code and a dot. The link alone then opens nothing, and after ten wrong PINs the invite is over. */
+  const findInvite = code => {
+    const invite = inviteOf(code), pin = String(code).split('.')[1]; if (!invite.pin || pin === invite.pin) return invite;
+    if (!pin) refuse(403, 'This invite has a PIN. Ask whoever sent it, and get the newest Soul if there’s no place to type it.');
+    const left = WRONG_PINS - invite.wrong - 1; store.run('UPDATE invites SET wrong = wrong + 1, uses = CASE WHEN ? > 0 THEN uses ELSE 0 END WHERE id = ?', left, invite.id);
+    if (left <= 0) { audit(invite.studio, null, 'closed an invite after too many wrong PINs'); changed(invite.studio, 'invites'); refuse(410, 'That was the wrong PIN too many times, so this invite is over. Ask for a new one.'); }
+    return refuse(403, `That’s not the PIN. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
+  };
   route('POST', '/invites/look', ({ req, body }) => {
     limit('invite ' + address(req), 30, 0.2);
-    const invite = findInvite(body.code), s = studio(invite.studio);
-    return { studio: s.name, owner: nameOf(s.owner), role: invite.role };
+    const invite = (String(body.code).includes('.') ? findInvite : inviteOf)(body.code), s = studio(invite.studio);
+    return { studio: s.name, owner: nameOf(s.owner), role: invite.role, pin: !!invite.pin };
   }, true);
   /** Guests come in with an invitation and a name, for a day. */
   route('POST', '/guest', ({ req, body }) => {
@@ -621,7 +630,7 @@ export async function createSoul(options = {}) {
       cards: store.all('SELECT * FROM cards WHERE studio = ? ORDER BY place', s.id).map(c => ({ ...c, by: nameOf(c.by) })),
       projects: store.all('SELECT * FROM projects WHERE studio = ? ORDER BY created DESC', s.id).map(p => ({ id: p.id, name: p.name, head: p.head, revisions: store.all('SELECT * FROM revisions WHERE project = ? ORDER BY number DESC', p.id).map(revisionOut) })),
       chat: store.all('SELECT * FROM (SELECT * FROM chat WHERE studio = ? ORDER BY id DESC LIMIT 100) ORDER BY id', s.id).filter(c => !isBlocked(user.id, c.by)).map(c => ({ from: c.by, name: nameOf(c.by), text: c.text, at: c.at })),
-      ...(RANK[s.role] >= RANK.editor ? { invites: store.all('SELECT id, role, expires, uses, by, created FROM invites WHERE studio = ? AND uses > 0 AND expires > ?', s.id, Date.now()).map(i => ({ ...i, by: nameOf(i.by) })),
+      ...(RANK[s.role] >= RANK.editor ? { invites: store.all('SELECT id, role, expires, uses, by, created, pin FROM invites WHERE studio = ? AND uses > 0 AND expires > ?', s.id, Date.now()).map(i => ({ ...i, by: nameOf(i.by) })),
         history: store.all('SELECT by, what, detail, at FROM audit WHERE studio = ? ORDER BY id DESC LIMIT 100', s.id).map(a => ({ ...a, by: nameOf(a.by) })) } : {}) };
   });
   route('PUT', '/studios/:id/members/:other', ({ user, params, body }) => {
@@ -650,11 +659,11 @@ export async function createSoul(options = {}) {
     if (s.kind !== 'studio') refuse(400, 'Everyone can come in here.');
     const role = ['editor', 'artist', 'listener'].includes(body.role) ? body.role : 'artist';
     if (role === 'editor' && s.role !== 'owner') refuse(403, 'Only the owner can invite editors.');
-    const code = id(15), inviteId = id();
-    store.run('INSERT INTO invites (id, hash, studio, role, expires, uses, by, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', inviteId, sha256(code), s.id, role, Date.now() + number(body.hours, 1, 720, 48) * 3600000, Math.floor(number(body.uses, 1, 50, 5)), user.id, Date.now());
+    const code = id(15), inviteId = id(), pin = body.pin === true ? String(randomInt(10000)).padStart(4, '0') : null;
+    store.run('INSERT INTO invites (id, hash, studio, role, expires, uses, by, created, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', inviteId, sha256(code), s.id, role, Date.now() + number(body.hours, 1, 720, 48) * 3600000, Math.floor(number(body.uses, 1, 50, 5)), user.id, Date.now(), pin);
     audit(s.id, user.id, 'made an invite', role);
     changed(s.id, 'invites');
-    return { id: inviteId, code };
+    return { id: inviteId, code, ...(pin && { pin }) };
   });
   route('DELETE', '/studios/:id/invites/:invite', ({ user, params }) => {
     need(params.id, user, 'editor');
@@ -665,7 +674,8 @@ export async function createSoul(options = {}) {
   });
   route('POST', '/invites/accept', ({ user, body }) => {
     limit('accept ' + user.id, 20, 0.2);
-    const invite = findInvite(body.code), s = studio(invite.studio), now = roleIn(s, user);
+    // Whoever already has what it gives isn't asked for the PIN again.
+    let invite = inviteOf(body.code); const s = studio(invite.studio), now = roleIn(s, user); if (now !== 'owner' && (!now || RANK[now] < RANK[invite.role])) invite = findInvite(body.code);
     if (store.get('SELECT 1 FROM bans WHERE studio = ? AND user = ?', s.id, user.id)) refuse(410, 'This invite has run out or was taken back.');
     if (now !== 'owner' && (!now || RANK[now] < RANK[invite.role])) store.together(() => {
       store.run('INSERT INTO members (studio, user, role) VALUES (?1, ?2, ?3) ON CONFLICT (studio, user) DO UPDATE SET role = ?3', s.id, user.id, invite.role);

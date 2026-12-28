@@ -260,12 +260,22 @@ jobs:
           $before = & $busy; Start-Sleep 10
           "Work while the first page is open: {0:N0}% of one core, without a graphics card" -f (((& $busy) - $before) * 10)
           Stop-Process $app
+          Start-Sleep 3
+          # An invite clicked in a browser: Windows itself finds Soul for it, starts it, and the question is there.
+          Start-Process 'soulstudio://join/https/some-words.trycloudflare.com/Ab_-5678901234567890/pin'
+          Start-Sleep 25
+          $app = Get-Process Soul -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app -or $app.Path -ne (Get-Item "$home_/Soul.exe").FullName) { throw "The invite didn't start the installed Soul" }
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd/Soul-invited.png")
+          Stop-Process $app
           Start-Sleep 2
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 3
           if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
           if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Classes\soulstudio') { throw "The invite link wasn't removed" }
       - name: Keep the files in an unpublished draft
         if: '!cancelled()'
         env:
@@ -273,7 +283,7 @@ jobs:
         run: |
           gh release delete soul-draft --yes 2>$null
           Copy-Item soul/tests/realpc.mjs package/; Compress-Archive package/* Soul-Windows.zip      # to look at it on a real computer without installing it
-          $files = Get-Item Soul-Setup.exe, Soul-Windows.zip, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item Soul-Setup.exe, Soul-Windows.zip, Soul-screenshot.png, Soul-starting.png, Soul-invited.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
       - name: Let the tests into Soul's own window
         if: '!cancelled()'

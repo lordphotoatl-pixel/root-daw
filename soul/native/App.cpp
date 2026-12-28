@@ -352,9 +352,15 @@ public:
        #endif
         return false;
     }
-    void anotherInstanceStarted (const juce::String&) override    { if (window != nullptr) window->act ("show"); }
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        if (companion != nullptr)
+            companion->invite (commandLine);
+        if (window != nullptr)
+            window->act ("show");
+    }
 
-    void initialise (const juce::String&) override
+    void initialise (const juce::String& commandLine) override
     {
         soul::Companion::Shell shell;
         shell.window = [] (const juce::String& what) { juce::MessageManager::callAsync ([what] { if (auto* w = self().window.get()) w->act (what); }); };
@@ -397,6 +403,7 @@ public:
             juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withTitle ("Soul").withMessage ("Soul couldn't start. If it's already open, look " SOUL_BESIDE ".").withButton ("OK"), [] (int) { quit(); });
             return;
         }
+        companion->invite (commandLine);
         juce::MessageManager::callAsync ([] { if (std::exchange (isComing, false)) comingOrGoing().exit(); });    // by then JUCE listens for others
         const bool testing = juce::SystemStats::getEnvironmentVariable ("SOUL_LINK", {}).isNotEmpty();
        #if JUCE_MAC

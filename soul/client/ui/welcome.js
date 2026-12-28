@@ -1,6 +1,7 @@
 // Before you're signed in.
 import { h, icon } from './dom.js';
-import { readInvite } from '../api.js';
+import { readInvite, withPin } from '../api.js';
+import { pinField } from './sheets.js';
 import { wayButtons, mark } from './site.js';
 import { NAMES } from '../site.js';
 export function welcome(app) {
@@ -20,13 +21,14 @@ export function welcome(app) {
   };
   const send = async e => {
     e.preventDefault(); f.wrong = ''; if (app.kind !== 'browser' && !state.settings.server && !(way === 'join' && readInvite(f.join)?.server)) { app.sheet('server'); return; }       // that comes first
-    f.wait = true; app.change();
+    const bare = f.join; f.wait = true; app.change();
     try {
+      if (f.join) f.join = withPin(f.join, f.pin ?? /\.(\d{4})$/.exec(f.join)?.[1]);
       if (way === 'up') { const r = await app.core.do('signup', { name: f.name ?? '', password: f.password ?? '', role: f.role ?? 'Engineer', ...(f.join && { join: readInvite(f.join)?.code }) }); if (!f.join) app.enter(r.home); }
       else if (way === 'in') { await app.core.do('login', { name: f.name ?? '', password: f.password ?? '' }); if (f.link) await app.run('siteAdd'); }
       else { const { join } = f; ui.form.join = null; try { await app.core.do('useInvite', { invite: join, name: site.in ? undefined : f.name ?? '' }); } catch (error) { f.join = join; throw error; } }
       ui.form = {}; await keepAge();
-    } catch (error) { f.wrong = error.message; }
+    } catch (error) { f.wrong = error.message; if (bare) f.join = bare; if (/PIN/.test(error.message)) { f.pinned = true; f.known = false; if (bare) f.join = withPin(bare, ''); } }
     f.wait = false; app.change();
   };
   // Google and Discord, in the Soul app, once the website offers it. A page in a browser has nobody to keep that login, so there it's a name, or a guest's invite.
@@ -45,10 +47,13 @@ export function welcome(app) {
     site.in ? [h('button', { type: 'button', key: 'go', class: `button wide way ${site.way}`, disabled: f.wait, onClick: () => enter('siteEnter', {}) }, mark(site.way), f.wait ? 'One moment…' : `Continue${site.me ? ` as ${site.me.name}` : ` with ${NAMES[site.way]}`}`), h('button', { type: 'button', class: 'plainlink', key: 'else', style: 'margin-top:12px', onClick: () => app.run('siteOut') }, 'Use another account')] : wayButtons('Continue with', to => enter('siteIn', { way: to }), f.wait), grown, wrong,
     h('p', { class: 'hint', key: 'hint', style: 'margin:14px 0 0' }, 'Your browser opens once, and Soul stays signed in on this computer. Soul never sees your Google or Discord password, and it doesn’t show anyone your email.'), h('hr', { key: 'line' }), h('div', { class: 'row', key: 'more' }, plain('Name and password', look('up')), plain('Guest with an invite', look('join')))));
   const field = (name, more) => h('label', { class: 'field', key: name }, h('span', null, name), h('input', more));
-  return h('div', { class: 'welcome' }, left, h('form', { onSubmit: send, key: 'form' }, h('img', { src: 'logo.svg', alt: 'Soul' }), h('h1', null, way === 'join' ? 'Come on in' : 'Welcome to Soul'), h('p', null, way === 'up' ? f.join ? 'You’ll go straight to the studio you were invited to.' : 'Your account comes with a studio of its own.' : way === 'in' ? 'Good to have you back.' : 'Use an invite as a guest, no account needed.'),
-    h('div', { class: 'tabs calm', style: 'margin-bottom:16px;width:100%;display:grid;grid-template-columns:repeat(3,1fr)' }, tab('up', 'New'), tab('in', 'Sign in'), tab('join', 'Guest')),
-    way === 'join' && field('Invite link or code', { value: f.join ?? '', onInput: set('join'), autocomplete: 'off' }), !(way === 'join' && site.in) && field(way === 'join' ? 'Your name' : 'Name', { value: f.name ?? '', onInput: set('name'), autocomplete: 'username', maxlength: 24 }),
-    way !== 'join' && field('Password', { type: 'password', value: f.password ?? '', onInput: set('password'), autocomplete: way === 'up' ? 'new-password' : 'current-password' }),
+  const asks = !!f.join && !f.known && (f.pinned || readInvite(f.join)?.pin), invited = way === 'join' && f.came;
+  // Somebody who clicked an invite in their browser: their own Soul first, then this page, then where to get it.
+  const ownApp = invited && f.desk && h('div', { class: 'ownapp', key: 'ownapp' }, f.app && h('a', { class: 'button main wide', href: f.app }, 'Open in the Soul app'), h('a', { class: 'button wide', href: 'https://shenaiganz.com/', target: '_blank', rel: 'noopener' }, 'Get Soul'), h('p', { class: 'hint' }, f.app && 'Your browser asks before it opens the app. ', 'You can also go in right here, with nothing to install:'));
+  return h('div', { class: 'welcome' }, left, h('form', { onSubmit: send, key: 'form' }, h('img', { src: 'logo.svg', alt: 'Soul' }), h('h1', null, way === 'join' ? 'Come on in' : 'Welcome to Soul'), h('p', null, invited ? f.from ? `${f.from.owner} invited you to ${f.from.studio}.` : 'You’re invited to a studio.' : way === 'up' ? f.join ? 'You’ll go straight to the studio you were invited to.' : 'Your account comes with a studio of its own.' : way === 'in' ? 'Good to have you back.' : 'Use an invite as a guest, no account needed.'),
+    ownApp, h('div', { class: 'tabs calm', style: 'margin-bottom:16px;width:100%;display:grid;grid-template-columns:repeat(3,1fr)' }, tab('up', 'New'), tab('in', 'Sign in'), tab('join', 'Guest')),
+    way === 'join' && !f.came && field('Invite link or code', { value: f.join ?? '', onInput: e => { f.join = e.target.value; app.change(); }, autocomplete: 'off' }), !(way === 'join' && site.in) && field(way === 'join' ? 'Your name' : 'Name', { value: f.name ?? '', onInput: set('name'), autocomplete: 'username', maxlength: 24 }),
+    asks && pinField(f), way !== 'join' && field('Password', { type: 'password', value: f.password ?? '', onInput: set('password'), autocomplete: way === 'up' ? 'new-password' : 'current-password' }),
     way === 'up' && h('label', { class: 'field', key: 'role' }, h('span', null, 'You are mostly'), h('select', { value: f.role ?? 'Engineer', onChange: set('role') }, ['Engineer', 'Producer', 'Artist'].map(r => h('option', { value: r }, r)))),
     grown, f.wrong && h('p', { style: 'color:#ff9ba4;margin:0 0 10px', role: 'alert', key: 'wrong' }, f.wrong), h('button', { class: 'button main wide', disabled: f.wait }, f.wait ? 'One moment…' : way === 'up' ? 'Make my studio' : way === 'in' ? 'Sign in' : 'Go in'),
     (site.open || site.in) && f.other && h('button', { type: 'button', class: 'plainlink', key: 'back', style: 'margin-top:14px', onClick: () => { f.other = false; f.way = undefined; f.wrong = ''; app.change(); } }, 'Use Google or Discord'), app.kind !== 'browser' && h('p', { class: 'hint', style: 'margin-top:16px;margin-bottom:0', key: 'server' }, `Server: ${state.settings.server || 'none yet'}. `, h('button', { type: 'button', class: 'plainlink', onClick: () => app.sheet('server') }, state.settings.server ? 'Change' : 'Set one up'))));

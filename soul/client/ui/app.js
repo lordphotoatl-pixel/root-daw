@@ -5,7 +5,7 @@ import { Dj } from './dj.js';
 import { boothBeat } from '../sound/booth.js';
 import { REWARDS } from '../../server/layout.mjs';
 import { h, draw, icon } from './dom.js';
-import { Api, readInvite } from '../api.js';
+import { Api, forApp, readInvite } from '../api.js';
 import { World } from '../world/world.js';
 import { Tabletop } from '../world/tabletop.js';
 import { seatedAt, touchOf, hearTable } from './seated.js';
@@ -55,11 +55,11 @@ export class App {
   get mayTouch() { return !!this.room && (this.room.studio.kind !== 'studio' || this.rank >= 2); }
   get rank() { return RANK[this.room?.studio.role] ?? 0; }
   async start() {
-    const { core } = this, code = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
-    if (code) { this.ui.form = { join: code, way: 'join' }; history.replaceState(null, '', location.pathname + location.search); }
+    const { core } = this, code = /[#&]join=([\w-]+(?:\.\d{4})?)$/.exec(location.hash)?.[1], pinned = /[#&]pin&/.test(location.hash);
+    if (code) { this.ui.form = { join: code, way: 'join', pinned, came: true }; history.replaceState(null, '', location.pathname + location.search); }
     // The room is there a moment before its files are. Whoever opens another page in between stays on it.
     let shown = null, from = null; core.on('state', part => { if ('room' in part && part.room?.studio.id !== shown) { shown = part.room?.studio.id; from = this.ui.page; } });
-    core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join) { const join = this.ui.form.join; this.ui.form = {}; this.run('accept', { code: join }); } this.change(); });
+    core.on('state', part => { if (part.me === null && this.ui.sheet) this.sheet(null); if (part.room && this.world) this.syncWorld(part.room); if ('screen' in part) this.showScreen(); if ('stage' in part && part.stage === 'in' && this.ui.form.join) { const { join, pinned: asks } = this.ui.form; this.ui.form = {}; this.useCode(join, asks); } this.change(); });
     core.on('moves', moves => { for (const m of moves) this.world?.movePerson(...m); });
     core.on('levels', levels => this.showLevels(levels));
     core.on('mouths', m => this.world?.speak(m));
@@ -83,9 +83,22 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (this.world) this.world.paused = document.hidden || (!!this.ui.games && !this.tabletop); });
     addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { if (this.dj.on) this.dj.add([...e.dataTransfer.files]); else this.upload([...e.dataTransfer.files]); } });
     if (this.kind === 'browser') addEventListener('beforeunload', e => { if (this.state?.record.on) e.preventDefault(); });
+    core.on('invited', ({ link }) => this.sheet('invited', { invite: link, clicked: true }));
     this.change();
     await core.start();
-    this.change();
+    this.change(); core.lookForInvite?.(); if (code && this.kind === 'browser' && this.state.stage === 'sign-in') this.welcomeGuest(code, pinned);
+  }
+  /** Somebody opened an invite in their browser. On Windows their own Soul is asked for once; the browser checks with them first, and nothing happens if they don't have it. */
+  async welcomeGuest(code, pinned) {
+    const f = this.ui.form, agent = navigator.userAgent; f.desk = /Windows NT|Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(agent)); if (/Windows NT/.test(agent)) f.app = forApp(location.origin, code.split('.')[0], pinned);
+    try { f.from = await this.core.do('look', { code: code.split('.')[0] }); f.pinned = f.from.pin; } catch (error) { if (!error.offline) { f.wrong = error.message; f.app = null; } }
+    this.change(); let first = true; try { first = !sessionStorage.getItem('asked app'); sessionStorage.setItem('asked app', '1'); } catch { /* then it's asked again */ }
+    if (f.app && f.from && first && /Chrome\//.test(agent)) location.href = f.app;
+  }
+  /** Goes in with a code, and asks for its PIN if it has one. */
+  async useCode(code, pinned) {
+    if (pinned && !code.includes('.')) return this.sheet('invited', { invite: code, pinned });
+    try { return await this.core.do('accept', { code }); } catch (error) { if (/PIN/.test(error.message)) this.sheet('invited', { invite: code, pinned: true, wrong: code.includes('.') ? error.message : '' }); else this.toast(error.message, 'bad'); return undefined; }
   }
 
   // Doing things -------------------------------------------------------------------------------------------------
@@ -105,7 +118,7 @@ export class App {
     setTimeout(end, buttons.length ? 25000 : kind === 'bad' ? 8000 : 4200);
   }
   /** Before the first screen, with an invite already filled in. */
-  joinAs(code) { this.ui.form = { join: code, way: 'join' }; this.change(); }
+  joinAs(code) { this.ui.form = { join: code, way: 'join', known: true, came: true }; this.change(); }
   async api() { const { base, token } = await this.core.do('access'); const api = new Api(base); api.token = token; return api; }
   async upload(files) {
     if (!this.room) return this.toast('Go into a studio first.', 'bad');
@@ -258,7 +271,7 @@ export class App {
   finds() {
     const { state, ui } = this, q = ui.found.trim().toLowerCase(), has = name => name?.toLowerCase().includes(q), out = [];
     if (!q) return out;
-    if (readInvite(ui.found)) { const invite = ui.found; out.push(['door', 'Join with this invite', () => this.run('useInvite', { invite }).then(got => got?.signIn && this.joinAs(got.signIn))]); }
+    if (readInvite(ui.found)) { const invite = ui.found; out.push(['door', 'Join with this invite', () => this.sheet('invited', { invite })]); }
     for (const s of [...state.studios, ...state.places, ...state.open]) if (has(s.name)) out.push(['world', s.name, () => this.enter(s.id), s.here ? `${s.here} here` : '']);
     for (const f of state.friends) if (has(f.name)) out.push(['people', f.name, () => this.go('friends'), f.online ? f.status : 'Offline']);
     for (const f of state.desk?.files ?? []) if (has(f.name)) out.push(['file', f.name, () => { ui.file = f.id; this.go('files'); }, `v${f.version}`]);
