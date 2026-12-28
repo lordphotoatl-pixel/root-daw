@@ -28,8 +28,9 @@ import { RoomLight } from './look/light.js'; import { finish } from './look/fini
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 import { Pace, rateFor } from './pace.js';
 
+/** `rate` is how many pictures a second at most, `beside` how many while a DAW's sound or a take is running. */
 export const QUALITY = {
-  low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, lights: 14 } };
+  low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 60, beside: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 60, beside: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, beside: 60, lights: 14 } };
 /** How many lamps of each kind the graphics card is told about, in every room: point lamps, spots with a shadow, other spots. A room with fewer gets dark ones that cost nothing. With the same numbers everywhere, what was made ready for the first room is ready for all of them. */
 const LAMPS = { low: [2, 0, 4], medium: [8, 2, 5], high: [8, 2, 5] };
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
@@ -71,8 +72,18 @@ export class World {
   // How much work it does ----------------------------------------------------------------------------------------
   /** The low setting leaves out what's only there to look good, wall lamps too, so it gets more light from all round instead. */
   trim() { if (!this.room) return; const { extra, mood } = this.room, bare = extra && this.qualityName === 'low'; if (extra) extra.visible = !bare; if (mood) this.fill.intensity = mood.ambient * (bare ? mood.bare ?? 7 : 3.2); }
+  /** Another setting, without an empty room in between: the old picture stays on until the graphics card has everything for the new one. The first time that can take many seconds. Says whether it has to wait. */
+  change(name) {
+    const turn = this.turning = {}; if (this.flat || !this.room || this.warm !== this.room || name === this.qualityName || this.real > 0.095) { this.setQuality(name); return false; }
+    const { room, renderer, scene, bounced } = this, from = performance.now(), as = (name, shadows, on, shiny, around) => { this.qualityName = name; renderer.shadowMap.enabled = shadows; bounced.on = on; bounced.shiny = shiny; scene.environment = around; this.trim(); this.lamps(QUALITY[name] ?? QUALITY.medium); this.even(); };
+    const was = [this.qualityName, renderer.shadowMap.enabled, bounced.on, bounced.shiny, scene.environment], next = QUALITY[name] ?? QUALITY.medium, target = renderer.getRenderTarget(); this.aside ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    as(name, next.shadows, next.shadows, next.ao, this.darkness(next.shadows ? 256 : 128)); for (const t of next.bloom ? [this.aside] : [null, this.aside]) { renderer.setRenderTarget(t); renderer.compile(scene, this.camera); }
+    // And back. What's drawn meanwhile has its own programs already, so this only looks them up.
+    as(...was); renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); renderer.compile(scene, this.camera); renderer.setRenderTarget(target);
+    const check = () => { if (this.turning !== turn || this.off.signal.aborted) return; if (this.room !== room || this.warm !== room || performance.now() - from > 60000 || renderer.info.programs.every(p => p.isReady())) this.setQuality(name); else setTimeout(check, 50); }; setTimeout(check, 50); return true;
+  }
   setQuality(name) {
-    if (this.flat) return;
+    this.turning = null; if (this.flat) return;
     Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1; Character.strain = 0;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
@@ -115,10 +126,12 @@ export class World {
     const { room, quality } = this, { mood } = room;
     this.fill.color.set(mood.sky); this.trim();
     this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
-    // The strongest lights stay on; a weak computer gets fewer of them.
-    const soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
+    this.lamps(quality); this.even(); this.reflect(); this.bounce();
+  }
+  /** The strongest lights stay on; a weak computer gets fewer of them. */
+  lamps(quality) {
+    const { room } = this, soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
     strongest.forEach((l, i) => { l.visible = i < quality.lights; if (l.isSpotLight) l.castShadow = quality.shadows && l.userData.wantsShadow; });
-    this.even(); this.reflect(); this.bounce();
   }
   /** Makes up the number of lamps with dark ones. */
   even() {
@@ -469,7 +482,7 @@ export class World {
   frame(now) {
     this.running = requestAnimationFrame(this.frame);
     if (this.paused || !this.room) return;
-    const picked = this.flat ? undefined : this.calls.frames?.(), rate = rateFor(this.quality.rate, this.rate, picked);
+    const picked = this.flat ? undefined : this.calls.frames?.(), own = this.calls.sounding?.() ? this.quality.beside : this.quality.rate, rate = rateFor(own, this.rate, picked);
     if (!(this.pace ??= new Pace()).now(now, rate, !!picked || rate >= 60)) return;
     const dt = Math.min(0.1, (now - (this.drawn ?? now - 16)) / 1000);
     const before = this.drawn;
@@ -527,7 +540,7 @@ export class World {
     if (this.real > (this.calls.sounding?.() ? 0.095 : 0.2) && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
     if (this.adapt !== false && now - (this.judged ?? now) > 2500) {
-      this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, this.quality.rate)), pixels = now > (this.spared ?? 0);
+      this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, own)), pixels = now > (this.spared ?? 0);
       // When fewer pixels don't make it quicker, it isn't the graphics card that's busy, and a blurred picture is for nothing.
       const cut = this.worse < 0.75 ? this.cut : null; if (cut) this.cut = null;
       if (cut && this.real > cut.real * 0.88) { this.worse = 1; this.spared = now + 120000; Character.strain = Math.min(2, Character.strain + 1); }

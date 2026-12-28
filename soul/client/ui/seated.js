@@ -31,7 +31,7 @@ export function seatedPanel(app, table, flat) {
   return h('div', { class: 'seatedtable', key: `seated${table.id}` }, h('div', { class: 'plates', key: 'plates' }, plates(app, table, flat)),
     !getting && h('div', { class: 'topline', key: 'top' }, at('score'), own?.some(Boolean) && h('div', { class: 'told', key: 'own' }, own.filter(Boolean).map(t => h('span', { key: t }, t))), inside(flat, x => has('owed')(x) || has('corner')(x) || x.props.key === 'way'), game === 'poker' && inside(flat, x => has('good')(x) && /^r\d/.test(x.props.key ?? ''))),
     !table.seated && h('p', { class: 'told', key: 'look' }, 'You’re watching.', (v.open ?? v.seats.includes(null)) && h('button', { class: 'plainlink', onClick: () => app.play('sit', { game: table.game, table: table.id }) }, 'Take a seat')),
-    h('div', { class: 'space', key: 'space' }, getting ? h('div', { class: 'getready', key: 'ready' }, list) : inside(flat, has('summary')).map(x => ({ ...x, props: { ...x.props, class: 'summary board' } }))),
+    h('div', { class: 'space', key: 'space' }, getting ? h('div', { class: 'getready', key: 'ready' }, h('div', { class: 'choices', key: 'choices' }, list.filter(x => x.props.key !== 'moves')), at('moves')) : inside(flat, has('summary')).map(x => ({ ...x, props: { ...x.props, class: 'summary board' } }))),
     !getting && h('div', { class: 'bottomline', key: 'bottom' }, keep, h('div', { class: 'unseen', key: 'mine', 'aria-label': 'Your cards' }, at('mine')), at('moves')));
 }
 /** Game sounds, on or off: one choice for every game. */
@@ -41,7 +41,7 @@ seatedPanel.buttons = app => { const top = app.tabletop; return h('span', { clas
 
 /** What the table asks the page. */
 export const touchOf = app => { const of = tap => { const [what, ...rest] = (tap ?? '').split(':'); return [app.ui.touch?.[what], rest.join(':')]; };
-  return { may(tap) { const [t, x] = of(tap); return !!t?.go && !!t.ok(x); }, tap(tap) { const [t, x] = of(tap); t.go(x); }, voice: id => app.levels?.[id]?.voice ?? 0, covers: () => (app.root.querySelector('.bottomline .moves')?.offsetHeight ?? 0) / (app.world?.canvas.clientHeight || 1), plates: () => app.root.querySelectorAll('.plates [data-seat]'), changed: () => app.change(),
+  return { may(tap) { const [t, x] = of(tap); return !!t?.go && !!t.ok(x); }, tap(tap) { const [t, x] = of(tap); t.go(x); }, voice: id => app.levels?.[id]?.voice ?? 0, covers: () => (app.root.querySelector('.bottomline .moves')?.offsetHeight ?? 0) / (app.world?.canvas.clientHeight || 1), beside: () => { const el = app.root.querySelector('.getready'), { clientWidth: W, clientHeight: H } = app.world?.canvas ?? {}; if (!el || !W) return [0, 0]; const w = el.offsetWidth + 14, tall = el.offsetHeight + 10; return w < W * 0.66 ? [w / 2 / W, 0] : [0, Math.min(0.13, tall / 2 / H)]; }, plates: () => app.root.querySelectorAll('.plates [data-seat]'), changed: () => app.change(),
     // Nothing of the table ends up in a recording.
     quiet: () => quietGames(app) }; };
 export function hearTable(app) {
