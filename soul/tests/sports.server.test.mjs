@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { openStore } from '../server/store.mjs';
 import { migrate, migrateBack } from '../server/sports/migrations.mjs';
-import { Client, denied, folder, join, ok, soul, start, wait } from './sports.help.mjs';
+import { Client, denied, folder, join, ok, port, soul, start, wait } from './sports.help.mjs';
 
 test('the gym: a workout is timed by the server, trains someone, and only pays so much', async () => {
   const c = await new Client(await join('Lifter')).open('gym'); c.say({ t: 'gym', do: 'start', station: 'dumbbells', level: 'hard' });
@@ -21,6 +21,7 @@ test('the gym: a workout is timed by the server, trains someone, and only pays s
   assert.equal(soul.store.get("SELECT SUM(amount) AS n FROM sports_xp WHERE user = ? AND source = 'workout'", c.who.id).n, 500); const { strength } = progress.player(c.who.id); assert.ok(strength < 40, `one day isn’t enough: ${strength}`);
   assert.equal(progress.award(c.who.id, 'recording', 40, 'same'), 40); assert.equal(progress.award(c.who.id, 'recording', 40, 'same'), 0); c.close();
 });
+test('a quiet line stays open longer than the invite tunnel keeps it', async () => { const r = await fetch(`http://127.0.0.1:${port}/`); await r.arrayBuffer(); assert.match(r.headers.get('keep-alive') ?? '', /timeout=100/); });
 test('daily reward needs something done that day', async () => { const p = await join('Idle'); await denied(409, 'POST', '/sports/daily', p, {}); });
 test('premium: the court closes and opens, the gym never does, and only an administrator decides', async () => {
   const [boss, p] = [await join('boss'), await join('Free')], run = line => ok('POST', '/sports/admin', boss, { line });

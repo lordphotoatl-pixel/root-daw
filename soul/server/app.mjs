@@ -856,7 +856,7 @@ export async function createSoul(options = {}) {
       return answer(500, { error: 'Something went wrong on the server.' });
     }
   };
-  const makeServer = () => { const one = http.createServer(answerAll); one.requestTimeout = 3600000; one.headersTimeout = 20000; one.on('upgrade', upgrade); return one; };       // a big file on a slow line takes long
+  const makeServer = () => { const one = http.createServer(answerAll); one.requestTimeout = 3600000; one.headersTimeout = 20000; one.keepAliveTimeout = 100000; /* longer than the invite tunnel keeps a quiet line (90 s): the other way round, a click can land on a line this side has just hung up */ one.on('upgrade', upgrade); return one; };       // a big file on a slow line takes long
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   function upgrade(req, socket, head) {
