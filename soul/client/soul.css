@@ -221,6 +221,8 @@ kbd { font: inherit; font-size: 11.5px; min-width: 19px; padding: 1px 5px; borde
 
 /* Signing in with Google or Discord, and the people known through it. */
 .button.way { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; margin-top: 10px; font-weight: 600; } .button.way.google { background: #fff; color: #1f1f1f; border-color: #fff; } .button.way.discord { background: #5865f2; color: #fff; border-color: #5865f2; } .button.way:hover { filter: brightness(1.06); }
+.welcome { overflow: auto; } .welcome form { align-self: safe center; } @media (max-height: 620px) { .welcome form { padding: 10px 0; } .welcome form img { width: 38px; margin-bottom: 6px; } .welcome form > p { margin-bottom: 10px; } .welcome form .field { margin-bottom: 8px; } }
+.welcome .grown { margin: 12px 0 14px; } .welcome .grown .tabs button { min-width: 52px; } .welcome .grown .hint { margin: 6px 0 0; }
 .welcome hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0 14px; width: 100%; } .ways { max-width: 350px; }
 .known-all { max-width: 720px; } .known-all h2 { margin: 24px 0 10px; } .known-all h2:first-child { margin-top: 0; } .card.known { padding: 12px 14px; margin-bottom: 8px; gap: 12px; } .card.known .face { width: 38px; height: 38px; font-size: 14px; } .card.known .via { display: flex; align-items: center; gap: 5px; } .card.known .dot { margin-right: 6px; }
 /* The party games. */

@@ -63,6 +63,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
 | New clothes, hair in any colour, curvy women, full detail nearby | in the run for 0.4.0 | `characters`, `characters.page`, `hands.page` |
 | The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
+| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | in the run for 0.4.0 | `street.page` |
 | Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
 | Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
 | The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | in the run for 0.4.0 | `pace`, `frames.page` |
