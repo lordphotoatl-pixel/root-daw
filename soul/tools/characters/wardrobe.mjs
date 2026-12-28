@@ -49,7 +49,11 @@ export const MORETOPS = {
   ribtank: () => tank({ low: 0.055, at: 0.905, loose: 0, base: 0.0042, wide: 0.016 }),
   croptank: () => tank({ low: 0.045, at: 1.105, loose: 0, base: 0.0044, wide: 0.014 }),
   halter: () => tank({ low: 0.012, at: 1.09, loose: 0, base: 0.0046, wide: 0.046 }),
-  rollneck() { const t = tee(LONG, { base: 0.0052, loose: 0.004, sleeves: 0.003 }); return [{ ...t[0], rims: t[0].rims.slice(1) }, { f: (x, y, z) => { const e = 0.064 + (y > 1.44 ? 0.002 : 0), d = Math.abs(ring(x, y, z, 0, y, -0.012, e, e + 0.004, 0.0001)) - 0.0065 - 0.002 * Math.sin((y - 1.42) * 90); return Math.max(join(d, d, 0.001), Math.abs(y - 1.442 + z * 0.25) - 0.031) - 0.002; }, box: [-0.11, 1.38, -0.12, 0.11, 1.5, 0.09], cell: 0.003, tag: 1 }]; },
+  /** The shirt goes up the neck inside the collar, and the collar spreads at its foot, so however somebody is built or turns no skin shows between the two. */
+  rollneck() {
+    const t = tee(LONG, { base: 0.0052, loose: 0.004, sleeves: 0.003, low: -0.075 }), fold = (x, y, z) => { const v = y + z * 0.25, e = 0.0625 + step(1.428, 1.4, v) * 0.012 + step(1.455, 1.468, v) * 0.001; return pad(Math.abs(ring(x, y, z, 0, y, -0.012, e, e + 0.004, 0.0001)) - 0.0045, Math.max(v - 1.4658, 1.4062 + (z > 0 ? x * x * 5.5 : step(0, -0.05, z) * 0.017) - v), 0.0042); };
+    return [{ ...t[0], rims: t[0].rims.slice(1) }, { f: fold, box: [-0.115, 1.36, -0.125, 0.115, 1.51, 0.105], cell: 0.0024, tag: 1 }];
+  },
   sweater() { const t = tee(LONG - 0.008, { base: 0.017, loose: 0.02, sleeves: 0.014, at: 0.9 })[0], at = 0.9; return [{ ...t, box: [-0.6, 0.86, -0.21, 0.6, 1.5, 0.22], rims: [{ clip: neckline(0), wide: 0.024, thick: 0.0046, tag: 1 }, { clip: hem(at), wide: 0.042, thick: 0.0052, off: -0.012, tag: 1 }, { clip: sleeve(LONG - 0.008), wide: 0.038, thick: 0.0048, off: -0.01, tag: 1 }] }]; },
   cutoff: () => tank({ low: 0.006, at: 0.865, loose: 0.026, base: 0.0105, wide: -0.02 }),
 };
