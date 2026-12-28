@@ -1,6 +1,6 @@
 # Release checklist for Soul 0.4.0
 
-As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
+As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -59,15 +59,17 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | What | Result | How |
 |---|---|---|
 | Every room furnished; the low setting leaves it out | PASS, pictures only | `rooms.page`, drawn without a graphics card |
-| The casino: six tables, each with a dealer, every number of players | in the run for 0.4.0 | `casino.page`, `party.server` |
-| Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
-| New clothes, hair in any colour, curvy women, full detail nearby | in the run for 0.4.0 | `characters`, `characters.page`, `hands.page` |
-| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
-| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | in the run for 0.4.0 | `street.page` |
-| Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
-| The bartenders, six strong drinks and what they do to your own screen: only after an 18-or-older yes; everybody else sees ordinary drinks | in the run for 0.4.0 | `bar`, `bar.page` |
-| Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
-| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | in the run for 0.4.0 | `pace`, `frames.page` |
+| The casino: six tables, each with a dealer, every number of players | PASS | `casino.page`, `party.server` |
+| Walking to a seat, sitting down and getting up | PASS | `games.seated.page`, `walkup.page` |
+| New clothes, hair in any colour, curvy women, full detail nearby | PASS | `characters`, `characters.page`, `hands.page` |
+| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | PASS | `street`, `street.page` |
+| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | PASS | `street.page` |
+| Dapper Dayo and the vending machine, for everybody | PASS | `street`, `street.page`, `telling` |
+| The bartenders, six strong drinks and what they do to your own screen: only after an 18-or-older yes; everybody else sees ordinary drinks | PASS | `bar`, `bar.page` |
+| Soul opens once: a second start brings the window forward, one started while Soul closes waits | PASS | `native`, on Windows with the real window |
+| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | PASS | `pace`, `frames.page` |
+| Rooms get ready before they are shown, in 1 to 12 seconds the first time (club slowest), with no freeze over 1.2 s | PASS, Windows without a graphics card | `rooms3d.page`, `timing.mjs`, against the build before it |
+| Soul's page comes back by itself after its browser part is ended from outside | PASS | `native` |
 | How it runs on a real graphics card | NOT TESTED | |
 
 ## New in 0.3.0
