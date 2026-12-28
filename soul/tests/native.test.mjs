@@ -292,6 +292,8 @@ test('Soul opens once: a second start ends by itself and brings the first window
   try { await until('the second one ending', () => ended !== null, 15000); } finally { if (ended === null) second.kill(); }
   assert.equal(ended, 0); assert.equal(app.exitCode, null, 'the first one is still there');
   if (windows) { let says; await until('the first window coming back up', () => (says = asked()).includes('minimised=False')); console.log(`  after the second start: ${says}`); }
+  // While somebody works in another program, which is what Windows guards the front for.
+  if (windows) { const r = spawnSync('pwsh', ['-File', path.join(here, 'comesup.ps1'), '-id', String(app.pid), '-exe', process.env.SOUL_APP_BINARY || find('Soul.exe')], { env, encoding: 'utf8', timeout: 150000 }); console.log(`  over another program: ${r.stdout.trim()}`); assert.equal(r.status, 0, r.stdout + r.stderr); }
   assert.ok(await a.evaluate(() => !!soul.core.state.me), 'and nothing in it was lost');
 });
 test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
