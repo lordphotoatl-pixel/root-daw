@@ -290,7 +290,18 @@ class SoulApp : public juce::JUCEApplication, private juce::Timer
 public:
     const juce::String getApplicationName() override       { return "Soul"; }
     const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override             { return juce::SystemStats::getEnvironmentVariable ("SOUL_LINK", {}).isNotEmpty(); }
+    /** Soul opens once. A second start brings the window that's already there to the front, and ends. Tests run beside a Soul that's in use, except the one that tests this. */
+    bool moreThanOneInstanceAllowed() override
+    {
+        const auto has = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}).isNotEmpty(); };
+        if (has ("SOUL_LINK") && ! has ("SOUL_ONCE"))
+            return true;
+       #if JUCE_WINDOWS
+        // Windows lets only the program that was just started come to the front. It passes that on to the one that's already open.
+        AllowSetForegroundWindow (ASFW_ANY);
+       #endif
+        return false;
+    }
     void anotherInstanceStarted (const juce::String&) override    { if (window != nullptr) window->act ("show"); }
 
     void initialise (const juce::String&) override
