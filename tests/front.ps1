@@ -31,8 +31,29 @@ function Show-Cover {
     Press-Key 0x87         # F24: from here on Windows guards the front again, as after any click or key
     Wait-Awhile 0.3
 }
+# Starts something once more and looks whether it comes to the front. When a person clicks on something else meanwhile, it tries again.
+function Test-ComesUp([int[]] $ids, [scriptblock] $start) {
+    foreach ($try in 1..5) {
+        Show-Cover
+        $second = & $start; $clock = [Diagnostics.Stopwatch]::StartNew(); $seen = @()
+        while ($clock.Elapsed.TotalSeconds -lt 20) {
+            [System.Windows.Forms.Application]::DoEvents()
+            $front = Get-Front
+            if ($seen[-1] -ne $front) { $seen += $front }
+            if ($ids -contains $front) { return $second }
+            if ($second.HasExited -and $front -ne $PID -and $clock.Elapsed.TotalSeconds -gt 3) { break }
+            Start-Sleep -Milliseconds 15
+        }
+        $names = ($seen | ForEach-Object { if ($_ -eq $PID) { 'cover' } else { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName } }) -join ' > '
+        Write-Host "Not in front. What was: $names"
+        if (-not ($seen | Where-Object { $_ -ne $PID -and $_ -ne $second.Id -and $_ -ne 0 })) { break }     # nobody clicked, so it's the program's fault
+    }
+    throw "It didn't come to the front"
+}
 function Save-Window([IntPtr] $window, [string] $file) {
-    # Only the part of the screen with that window, as the rest may be somebody's own.
+    # Only that window, and only while it's in front, as the rest of the screen may be somebody's own.
+    $owner = [uint32] 0; [Once.Windows]::GetWindowThreadProcessId($window, [ref] $owner) | Out-Null
+    if ((Get-Front) -notin $owner, $PID) { Write-Host "No picture for $file, something else is in front"; return }
     $edges = New-Object System.Drawing.Rectangle; [Once.Windows]::GetWindowRect($window, [ref] $edges) | Out-Null
     $wide = $edges.Width - $edges.X; $high = $edges.Height - $edges.Y      # it holds right and bottom there
     if ($wide -le 0 -or $high -le 0) { return }

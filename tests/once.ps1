@@ -17,7 +17,6 @@ function Wait-For([string] $what, [scriptblock] $done, [int] $seconds = 25) {
     Write-Host "Yes: $what"
 }
 function Save-Picture([string] $name) { $open = @(Get-Roots); if ($open) { Save-Window (Get-Window $open[-1].ProcessId) "$pictures/$name.png" } }
-function Test-InFront([int] $id) { (Get-Front) -eq $id }
 function Get-Window([int] $id) { (Get-Process -Id $id).MainWindowHandle }
 function Start-Root([string[]] $with) {
     Show-Cover
@@ -40,18 +39,18 @@ Wait-Awhile 3
 # Another program in front, as when somebody has forgotten that Root is open.
 Show-Cover
 Save-Picture '1-another-program-in-front'
-$second = Start-Root
+$second = Test-ComesUp $first.Id { Start-Process $exe -PassThru }
+Write-Host 'Yes: the first one is in front'
 Wait-For 'the second Root closed by itself' { $second.HasExited }
-Wait-For 'the first one is in front' { Test-InFront $first.Id }
 if ((Get-Roots).Count -ne 1) { throw 'There is more than one Root' }
 Save-Picture '2-started-again'
 
 [Once.Windows]::ShowWindow($window, 6) | Out-Null
 Wait-For 'it is put away' { [Once.Windows]::IsIconic($window) }
-$second = Start-Root
+$second = Test-ComesUp $first.Id { [Once.Windows]::ShowWindow($window, 6) | Out-Null; Show-Cover; Start-Process $exe -PassThru }
+Write-Host 'Yes: it came to the front from being put away'
 Wait-For 'the second Root closed by itself' { $second.HasExited }
 Wait-For 'the first one came back up' { -not [Once.Windows]::IsIconic($window) }
-Wait-For 'and is in front' { Test-InFront $first.Id }
 
 # The launcher opens each program like this, and a song by its path.
 Copy-Item $song "$pictures/once.root"
