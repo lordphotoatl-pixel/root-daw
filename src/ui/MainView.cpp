@@ -333,6 +333,11 @@ void MainView::openProject (const juce::File& file)
 {
     leaveProject ([this, file]
     {
+        if (file != held && ! juce::InterProcessLock (nameOfHold (file)).enter (0))
+        {
+            const auto problem = file.getFileNameWithoutExtension() + " is open in another Root. Close it there first.";
+            return open ? showMessage (problem) : launcher.showError (problem);
+        }
         if (! Session::getRecoveryFile (file).existsAsFile())
             return showOpened (session.openProject (file), file);
         juce::AlertWindow::showAsync (juce::MessageBoxOptions()
@@ -349,6 +354,14 @@ void MainView::openProject (const juce::File& file)
                 safe->showOpened (safe->session.openProject (file, button == 1), file);
         });
     });
+}
+
+juce::String MainView::nameOfHold (const juce::File& song)
+{
+    auto path = song.getFullPathName();
+    if (! juce::File::areFileNamesCaseSensitive())
+        path = path.toLowerCase();
+    return "Root song " + juce::String::toHexString (path.hashCode64());
 }
 
 void MainView::showOpened (const juce::Result& result, const juce::File& file)
@@ -462,6 +475,13 @@ void MainView::showStage (bool projectOpen)
     view.scrollY = 0;
     launcher.refresh();
     open = projectOpen;
+    if (const auto song = open ? session.getProjectFile() : juce::File(); song != held)
+    {
+        held = song;
+        hold = open ? std::make_unique<juce::InterProcessLock> (nameOfHold (song)) : nullptr;
+        if (hold != nullptr)
+            hold->enter (0);
+    }
     launcher.setVisible (! open);
     helpShown = false;
     help.setVisible (false);

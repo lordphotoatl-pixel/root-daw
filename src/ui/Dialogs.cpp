@@ -409,11 +409,11 @@ private:
     juce::HyperlinkButton licence { "Read the licence", juce::URL ("https://www.gnu.org/licenses/agpl-3.0.html") };
 };
 
-/** How Root looks and moves. */
+/** How Root looks and moves, and how often it opens. */
 class LookPage : public juce::Component
 {
 public:
-    explicit LookPage (juce::PropertiesFile& settings)
+    explicit LookPage (juce::PropertiesFile& settings) : extra (settings.getStorageParameters().doNotSave)
     {
         lively.setButtonText ("Moving liquid");
         lively.setToggleState (glass::isLively(), juce::dontSendNotification);
@@ -423,18 +423,35 @@ public:
             settings.setValue ("lively", glass::isLively());
         };
         addAndMakeVisible (lively);
+        once.setButtonText ("Open only once");
+        once.setToggleState (settings.getBoolValue (kOpenOnceKey, true), juce::dontSendNotification);
+        once.setEnabled (! extra);
+        once.onClick = [this, &settings]
+        {
+            settings.setValue (kOpenOnceKey, once.getToggleState());
+            settings.saveIfNeeded();    // the next Root that's started looks in the file
+        };
+        addAndMakeVisible (once);
     }
-    void resized() override    { lively.setBounds (20, 18, 300, 28); }
+    void resized() override
+    {
+        lively.setBounds (20, 18, 300, 28);
+        once.setBounds (20, 118, 300, 28);
+    }
     void paint (juce::Graphics& g) override
     {
         g.setColour (Colours::muted);
         g.setFont (font (14.5f));
         g.drawFittedText ("The drops in the pictures move with the sound. Turn this off if Root feels slow on this computer. The sound itself is the same either way.",
                           juce::Rectangle<int> (24, 50, getWidth() - 48, 60), juce::Justification::topLeft, 3, 1.0f);
+        g.drawFittedText (extra ? "This is an extra Root. It doesn't remember its settings, so change this in the one you opened first."
+                                : "Starting Root, Kiln, Echo or Stomp again brings the open window to the front. Turn this off to have several open. Only the first one remembers its settings and works with Soul.",
+                          juce::Rectangle<int> (24, 150, getWidth() - 48, 60), juce::Justification::topLeft, 3, 1.0f);
     }
 
 private:
-    juce::ToggleButton lively;
+    const bool extra;
+    juce::ToggleButton lively, once;
 };
 
 //==============================================================================

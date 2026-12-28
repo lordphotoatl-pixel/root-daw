@@ -111,6 +111,10 @@ private:
     void startFrom (const juce::File& folder, const juce::String& name, const Project& start);
     void editTemplate (const TemplateInfo&);
     void showOpened (const juce::Result& result, const juce::File& file);
+    /** The open song is held, so that a second Root can't open it and save over it. */
+    static juce::String nameOfHold (const juce::File& song);
+    std::unique_ptr<juce::InterProcessLock> hold;
+    juce::File held;
 
     juce::AudioDeviceManager& devices;
     juce::PropertiesFile& settings;

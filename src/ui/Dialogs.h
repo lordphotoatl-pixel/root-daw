@@ -20,6 +20,8 @@ void showExportOptions (juce::Component& parent, juce::PropertiesFile&, const Pr
 /** Audio devices, plugins, and what Root is. */
 enum SettingsPage { kAudioPage, kRecordingPage, kPluginsPage, kLookPage, kAboutPage };
 void showSettingsWindow (juce::Component& parent, Context&, juce::PropertiesFile& settings, int page);
+/** Whether starting Root again brings the open one to the front. It's on unless it's switched off. */
+inline constexpr const char* kOpenOnceKey = "openOnce";
 /** Puts what was chosen on the Recording page back to work. */
 void applyRecordingSettings (Context&, juce::PropertiesFile& settings);
 

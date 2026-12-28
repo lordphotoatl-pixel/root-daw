@@ -17,6 +17,8 @@ CMake downloads JUCE 8.0.15. To use your own copy, add `-DROOT_JUCE_DIR=<path>`.
 
 `Root.exe song.root` opens a song. `Root.exe --program=kiln` (or `root`, `echo`, `stomp`) goes to that program, also when Root is already running; without an open song it shows the first screen and goes there once one is opened. A song's path can come after it.
 
+Root opens once. Starting it again brings the open window to the front and closes the new copy, and one that's started while another is still opening or closing waits for that first. Settings, Look, "Open only once" turns this off (`openOnce` in `Root.settings`). The Roots after the first don't save settings, don't talk to Soul and can't open a song that's open in another.
+
 ## How it fits together
 
 | Part | Job |
