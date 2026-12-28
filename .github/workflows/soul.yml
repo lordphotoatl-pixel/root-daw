@@ -37,7 +37,7 @@ jobs:
       # Every screen, the character creator, the games, the gym and the court, on Soul's own page.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }    # the other browser here has no sandbox to run in
-        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/screens.page.test.mjs tests/site.page.test.mjs tests/walkup.page.test.mjs tests/characters.page.test.mjs tests/games.page.test.mjs tests/games.tables.page.test.mjs tests/games.seated.page.test.mjs tests/casino.page.test.mjs
       - if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
@@ -93,7 +93,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/games.page.test.mjs tests/games.tables.page.test.mjs
       - name: The 3D tables, with every number of players
         if: '!cancelled()'
-        run: node --test tests/games.seated.page.test.mjs
+        run: node --test --test-concurrency=1 tests/games.seated.page.test.mjs tests/casino.page.test.mjs
       - name: Basketball and the gym
         if: '!cancelled()'
         run: node --test --test-concurrency=1 tests/sports.court.test.mjs tests/sports.gym.test.mjs tests/sports.extra.test.mjs
