@@ -8,6 +8,9 @@ on:
       far:
         description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
         default: ''
+      linux:
+        description: "'skip' leaves out the tests on Linux"
+        default: ''
       tests:
         description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
         default: ''
@@ -21,7 +24,7 @@ permissions:
 
 jobs:
   server:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.linux != 'skip' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -47,7 +50,7 @@ jobs:
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.linux != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
