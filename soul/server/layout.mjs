@@ -60,6 +60,8 @@ export function startingLayout(style) {
     { k: 'bass', x: -w + 0.45, z: 1.75, r: Math.PI / 2 }, { k: 'amp', x: -w + 0.5, z: 2.5, r: Math.PI / 2 },
     { k: 'neon', x: w - 0.05, z: 0.8, r: -Math.PI / 2, t: 'SOUL' },
     { k: style === 'producer' ? 'turntable' : 'synth', x: w - 0.6, z: 1.4, r: -Math.PI / 2 }, { k: 'officedesk', x: w - 0.7, z: d - 1.1, r: -Math.PI / 2 },
+    // Street art over the desk and over the amplifier. An older Soul shows a poster with the same words.
+    { k: 'poster', x: w - 0.02, z: d - 1.1, r: -Math.PI / 2, t: style === 'producer' ? 'Stomp crowd art' : 'Root crowd art' }, { k: 'poster', x: -w + 0.02, z: d - 1.3, r: Math.PI / 2, t: { producer: 'All gold art', artist: 'The crowd art' }[style] ?? 'Name and head art' },
   ];
   return cleanLayout({ ...base, accent: { producer: '#ff5fa2', artist: '#ffb45e' }[style] ?? '#d93848', items });
 }

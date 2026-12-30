@@ -4,6 +4,7 @@ import { Kit, build, wrap, mergeAll } from './models.js';
 import { PLAYABLE } from './playing.js';
 import { USES } from './props.js';
 import { surface, plain, glow, glass, picture, contact, skyline, random } from './textures.js';
+import { STREET } from './look/street.js';
 import { dressBeats, dressArcade, dressClub, dressLounge } from './look/rooms.js';
 import { putMachine } from '../street/rooms.js'; import { tend } from '../street/bartender.js';
 
@@ -36,7 +37,8 @@ export class Room {
     const [w, d] = [info.w / 2, info.d / 2], corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(p => place(...p));
     const box = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
     const one = { item, group, info, box }; info.hung?.(this, item); if (info.move) this.moving.push((t, level, dt, people) => info.move(t, level, dt, people, one.isOn !== false)); if (item.y) group.position.y = item.y; if (PLAYABLE[item.k]) this.things.push({ thing: item.k, item, box, words: PLAYABLE[item.k].words, reach: item.reach, colour: '#d93848' });
-    if (USES[item.k] && !item.still) { const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
+    if (USES[item.k] && !item.still && !(item.k === 'poster' && STREET[item.t])) {   // a painting is only to look at, and often hangs over something to use
+      const n = (this.counts ??= {})[item.k] = (this.counts[item.k] ?? -1) + 1; one.key = `${item.k}:${n}`; this.things.push({ thing: item.k, use: true, key: one.key, item, box, words: '', reach: item.reach ?? USES[item.k].reach, colour: '#d93848' }); }
     for (const [x, y, z, a] of info.seats ?? []) { const [sx, sz] = place(x, z); this.seats.push({ x: sx, y, z: sz, a: item.r + a, desk: item.k === 'stool', side: item.k === 'stool' }); }
     if (info.walls) for (const [x0, z0, x1, z1] of info.walls) { const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => place(...p)); this.walls.push([Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]); }
     else if (!info.flat && !info.wall && !info.hang && item.k !== 'stool') this.walls.push(box);

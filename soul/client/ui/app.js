@@ -88,9 +88,9 @@ export class App {
     await core.start();
     this.change(); core.lookForInvite?.(); if (code && this.kind === 'browser' && this.state.stage === 'sign-in') this.welcomeGuest(code, pinned);
   }
-  /** Somebody opened an invite in their browser. On Windows their own Soul is asked for once; the browser checks with them first, and nothing happens if they don't have it. */
+  /** Somebody opened an invite in their browser. Their own Soul is asked for once; the browser checks with them first, and nothing happens if they don't have it. */
   async welcomeGuest(code, pinned) {
-    const f = this.ui.form, agent = navigator.userAgent; f.desk = /Windows NT|Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(agent)); if (/Windows NT/.test(agent)) f.app = forApp(location.origin, code.split('.')[0], pinned);
+    const f = this.ui.form, agent = navigator.userAgent; f.desk = /Windows NT|Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(agent)); if (f.desk) f.app = forApp(location.origin, code.split('.')[0], pinned);
     try { f.from = await this.core.do('look', { code: code.split('.')[0] }); f.pinned = f.from.pin; } catch (error) { if (!error.offline) { f.wrong = error.message; f.app = null; } }
     this.change(); let first = true; try { first = !sessionStorage.getItem('asked app'); sessionStorage.setItem('asked app', '1'); } catch { /* then it's asked again */ }
     if (f.app && f.from && first && /Chrome\//.test(agent)) location.href = f.app;

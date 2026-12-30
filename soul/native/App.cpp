@@ -124,6 +124,8 @@ public:
         auto style = ResizableWindow::getDesktopWindowStyleFlags() | juce::ComponentPeer::windowAppearsOnTaskbar | juce::ComponentPeer::windowHasMinimiseButton;
         return hasOwnBar ? style : style | juce::ComponentPeer::windowHasCloseButton | juce::ComponentPeer::windowHasTitleBar;
     }
+    /** Nothing shows around the page where the window has no edges to pull at. */
+    juce::BorderSize<int> getBorderThickness() const override    { return filled || isFull() ? juce::BorderSize<int>() : ResizableWindow::getBorderThickness(); }
     void resized() override
     {
         ResizableWindow::resized();
@@ -240,7 +242,20 @@ private:
     {
         if (isFull() == on || ! isOnDesktop())
             return;
+       #if JUCE_MAC
+        // Otherwise JUCE keeps the window's top edge out from under the menu bar, also when that isn't there.
+        on ? getConstrainer()->setMinimumOnscreenAmounts (0, 0, 0, 0) : getConstrainer()->setMinimumOnscreenAmounts (0x10000, 16, 24, 16);
+       #endif
         juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
+       #if JUCE_MAC
+        // While the menu bar is still going away, a Mac keeps the window below where it was.
+        for (const int soon : { 150, 600, 1500 })
+            juce::Timer::callAfterDelay (soon, [safe = juce::Component::SafePointer<Window> (this)]
+            {
+                if (safe != nullptr && safe->isFull())
+                    safe->setBounds (juce::Desktop::getInstance().getDisplays().getDisplayForRect (safe->getBounds())->logicalBounds.getSmallestIntegerContainer());
+            });
+       #endif
        #if JUCE_WINDOWS
         const int corners = on ? 1 : 2;
         DwmSetWindowAttribute ((HWND) getWindowHandle(), 33, &corners, sizeof (corners));

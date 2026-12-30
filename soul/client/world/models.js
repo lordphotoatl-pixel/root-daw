@@ -5,7 +5,7 @@ import { surface, plain, glow, glass, picture, random } from './textures.js';
 import { arcadeModels } from './arcade.js';
 import { partyModels } from './partymodels.js';
 import { pinballMachine } from './pinball.js';
-import { furnish } from './look/furniture.js'; import { photo } from './look/surfaces.js';
+import { furnish } from './look/furniture.js'; import { STREET, canvas } from './look/street.js'; import { photo } from './look/surfaces.js';
 import { earnedModels, gold } from './earned.js'; import { casinoModels } from './casinotables.js';
 
 /** Lays a surface over a shape at its real size, from whichever side each face looks. */
@@ -347,6 +347,7 @@ export const models = {
     return { w: 2.0, d: 0.08, h: 0, wall: true, screen };
   },
   poster(kit, { accent, t }) {
+    if (STREET[t]) { const [w] = canvas(kit, t, STREET[t][1] > 1 ? 1.32 : STREET[t][1] > 0.6 ? 0.8 : 0.62, 1.8); return { w, d: 0.05, h: 0, wall: true }; }
     const words = t || 'LOUD & CLEAR';
     const texture = picture(`poster ${accent} ${words}`, 512, 720, (g, w, h) => {
       g.fillStyle = '#efe8da'; g.fillRect(0, 0, w, h); g.strokeStyle = accent; g.lineWidth = 9;

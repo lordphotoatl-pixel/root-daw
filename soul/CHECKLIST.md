@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.4.3
+# Release checklist for Soul 0.4.4
 
-As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes. In 0.4.0 the club went black on a real graphics card after going to low detail and back; that is fixed here, checked without a graphics card. What hasn't been tried is marked NOT TESTED.
+As of 2026-12-30. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes. In 0.4.0 the club went black on a real graphics card after going to low detail and back; that is fixed here, checked without a graphics card. What hasn't been tried is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -54,6 +54,18 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
 
+## New in 0.4.4
+
+| What | Result | How |
+|---|---|---|
+| 41 pictures on the walls, 16 of them in the basketball court; nothing hangs in front of them | PASS | the page tests of every room, and each room looked at on Low and High |
+| `soulstudio:` links on a Mac, with Soul open and with Soul closed | PASS | `native.test.mjs` and `installer/mac/soul-check.sh` |
+| "Open in the Soul app" is offered on a Mac too, not on an iPad | PASS | `faraway.test.mjs` |
+| No F11 on a Mac, where that key belongs to the desktop | built | `pages.js`, and the guide that comes with the Mac version |
+| Full screen on a Mac covers all of it, without an edge and from the very top | PASS | `native.test.mjs`, with a picture |
+| A link from a Mac to a friend far away, on a day when Cloudflare is slow (2026-12-30) | PASS up to the friend's voice | it worked after 837 s, Soul saw that by itself, and the friend came in and was heard. The DAW's sound to them is NOT TESTED in 0.4.4: the test's own DAW had stopped by then |
+| Tico in the alley, in WebKit on a Mac without a graphics card | FAIL | 0.4 frames a second there; he hands it over, but a later step comes too late. Passes in Chromium |
+
 ## New in 0.4.3
 
 | What | Result | How |
@@ -65,7 +77,6 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | Two computers over the internet, with link and PIN: voices, and a 120 MB file | PASS | `faraway.net.mjs`: Soul installed on Windows, the friend in a browser on Linux |
 | Without Soul: in by browser, or "Get Soul" | PASS | `faraway.test.mjs`, in Chromium and Edge |
 | The browser's own question before it opens Soul | NOT TESTED | it can't be pressed by a test |
-| `soulstudio:` links on a Mac | NOT BUILT | comes with the next Mac version |
 | Changing Detail keeps the old picture on until the other setting is ready | PASS | `rooms3d.page.test.mjs`, on a software renderer; not yet on a real graphics card |
 | Low detail is no longer held at 24 frames a second, except beside sound from a DAW or a take | PASS | `pace.test.mjs`; the frame rate on a real graphics card is NOT TESTED |
 | Setup panels leave the dealer in view, and nothing lies over their buttons | PASS | `casino.page.test.mjs`, `screens.page.test.mjs` at three sizes |
