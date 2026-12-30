@@ -1,9 +1,12 @@
 #include "Hand.h"
+#include <map>
 
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
  #define NOMINMAX
  #include <windows.h>
+#elif JUCE_MAC
+ #include <ApplicationServices/ApplicationServices.h>
 #elif JUCE_LINUX
  #include <dlfcn.h>
 #endif
@@ -141,6 +144,74 @@ void Hand::postKey (int code, bool down)
     native->sync (native->display, 0);
 }
 
+#elif JUCE_MAC
+struct Hand::Native
+{
+    void send (CGEventRef event) const
+    {
+        CGEventSetFlags (event, flags);
+        CGEventPost (kCGHIDEventTap, event);
+        CFRelease (event);
+    }
+    void mouse (CGEventType type, CGMouseButton button, int clicks) const
+    {
+        auto* event = CGEventCreateMouseEvent (source, type, at, button);
+        CGEventSetIntegerValueField (event, kCGMouseEventClickState, clicks);
+        send (event);
+    }
+    const CGEventSourceRef source = CGEventSourceCreate (kCGEventSourceStateHIDSystemState);
+    CGPoint at {}, pressedAt {};
+    CGEventFlags flags = 0;
+    bool held[2] {};
+    int clicks = 1;
+    juce::uint32 pressed = 0;
+    const bool ok = AXIsProcessTrusted();
+};
+
+void Hand::postMove (juce::Point<int> to)
+{
+    native->at = CGPointMake (to.x, to.y);
+    native->mouse (native->held[0] ? kCGEventLeftMouseDragged : native->held[1] ? kCGEventRightMouseDragged : kCGEventMouseMoved, native->held[1] ? kCGMouseButtonRight : kCGMouseButtonLeft, native->clicks);
+}
+
+void Hand::postButton (Button button, bool down)
+{
+    if (down)
+    {
+        // Whoever posts a click says which one in a row it is.
+        const auto now = juce::Time::getMillisecondCounter();
+        const bool again = now - native->pressed < 400 && std::abs (native->at.x - native->pressedAt.x) < 4 && std::abs (native->at.y - native->pressedAt.y) < 4;
+        native->clicks = again ? native->clicks + 1 : 1;
+        native->pressed = now;
+        native->pressedAt = native->at;
+    }
+    native->held[button] = down;
+    native->mouse (button == left ? (down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp) : (down ? kCGEventRightMouseDown : kCGEventRightMouseUp), button == left ? kCGMouseButtonLeft : kCGMouseButtonRight, native->clicks);
+}
+
+void Hand::postWheel (int notches)
+{
+    native->send (CGEventCreateScrollWheelEvent (native->source, kCGScrollEventUnitLine, 1, notches * 3));
+}
+
+void Hand::postKey (int code, bool down)
+{
+    using K = juce::KeyPress;
+    static const std::map<int, CGKeyCode> all { { 'a', 0 }, { 's', 1 }, { 'd', 2 }, { 'f', 3 }, { 'h', 4 }, { 'g', 5 }, { 'z', 6 }, { 'x', 7 }, { 'c', 8 }, { 'v', 9 }, { 'b', 11 }, { 'q', 12 }, { 'w', 13 }, { 'e', 14 }, { 'r', 15 },
+                                                { 'y', 16 }, { 't', 17 }, { '1', 18 }, { '2', 19 }, { '3', 20 }, { '4', 21 }, { '6', 22 }, { '5', 23 }, { '=', 24 }, { '9', 25 }, { '7', 26 }, { '-', 27 }, { '8', 28 }, { '0', 29 },
+                                                { 'o', 31 }, { 'u', 32 }, { 'i', 34 }, { 'p', 35 }, { 'l', 37 }, { 'j', 38 }, { '\'', 39 }, { 'k', 40 }, { ';', 41 }, { ',', 43 }, { '/', 44 }, { 'n', 45 }, { 'm', 46 }, { '.', 47 },
+                                                { K::returnKey, 36 }, { K::tabKey, 48 }, { K::spaceKey, 49 }, { K::backspaceKey, 51 }, { K::escapeKey, 53 }, { K::deleteKey, 117 }, { K::homeKey, 115 }, { K::endKey, 119 },
+                                                { K::pageUpKey, 116 }, { K::pageDownKey, 121 }, { K::leftKey, 123 }, { K::rightKey, 124 }, { K::downKey, 125 }, { K::upKey, 126 }, { K::F1Key, 122 }, { K::F2Key, 120 },
+                                                { K::F5Key, 96 }, { K::F6Key, 97 }, { K::F7Key, 98 }, { K::F8Key, 100 }, { K::F9Key, 101 }, { K::F10Key, 109 }, { K::F11Key, 103 }, { -1, 55 }, { -2, 56 }, { -3, 58 }, { -4, 59 } };
+    const auto found = all.find (code > 0 && code < 128 ? (int) juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) code) : code);
+    if (found == all.end())
+        return;
+    // -1 is what shortcuts are made with: Cmd here. -4 is the key that says Ctrl.
+    if (const CGEventFlags flag = code == -1 ? kCGEventFlagMaskCommand : code == -2 ? kCGEventFlagMaskShift : code == -3 ? kCGEventFlagMaskAlternate : code == -4 ? kCGEventFlagMaskControl : 0; flag != 0)
+        native->flags = down ? native->flags | flag : native->flags & ~flag;
+    native->send (CGEventCreateKeyboardEvent (native->source, found->second, down));
+}
+
 #else
 struct Hand::Native { bool ok = false; };
 void Hand::postMove (juce::Point<int>) {}
@@ -251,7 +322,10 @@ void Hand::keyUp (int code)      { postKey (code, false); wait (10); }
 
 void Hand::hold (int modifiers)
 {
-    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyDown (-1);
+    if (modifiers & juce::ModifierKeys::commandModifier)  keyDown (-1);
+   #if JUCE_MAC
+    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyDown (-4);
+   #endif
     if (modifiers & juce::ModifierKeys::shiftModifier)    keyDown (-2);
     if (modifiers & juce::ModifierKeys::altModifier)      keyDown (-3);
 }
@@ -260,7 +334,10 @@ void Hand::letGoOf (int modifiers)
 {
     if (modifiers & juce::ModifierKeys::altModifier)      keyUp (-3);
     if (modifiers & juce::ModifierKeys::shiftModifier)    keyUp (-2);
-    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyUp (-1);
+   #if JUCE_MAC
+    if (modifiers & juce::ModifierKeys::ctrlModifier)     keyUp (-4);
+   #endif
+    if (modifiers & juce::ModifierKeys::commandModifier)  keyUp (-1);
 }
 
 void Hand::key (int code, int modifiers)

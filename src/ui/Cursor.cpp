@@ -337,7 +337,7 @@ bool ControlCursor::handleKey (const juce::KeyPress& key)
         go (mods.isShiftDown() ? -1 : 1, mods.isCtrlDown());
         return true;
     }
-    if (chosen == nullptr || ! chosen->isShowing() || mods.isCtrlDown() || mods.isAltDown())
+    if (chosen == nullptr || ! chosen->isShowing() || mods.isCtrlDown() || mods.isCommandDown() || mods.isAltDown())
         return false;
     if (code == K::escapeKey)
     {

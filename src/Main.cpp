@@ -7,6 +7,10 @@
  #define WIN32_LEAN_AND_MEAN
  #define NOMINMAX
  #include <windows.h>
+#elif JUCE_MAC
+ #include "ui/MacWindow.h"
+ #include <csignal>
+ #include <unistd.h>
 #endif
 
 namespace root
@@ -48,6 +52,10 @@ public:
        #if JUCE_WINDOWS
         if (isLookingAtPlugin() || isHostingPlugin())
             SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);   // no messages about what goes wrong here
+       #elif JUCE_MAC
+        if (isLookingAtPlugin() || isHostingPlugin())
+            for (const int crash : { SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP })
+                std::signal (crash, [] (int) { _exit (1); });   // no messages about what goes wrong here
        #endif
         if (isHostingPlugin())
         {
@@ -72,21 +80,37 @@ public:
 
         const auto plugins = settings->getFile().getSiblingFile ("Plugins.xml");
         const bool firstTime = ! plugins.existsAsFile();
+       #if JUCE_MAC
+        // The same program again, in an app of its own that stays out of the Dock.
+        const auto helper = juce::File::getSpecialLocation (juce::File::currentApplicationFile).getChildFile ("Contents/Helpers/Root Plugins.app/Contents/MacOS/Root Plugins");
+        jassert (helper.existsAsFile());
+        PluginStore::get().open (plugins, helper);
+       #else
         PluginStore::get().open (plugins);
+       #endif
 
-        const auto saved = settings->getXmlValue ("audioDevice");
-        const auto error = devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
-
+       #if JUCE_MAC
         window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
-        if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
-            window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
-                                         + (error.isNotEmpty() ? "\n" + error : juce::String()));
+        juce::MouseEvent::setDoubleClickTimeout (mac::doubleClickTime());
+        mac::askForInputs ([this] (bool allowed)
+        {
+            if (window == nullptr)
+                return;
+            sayIfNoDevice (initialiseDevices());
+            if (! allowed)
+                window->view->showMessage ("macOS isn't letting Root hear your inputs, so recordings would be silent.\nAllow it in System Settings, Privacy & Security, Microphone.");
+        });
+       #else
+        const auto error = initialiseDevices();
+        window = std::make_unique<RootWindow> (devices, *settings, [] { juce::JUCEApplication::getInstance()->quit(); });
+        sayIfNoDevice (error);
+       #endif
         if (! extra)    // Soul talks to one Root, and what it sends comes in once
         {
             window->view->letOthersIn (Remote::getUsualFile());
             window->view->takeFrom (Inbox::getUsualFolder());
         }
-        follow (commandLine);
+        follow (toOpen.isNotEmpty() ? toOpen : commandLine);
         if (firstTime)
             PluginStore::get().scan (false);
         juce::MessageManager::callAsync ([] { if (std::exchange (isComing, false)) comingOrGoing().exit(); });    // by then JUCE listens for others
@@ -94,6 +118,11 @@ public:
 
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
+        if (window == nullptr)
+        {
+            toOpen = commandLine;    // a Mac hands over the song before Root has a window for it
+            return;
+        }
         window->setMinimised (false);
         juce::Process::makeForegroundProcess();
         window->toFront (true);
@@ -149,6 +178,19 @@ public:
     }
 
 private:
+    juce::String initialiseDevices()
+    {
+        const auto saved = settings->getXmlValue ("audioDevice");
+        return devices.initialise (Outside::kInterface, Outside::kInterface, saved.get(), true);   // every channel the interface has
+    }
+
+    void sayIfNoDevice (const juce::String& error)
+    {
+        if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr)
+            window->view->showMessage ("Root couldn't open an audio device. Open a project, then choose one in Audio settings."
+                                         + (error.isNotEmpty() ? "\n" + error : juce::String()));
+    }
+
     static juce::PropertiesFile::Options settingsOptions()
     {
         juce::PropertiesFile::Options options;
@@ -169,6 +211,7 @@ private:
     static inline bool isComing = false;
     bool extra = false;    // another Root was open already, and may stay so
     Theme theme;
+    juce::String toOpen;
     juce::AudioDeviceManager devices;
     std::unique_ptr<juce::PropertiesFile> settings;
     std::unique_ptr<RootWindow> window;

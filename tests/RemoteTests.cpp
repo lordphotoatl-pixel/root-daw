@@ -256,7 +256,10 @@ void testRemote (const juce::File& folder)
         letRun (20);
     CHECK (session.getProject().findTrack (voice)->clips.size() == 1);
     CHECK (soul.listen (600) && (int) soul.state["echo"]["takes"] == 1);
-    CHECK (soul.ask ("echo.undoTake").isEmpty() && session.getProject().findTrack (voice)->clips.empty() && (int) soul.state["echo"]["takes"] == 0);
+    CHECK (soul.ask ("echo.undoTake").isEmpty() && session.getProject().findTrack (voice)->clips.empty());
+    for (int i = 0; i < 20 && (int) soul.state["echo"]["takes"] != 0; ++i)
+        soul.listen (100);    // a busy computer takes a moment longer to say so
+    CHECK ((int) soul.state["echo"]["takes"] == 0);
     CHECK (soul.ask ("echo.undoTake").isNotEmpty());
 
     // Kiln and Stomp show the chosen track's machines, and only those can be reached
@@ -269,7 +272,10 @@ void testRemote (const juce::File& folder)
     CHECK (soul.ask ("kiln.on", true, effect).isEmpty() && ! its (effect).bypass);
     CHECK (soul.ask ("kiln.amount", 0.25, effect).isEmpty() && near (its (effect).blend, 0.25, 1e-6) && soul.ask ("kiln.amount", 0.25, pedal).isNotEmpty());
     CHECK (soul.ask ("stomp.on", false, pedal).isEmpty() && its (pedal).bypass && soul.ask ("stomp.on", false, effect).isNotEmpty());
-    CHECK (soul.ask ("stomp.gain", 0.8).isEmpty() && near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001));
+    CHECK (soul.ask ("stomp.gain", 0.8).isEmpty());
+    for (int i = 0; i < 20 && ! near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001); ++i)
+        soul.listen (100);    // a busy computer takes a moment longer to say so
+    CHECK (near ((double) soul.state["stomp"]["amp"]["gain"], 0.8, 0.001));
     juce::ignoreUnused (amp);
 
     // Nonsense

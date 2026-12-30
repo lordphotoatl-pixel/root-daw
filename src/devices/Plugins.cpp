@@ -368,8 +368,16 @@ void PluginStore::rebuild()
 std::vector<const DeviceInfo*> PluginStore::getAll() const
 {
     std::vector<const DeviceInfo*> all;
+    const auto alsoVst3 = [this] (const Entry& unit)
+    {
+        return std::any_of (entries.begin(), entries.end(), [&] (const auto& other)
+        {
+            return ! other.second->info.missing && other.second->description.pluginFormatName == "VST3" && other.second->info.name == unit.info.name
+                && other.second->description.manufacturerName == unit.description.manufacturerName;
+        });
+    };
     for (const auto& [type, entry] : entries)
-        if (! entry->info.missing)
+        if (! entry->info.missing && ! (entry->description.pluginFormatName == "AudioUnit" && alsoVst3 (*entry)))   // one of each is enough
             all.push_back (&entry->info);
     std::sort (all.begin(), all.end(), [] (const auto* a, const auto* b) { return a->name.compareIgnoreCase (b->name) < 0; });
     return all;
@@ -469,7 +477,8 @@ juce::StringArray PluginStore::getFailed() const
         for (const auto& [path, item] : found)
         {
             if (! item.good && (item.details == nullptr || item.details->getChildByName ("BAD") == nullptr))
-                failed.add (juce::File (path).getFileNameWithoutExtension());
+                failed.add (item.details != nullptr && item.details->hasAttribute ("name") ? item.details->getStringAttribute ("name")
+                                                                                             : juce::File (path).getFileNameWithoutExtension());
             if (item.details != nullptr)
                 for (const auto* bad : item.details->getChildWithTagNameIterator ("BAD"))   // some of the plugins in the file
                     failed.add (bad->getStringAttribute ("name"));
@@ -507,9 +516,16 @@ void PluginStore::run()
     for (const auto& folder : folders)
         path.add (juce::File (folder));
     juce::StringArray files;
+    juce::AudioPluginFormat* units = nullptr;
     for (auto* format : formats.getFormats())
         if (format->getName() == "VST3")
-            files = format->searchPathsForPlugins (path, true, false);
+            files.addArray (format->searchPathsForPlugins (path, true, false));
+        else if (format->getName() == "AudioUnit" && findAudioUnits)
+        {
+            files.addArray ((units = format)->searchPathsForPlugins ({}, true, false));
+            for (const auto* network : { "aufx,nsnd,appl", "aunt,nrcv,appl", "augn,nrcv,appl" })    // Apple's own two that send sound over a network:
+                files.strings.removeIf ([network] (const auto& id) { return id.contains (network); });    // opening them makes macOS ask about the network
+        }
 
     auto next = found;   // only this thread touches the list while it runs, and it's swapped in at the end
     for (auto item = next.begin(); item != next.end();)
@@ -517,14 +533,25 @@ void PluginStore::run()
 
     for (int i = 0; i < files.size() && ! threadShouldExit(); ++i)
     {
-        const juce::File file (files[i]);
+        const bool isUnit = units != nullptr && units->fileMightContainThisPluginType (files[i]);
+        const auto name = isUnit ? units->getNameOfPluginFromIdentifier (files[i]) : juce::File (files[i]).getFileNameWithoutExtension();
         auto& item = next[files[i]];
-        const auto changed = file.getLastModificationTime().toMilliseconds();
+        auto changed = isUnit ? item.changed : juce::File (files[i]).getLastModificationTime().toMilliseconds();
+        if (isUnit && item.good)   // no file to look at, but its version is known
+        {
+            juce::PluginDescription description;
+            const auto* one = item.details->getChildByName ("ONE");
+            const auto* plugin = one != nullptr ? one->getChildByName ("PLUGIN") : nullptr;
+            if (plugin == nullptr || ! description.loadFromXml (*plugin) || units->pluginNeedsRescanning (description))
+                ++changed;
+        }
+        else if (isUnit && item.details == nullptr)
+            changed = item.changed + 1;
         const bool allGood = item.good && item.details->getChildByName ("BAD") == nullptr;
         if (item.changed == changed && (allGood || ! retry))
             continue;
-        say ("Checking " + file.getFileNameWithoutExtension() + " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
-        item = look (file, " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
+        say ("Checking " + name + " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
+        item = look (files[i], name, " (" + juce::String (i + 1) + " of " + juce::String (files.size()) + ")");
         item.changed = changed;
         if (threadShouldExit())
             next.erase (files[i]);   // it wasn't finished, and that's not the plugin's fault
@@ -540,10 +567,11 @@ void PluginStore::run()
 }
 
 /** Looks at one file, with a new copy of Root for each plugin in it that turns out to crash or hang. */
-PluginStore::Found PluginStore::look (const juce::File& file, const juce::String& where)
+PluginStore::Found PluginStore::look (const juce::String& path, const juce::String& name, const juce::String& where)
 {
     Found result;
     result.details = std::make_shared<juce::XmlElement> ("FILE");
+    result.details->setAttribute ("name", name);
     juce::StringArray skipped;
     const juce::TemporaryFile skipFile (".txt");
     for (bool finished = false; ! finished && ! threadShouldExit();)
@@ -551,7 +579,7 @@ PluginStore::Found PluginStore::look (const juce::File& file, const juce::String
         skipFile.getFile().replaceWithText (skipped.joinIntoString ("\n"));
         const juce::TemporaryFile answer (".txt");
         juce::ChildProcess child;
-        const bool started = child.start ({ program.getFullPathName(), kScanArgument, file.getFullPathName(), answer.getFile().getFullPathName(),
+        const bool started = child.start ({ program.getFullPathName(), kScanArgument, path, answer.getFile().getFullPathName(),
                                             skipFile.getFile().getFullPathName() }, 0);
         // Any one plugin may take a minute. How long they all take together doesn't matter.
         juce::int64 written = 0;
@@ -570,7 +598,7 @@ PluginStore::Found PluginStore::look (const juce::File& file, const juce::String
                 {
                     {
                         const juce::ScopedLock l (lock);
-                        progress = "Checking " + file.getFileNameWithoutExtension() + where + ", plugin " + juce::String (tried + skipped.size());
+                        progress = "Checking " + name + where + ", plugin " + juce::String (tried + skipped.size());
                     }
                     sendChangeMessage();
                 }
@@ -623,7 +651,7 @@ bool PluginStore::scanOne (const juce::StringArray& arguments)
     juce::addDefaultFormatsToManager (formats);
     juce::OwnedArray<juce::PluginDescription> types;
     for (auto* format : formats.getFormats())
-        if (format->getName() == "VST3")
+        if (format->fileMightContainThisPluginType (report.getFile()))
             format->findAllTypesForFile (types, report.getFile());
 
     for (const auto* type : types)

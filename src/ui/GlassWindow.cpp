@@ -5,6 +5,8 @@
  #define NOMINMAX
  #include <windows.h>
  #include <dwmapi.h>
+#elif JUCE_MAC
+ #include "MacWindow.h"
 #endif
 
 namespace root
@@ -329,6 +331,7 @@ float GlassWindow::getScale() const                  { return holder != nullptr 
 
 void GlassWindow::dress()
 {
+   #if ! JUCE_MAC    // which shows the program's own icon in the Dock, and none on a window
     juce::Image logo (juce::Image::ARGB, 64, 64, true, juce::SoftwareImageType());
     if (view != nullptr)
     {
@@ -338,6 +341,7 @@ void GlassWindow::dress()
     if (auto* peer = getPeer())
         peer->setIcon (logo);
     roundCorners (*this);
+   #endif
 }
 
 juce::Component::WindowControlKind GlassWindow::findControlAtPoint (juce::Point<float> at) const
@@ -367,6 +371,16 @@ juce::Component::WindowControlKind GlassWindow::findControlAtPoint (juce::Point<
     return bar->isEmptyAt (inside.roundToInt()) ? Kind::caption : Kind::client;
 }
 
+int GlassWindow::getDesktopWindowStyleFlags() const
+{
+    int style = DocumentWindow::getDesktopWindowStyleFlags();
+   #if JUCE_MAC
+    // The lights are Root's own, but a Mac only minimises and fills the screen with windows that say they can.
+    style |= juce::ComponentPeer::windowHasMinimiseButton | juce::ComponentPeer::windowHasMaximiseButton;
+   #endif
+    return style;
+}
+
 void GlassWindow::moved()
 {
     DocumentWindow::moved();
@@ -377,6 +391,9 @@ void GlassWindow::moved()
 void GlassWindow::resized()
 {
     DocumentWindow::resized();
+   #if JUCE_MAC
+    mac::roundCorners (*this, isFullScreen() ? 0.0f : 12.0f);
+   #endif
     if (fleet != nullptr)
         fleet->changed (*this);
 }
@@ -400,6 +417,10 @@ void GlassWindow::minimisationStateChanged (bool away)
 
 void GlassWindow::maximiseButtonPressed()
 {
+   #if JUCE_MAC
+    // A Mac takes a moment to fill the screen or to come back, and remembers by itself where the window was.
+    setFullScreen (! isFullScreen());
+   #else
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getBounds());
     const auto area = display != nullptr ? display->userBounds.toNearestInt() : getBounds();
     // Not every system remembers that a window fills the screen, or where it was before.
@@ -416,6 +437,7 @@ void GlassWindow::maximiseButtonPressed()
     }
     if (fleet != nullptr)
         fleet->settle();
+   #endif
 }
 
 //==============================================================================
