@@ -70,7 +70,7 @@ async function openApp() {
 
 before(async () => {
   soul = await createSoul({ folder: path.join(folder, 'server'), client: dist }); server = `http://127.0.0.1:${await soul.listen(0, '127.0.0.1')}`;
-  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', '--seconds=420', `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
+  daw = spawn(find(windows ? 'SoulTests.exe' : 'SoulTests'), ['--host', `--seconds=${420 + Math.round(FAR_WAIT / 1000)}`, `--rate=${process.env.SOUL_RATE ?? 48000}`, `--block=${process.env.SOUL_BLOCK ?? 512}`], { env });
   let rest = ''; daw.stdout.on('data', d => { rest += d; for (let i; (i = rest.indexOf('\n')) >= 0; rest = rest.slice(i + 1)) try { now = JSON.parse(rest.slice(0, i)); heard.push(now); } catch { /* something else it said */ } }); daw.stderr.on('data', d => process.stderr.write(d));
   await until('the DAW starting', () => 'app' in now); assert.equal(now.app, false);
   app = startApp();

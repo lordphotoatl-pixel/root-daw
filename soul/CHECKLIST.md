@@ -59,9 +59,12 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | What | Result | How |
 |---|---|---|
 | 41 pictures on the walls, 16 of them in the basketball court; nothing hangs in front of them | PASS | the page tests of every room, and each room looked at on Low and High |
-| `soulstudio:` links on a Mac, with Soul open and with Soul closed | see the Mac beta | `native.test.mjs` and `installer/mac/soul-check.sh` |
+| `soulstudio:` links on a Mac, with Soul open and with Soul closed | PASS | `native.test.mjs` and `installer/mac/soul-check.sh` |
 | "Open in the Soul app" is offered on a Mac too, not on an iPad | PASS | `faraway.test.mjs` |
-| No F11 on a Mac, where that key belongs to the desktop | see the Mac beta | `pages.js`, and the guide that comes with the Mac version |
+| No F11 on a Mac, where that key belongs to the desktop | built | `pages.js`, and the guide that comes with the Mac version |
+| Full screen on a Mac covers all of it, without an edge and from the very top | PASS | `native.test.mjs`, with a picture |
+| A link from a Mac to a friend far away, on a day when Cloudflare is slow (2026-12-30) | PASS up to the friend's voice | it worked after 837 s, Soul saw that by itself, and the friend came in and was heard. The DAW's sound to them is NOT TESTED in 0.4.4: the test's own DAW had stopped by then |
+| Tico in the alley, in WebKit on a Mac without a graphics card | FAIL | 0.4 frames a second there; he hands it over, but a later step comes too late. Passes in Chromium |
 
 ## New in 0.4.3
 
