@@ -27,13 +27,13 @@ const env = { ...process.env, SOUL_ONCE: '1', SOUL_SITE: site.address, SOUL_BROW
 const bundle = mac && process.env.SOUL_WEBVIEW && /^(.*\.app)\/Contents\//.exec(process.env.SOUL_APP_BINARY ?? '')?.[1];
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
-const wait = ms => new Promise(done => setTimeout(done, ms));
+const FAR_WAIT = Number(process.env.SOUL_FAR_WAIT) || 120000, wait = ms => new Promise(done => setTimeout(done, ms));
 const until = async (what, test_, ms = 20000) => { for (const end = Date.now() + ms; ;) { const v = await test_(); if (v) return v; if (Date.now() > end) throw new Error(`${what} didn’t happen. The DAW says ${JSON.stringify(now)}`); await wait(80); } };
 /** Nothing here may wait forever: a question to a page that gets no answer is a failure that says which one it was. */
 const within = (what, ms, promise) => { let timer; return Promise.race([promise, new Promise((_, fail) => { timer = setTimeout(() => { look(what); fail(new Error(`No answer within ${ms / 1000} s: ${what}. The DAW says ${JSON.stringify(now)}`)); }, ms); })]).finally(() => clearTimeout(timer)); };
 const run = (page, name, args) => page.evaluate(([n, x]) => soul.core.do(n, x).then(v => v ?? null), [name, args]);
 /** If something hangs that nobody thought of, what was said until then is still worth having. */
-setTimeout(() => { look('This took far too long'); console.log('Stopped after 8 minutes'); app?.kill(); daw?.kill(); process.exit(1); }, 480000).unref();
+setTimeout(() => { look('This took far too long'); console.log('Stopped after far too long'); app?.kill(); daw?.kill(); process.exit(1); }, 480000 + FAR_WAIT).unref();
 let looked = false;
 /** Once: a picture of the screen and what is open on it. */
 function look(why) {
@@ -115,6 +115,8 @@ test('a friend from anywhere comes in through the link, is heard, and hears the 
   const asked = Date.now(); await press(a, 'Invite'); await press(a, 'Make a link'); const link = await until('the link', () => a.evaluate(() => { const { sheet } = soul.app.ui; if (sheet?.wrong) throw new Error(sheet.wrong); return document.querySelector('.sheet .link')?.textContent; }), 120000);
   assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#pin&join=[\w-]{20}$/); const pin = await a.evaluate(() => document.querySelector('.pinned b').textContent); console.log(`  the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s, and Soul reached it itself: ${await a.evaluate(() => soul.core.state.hosting.sure)}`); look('the invite'); looked = false; await a.evaluate(() => { soul.app.sheet(null); });
   // This computer may remember that the address wasn't there yet. A friend's doesn't, so theirs is looked up as they would.
+  // Cloudflare sometimes takes many minutes to make a new address known. Nobody else is asked for it before Soul has seen it work, because they'd remember that it wasn't there.
+  await until('Soul seeing the link work', () => a.evaluate(() => soul.core.state.hosting.sure), FAR_WAIT); console.log(`  Soul saw it work ${((Date.now() - asked) / 1000).toFixed(1)} s after it was asked for`);
   const { host } = new URL(link), names = new Resolver(); names.setServers(['1.1.1.1', '8.8.8.8']); const began = Date.now(); let says; const at = await until('the address being known to everybody', () => names.resolve4(host).then(r => r[0], e => { says = e.code; return wait(2000); }), 120000).catch(e => { throw new Error(`${e.message} Looking it up says ${says}`); }); console.log(`  others know the address ${((Date.now() - began) / 1000).toFixed(1)} s after the link was there; this computer's own names say ${await lookup(host).then(r => r.address, e => e.code)}, others ${at}`);
   const theirs = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--host-resolver-rules=MAP ${host} ${at}`] });
   const friend = await (await theirs.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage(), problems = []; friend.on('pageerror', e => problems.push(e.stack));
