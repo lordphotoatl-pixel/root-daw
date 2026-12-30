@@ -242,6 +242,10 @@ private:
     {
         if (isFull() == on || ! isOnDesktop())
             return;
+       #if JUCE_MAC
+        // Otherwise JUCE keeps the window's top edge out from under the menu bar, also when that isn't there.
+        on ? getConstrainer()->setMinimumOnscreenAmounts (0, 0, 0, 0) : getConstrainer()->setMinimumOnscreenAmounts (0x10000, 16, 24, 16);
+       #endif
         juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
        #if JUCE_MAC
         // While the menu bar is still going away, a Mac keeps the window below where it was.
