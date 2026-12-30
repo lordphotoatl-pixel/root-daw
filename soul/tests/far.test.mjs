@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createSoul } from '../server/app.mjs';
-import { Far } from '../server/far.mjs';
+import { Far, Names } from '../server/far.mjs';
 import { numberOf } from '../server/passes.mjs';
 import { Site } from './site.mjs';
 import { Api, readInvite, withPin, forApp, fromApp } from '../client/api.js';
@@ -74,8 +74,25 @@ test('when the program ends by itself the way in opens again; when it can’t, i
 });
 test('an address that takes long to be found is given out with a warning, until it works', async () => {
   let works = false; const one = new Far({ ...options, pace: 20, check: async () => works }); one.on(1); await until('on', () => one.state === 'on'); const { url } = one; assert.equal(one.now.sure, false); assert.equal(one.now.looking, true);
-  await wait(150); assert.equal(one.now.looking, true); works = true; await until('it being found', () => one.now.sure); assert.equal(one.now.looking, false); assert.equal(one.url, url); one.off();
+  await wait(150); assert.equal(one.now.looking, true); await wait(5200); assert.equal(one.now.looking, true, 'it doesn’t give up'); works = true; await until('it being found', () => one.now.sure); assert.equal(one.now.looking, false); assert.equal(one.url, url); one.off();
   works = false; one.on(1); await until('on', () => one.state === 'on'); one.off(); works = true; await wait(100); assert.deepEqual(one.now, { state: 'off', url: null, error: null, sure: false, looking: false });
+});
+test('the servers that keep the addresses are asked first, and everybody else only where those can’t be asked', async () => {
+  // Two name servers in one: what a question gets depends on who it was sent to.
+  const { createSocket } = await import('node:dgram'), host = 'a-b.trycloudflare.com', asked = []; let there = false, dead = false, keeps = true;
+  const words = n => Buffer.concat([...n.split('.').map(w => Buffer.concat([Buffer.from([w.length]), Buffer.from(w)])), Buffer.from([0])]), serve = async who => {
+    const s = createSocket('udp4'); s.on('message', (q, from) => {
+      let at = 12; const name = []; while (q[at]) { name.push(q.toString('latin1', at + 1, at + 1 + q[at])); at += q[at] + 1; } const type = q.readUInt16BE(at + 1), n = name.join('.').toLowerCase(); asked.push(`${who} ${n}`);
+      if (who === 'keeper' && dead) return void s.send(Buffer.concat([q.subarray(0, 2), Buffer.from([0x81, 0x85, 0, 1, 0, 0, 0, 0, 0, 0]), q.subarray(12, at + 5)]), from.port, from.address);
+      const data = type === 2 ? keeps && words('ns.keeper.test') : n === 'ns.keeper.test' ? Buffer.from([127, 0, 0, 1]) : (there || who === 'public') && Buffer.from([203, 0, 113, who === 'public' ? 8 : 9]);
+      const head = Buffer.from([q[0], q[1], 0x81, data ? 0x80 : 0x83, 0, 1, 0, data ? 1 : 0, 0, 0, 0, 0]), more = data ? Buffer.concat([Buffer.from([0xc0, 12, 0, type, 0, 1, 0, 0, 0, 0, 0, data.length]), data]) : Buffer.alloc(0); s.send(Buffer.concat([head, q.subarray(12, at + 5), more]), from.port, from.address);
+    }); await new Promise(done => s.bind(0, '127.0.0.1', done)); return s;
+  };
+  const one = await serve('public'), two = await serve('keeper'), names = () => new Names([`127.0.0.1:${one.address().port}`], two.address().port);
+  try {
+    const n = names(); assert.equal(await n.find(host), null); assert.ok(!asked.includes(`public ${host}`), 'nobody else hears of it before it is there'); there = true; assert.equal(await n.find(host), '203.0.113.9'); assert.ok(!asked.includes(`public ${host}`));
+    dead = true; assert.equal(await n.find(host), '203.0.113.8', 'the keepers refuse'); keeps = false; assert.equal(await names().find(host), '203.0.113.8', 'the keepers are unknown');
+  } finally { one.close(); two.close(); }
 });
 test('an address that stopped working while the computer slept is noticed when the next link is made', async () => {
   let works = true; const one = new Far({ ...options, fresh: 0, check: async () => works }); one.on(1); await until('on', () => one.state === 'on'); const { url } = one; await wait(5);

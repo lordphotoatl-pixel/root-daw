@@ -70,6 +70,7 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | The character's picture on a slow line: how far it is, tries again by itself, a "Try again" button, and a drawn picture when 3D is lost | PASS | `preview.page.test.mjs`, at 10 Mbit and with downloads cut off. Before, it stayed empty 17 to 21 s, and for good after one cut-off download |
 | An invite with a four-number PIN; the tenth wrong try ends it | PASS | `far.test.mjs`, `faraway.test.mjs` |
 | A clicked invite opens Soul with it filled in, and Soul asks before it connects | PASS | the Soul workflow opens a real `soulstudio:` link on Windows after installing, and keeps a picture |
+| On a day when Cloudflare is slow to switch new addresses on, Soul keeps watching until the link works, and says so | PASS | `far.test.mjs`, with stand-ins for the name servers; NOT TESTED against Cloudflare's own. Comes after 0.4.3 |
 | Two computers over the internet, with link and PIN: voices, and a 120 MB file | PASS | `faraway.net.mjs`: Soul installed on Windows, the friend in a browser on Linux |
 | Without Soul: in by browser, or "Get Soul" | PASS | `faraway.test.mjs`, in Chromium and Edge |
 | The browser's own question before it opens Soul | NOT TESTED | it can't be pressed by a test |
