@@ -10,7 +10,7 @@ on:
       system:
         description: What to build for
         type: choice
-        options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages, mac-check]
+        options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages, mac-check, mac-link]
         default: windows
       pages:
         description: For soul-mac, which of Soul's pages to try in WebKit
@@ -280,6 +280,19 @@ jobs:
           installer/mac/repack.sh Root old-Root-Mac-Beta.dmg bf551a3000a43c0928a3714cd1053e72f84b60a7095ad73bd69eaf473af05f49 Root-Mac-Beta.dmg
           installer/mac/repack.sh Soul old-Soul-Mac-Beta.dmg efe5d230c0f5413d824fb8169ace96845645bd1a5f2214ff4f2129072f1edcbb Soul-Mac-Beta.dmg
           gh release create draft-mac-pages Root-Mac-Beta.dmg Soul-Mac-Beta.dmg --draft --title "Draft of both Mac betas, with new pages" --notes "Not published. For looking over."
+
+  # Whether a new invite address can be found, and by whom.
+  mac-link:
+    if: inputs.system == 'mac-link'
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-arm64.tgz | tar xz
+          node installer/mac/link-check.mjs ./cloudflared
 
   # Soul's own pages in WebKit, which is what draws them on a Mac, on a computer that costs a tenth of one.
   soul-webkit:
