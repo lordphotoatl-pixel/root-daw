@@ -43,6 +43,11 @@ Name: "{autodesktop}\Soul"; Filename: "{app}\Soul.exe"; Tasks: desktopicon
 ; Version 0.1.0 wrote it under another name.
 Root: HKA; Subkey: "Software\Dark Tools\Soul"; ValueType: none; Flags: deletekey
 Root: HKA; Subkey: "Software\Shenaniganz\Soul"; ValueType: string; ValueName: "App"; ValueData: "{app}\Soul.exe"; Flags: uninsdeletekey
+; An invite that's clicked in a browser opens in Soul. The browser asks first, and so does Soul.
+Root: HKA; Subkey: "Software\Classes\soulstudio"; ValueType: string; ValueData: "URL:Soul invite"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\soulstudio"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\soulstudio\DefaultIcon"; ValueType: string; ValueData: "{app}\Soul.exe,0"
+Root: HKA; Subkey: "Software\Classes\soulstudio\shell\open\command"; ValueType: string; ValueData: """{app}\Soul.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\Soul.exe"; Description: "Start Soul"; Flags: nowait postinstall skipifsilent

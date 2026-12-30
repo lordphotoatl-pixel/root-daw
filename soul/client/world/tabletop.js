@@ -80,6 +80,8 @@ export class Sitter {
     c.group.updateMatrixWorld(true); for (const side of ['L', 'R']) this.turnHand(side);
     this.head(!table.mine(this) || table.over || (table.world?.gliding?.t ?? 1) < 0.62);
   }
+  /** Just over their hair or hat. */
+  head_() { const c = this.character, p = c.bone('head').getWorldPosition(V()); this.tall ??= new THREE.Box3().setFromObject(c.group).max.y - p.y; p.y += clamp(this.tall, 0.25, 0.6) + 0.03; return p; }
   head(shown) { const h = this.character.bone('head'); h.scale.setScalar(shown ? 1 : 0.0001); }
   /** The arm brought the wrist there; this turns the hand the way it's wanted, whatever the arm did. */
   turnHand(side) {
@@ -227,11 +229,16 @@ export class Tabletop {
     const w = this.ring.ways(this.ring.me), o = this.origin, me = this.sitters.get(this.you), over = this.over || this.you < 0, lean = over ? 0 : me?.lean ?? 0, eye = over ? this.ring.at(this.ring.me, this.you < 0 ? this.ring.out + 0.5 : 0.5, 0, this.you < 0 ? 1 : 1.16) : this.ring.at(this.ring.me, this.ring.out + 0.02 - lean * 0.1, 0, EYE - TOP + 0.03 - lean * 0.03); eye.add(o);
     this.eye ??= eye.clone(); this.eye.lerp(eye, 1 - exp(-dt * 8)); if (this.covers === undefined || this.time - this.covers.t > 0.3) this.covers = { t: this.time, n: over ? 0 : clamp(this.ui.covers() - 0.06, 0, 0.3), now: this.covers?.now ?? 0 }; this.covers.now += (this.covers.n - this.covers.now) * (1 - exp(-dt * 6));
     const yaw = this.ring.angle(this.ring.me) + this.yaw + (over ? 0 : this.turned = (this.turned ?? this.home) + (this.home - (this.turned ?? this.home)) * (1 - exp(-dt * 4))), pitch = clamp(this.pitch + this.covers.now * c.fov * PI / 180 + (this.you < 0 ? 0.2 : over ? 0.78 : 0), -0.7, 1.5), fov = clamp(clamp(2 * Math.atan(0.93 / c.aspect) * 180 / PI, 58, 80) * this.zoom, 26, 88); if (abs(c.fov - fov) > 0.05) { c.fov += (fov - c.fov) * (1 - exp(-dt * 10)); c.updateProjectionMatrix(); }
-    c.position.copy(this.eye); if (!this.still) c.position.y -= sin(this.time * 70) * this.shake * 0.006; c.lookAt(V(-sin(yaw) * cos(pitch), -sin(pitch), -cos(yaw) * cos(pitch)).add(c.position));
+    this.beside(c, dt); c.position.copy(this.eye); if (!this.still) c.position.y -= sin(this.time * 70) * this.shake * 0.006; c.lookAt(V(-sin(yaw) * cos(pitch), -sin(pitch), -cos(yaw) * cos(pitch)).add(c.position));
   }
-  /** Names lie at the table's edge, in front of whoever they belong to. They're part of the page, so they stay sharp and can be read aloud. */
+  /** While the game is being set up, whoever deals is in the middle of what its panel leaves free. */
+  beside(c, dt) {
+    const { clientWidth: W, clientHeight: H } = this.world.canvas, way = this.ui.beside?.() ?? [0, 0], now = this.moved ??= [...way]; for (const i of [0, 1]) { now[i] += (way[i] - now[i]) * (this.still ? 1 : 1 - exp(-dt * 7)); if (abs(now[i] - way[i]) < 0.0005) now[i] = way[i]; }
+    if (now[0] || now[1]) { c.setViewOffset(W, H, W * now[0], H * now[1], W, H); this.offset = true; } else if (this.offset) { this.offset = false; c.clearViewOffset(); }
+  }
+  /** Names lie at the table's edge, in front of whoever they belong to. The house's own dealer has it overhead, because their hands are at work there. They're part of the page, so they stay sharp and can be read aloud. */
   showPlates(c) {
-    const box = this.world.canvas, w = box.clientWidth, h = box.clientHeight; for (const el of this.ui.plates()) { const i = el.dataset.seat === 'house' ? 'house' : Number(el.dataset.seat), p = this.ring.at(i, this.ring.wide - 0.03, 0, 0).add(this.origin).project(c); const shown = p.z < 1 && abs(p.x) < 1.25 && abs(p.y) < 1.1; el.style.visibility = shown ? 'visible' : 'hidden'; if (shown) el.style.transform = `translate(-50%, -35%) translate(${clamp((p.x + 1) / 2 * w, 62, w - 62).toFixed(1)}px, ${((1 - p.y) / 2 * h).toFixed(1)}px)`; }
+    const box = this.world.canvas, w = box.clientWidth, h = box.clientHeight; for (const el of this.ui.plates()) { const i = el.dataset.seat === 'house' ? 'house' : Number(el.dataset.seat), up = this.staff && (i === 'house' || i === this.house) ? this.sitters.get(this.house) : null, p = (up ? up.head_() : this.ring.at(i, this.ring.wide - 0.03, 0, 0).add(this.origin)).project(c); const shown = p.z < 1 && abs(p.x) < 1.25 && abs(p.y) < (up ? 1.6 : 1.1); el.style.visibility = shown ? 'visible' : 'hidden'; if (shown) el.style.transform = `translate(-50%, ${up ? -100 : -35}%) translate(${clamp((p.x + 1) / 2 * w, 62, w - 62).toFixed(1)}px, ${(up ? max(100, (1 - p.y) / 2 * h) : (1 - p.y) / 2 * h).toFixed(1)}px)`; }
   }
 
   // What you do --------------------------------------------------------------------------------------------------
@@ -250,5 +257,5 @@ export class Tabletop {
   turnBy(yaw, pitch) { this.yaw = clamp(this.yaw - yaw, -2.6, 2.6); this.pitch = clamp(this.pitch - pitch, -0.7, 1.25); }
   /** Somebody who deals on their feet is taller than anybody sitting, so from here one looks up a little more. */
   straight() { this.yaw = 0; this.pitch = this.staff ? 0.25 : 0.36; this.zoom = this.staff ? 1.06 : 1; }
-  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.staff?.hide(false); this.world.canvas.style.cursor = ''; this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
+  dispose() { if (this.gone) return; this.gone = true; for (const s of this.sitters.values()) s.dispose(); this.clear(); this.furniture.traverse(o => o.geometry?.dispose()); this.group.removeFromParent(); this.dimmed.forEach(back => back()); this.unlit(); if (this.cleared) this.cleared.visible = true; this.staff?.hide(false); this.world.canvas.style.cursor = ''; if (this.offset) this.world.camera.clearViewOffset(); this.world.seatAt(null); this.world.stand(); this.world.prepare(); }
 }

@@ -8,15 +8,18 @@ on:
       far:
         description: "Only two computers over the internet: 'page' for a page with a stand-in for the app, 'app' for the app from the last draft. Empty for everything."
         default: ''
-      linux:
-        description: "'skip' leaves out the tests on Linux"
+      short:
+        description: "'yes' for only the app, the plugin and the installer on Windows, and two computers over the internet"
         default: ''
       tests:
         description: More tests to run in Edge beside that, such as tests/club.page.test.mjs
         default: ''
+      than:
+        description: With far 'none', only times how long rooms take to appear with Windows' own graphics, beside this older commit
+        default: ''
 
 concurrency:
-  group: soul-${{ github.ref }}
+  group: soul-${{ github.ref }}${{ inputs.short == 'yes' && '-short' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -24,7 +27,7 @@ permissions:
 
 jobs:
   server:
-    if: ${{ !inputs.far && inputs.linux != 'skip' }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: soul } }
     steps:
@@ -46,11 +49,11 @@ jobs:
       # Making music together: every thing in every room, jams, premieres, the stage, the decks, the instruments, a controller, and the other programs.
       - if: '!cancelled()'
         env: { SOUL_CHROME: /usr/bin/google-chrome }
-        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/fullview.page.test.mjs tests/preview.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
 
   # The party games, played to their end, and the fights. The songs in them play in full, so they get a computer of their own.
   party:
-    if: ${{ !inputs.far && inputs.linux != 'skip' }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: soul } }
@@ -69,9 +72,27 @@ jobs:
       - if: '!cancelled()'
         run: node --test tests/party.daw.test.mjs
 
+  # How long rooms take the first time. Windows makes the graphics card's programs with the processor, so that takes about as long here as on a computer with a card.
+  timing:
+    if: ${{ inputs.than }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env: { SOUL_GPU: 1 }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          foreach ($at in '${{ github.sha }}', '${{ inputs.than }}') {
+            git worktree add "../$at" $at; Push-Location "../$at/soul"; npm ci; node build.mjs; Pop-Location
+            $env:SOUL_PAGES = (Resolve-Path "../$at/soul/dist").Path; $env:SOUL_SERVER_FILE = (Resolve-Path "../$at/soul/dist-server/soul-server.mjs").Path
+            Write-Host "== $at"; node soul/tests/timing.mjs '--page=C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+          }
+
   # The same on Windows, in Edge, which is what draws Soul's own window there too.
   windows-pages:
-    if: ${{ !inputs.far }}
+    if: ${{ !inputs.far && inputs.short != 'yes' }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults: { run: { working-directory: soul } }
@@ -108,7 +129,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/rooms.page.test.mjs tests/rewards.page.test.mjs tests/jam.page.test.mjs tests/premieres.page.test.mjs tests/club.page.test.mjs tests/dj.page.test.mjs
       - name: Instruments, hands, a controller and the other programs
         if: '!cancelled()'
-        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
+        run: node --test --test-concurrency=1 tests/band.page.test.mjs tests/hands.page.test.mjs tests/pad.page.test.mjs tests/programs.page.test.mjs tests/frames.page.test.mjs tests/fullview.page.test.mjs tests/preview.page.test.mjs tests/rooms3d.page.test.mjs tests/street.page.test.mjs tests/bar.page.test.mjs
       - name: DAW sound beside a game
         if: '!cancelled()'
         run: node --test tests/games.sound.test.mjs
@@ -239,19 +260,30 @@ jobs:
           $before = & $busy; Start-Sleep 10
           "Work while the first page is open: {0:N0}% of one core, without a graphics card" -f (((& $busy) - $before) * 10)
           Stop-Process $app
+          Start-Sleep 3
+          # An invite clicked in a browser: Windows itself finds Soul for it, starts it, and the question is there.
+          Start-Process 'soulstudio://join/https/some-words.trycloudflare.com/Ab_-5678901234567890/pin'
+          Start-Sleep 25
+          $app = Get-Process Soul -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app -or $app.Path -ne (Get-Item "$home_/Soul.exe").FullName) { throw "The invite didn't start the installed Soul" }
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd/Soul-invited.png")
+          Stop-Process $app
           Start-Sleep 2
           Start-Process "$home_/unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 3
           if (Test-Path "$home_/Soul.exe") { throw "Soul wasn't removed" }
           if (Test-Path "$env:LOCALAPPDATA/Programs/Common/VST3/Soul.vst3") { throw "The plugin wasn't removed" }
           if (Test-Path 'HKCU:\Software\Shenaniganz\Soul') { throw "The registry entry wasn't removed" }
+          if (Test-Path 'HKCU:\Software\Classes\soulstudio') { throw "The invite link wasn't removed" }
       - name: Keep the files in an unpublished draft
         if: '!cancelled()'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete soul-draft --yes 2>$null
-          $files = Get-Item Soul-Setup.exe, Soul-screenshot.png, Soul-starting.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
+          Copy-Item soul/tests/realpc.mjs package/; Compress-Archive package/* Soul-Windows.zip      # to look at it on a real computer without installing it
+          $files = Get-Item Soul-Setup.exe, Soul-Windows.zip, Soul-screenshot.png, Soul-starting.png, Soul-invited.png, Soul-in-REAPER.png, reaper.txt -ErrorAction SilentlyContinue | ForEach-Object FullName
           gh release create soul-draft $files --draft --title "Soul (unpublished build)" --notes "A build to test. Not published."
       - name: Let the tests into Soul's own window
         if: '!cancelled()'
@@ -295,13 +327,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = Get-Item two-people.txt, two-people-44100.txt, with-root.txt, Soul-window-missing.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $files = Get-Item two-people.txt, two-people-44100.txt, with-root.txt, Soul-window-missing.png, Soul-full-screen.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           if ($files) { gh release upload soul-draft $files --clobber }
 
   # Two computers in different places. The first hosts a studio the way a person does, and the second, a friend with only a browser, gets nothing but the link.
   far-host:
     needs: windows
-    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.than && (inputs.far || needs.windows.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}', SOUL_BROWSER: msedge, PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }
@@ -343,7 +375,7 @@ jobs:
 
   far-friend:
     needs: windows
-    if: ${{ !cancelled() && (inputs.far || needs.windows.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.than && (inputs.far || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env: { GH_TOKEN: '${{ github.token }}', PIC: '${{ github.workspace }}/far', FAR_PASS: 'node tests/pass.mjs soul-far-${{ github.run_id }}-${{ github.run_attempt }}' }

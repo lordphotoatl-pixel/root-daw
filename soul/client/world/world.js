@@ -28,8 +28,12 @@ import { RoomLight } from './look/light.js'; import { finish } from './look/fini
 import { drawPlan, toFloor, insideItem, nobody } from './plan.js';
 import { Pace, rateFor } from './pace.js';
 
+/** `rate` is how many pictures a second at most, `beside` how many while a DAW's sound or a take is running. */
 export const QUALITY = {
-  low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, lights: 14 } };
+  low: { scale: 0.7, shadows: false, bloom: false, ao: false, rate: 60, beside: 24, lights: 4 }, medium: { scale: 1, shadows: true, bloom: true, ao: false, rate: 60, beside: 40, lights: 8 }, high: { scale: 1.5, shadows: true, bloom: true, ao: true, rate: 60, beside: 60, lights: 14 } };
+/** How many lamps of each kind the graphics card is told about, in every room: point lamps, spots with a shadow, other spots. A room with fewer gets dark ones that cost nothing. With the same numbers everywhere, what was made ready for the first room is ready for all of them. */
+const LAMPS = { low: [2, 0, 4], medium: [8, 2, 5], high: [8, 2, 5] };
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
 const RADIUS = 0.24, EYE = 1.62, SEATED = new Set([2, 5, 12, 14]), onIt = (p, list) => list?.find(s => Math.abs(s.x - p.x) < 0.06 && Math.abs(s.z - p.z) < 0.06);
 
 const PLACE_OF = { mic: 'booth', console: 'desk', desk: 'desk', guitar: 'band', bass: 'band', amp: 'band' };
@@ -68,8 +72,18 @@ export class World {
   // How much work it does ----------------------------------------------------------------------------------------
   /** The low setting leaves out what's only there to look good, wall lamps too, so it gets more light from all round instead. */
   trim() { if (!this.room) return; const { extra, mood } = this.room, bare = extra && this.qualityName === 'low'; if (extra) extra.visible = !bare; if (mood) this.fill.intensity = mood.ambient * (bare ? mood.bare ?? 7 : 3.2); }
+  /** Another setting, without an empty room in between: the old picture stays on until the graphics card has everything for the new one. The first time that can take many seconds. Says whether it has to wait. */
+  change(name) {
+    const turn = this.turning = {}; if (this.flat || !this.room || this.warm !== this.room || name === this.qualityName || this.real > 0.095) { this.setQuality(name); return false; }
+    const { room, renderer, scene, bounced } = this, from = performance.now(), as = (name, shadows, on, shiny, around) => { this.qualityName = name; renderer.shadowMap.enabled = shadows; bounced.on = on; bounced.shiny = shiny; scene.environment = around; this.trim(); this.lamps(QUALITY[name] ?? QUALITY.medium); this.even(); };
+    const was = [this.qualityName, renderer.shadowMap.enabled, bounced.on, bounced.shiny, scene.environment], next = QUALITY[name] ?? QUALITY.medium, target = renderer.getRenderTarget(); this.aside ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    as(name, next.shadows, next.shadows, next.ao, this.darkness(next.shadows ? 256 : 128)); for (const t of next.bloom ? [this.aside] : [null, this.aside]) { renderer.setRenderTarget(t); renderer.compile(scene, this.camera); }
+    // And back. What's drawn meanwhile has its own programs already, so this only looks them up.
+    as(...was); renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); renderer.compile(scene, this.camera); renderer.setRenderTarget(target);
+    const check = () => { if (this.turning !== turn || this.off.signal.aborted) return; if (this.room !== room || this.warm !== room || performance.now() - from > 60000 || renderer.info.programs.every(p => p.isReady())) this.setQuality(name); else setTimeout(check, 50); }; setTimeout(check, 50); return true;
+  }
   setQuality(name) {
-    if (this.flat) return;
+    this.turning = null; if (this.flat) return;
     Character.detail = name in DETAIL ? name : 'medium'; this.quality = QUALITY[name] ?? QUALITY.medium; this.qualityName = name; this.worse = 1; Character.strain = 0;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.composer?.dispose();
@@ -83,7 +97,7 @@ export class World {
       if (this.quality.ao) this.composer.addPass(new SMAAPass());
     }
     this.trim(); this.size = null;
-    if (this.room) this.lightRoom();
+    if (this.room) { this.prepare(); this.lightRoom(); }
   }
   fit() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
@@ -112,19 +126,37 @@ export class World {
     const { room, quality } = this, { mood } = room;
     this.fill.color.set(mood.sky); this.trim();
     this.renderer.toneMappingExposure = mood.exposure; lightPeople({ sky: mood.sky, accent: mood.key ?? '#ffd9c2', much: 0.85 });
-    // The strongest lights stay on; a weak computer gets fewer of them.
-    const soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
-    strongest.forEach((l, i) => { l.visible = i < quality.lights; if (l.isSpotLight) l.castShadow = quality.shadows && l.userData.wantsShadow; });
-    this.reflect(); this.bounce();
+    this.lamps(quality); this.even(); this.reflect(); this.bounce();
   }
-  /** What shiny things reflect is the room itself. */
+  /** The strongest lights stay on; a weak computer gets fewer of them. */
+  lamps(quality) {
+    const { room } = this, soft = this.bounced.on && !this.editing, worth = l => (l.userData.wantsShadow ? 1000 : l.userData.near ? 500 : 0) + l.intensity * (l.distance || 10), strongest = room.lights.filter(l => !(soft && l.userData.soft)).sort((a, b) => worth(b) - worth(a)); for (const l of room.lights) l.visible = false;
+    strongest.forEach((l, i) => { l.visible = i < quality.lights; if (l.isSpotLight) l.castShadow = quality.shadows && l.userData.wantsShadow; });
+  }
+  /** Makes up the number of lamps with dark ones. */
+  even() {
+    const on = [0, 0, 0], want = LAMPS[this.qualityName] ?? LAMPS.medium, group = this.spare ??= new THREE.Group(); group.visible = false; this.scene.traverseVisible(l => { if (l.isPointLight) ++on[0]; else if (l.isSpotLight) ++on[l.castShadow ? 1 : 2]; }); group.visible = true;
+    const make = [() => new THREE.PointLight('#000', 0, 0.01), () => { const l = new THREE.SpotLight('#000', 0, 0.01, 0.01); l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.mapSize.set(1, 1); return l; }, () => new THREE.SpotLight('#000', 0, 0.01, 0.01)];
+    this.spares ??= make.map((make, i) => Array.from({ length: LAMPS.high[i] }, () => { const l = make(); l.position.y = -50; group.add(l); return l; })); this.spares.forEach((list, i) => list.forEach((l, n) => { l.visible = n < want[i] - on[i]; }));
+    this.scene.add(group);      // last, because the room's own lamps are told apart by their number
+  }
+  /** Whether everything on somebody can be drawn at once. What can't yet is got ready beside the sound; drawing it sooner would hold up the page for as long as that takes. */
+  dressed(p) {
+    const { renderer } = this, seen = this.seen ??= new WeakMap(), all = new Set(); let fresh = false; p.avatar.group.traverse(o => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) for (const m of [o.material].flat()) if (m) { all.add(m); if (seen.get(m) !== m.version || !renderer.properties.get(m).currentProgram) fresh = true; } });
+    if (fresh) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); renderer.compile(p.avatar.group, this.camera, this.scene); renderer.setRenderTarget(was); for (const m of all) seen.set(m, m.version); }
+    for (const m of all) if (renderer.properties.get(m).currentProgram?.isReady() === false) { p.since ??= performance.now(); return performance.now() - p.since > 30000; } p.since = undefined; return true;
+  }
+  /** Nothing to reflect yet. The graphics card needs other programs with a picture than without one, so there's always one, or it would get everything ready twice. */
+  darkness(size) { if (this.dark?.size === size) return this.dark.lit.texture; this.dark?.lit.dispose(); const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }); this.dark = { size, lit: this.pmrem.fromCubemap(cube.texture) }; cube.dispose(); return this.dark.lit.texture; }
+  /** What shiny things reflect is the room itself. It's looked at once the graphics card has everything ready, so that this never holds the page and its sound up. */
   reflect() {
+    const dark = this.darkness(this.quality.shadows ? 256 : 128); if (this.warm !== this.room) { this.mirrorless = true; this.scene.environment = dark; this.scene.environmentIntensity = 1.5; return; } this.mirrorless = false;
     const { quality } = this, much = this.bounced.uniforms.roomMuch, was = much.value; this.bounced.uniforms.roomMirrorMuch.value = 0; if (this.bounced.measured) much.value = 1;
     const target = new THREE.WebGLCubeRenderTarget(quality.shadows ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 60, target), hidden = [...this.people.values()].map(p => p.avatar.group).filter(g => g.visible);
     for (const g of hidden) g.visible = false;
     this.mark.visible = false;
     eye.position.set(0, 1.7, 0.6);
-    this.scene.environment = null;
+    this.scene.environment = dark;
     this.renderer.shadowMap.needsUpdate = true;
     eye.update(this.renderer, this.scene);
     const lit = this.pmrem.fromCubemap(target.texture);
@@ -450,7 +482,7 @@ export class World {
   frame(now) {
     this.running = requestAnimationFrame(this.frame);
     if (this.paused || !this.room) return;
-    const picked = this.flat ? undefined : this.calls.frames?.(), rate = rateFor(this.quality.rate, this.rate, picked);
+    const picked = this.flat ? undefined : this.calls.frames?.(), own = this.calls.sounding?.() ? this.quality.beside : this.quality.rate, rate = rateFor(own, this.rate, picked);
     if (!(this.pace ??= new Pace()).now(now, rate, !!picked || rate >= 60)) return;
     const dt = Math.min(0.1, (now - (this.drawn ?? now - 16)) / 1000);
     const before = this.drawn;
@@ -470,20 +502,25 @@ export class World {
       else if (p.trail) p.trail.follow(performance.now(), p, dt);
       if (this.flat) { p.voice = this.levels.get(id) ?? 0; continue; }
       g.position.set(p.x, p.y, p.z); g.rotation.y = p.a;
-      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55 || this.round > 0.3))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p);
+      g.visible = !(self && (this.editing || ((this.first && !this.sport?.busy && !this.performing) || !this.first && this.far < 0.55 || this.round > 0.3))) && !this.sport?.hides(id, p) && !this.table?.hides(id, p) && (this.warm !== this.room || this.dressed(p));
       p.avatar.tag.visible = !self && !!p.name; p.avatar.pose = p.pose; p.avatar.chair = SEATED.has(p.pose) ? this.seatOf(p) : null; p.avatar.voice = this.levels.get(id) ?? 0; p.avatar.mouth = this.mouths.get(id); p.avatar.music = this.music; p.avatar.beat = beat;
       if (p.avatar.character && (p.looked ?? 0) < t) { p.looked = t + 0.4 + Math.random() * 0.5; p.watching = this.watch(id, p); } if (p.avatar.character) p.avatar.lookAt(p.watching && this.people.has(p.watching.id) ? p.watching : null);
       const distance = this.camera.position.distanceTo(g.position);
       p.avatar.eyes = self && this.first && !!this.performing; if (p.avatar.playing?.kind === 'dj') p.avatar.playing.decks = decks; if (p.avatar.playing?.kind === 'pinball') p.avatar.playing.pressed = [...pins?.games.values() ?? []].find(q => q.by === id)?.game.held; p.avatar.update(dt, distance);
       p.avatar.tag.material.opacity = Math.max(0, Math.min(1, (18 - distance) / 6));
     }
-    this.frames = (this.frames ?? 0) + 1; this.calls.drew?.(now);
-    if (this.flat) return drawPlan(this);
+    const drew = () => { this.frames = (this.frames ?? 0) + 1; this.calls.drew?.(now); }; this.canvas.parentElement?.classList.toggle('loading', !this.flat && this.warm !== this.room);
+    if (this.flat) { drew(); return drawPlan(this); }
     // The graphics card gets everything ready beside the sound, not in its way, before the first picture.
     if (this.warm !== this.room) {
-      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; this.judged = this.drawn = undefined; this.slow = this.real = 0; this.since = performance.now(); } }; this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); const waiting = this.renderer.compile(this.scene, this.camera); this.renderer.setRenderTarget(null);
+      if (this.warming !== this.room) { const room = this.warming = this.room, ready = () => { if (this.warming === room) { this.warm = room; if (this.mirrorless) this.reflect(); this.judged = this.drawn = undefined; this.cut = null; this.slow = this.real = 0; this.since = performance.now(); } }; const compile = () => {
+          this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null); this.renderer.compile(this.scene, this.camera);
+          // Without the finishing passes the screen itself needs other programs than the room's own look at itself.
+          if (!this.composer) { this.renderer.setRenderTarget(this.aside ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })); this.renderer.compile(this.scene, this.camera); } this.renderer.setRenderTarget(null); }; compile();
         // three's own compileAsync stops for good if somebody leaves, and their materials with them, while it waits.
-        const check = () => { if (this.warming !== room) return; for (const m of waiting) { const p = this.renderer.properties.get(m).currentProgram; if (!p || p.isReady()) waiting.delete(m); } if (waiting.size) setTimeout(check, 10); else ready(); }; setTimeout(check, 10); }
+        const check = () => { if (this.warming !== room) return; if (this.renderer.info.programs.every(p => p.isReady())) ready(); else setTimeout(check, 10); };
+        // A surface whose picture comes later needs another program than one without a picture.
+        Promise.race([arrived(), new Promise(done => setTimeout(done, 5000))]).then(() => { if (this.warming !== room) return; compile(); setTimeout(check, 10); }); }
       return;
     }
     // An instrument in somebody's hands isn't on its stand.
@@ -496,13 +533,21 @@ export class World {
     this.bounced.step(this.calls.sounding?.() ? 2 : 6, [...this.people.values()].map(p => p.avatar.group).concat(this.mark, ...(this.room.dealers ?? []).filter(d => d.who).map(d => [d.who.character.group, d.pack]), this.room.keeper?.groups ?? [], this.effects.ape ?? []), dt);
     this.bounced.mirror(this.camera);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
-    this.effects.draw(dt);
+    this.effects.draw(dt); drew();
     // If this computer can't keep up, draw fewer pixels rather than fewer frames.
-    this.real = (this.real ?? 0) * 0.8 + (now - (before ?? now)) / 1000 * 0.2;
+    this.real = (this.real ?? 0) * 0.8 + Math.min(0.5, (now - (before ?? now)) / 1000) * 0.2;      // one long wait isn't a slow computer
     // With sound running, that has to be decided sooner: a page that's held up for longer than others wait makes gaps.
     if (this.real > (this.calls.sounding?.() ? 0.095 : 0.2) && now - this.since > 5000 && !document.hidden) { this.since = now; if (this.calls.onSlow?.()) return; }
     this.slow = (this.slow ?? 0) * 0.95 + dt * 0.05;
-    if (this.adapt !== false && now - (this.judged ?? now) > 2500) { this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, this.quality.rate)); if (this.real > 0.12) { this.worse = 0.5; Character.strain = 2; } else if (this.slow > want * 1.35) { if (this.worse > 0.5) this.worse = Math.max(0.5, this.worse - 0.15); else Character.strain = Math.min(2, Character.strain + 1); } else if (this.slow < want * 1.02) { if (this.worse < 1) this.worse = Math.min(1, this.worse + 0.05); else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } } }
+    if (this.adapt !== false && now - (this.judged ?? now) > 2500) {
+      this.judged = now; const want = 1 / (picked ? Math.min(60, rate) : Math.min(30, own)), pixels = now > (this.spared ?? 0);
+      // When fewer pixels don't make it quicker, it isn't the graphics card that's busy, and a blurred picture is for nothing.
+      const cut = this.worse < 0.75 ? this.cut : null; if (cut) this.cut = null;
+      if (cut && this.real > cut.real * 0.88) { this.worse = 1; this.spared = now + 120000; Character.strain = Math.min(2, Character.strain + 1); }
+      else if (this.real > 0.12) { if (pixels && this.worse > 0.5) { this.cut ??= { real: this.real }; this.worse = 0.5; } Character.strain = 2; }
+      else if (this.slow > want * 1.35) { if (pixels && this.worse > 0.5) { this.cut ??= { real: this.real }; this.worse = Math.max(0.5, this.worse - 0.15); } else Character.strain = Math.min(2, Character.strain + 1); }
+      else if (this.slow < want * 1.02) { if (this.worse < 1) { this.worse = Math.min(1, this.worse + 0.05); this.cut = null; } else if (Character.strain && now - (this.eased ?? 0) > 20000) { --Character.strain; this.eased = now; } }
+    }
     this.judged ??= now;
   }
   /** The pinball machines, played or not. */
@@ -517,7 +562,7 @@ export class World {
   /** The view goes to a chair at a table, and back, in one movement and never in a jump. */
   glide(dt) { const g = this.gliding, c = this.camera; if (!g) return; g.t += dt / (g.long ??= Math.min(1.8, Math.max(0.9, 0.6 + 0.32 * g.p.distanceTo(c.position)))); if (g.t >= 1) { this.gliding = null; return; } const s = g.t * g.t * (3 - 2 * g.t); c.position.lerpVectors(g.p, c.position.clone(), s); c.quaternion.slerpQuaternions(g.q, c.quaternion.clone(), s); }
   /** Something new is in the room: the graphics card gets it ready before it's drawn. */
-  prepare() { this.warm = this.warming = null; }
-  dispose() { this.effects?.dispose(); this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  prepare() { if (!this.flat) this.even(); this.warm = this.warming = null; }
+  dispose() { this.effects?.dispose(); this.table?.dispose(); cancelAnimationFrame(this.running); this.off.abort(); this.room?.dispose(); for (const id of [...this.people.keys()]) this.removePerson(id); if (this.flat) return; this.environment?.dispose(); this.dark?.lit.dispose(); this.aside?.dispose(); this.bounced.dispose(); this.pmrem.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const turnTo = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };

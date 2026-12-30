@@ -43,6 +43,8 @@ export function openStore(folder) {
   const db = new DatabaseSync(path.join(folder, 'soul.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
+  // Since 0.4.3 an invite can have a PIN, and counts the wrong ones.
+  const has = new Set(db.prepare('PRAGMA table_info(invites)').all().map(c => c.name)); if (!has.has('pin')) db.exec('ALTER TABLE invites ADD COLUMN pin TEXT'); if (!has.has('wrong')) db.exec('ALTER TABLE invites ADD COLUMN wrong INTEGER NOT NULL DEFAULT 0');
   const ready = new Map();
   const prepare = sql => ready.get(sql) ?? ready.set(sql, db.prepare(sql)).get(sql);
   return {

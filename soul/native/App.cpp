@@ -24,7 +24,9 @@
 class Without : public juce::Component
 {
 public:
-    explicit Without (const juce::String& a) : address (a)
+    Without (const juce::String& a, bool crashed) : address (a), why (crashed
+        ? "The studio's window keeps crashing. An overlay such as RivaTuner or MSI Afterburner can do that. Turn it off for Soul, or use your browser. Your DAW still reaches Soul."
+        : "This computer has no Microsoft Edge WebView2, so the studio opens in your browser instead. Your DAW still reaches it while this window is open.")
     {
         addAndMakeVisible (open);
         open.setLit (true);
@@ -41,12 +43,12 @@ public:
         g.drawText ("Soul is running", area.removeFromTop (30), juce::Justification::centred);
         g.setColour (soul::colour::soft);
         g.setFont (soul::font (13.5f));
-        g.drawFittedText ("This computer has no Microsoft Edge WebView2, so the studio opens in your browser instead. Your DAW still reaches it while this window is open.", area.removeFromTop (70).reduced (34, 6), juce::Justification::centredTop, 4);
+        g.drawFittedText (why, area.removeFromTop (76).reduced (34, 6), juce::Justification::centredTop, 4);
     }
     void resized() override    { open.setBounds (getLocalBounds().withSizeKeepingCentre (200, 36).translated (0, 100)); }
 
 private:
-    const juce::String address;
+    const juce::String address, why;
     soul::GlassButton open { "Open in my browser" };
 };
 
@@ -92,20 +94,9 @@ public:
 class Window : public juce::ResizableWindow
 {
 public:
-    explicit Window (const juce::String& address) : ResizableWindow ("Soul", juce::Colour (0xff343c43), false)
+    explicit Window (const juce::String& a) : ResizableWindow ("Soul", juce::Colour (0xff343c43), false), address (a)
     {
-        juce::Component* content = nullptr;
-       #if JUCE_WEB_BROWSER
-        if (auto made = soul::PageView::create (address, "Window"))
-        {
-            content = page = made.release();
-            hasOwnBar = true;
-        }
-       #endif
-        if (content == nullptr)
-            content = new Without (address);
-        inside.reset (content);
-        frame.addAndMakeVisible (*inside);
+        fillIt (false);
         setUsingNativeTitleBar (! hasOwnBar);
         setContentNonOwned (&frame, false);
         setResizable (true, false);
@@ -126,7 +117,7 @@ public:
        #endif
         restored = getBounds();
     }
-    ~Window() override    { clearContentComponent(); }
+    ~Window() override    { full (false); clearContentComponent(); }
 
     int getDesktopWindowStyleFlags() const override
     {
@@ -137,10 +128,10 @@ public:
     {
         ResizableWindow::resized();
         // The page covers its whole area, so the edges that resize the window stay outside it.
-        inside->setBounds (frame.getLocalBounds().reduced (hasOwnBar && ! filled ? 3 : 0));
+        inside->setBounds (frame.getLocalBounds().reduced (hasOwnBar && ! filled && ! isFull() ? 3 : 0));
        #if JUCE_MAC
         if (isOnDesktop())
-            soul::mac::roundCorners (*this, filled ? 0.0f : 12.0f);
+            soul::mac::roundCorners (*this, filled || isFull() ? 0.0f : 12.0f);
        #endif
     }
     void userTriedToCloseWindow() override    { close(); }
@@ -148,6 +139,9 @@ public:
     {
         if (what == "close")      close();
         else if (what == "min")   setMinimised (true);
+        else if (what == "full")      full (true);
+        else if (what == "unfull")    full (false);
+        else if (isFull() && (what == "max" || what == "drag"))    return;       // it covers the whole screen
         else if (what == "max")
         {
            #if JUCE_MAC
@@ -206,6 +200,53 @@ public:
    #endif
 
 private:
+    /** Puts the studio in the window, or what's said when it can't be shown. */
+    void fillIt (bool crashed)
+    {
+        inside.reset();
+        hasOwnBar = false;
+       #if JUCE_WEB_BROWSER
+        page = nullptr;
+        if (auto made = crashed ? nullptr : soul::PageView::create (address, "Window"))
+        {
+            made->onGone = [safe = juce::Component::SafePointer<Window> (this)] { if (safe != nullptr) safe->comeBack(); };
+            page = made.get();
+            inside = std::move (made);
+            hasOwnBar = true;
+        }
+       #endif
+        if (inside == nullptr)
+            inside = std::make_unique<Without> (address, crashed);
+        frame.addAndMakeVisible (*inside);
+    }
+   #if JUCE_WEB_BROWSER
+    /** The page crashed: opens it again, and gives up when it happens a third time within two minutes. */
+    void comeBack()
+    {
+        full (false);       // the new page knows nothing about it
+        const auto now = juce::Time::getMillisecondCounter();
+        crashes.removeIf ([now] (juce::uint32 then) { return now - then > 120000; });
+        crashes.add (now);
+        fillIt (crashes.size() > 2);
+        if (! hasOwnBar)
+            setUsingNativeTitleBar (true);
+        resized();
+    }
+    juce::Array<juce::uint32> crashes;
+   #endif
+    bool isFull() const    { return juce::Desktop::getInstance().getKioskModeComponent() == this; }
+    /** Over the whole screen, taskbar and all, and back to where the window was. */
+    void full (bool on)
+    {
+        if (isFull() == on || ! isOnDesktop())
+            return;
+        juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
+       #if JUCE_WINDOWS
+        const int corners = on ? 1 : 2;
+        DwmSetWindowAttribute ((HWND) getWindowHandle(), 33, &corners, sizeof (corners));
+       #endif
+        resized();
+    }
     void fill (bool on)
     {
         if (filled == on)
@@ -217,6 +258,7 @@ private:
         resized();
     }
 
+    const juce::String address;
     juce::Component frame;
     std::unique_ptr<juce::Component> inside;
     juce::Rectangle<int> restored;
@@ -310,9 +352,15 @@ public:
        #endif
         return false;
     }
-    void anotherInstanceStarted (const juce::String&) override    { if (window != nullptr) window->act ("show"); }
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        if (companion != nullptr)
+            companion->invite (commandLine);
+        if (window != nullptr)
+            window->act ("show");
+    }
 
-    void initialise (const juce::String&) override
+    void initialise (const juce::String& commandLine) override
     {
         soul::Companion::Shell shell;
         shell.window = [] (const juce::String& what) { juce::MessageManager::callAsync ([what] { if (auto* w = self().window.get()) w->act (what); }); };
@@ -355,6 +403,7 @@ public:
             juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withTitle ("Soul").withMessage ("Soul couldn't start. If it's already open, look " SOUL_BESIDE ".").withButton ("OK"), [] (int) { quit(); });
             return;
         }
+        companion->invite (commandLine);
         juce::MessageManager::callAsync ([] { if (std::exchange (isComing, false)) comingOrGoing().exit(); });    // by then JUCE listens for others
         const bool testing = juce::SystemStats::getEnvironmentVariable ("SOUL_LINK", {}).isNotEmpty();
        #if JUCE_MAC

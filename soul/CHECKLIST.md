@@ -1,6 +1,6 @@
-# Release checklist for Soul 0.4.0
+# Release checklist for Soul 0.4.3
 
-As of 2026-12-27. **Good for trying out, not ready to release.** Everything that can be tested without a real graphics card, sound card, and microphone passes. What needs those is marked NOT TESTED.
+As of 2026-12-28. **Good for trying out, not ready to release.** Everything that can be tested without a real sound card and microphone passes. In 0.4.0 the club went black on a real graphics card after going to low detail and back; that is fixed here, checked without a graphics card. What hasn't been tried is marked NOT TESTED.
 
 PASS means a test ran and its result was read. No label means both Windows and Linux, unless the last column says otherwise. "Linux" means it was run on a Linux computer with no sound card, microphone or graphics card, using simulated sound. The tests are in `tests/` and `native/tests/`, and the Soul workflow runs them.
 
@@ -54,21 +54,58 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | A shared screen when there's no direct line | FAIL | it needs a direct line or TURN; Soul says so |
 | Through a TURN relay | NOT TESTED | there's no relay |
 
+## New in 0.4.3
+
+| What | Result | How |
+|---|---|---|
+| The character's picture on a slow line: how far it is, tries again by itself, a "Try again" button, and a drawn picture when 3D is lost | PASS | `preview.page.test.mjs`, at 10 Mbit and with downloads cut off. Before, it stayed empty 17 to 21 s, and for good after one cut-off download |
+| An invite with a four-number PIN; the tenth wrong try ends it | PASS | `far.test.mjs`, `faraway.test.mjs` |
+| A clicked invite opens Soul with it filled in, and Soul asks before it connects | PASS | the Soul workflow opens a real `soulstudio:` link on Windows after installing, and keeps a picture |
+| Two computers over the internet, with link and PIN: voices, and a 120 MB file | PASS | `faraway.net.mjs`: Soul installed on Windows, the friend in a browser on Linux |
+| Without Soul: in by browser, or "Get Soul" | PASS | `faraway.test.mjs`, in Chromium and Edge |
+| The browser's own question before it opens Soul | NOT TESTED | it can't be pressed by a test |
+| `soulstudio:` links on a Mac | NOT BUILT | comes with the next Mac version |
+| Changing Detail keeps the old picture on until the other setting is ready | PASS | `rooms3d.page.test.mjs`, on a software renderer; not yet on a real graphics card |
+| Low detail is no longer held at 24 frames a second, except beside sound from a DAW or a take | PASS | `pace.test.mjs`; the frame rate on a real graphics card is NOT TESTED |
+| Setup panels leave the dealer in view, and nothing lies over their buttons | PASS | `casino.page.test.mjs`, `screens.page.test.mjs` at three sizes |
+| Dealers' names over their heads, off their hands | PASS | looked at, blackjack and poker |
+| The Back Alley's panel folds near Tico and Dayo | PASS | `street.page.test.mjs`, looked at |
+| Mute, Solo, a machine or a pedal pressed twice before the panel is redrawn | PASS | `programs.page.test.mjs`, and the real Root on Windows |
+| A gym level or a room's button pressed again before the panel is redrawn | PASS | `screens.page.test.mjs`, 1,600 presses |
+
+## New in 0.4.2
+
+| What | Result | How |
+|---|---|---|
+| Full window (F), full screen (F11), buttons hidden (H), back with Esc | PASS | `fullview.page.test.mjs`, and `native.test.mjs` on Windows |
+| Full screen in 3D on a real graphics card | NOT TESTED | |
+
+## New in 0.4.1
+
+| What | Result | How |
+|---|---|---|
+| A room looks the same after going to low detail and back; without the fix this test shows 90% black | PASS, drawn without a graphics card | `rooms3d.page` |
+| Refresh, beside 3D and Plan, draws everything again; you stay where you were | PASS, drawn without a graphics card | `rooms3d.page` |
+| All twelve rooms on high, on low, back on high and after Refresh, and both bars | looked at by eye, all lit | `realpc.mjs`, which now also fails when most of the picture is black |
+
 ## New in 0.4.0
 
 | What | Result | How |
 |---|---|---|
 | Every room furnished; the low setting leaves it out | PASS, pictures only | `rooms.page`, drawn without a graphics card |
-| The casino: six tables, each with a dealer, every number of players | in the run for 0.4.0 | `casino.page`, `party.server` |
-| Walking to a seat, sitting down and getting up | in the run for 0.4.0 | `games.seated.page`, `walkup.page` |
-| New clothes, hair in any colour, curvy women, full detail nearby | in the run for 0.4.0 | `characters`, `characters.page`, `hands.page` |
-| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | in the run for 0.4.0 | `street`, `street.page` |
-| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | in the run for 0.4.0 | `street.page` |
-| Dapper Dayo and the vending machine, for everybody | in the run for 0.4.0 | `street`, `street.page`, `telling` |
-| The bartenders, six strong drinks and what they do to your own screen: only after an 18-or-older yes; everybody else sees ordinary drinks | in the run for 0.4.0 | `bar`, `bar.page` |
-| Soul opens once: a second start brings the window forward, one started while Soul closes waits | in the run for 0.4.0 | `native`, on Windows with the real window |
-| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | in the run for 0.4.0 | `pace`, `frames.page` |
-| How it runs on a real graphics card | NOT TESTED | |
+| The casino: six tables, each with a dealer, every number of players | PASS | `casino.page`, `party.server` |
+| Walking to a seat, sitting down and getting up | PASS | `games.seated.page`, `walkup.page` |
+| New clothes, hair in any colour, curvy women, full detail nearby | PASS | `characters`, `characters.page`, `hands.page` |
+| The dealer in the alley: only for accounts that said they're 18 or older; everybody else is never sent anything about him | PASS | `street`, `street.page` |
+| The 18+ question on the sign-in page: nothing picked beforehand, skipping leaves it off, and an earlier no or off stays | PASS | `street.page` |
+| Dapper Dayo and the vending machine, for everybody | PASS | `street`, `street.page`, `telling` |
+| The bartenders, six strong drinks and what they do to your own screen: only after an 18-or-older yes; everybody else sees ordinary drinks | PASS | `bar`, `bar.page` |
+| Soul opens once: a second start brings the window forward, one started while Soul closes waits | PASS | `native`, on Windows with the real window |
+| The frames switch: 30, 60 or as many as the screen can, on screens of 60 to 240; games stay at 30 beside a DAW's sound or a take | PASS | `pace`, `frames.page` |
+| Rooms get ready before they are shown, in 1 to 12 seconds the first time (club slowest), with no freeze over 1.2 s | PASS, Windows without a graphics card | `rooms3d.page`, `timing.mjs`, against the build before it |
+| Soul's page comes back by itself after its browser part is ended from outside | PASS | `native` |
+| How it runs on a real graphics card | PASS on High, on one Windows computer (RTX 4060) | `realpc.mjs`: the studio after 13.3 s at the first start, the other eleven rooms after 0.2 to 5.0 s, 40 to 53 frames a second |
+| Low detail on a real graphics card | NOT TESTED in 0.4.1 | in 0.4.0 nothing was drawn in the 8 s after the first switch, and back on high the club's walls and floor were black. Fixed in 0.4.1, see below; the first switch still takes long |
 
 ## New in 0.3.0
 
@@ -98,7 +135,8 @@ Two people were two browsers, or the real app and a browser, on one computer.
 | What | Result | How |
 |---|---|---|
 | No graphics card: opens in plan view, and the sound keeps up | PASS | two processors on Linux and Windows. Soul's window takes about 13% of one, seen from above |
-| Graphics card use and frame rate, open and minimized | NOT TESTED | needs a real computer |
+| Frame rate on a real graphics card, window open | PASS on High | 40 to 53 frames a second on an RTX 4060 |
+| How much of the graphics card it uses, open and minimized | NOT TESTED | needs a real computer |
 | Sound dropouts against Root without Soul | NOT TESTED | needs a real sound card |
 
 ## Characters, games, gym and basketball

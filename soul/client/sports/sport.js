@@ -162,7 +162,7 @@ export class Sport {
 
   // The gym ------------------------------------------------------------------------------------------------------
   near(door) { this.pick = this.done = null; const taken = this.app.room.people.some(p => p.id !== this.app.state.me.id && p.pose >= 6 && Math.hypot(p.x - door.at.x, p.z - door.at.z) < 0.7); if (taken) { this.app.toast('Somebody’s on it. There’s another one.'); return; } this.pick = door; this.app.change(); }
-  startWorkout(level) { this.level = level; this.app.core.do('gym', { do: 'start', station: this.pick.station, level }).catch(() => {}); this.done = null; }
+  startWorkout(level) { if (!this.pick) return; this.level = level; this.app.core.do('gym', { do: 'start', station: this.pick.station, level }).catch(() => {}); this.done = null; }
   stepOn(spot) { const { world } = this.app; if (!world || !spot) return; world.stand(); world.keys.clear(); world.path = null; Object.assign(world.at, { x: spot.at.x, z: spot.at.z, a: spot.at.a, y: 0 }); world.pose = STATIONPOSE[spot.station]; world.sport = this; world.report(true); }
   trained(m) {
     const { app } = this;

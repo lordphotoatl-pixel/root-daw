@@ -37,6 +37,9 @@ public:
     /** Tells the page to do something, as if its own button had been pressed. */
     void tellPage (const juce::String& name, const juce::var& args = {});
 
+    /** An invite somebody clicked in their browser. The page asks for it when it's ready. Anything that doesn't look like one is left alone. */
+    void invite (const juce::String& commandLine);
+
     static juce::File getSettingsFolder();
 
 private:
@@ -70,6 +73,7 @@ private:
     Line page;
     std::vector<Line> views;
     std::atomic<bool> pageHere { false };
+    juce::String invited;                  // waiting for the page
     juce::var settings;                    // { page: what the page keeps, projects: { id: folder } }
     struct Parcel { juce::File zip, folder; };
     std::map<juce::String, Parcel> parcels;

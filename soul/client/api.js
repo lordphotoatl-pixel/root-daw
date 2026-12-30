@@ -1,8 +1,22 @@
 // Asks the server for things.
-/** What an invite says: its code, and the server it's for when it's a whole link. */
+/** What an invite says: its code, the server it's for when it's a whole link, and whether it has a PIN. A PIN that's been typed comes after the code and a dot. */
 export function readInvite(said) {
-  const all = String(said ?? '').trim(), code = /(?:^|join=)([\w-]{20})$/.exec(all)?.[1]; if (!code) return null;
-  const link = /^https?:\/\/[^\s/#?]+(?=\/)/i.exec(all)?.[0]; return { code, server: link ? new URL(link).origin : null };
+  const all = String(said ?? '').trim(), code = /(?:^|join=)([\w-]{20}(?:\.\d{4})?)$/.exec(all)?.[1]; if (!code) return null;
+  const link = /^https?:\/\/[^\s/#?]+(?=\/)/i.exec(all)?.[0]; return { code, server: link ? new URL(link).origin : null, pin: /[#&]pin&/.test(all) };
+}
+/** The link somebody sends. */
+export const writeInvite = (server, code, pin) => `${server}/#${pin ? 'pin&' : ''}join=${code}`;
+/** An invite with this PIN on it. */
+export function withPin(invite, pin) {
+  const all = String(invite ?? '').trim().replace(/(?<=[\w-]{20})\.\d{4}$/, ''), digits = String(pin ?? '').replace(/\s/g, ''); if (!digits) return all;
+  if (!/^\d{4}$/.test(digits)) throw new Error('The PIN is 4 numbers.'); return `${all}.${digits}`;
+}
+/** The same invite as a link that opens the Soul app, and back again. The app shows whose address it is and waits for a click before it goes there. */
+export const forApp = (server, code, pin) => `soulstudio://join/${server.replace('://', '/')}/${code}${pin ? '/pin' : ''}`;
+export function fromApp(url) {
+  const [, way, host, code, pin] = /^soulstudio:\/\/join\/(https?)\/([\w.-]+(?::\d{1,5})?)\/([\w-]{20})(\/pin)?\/?$/i.exec(String(url ?? '')) ?? []; if (!code) return null;
+  if (way.toLowerCase() === 'http' && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return null;       // in the open only on a network at home
+  return writeInvite(`${way.toLowerCase()}://${host.toLowerCase()}`, code, !!pin);
 }
 const BIG = 40 * 1024 * 1024;
 export class Api {

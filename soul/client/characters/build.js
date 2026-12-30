@@ -3,10 +3,29 @@ import { EYE, EYE_R, LID, seam, BONE, BUILT, bend, weigh, place, shapeOf } from 
 import { PARTS, LIFT, SHORT, SKIRTS, MASKS, ONEWRIST } from './look.js'; import { LINES } from './lines.js';
 import { stuffOf, scalp } from './stuff.js'; import { printOf, unpack } from './prints.js';
 export const MATERIALS = ['skin', 'cloth', 'hair', 'shiny'];
-let shapes = null, wears = [], loading = null;
-/** Gets the sculpted parts, once. Everything else here needs them. */
-export const load = () => loading ??= import('./shapes.js').then(async m => { await unpack();
-  const text = atob(m.default), packed = new Uint8Array(text.length); for (let i = 0; i < text.length; ++i) packed[i] = text.charCodeAt(i);
+let shapes = null, wears = [], loading = null, later = null, here = null;
+/** How far the sculpted parts are: `part` from 0 to 1, and `failed` once they couldn't be had. `heard` is told of every change. */
+export const coming = { part: 0, failed: false, heard: new Set() };
+const say = (part, failed = false) => { Object.assign(coming, { part, failed }); for (const f of coming.heard) f(); };
+const arrived = new Promise(r => { here = r; });
+/** One go at the file. Over somebody's home line it can take a while, so it says how far it is, and a line that has gone quiet counts as broken. */
+async function fetched(url, size) {
+  const stop = new AbortController(); let quiet; const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(), 20000); };
+  try {
+    alive(); const r = await fetch(url, { signal: stop.signal }); if (!r.ok) throw new Error(`The character parts answered ${r.status}`);
+    const packed = new Uint8Array(size), from = r.body.getReader(); let got = 0, told = 0;
+    for (;;) { const { done, value } = await from.read(); if (done) break; alive(); if (got + value.length > size) throw new Error('The character parts are not the right size'); packed.set(value, got); got += value.length; if (got - told > size / 50) { told = got; say(got / size); } }
+    if (got !== size) throw new Error('The character parts stopped halfway'); return packed;
+  } finally { clearTimeout(quiet); }
+}
+async function unpacked(m) {
+  if (typeof m.default === 'string') { const text = atob(m.default), packed = new Uint8Array(text.length); for (let i = 0; i < text.length; ++i) packed[i] = text.charCodeAt(i); return packed; }
+  const { file, size } = m.default, url = new URL(file, document.baseURI).href;
+  for (let go = 0; ; ++go) try { return await fetched(url, size); } catch (error) { if (go === 2) throw error; say(0); await new Promise(r => setTimeout(r, 700 * (go + 1))); }
+}
+/** Gets the sculpted parts, once. Everything else here needs them. Settles when they're here: if they can't be had it says so in `coming`, and goes on trying every so often. */
+export const load = () => { if (!loading) { clearTimeout(later); say(0); loading = parts().then(() => { say(1); here(); }, error => { console.warn(error); loading = null; say(0, true); later = setTimeout(load, 15000); }); } return arrived; };
+const parts = () => import('./shapes.js').then(async m => { await unpack(); const packed = await unpacked(m);
   const all = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   { const [from, size] = m.PLACES.bends, long = new DataView(all.buffer, from).getInt32(0, true); bend({ ...JSON.parse(new TextDecoder().decode(all.subarray(from + 4, from + 4 + long))), data: new Int8Array(all.buffer, from + 4 + long, size - 4 - long) }); }
   shapes = Object.fromEntries(Object.entries(m.PLACES).map(([n, [from, size]]) => [n, all.buffer.slice(from, from + size)])); wears = m.WEARS;

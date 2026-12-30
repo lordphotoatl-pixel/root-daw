@@ -39,7 +39,7 @@ function look(why) {
   if (!windows || looked) return; looked = true;
   const said = spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-window-missing.png')], { encoding: 'utf8', timeout: 30000 }); console.log(`  ${why}\n${said.stdout}${said.stderr}`);
 }
-const startApp = () => { const p = spawn(process.env.SOUL_APP_BINARY || find(windows ? 'Soul.exe' : 'Soul'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
+const startApp = (args = []) => { const p = spawn(process.env.SOUL_APP_BINARY || find(windows ? 'Soul.exe' : 'Soul'), args, { env, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.pipe(process.stdout, { end: false }); p.stderr.pipe(process.stderr, { end: false }); return p; };
 async function open(url, page) {
   const inside = !!page; page ??= await (await browser.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage();
   const ask = page.evaluate.bind(page); page.evaluate = (f, x) => within(`${inside ? 'the app’s window' : 'a browser'}: ${String(f).slice(0, 160)} ${JSON.stringify(x ?? '').slice(0, 120)}`, 45000, ask(f, x));
@@ -111,13 +111,13 @@ test('a friend from anywhere comes in through the link, is heard, and hears the 
   const press = (page, name) => within(name, 20000, page.getByRole('button', { name, exact: true }).first().click()), signs = page => page.evaluate(() => soul.core.state.room?.people.length === 2);
   const { home } = await run(a, 'signup', { name: 'host', password: 'password1', role: 'Engineer' }); await run(a, 'enter', { studio: home }); await until('being in', () => a.evaluate(() => soul.core.state.room?.people.length === 1 && !!soul.core.state.desk)); assert.equal(await a.evaluate(() => soul.core.state.hosting?.far), true);
   const asked = Date.now(); await press(a, 'Invite'); await press(a, 'Make a link'); const link = await until('the link', () => a.evaluate(() => { const { sheet } = soul.app.ui; if (sheet?.wrong) throw new Error(sheet.wrong); return document.querySelector('.sheet .link')?.textContent; }), 120000);
-  assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#join=[\w-]{20}$/); console.log(`  the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s, and Soul reached it itself: ${await a.evaluate(() => soul.core.state.hosting.sure)}`); look('the invite'); looked = false; await a.evaluate(() => { soul.app.sheet(null); });
+  assert.match(link, /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#pin&join=[\w-]{20}$/); const pin = await a.evaluate(() => document.querySelector('.pinned b').textContent); console.log(`  the link was there after ${((Date.now() - asked) / 1000).toFixed(1)} s, and Soul reached it itself: ${await a.evaluate(() => soul.core.state.hosting.sure)}`); look('the invite'); looked = false; await a.evaluate(() => { soul.app.sheet(null); });
   // This computer may remember that the address wasn't there yet. A friend's doesn't, so theirs is looked up as they would.
   const { host } = new URL(link), names = new Resolver(); names.setServers(['1.1.1.1', '8.8.8.8']); const began = Date.now(), at = await until('the address being known to everybody', () => names.resolve4(host).then(r => r[0], () => wait(2000)), 120000); console.log(`  others know the address ${((Date.now() - began) / 1000).toFixed(1)} s after the link was there; this computer's own names say ${await lookup(host).then(r => r.address, e => e.code)}, others ${at}`);
   const theirs = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--host-resolver-rules=MAP ${host} ${at}`] });
   const friend = await (await theirs.newContext({ permissions: ['microphone'], viewport: { width: 1200, height: 760 } })).newPage(), problems = []; friend.on('pageerror', e => problems.push(e.stack));
   for (let i = 0; ; ++i) try { await friend.goto(link.replace('/#', '/?test#'), { timeout: 30000 }); break; } catch (e) { console.log(`  not yet: ${e.message.split('\n')[0]}`); assert.ok(i < 12); await wait(5000); }
-  await until('their page', () => friend.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await friend.evaluate(() => { soul.app.ui.view = 'plan'; }); await friend.fill('input[autocomplete=username]', 'Ana'); await press(friend, 'Go in'); await until('both being there', async () => await signs(friend) && await signs(a));
+  await until('their page', () => friend.evaluate(() => window.soul?.core.state?.stage && soul.core.state.stage !== 'start')); await friend.evaluate(() => { soul.app.ui.view = 'plan'; }); await friend.fill('.pin input', pin); await friend.fill('input[autocomplete=username]', 'Ana'); await press(friend, 'Go in'); await until('both being there', async () => await signs(friend) && await signs(a));
   const voice = () => Object.entries(soul.app.levels).some(([id, l]) => id !== soul.core.state.me.id && l.voice > 0.02), music = () => Object.values(soul.app.levels).some(l => l.music > 0.02);
   const hear = async how => {
     await run(friend, 'mic', { on: true }); await run(friend, 'talk', { on: true }); await until(`the friend’s voice, ${how}`, () => a.evaluate(voice), 40000); await run(friend, 'talk', { on: false });
@@ -252,6 +252,13 @@ test('every room, every game and the character creator, in the app’s own windo
   }
   for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
 });
+test('full screen in the app’s own window covers the whole screen, taskbar and all, and goes back to where it was', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
+  await a.evaluate(() => soul.app.go('world')); const size = () => a.evaluate(() => [innerWidth, innerHeight, screenX, screenY]), was = await size(), screen = await a.evaluate(() => [window.screen.width, window.screen.height]); assert.ok(was[1] < screen[1], `${was} on ${screen}`);
+  await a.keyboard.press('F11'); await until('the whole screen', async () => { const now = await size(); return Math.abs(now[0] - screen[0]) < 3 && Math.abs(now[1] - screen[1]) < 3; }).catch(async e => { throw new Error(`${e.message} It’s ${await size()} on ${screen}, and was ${was}`); });
+  await a.evaluate(() => soul.app.clean(true)); await wait(4000); spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-full-screen.png')], { encoding: 'utf8', timeout: 30000 });
+  await a.keyboard.press('Escape'); await a.keyboard.press('Escape'); await until('the window as it was', async () => { const now = await size(); return now.every((n, i) => Math.abs(n - was[i]) < 3); }).catch(async e => { throw new Error(`${e.message} It’s ${await size()}, and was ${was}`); });
+  assert.equal(await a.evaluate(() => soul.app.ui.fill), null); console.log(`  ${was.slice(0, 2)} in a window, ${screen} in full`);
+});
 test('sitting down at a 3D card table in the app’s own window while the DAW plays: the sound goes on, and the window answers', { timeout: 200000 }, async () => {
   const home = await a.evaluate(() => soul.core.state.room.studio.id), mix = (await a.evaluate(() => soul.core.state.music.sources)).find(s => s.mode === 'send').id, lost = () => b.evaluate(() => Math.max(0, ...Object.values(soul.app.levels).map(l => l.gaps ?? 0))), start = b.problems.length;
   for (const p of [a, b]) await p.evaluate(() => soul.app.enter(soul.core.state.places.find(p => p.kind === 'arcade').id)); for (const p of [a, b]) await until('the arcade', () => p.evaluate(() => soul.app.world?.room?.kind === 'arcade' && soul.core.state.room.people.length === 2));
@@ -295,12 +302,23 @@ test('Soul opens once: a second start ends by itself and brings the first window
   // While somebody works in another program, which is what Windows guards the front for.
   if (windows) { const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'comesup.ps1'), '-id', String(app.pid), '-exe', process.env.SOUL_APP_BINARY || find('Soul.exe')], { env, encoding: 'utf8', timeout: 150000 }); console.log(`  over another program: ${r.stdout.trim()}`); assert.equal(r.status, 0, r.stdout + r.stderr); }
   assert.ok(await a.evaluate(() => !!soul.core.state.me), 'and nothing in it was lost');
+  // An invite clicked in a browser starts Soul with it: the one that's open asks, and something that only looks like one is left alone.
+  const link = `soulstudio://join/https/some-words.trycloudflare.com/${'Ab_-5678901234567890'}/pin`, click = async what => { const p = startApp([what]); await until('that start ending', () => p.exitCode !== null, 15000); assert.equal(p.exitCode, 0); };
+  await click(link); await until('the invite being there', () => a.evaluate(() => soul.app.ui.sheet?.name === 'invited' && !!document.querySelector('.sheet .pin input') && soul.app.ui.sheet.invite)); assert.equal(await a.evaluate(() => soul.app.ui.sheet.invite), 'https://some-words.trycloudflare.com/#pin&join=Ab_-5678901234567890'); await a.evaluate(() => soul.app.sheet(null));
+  await click('soulstudio://join/https/a.b/x"><script>'); await click('soulstudio://join/http/evil.example/Ab_-5678901234567890'); await wait(600); assert.equal(await a.evaluate(() => soul.app.ui.sheet), null);
 });
 test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
   app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
   assert.deepEqual(a.problems, []); assert.deepEqual(b.problems, []); await within('closing the old window', 10000, a.close()).catch(() => {}); await inner?.close().catch(() => {}); if (process.env.SOUL_WEBVIEW) await wait(3000);
   app = startApp(); await until('the app being back', () => now.app); a = await openApp(); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
   console.log(`  the slowest block of both plugins: ${Math.max(...heard.map(h => h.worst)).toFixed(2)} ms`);
+});
+test('when what shows the page crashes, the page comes back in the same window, still signed in', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
+  // The process that WebView2 runs the page's own browser in, as an overlay would take it down.
+  const shows = () => +spawnSync('powershell', ['-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -match 'webview-exe-name=Soul.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1).ProcessId"], { encoding: 'utf8', timeout: 30000 }).stdout.trim();
+  const pid = app.pid, old = shows(); assert.ok(old, 'something shows the page'); process.kill(old); within('letting go of the old page', 3000, inner.close()).catch(() => {}); await until('something new showing the page', () => { const now = shows(); return now && now !== old; }, 40000); await wait(2000);
+  a = await within('the page being back', 60000, openApp()); await until('being signed in still', () => a.evaluate(() => soul.core.state.me?.name === 'tone'));
+  assert.equal(app.pid, pid); assert.equal(app.exitCode, null); assert.ok(now.app, 'the plugin never lost Soul');
 });
 test('Soul started again while it’s still closing waits for that, and opens', async () => {
   const old = app, pid = app.pid; await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await inner?.close().catch(() => {});

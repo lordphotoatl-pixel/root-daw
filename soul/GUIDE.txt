@@ -5,14 +5,20 @@ START
 1. Start Soul from the Start menu. The first time, tell it which server to use. Everyone who wants to meet uses the same one.
    No server yet? Click "Set one up" at the bottom of the first screen, then "Start it". Your studio then runs on this
    computer whenever Soul is open.
-   To bring in a friend, wherever they are, go into your studio, click Invite, then "Make a link", and send them the link.
-   They open it in a browser, or paste it into their own Soul. The link works while Soul is open on your computer; after
+   To bring in a friend, wherever they are, go into your studio, click Invite, then "Make a link", send them the link
+   and tell them the PIN. The link opens their own Soul with the invite filled in (their browser asks first), or lets them
+   in from the browser if they don't have Soul. After ten wrong PINs an invite is over. The link works while Soul is open on your computer; after
    you close Soul, make a new one. It goes through a free service of Cloudflare, so nothing has to be changed in your
    network. For friends on your own network, choose "On the same network as me".
 2. Make an account. You get a studio of your own.
 3. Make your character: on Home, click "Your look". Body shape, hair, clothes, shoes, chains and piercings all go together,
    everything fits everyone, and you can change it whenever you like. Your mouth moves when you talk.
-4. Invite people from your studio: Invite, then copy the link or the code.
+4. Invite people from your studio: Invite, then copy the link and the PIN.
+
+A BIGGER PICTURE
+- "Full view", above the room, has three ways to see more of it. F fills the Soul window with the room, F11 fills your whole
+  screen, and H hides every button, so there's only the room, like a game.
+- Move the mouse to see the strip on top with the ways back. Esc brings everything back.
 
 IN YOUR DAW (ROOT TOO)
 5. Rescan plugins if Soul doesn't show up. It's a VST3 effect.

@@ -69,8 +69,9 @@ export class RoomLight {
     root.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !this.known.has(m)) {
       this.known.add(m); if (/(Floor)$/.test(m.name)) { this.floors ??= []; this.floors.push(m); } const before = m.onBeforeCompile;
       m.onBeforeCompile = function (s, renderer) {
-        before.call(this, s, renderer); if (!me.on || renderer !== me.renderer) return;
-        Object.assign(s.uniforms, me.uniforms);
+        before.call(this, s, renderer); if (renderer !== me.renderer) return;
+        // Without this light too: three keeps both programs but only the newest values, so coming back to this light would find none and draw black.
+        Object.assign(s.uniforms, me.uniforms); if (!me.on) return;
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (me.shiny && me.floors?.includes(this) ? '#define ROOM_MIRROR\n' : '') + HEAD)
           .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('vec3 geometryClearcoatNormal', 'roomLook( roomWorld( geometryPosition ), inverseTransformDirection( nonPerturbedNormal, viewMatrix ) );\nvec3 geometryClearcoatNormal')
             .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', '$&\n#if UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS\ndirectLight.color *= roomClear( roomSeenSpots, UNROLLED_LOOP_INDEX - NUM_SPOT_LIGHT_SHADOWS );\n#endif').replace('getPointLightInfo( pointLight, geometryPosition, directLight );', '$&\ndirectLight.color *= roomClear( roomSeenPoints, UNROLLED_LOOP_INDEX );'))

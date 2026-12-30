@@ -230,6 +230,17 @@ void Companion::say (const juce::var& m)
 
 void Companion::talk (bool on)    { say (object ({ { "t", "talk" }, { "on", on } })); }
 
+void Companion::invite (const juce::String& commandLine)
+{
+    // Any website can make a browser start this, so it's only ever passed on as words, and the page asks before it does anything with them.
+    const juce::String scheme ("soulstudio://join/");
+    const auto link = commandLine.trim().unquoted();
+    if (link.length() > 300 || ! link.startsWithIgnoreCase (scheme) || ! link.substring (scheme.length()).containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:/"))
+        return;
+    { const juce::ScopedLock l (lock); invited = link; }
+    say (object ({ { "t", "invited" } }));
+}
+
 void Companion::tellPage (const juce::String& name, const juce::var& args)
 {
     say (object ({ { "t", "do" }, { "name", name }, { "args", args.isObject() ? args : object ({}) } }));
@@ -429,6 +440,12 @@ void Companion::heard (Line from, const juce::String& text)
             saveSettings();
         }
         answer (object ({}));
+    }
+    else if (what == "invited")
+    {
+        juce::String one;
+        { const juce::ScopedLock l (lock); std::swap (one, invited); }
+        answer (one);
     }
     else if (what == "send")
     {
