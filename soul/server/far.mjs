@@ -11,10 +11,27 @@ const ADDRESS = /https:\/\/((?!api\.)[a-z0-9-]+\.trycloudflare\.com)\b/, READY =
 const ANSWERS = ['1.1.1.1', '8.8.8.8'];
 const pause = ms => new Promise(done => { setTimeout(done, ms).unref(); });
 
+const asking = servers => { const names = new Resolver({ timeout: 2500, tries: 1 }); names.setServers(servers); return names; };
+/** Where a new address is, or null while it isn't there yet. Everybody's name servers remember a "not found", some for half an hour, and would then tell friends the same. So the ones that keep these addresses are asked first, and nobody else before they know it. Where they can't be asked, the others are. */
+export class Names {
+  constructor(answers = ANSWERS, port = 53) { this.answers = answers; this.port = port; this.keepers = []; this.next = 0; }
+  async find(host) {
+    if (!this.keepers.length && Date.now() >= this.next) {
+      const names = asking(this.answers), them = await names.resolveNs(host.split('.').slice(-2).join('.')).catch(() => []);
+      this.keepers = (await Promise.all(them.slice(0, 3).map(n => names.resolve4(n).catch(() => [])))).flat().map(ip => `${ip}:${this.port}`);
+      if (!this.keepers.length) this.next = Date.now() + 300000;
+    }
+    if (this.keepers.length) {
+      try { return (await asking(this.keepers).resolve4(host))[0]; } catch (e) { if (e.code === 'ENOTFOUND' || e.code === 'ENODATA') return null; this.keepers = []; this.next = Date.now() + 300000; }
+    }
+    return (await asking(this.answers).resolve4(host).catch(() => []))[0];
+  }
+}
+const everybody = new Names();
+
 /** Asks for the address the way a friend would. This computer's own memory for names stays out of it: it could remember that the address wasn't there yet. */
 async function reach(host, mark) {
-  const names = new Resolver({ timeout: 2500, tries: 1 }); names.setServers(ANSWERS);
-  const at = (await names.resolve4(host).catch(() => []))[0];
+  const at = await everybody.find(host); if (at === null) return false;
   return new Promise(done => {
     const ask = https.get({ host, servername: host, path: '/api/hello', timeout: 6000, ...(at && { lookup: (_, o, back) => o.all ? back(null, [{ address: at, family: 4 }]) : back(null, at, 4) }) }, res => {
       let said = ''; res.on('data', d => { if (said.length < 4000) said += d; }).on('error', () => done(false)).on('end', () => { try { done(JSON.parse(said).mark === mark); } catch { done(false); } });
@@ -61,10 +78,9 @@ export class Far {
     let sure = false;
     for (let i = 0; i < 12 && !sure && this.child === child; ++i) { await pause(i ? this.pace : this.pace * 0.6); sure = this.child === child && await this.check(host, this.mark); }
     if (this.child === child) { this.tries = 0; this.proved = Date.now(); this.say('on', { url: `https://${host}`, sure, looking: !sure }); }
-    // Sometimes it takes longer. The link is there, and whoever sends it is told to wait until it has been seen to work.
+    // Sometimes it takes longer, on bad days 20 minutes and more. The link is there, and whoever sends it is told to wait until it has been seen to work.
     const mine = () => this.child === child && this.looking;
-    for (let i = 0; i < 100 && mine(); ++i) { await pause(this.pace * 2); if (mine() && await this.check(host, this.mark) && mine()) { this.proved = Date.now(); this.sure = true; this.looking = false; } }
-    if (mine()) this.looking = false;
+    for (let i = 0; mine(); ++i) { await pause(this.pace * (i < 100 ? 2 : 10)); if (mine() && await this.check(host, this.mark) && mine()) { this.proved = Date.now(); this.sure = true; this.looking = false; } }
   }
   /** It ended by itself. Once it has worked, it's worth trying again; the address will be another one. */
   lost(child, error) {

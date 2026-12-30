@@ -96,7 +96,7 @@ export class Core {
     while (this.watching === url && this.state.hosting?.open === url) {
       await new Promise(done => setTimeout(done, 1500)); const now = await this.askFar({}).catch(() => null);
       if (this.state.hosting?.open !== url) break;
-      if (now && !now.looking) { this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, looking: false, sure: !!now.sure } }); break; }
+      if (now && (!now.looking || now.url !== url)) { this.set({ hosting: { ...this.state.hosting, open: now.state === 'on' ? now.url : null, looking: !!now.looking, sure: !!now.sure } }); if (now.looking) this.watchFar(now.url); break; }
     }
     if (this.watching === url) this.watching = null;
   }
