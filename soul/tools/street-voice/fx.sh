@@ -1,0 +1,5 @@
+# usage: fx.sh tico|dayo from to ids...
+F1='silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,rubberband=pitch=0.92:formant=shifted,highpass=f=80,equalizer=f=160:t=q:w=1:g=3,equalizer=f=2600:t=q:w=1:g=3,volume=6dB,asoftclip=type=tanh:param=1.1,aecho=0.9:0.75:9|23|41:0.22|0.13|0.07,loudnorm=I=-17:TP=-1.5:LRA=7,aresample=24000,apad=pad_dur=0.12'
+F3='silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,highpass=f=75,equalizer=f=170:t=q:w=1:g=2.5,equalizer=f=3000:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=120,loudnorm=I=-17:TP=-1.5:LRA=8,aresample=24000,apad=pad_dur=0.12'
+F2='silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,highpass=f=85,equalizer=f=180:t=q:w=1:g=2,equalizer=f=3200:t=q:w=1:g=2.5,loudnorm=I=-17:TP=-1.5:LRA=8,aresample=24000,apad=pad_dur=0.12'
+who=$1 a=$2 b=$3; shift 3; [ $who = tico ] && F="$F3" || F="$F2"; mkdir -p $b; for i in "$@"; do ffmpeg -v error -y -i $a/$i.wav -af "$F" $b/$i.wav; done
