@@ -23,6 +23,8 @@ const usual = (mac || windows) && !!process.env.SOUL_ROOT;
 const note = usual ? path.join(...(mac ? [homedir(), 'Library', 'Application Support'] : [process.env.APPDATA]), 'Shenaniganz', 'Root', 'remote.json') : path.join(folder, ...(process.env.SOUL_ROOT ? ['.config', 'Shenaniganz', 'Root'] : ['root']), 'remote.json');
 const site = await new Site().listen(), opened = path.join(folder, 'opened'); site.open = false;      // a stand-in for the website, which offers nothing until its own test
 const env = { ...process.env, SOUL_ONCE: '1', SOUL_SITE: site.address, SOUL_BROWSER_TO: opened, SOUL_LINK: `test${process.pid}`, SOUL_FOLDER: path.join(folder, 'settings'), ...(usual ? {} : { SOUL_ROOT_NOTE: note }), HOME: windows ? process.env.HOME : folder, ...(process.env.SOUL_APP_BINARY ? {} : { SOUL_NODE: process.execPath, SOUL_SERVER: path.join(here, '..', 'dist-server', 'soul-server.mjs') }), ...(mac ? { SOUL_STEER: '9334' } : {}) };
+/** The program as a Mac installs it, when that's what is being tried. */
+const bundle = mac && process.env.SOUL_WEBVIEW && /^(.*\.app)\/Contents\//.exec(process.env.SOUL_APP_BINARY ?? '')?.[1];
 let soul, server, browser, app, daw, a, b, inner, now = {};
 const heard = [];
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -252,11 +254,11 @@ test('every room, every game and the character creator, in the app’s own windo
   }
   for (const p of [a, b]) await p.evaluate(id => soul.app.enter(id), home); await until('being back', async () => await a.evaluate(() => soul.core.state.room?.people.length === 2 && !!soul.core.state.desk) && now.people === 2); assert.deepEqual(a.problems, []); assert.equal(b.problems.length, start);
 });
-test('full screen in the app’s own window covers the whole screen, taskbar and all, and goes back to where it was', { skip: !process.env.SOUL_WEBVIEW || !windows }, async () => {
+test('full screen in the app’s own window covers the whole screen, taskbar and all, and goes back to where it was', { skip: !process.env.SOUL_WEBVIEW || !(windows || mac) }, async () => {
   await a.evaluate(() => soul.app.go('world')); const size = () => a.evaluate(() => [innerWidth, innerHeight, screenX, screenY]), was = await size(), screen = await a.evaluate(() => [window.screen.width, window.screen.height]); assert.ok(was[1] < screen[1], `${was} on ${screen}`);
-  await a.keyboard.press('F11'); await until('the whole screen', async () => { const now = await size(); return Math.abs(now[0] - screen[0]) < 3 && Math.abs(now[1] - screen[1]) < 3; }).catch(async e => { throw new Error(`${e.message} It’s ${await size()} on ${screen}, and was ${was}`); });
-  await a.evaluate(() => soul.app.clean(true)); await wait(4000); spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), path.join(here, '..', '..', 'Soul-full-screen.png')], { encoding: 'utf8', timeout: 30000 });
-  await a.keyboard.press('Escape'); await a.keyboard.press('Escape'); await until('the window as it was', async () => { const now = await size(); return now.every((n, i) => Math.abs(n - was[i]) < 3); }).catch(async e => { throw new Error(`${e.message} It’s ${await size()}, and was ${was}`); });
+  if (mac) await a.evaluate(() => { soul.app.full('screen'); }); else await a.keyboard.press('F11'); await until('the whole screen', async () => { const now = await size(); return Math.abs(now[0] - screen[0]) < 3 && Math.abs(now[1] - screen[1]) < 3; }).catch(async e => { throw new Error(`${e.message} It’s ${await size()} on ${screen}, and was ${was}`); });
+  await a.evaluate(() => { soul.app.clean(true); }); await wait(4000); const picture = path.join(here, '..', '..', 'Soul-full-screen.png'); mac ? spawnSync('screencapture', ['-x', picture]) : spawnSync('pwsh', ['-File', path.join(here, 'screen.ps1'), picture], { encoding: 'utf8', timeout: 30000 });
+  if (mac) await a.evaluate(() => { soul.app.clean(false); soul.app.full(null); }); else { await a.keyboard.press('Escape'); await a.keyboard.press('Escape'); } await until('the window as it was', async () => { const now = await size(); return now.every((n, i) => Math.abs(n - was[i]) < 3); }).catch(async e => { throw new Error(`${e.message} It’s ${await size()}, and was ${was}`); });
   assert.equal(await a.evaluate(() => soul.app.ui.fill), null); console.log(`  ${was.slice(0, 2)} in a window, ${screen} in full`);
 });
 test('sitting down at a 3D card table in the app’s own window while the DAW plays: the sound goes on, and the window answers', { timeout: 200000 }, async () => {
@@ -306,6 +308,8 @@ test('Soul opens once: a second start ends by itself and brings the first window
   const link = `soulstudio://join/https/some-words.trycloudflare.com/${'Ab_-5678901234567890'}/pin`, click = async what => { const p = startApp([what]); await until('that start ending', () => p.exitCode !== null, 15000); assert.equal(p.exitCode, 0); };
   await click(link); await until('the invite being there', () => a.evaluate(() => soul.app.ui.sheet?.name === 'invited' && !!document.querySelector('.sheet .pin input') && soul.app.ui.sheet.invite)); assert.equal(await a.evaluate(() => soul.app.ui.sheet.invite), 'https://some-words.trycloudflare.com/#pin&join=Ab_-5678901234567890'); await a.evaluate(() => soul.app.sheet(null));
   await click('soulstudio://join/https/a.b/x"><script>'); await click('soulstudio://join/http/evil.example/Ab_-5678901234567890'); await wait(600); assert.equal(await a.evaluate(() => soul.app.ui.sheet), null);
+  // A Mac hands a link over in a way of its own, as a browser there does.
+  if (bundle) { const r = spawnSync('open', ['-a', bundle, link], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); await until('the link from a browser', () => a.evaluate(() => soul.app.ui.sheet?.name === 'invited' && !!document.querySelector('.sheet .pin input'))); await a.evaluate(() => { soul.app.sheet(null); }); assert.equal(app.exitCode, null); assert.equal(spawnSync('pgrep', ['-x', 'Soul'], { encoding: 'utf8' }).stdout.trim(), String(app.pid), 'still only one Soul'); }
 });
 test('when the app goes, the DAW plays on and the page says so; when it’s back, so are the settings', async () => {
   app.kill(); await until('the plugin noticing', () => !now.app); await (process.env.SOUL_WEBVIEW || until('the page noticing', () => a.evaluate(() => !soul.core.state.app))); await until('the server going too', () => fetch('http://127.0.0.1:8787/api/ice').then(() => false, () => true));
@@ -324,4 +328,10 @@ test('Soul started again while it’s still closing waits for that, and opens', 
   const old = app, pid = app.pid; await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await inner?.close().catch(() => {});
   app = startApp(); await until('the old one ending', () => old.exitCode !== null); await until('the new one being there', () => now.app); await wait(2500);
   assert.notEqual(app.pid, pid); assert.equal(app.exitCode, null, 'it stayed open'); assert.ok(now.app);
+});
+test('an invite clicked while Soul is closed starts it, and is there when the page is', { skip: !bundle }, async () => {
+  await inner?.close().catch(() => {}); app.kill(); await until('Soul being gone', () => spawnSync('pgrep', ['-x', 'Soul']).status !== 0);
+  const own = Object.entries(env).filter(([k]) => k.startsWith('SOUL_') || k === 'HOME').flatMap(([k, v]) => ['--env', `${k}=${v}`]), r = spawnSync('open', ['-a', bundle, ...own, 'soulstudio://join/https/some-words.trycloudflare.com/Ab_-5678901234567890/pin'], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
+  a = await openApp(); await until('the invite being there', () => a.evaluate(() => soul.app.ui.sheet?.name === 'invited' && soul.app.ui.sheet.invite === 'https://some-words.trycloudflare.com/#pin&join=Ab_-5678901234567890' && !!document.querySelector('.sheet .pin input')));
+  spawnSync('screencapture', ['-x', path.join(here, '..', '..', 'Soul-invite.png')]); await within('closing by its own button', 10000, a.evaluate(() => { soul.core.bridge.say({ t: 'window', what: 'close' }); })).catch(() => {}); await until('Soul being gone again', () => spawnSync('pgrep', ['-x', 'Soul']).status !== 0);
 });

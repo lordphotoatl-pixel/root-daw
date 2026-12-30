@@ -153,17 +153,22 @@ jobs:
           done
       - name: Making music together, in WebKit
         if: ${{ !cancelled() }}
-        timeout-minutes: 16
+        timeout-minutes: 30
         working-directory: soul
         env: { SOUL_WEBKIT: 1, SOUL_PICTURES: '${{ github.workspace }}/out/pages' }
         run: |
           mkdir -p "$SOUL_PICTURES"
           npx playwright install webkit
-          node --test --test-concurrency=1 tests/jam.page.test.mjs tests/programs.page.test.mjs tests/site.page.test.mjs
-          node --test tests/far.test.mjs
-          node --test --test-name-pattern='cee-lo|Beat Pads|Name That Sample' tests/party.page.test.mjs
-          # Taking a picture holds a page up for a second here, and these listen for less than that.
-          SOUL_PICTURES= node --test --test-concurrency=1 tests/dj.page.test.mjs tests/club.page.test.mjs tests/premieres.page.test.mjs
+          failed=
+          for page in jam programs site far street bar fullview preview rooms dj club premieres casino; do
+            echo "== $page"
+            file=tests/$page.page.test.mjs; [ $page = far ] && file=tests/far.test.mjs
+            # Taking a picture holds a page up for a second here, and these three listen for less than that.
+            case $page in dj|club|premieres) pictures= ;; *) pictures=$SOUL_PICTURES ;; esac
+            SOUL_PICTURES=$pictures node --test --test-concurrency=1 $file || failed="$failed $page"
+          done
+          node --test --test-name-pattern='cee-lo|Beat Pads|Name That Sample' tests/party.page.test.mjs || failed="$failed party"
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
       - name: Two people working together, one of them in the real app's window
         if: ${{ !cancelled() }}
         timeout-minutes: 12
@@ -196,7 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv Soul-window-missing.png out/ 2>/dev/null || true
+          mv Soul-window-missing.png Soul-full-screen.png Soul-invite.png out/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
           (cd out && zip -qr pages.zip pages && rm -r pages) || true
           (cd out && zip -qr together.zip together-*.jpg && rm together-*.jpg) || true

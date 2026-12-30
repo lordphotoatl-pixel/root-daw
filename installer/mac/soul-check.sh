@@ -80,4 +80,15 @@ running
 ask 'keystroke "w" using command down'
 sleep 4
 if pgrep -xq Soul; then picture soul-quit; echo "Soul is still running after Cmd+W, with no plugin open"; exit 1; fi
+# An invite clicked in a browser, with Soul closed. macOS looks up by itself which program such a link belongs to, so the copy that was just built steps aside.
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+find "$PWD" -type d -name Soul.app -prune -exec $register -u {} \; || true
+$register -f /Applications/Soul.app
+open 'soulstudio://join/https/some-words.trycloudflare.com/Ab_-5678901234567890/pin'
+sleep 12
+running
+[ "$(ps -Ao comm | grep -c '/Applications/Soul.app/Contents/MacOS/Soul$')" = 1 ] || { ps -Ao comm | grep Soul; echo "The link didn't open the installed Soul"; exit 1; }
+picture soul-invite
+ask 'keystroke "w" using command down'
+sleep 4
 echo "Everything a person does first works"

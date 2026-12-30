@@ -5,7 +5,7 @@ endif()
 
 # Soul is a program of its own, built apart from Root so that neither can break the other. It borrows three small files from Root.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.5" CACHE STRING "The oldest macOS that Node.js 24 runs on, which runs the server")
-project(Soul VERSION 0.4.3 LANGUAGES C CXX)
+project(Soul VERSION 0.4.4 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
@@ -130,7 +130,7 @@ set_target_properties(SoulPages SoulFonts PROPERTIES POSITION_INDEPENDENT_CODE O
 juce_add_gui_app(SoulApp
     PRODUCT_NAME "Soul" COMPANY_NAME "Shenaniganz" BUNDLE_ID "audio.darktools.soul"
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "So people in your studio can hear you, when you turn your microphone on." NEEDS_WEBVIEW2 ${SOUL_WEBVIEW}
-    PLIST_TO_MERGE "<plist version=\"1.0\"><dict><key>NSLocalNetworkUsageDescription</key><string>So Soul can reach a server and people on your own network.</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict></dict></plist>"
+    PLIST_TO_MERGE "<plist version=\"1.0\"><dict><key>NSLocalNetworkUsageDescription</key><string>So Soul can reach a server and people on your own network.</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Soul invite</string><key>CFBundleTypeRole</key><string>Viewer</string><key>CFBundleURLSchemes</key><array><string>soulstudio</string></array></dict></array></dict></plist>"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-1024.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icon/soul-128.png")
 target_sources(SoulApp PRIVATE ${SHARED_SOURCES} App.cpp Companion.cpp Inbox.cpp LocalServer.cpp Midi.cpp Programs.cpp Site.cpp Look.cpp ${SOUL_MAC})
 target_include_directories(SoulApp PRIVATE "${ROOT_SOURCES}")

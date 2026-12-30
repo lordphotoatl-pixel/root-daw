@@ -61,6 +61,7 @@ cp -R "$here/soul/native/licences" "$disk/Licences"
 sed -i '' '/WebView2/d' "$disk/Licences/README.txt"
 # The guide is written for Windows.
 sed -e 's/^1\. Start Soul from the Start menu\./1. Open Soul from Applications (READ-ME-FIRST.txt has how to install it)./' \
+    -e 's/F11 fills your whole/Full screen fills your whole/' \
     -e "s/It's a VST3 effect\./It's a VST3 effect and an Audio Unit./" \
     -e "/^- Windows may warn you about the installer/c\\
 - The Mac version is a beta." \
@@ -69,7 +70,7 @@ Drag Soul from Applications to the Trash, and Soul.vst3 and Soul.component from 
 stays in the Library folder of your home folder, in Shenaniganz/Soul, and projects you opened stay in Documents/Soul,\
 until you delete them.' \
     "$here/soul/GUIDE.txt" > "$disk/GUIDE.txt"
-if grep -nE 'Windows|Ctrl|APPDATA|Start menu|\.exe' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi
+if grep -nE 'Windows|Ctrl|F11|APPDATA|Start menu|\.exe' "$disk/GUIDE.txt"; then echo "The guide still talks about Windows"; exit 1; fi
 
 ln -s /Applications "$disk/Applications"
 ln -s /Library/Audio/Plug-Ins/VST3 "$disk/VST3 folder"
