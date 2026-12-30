@@ -124,6 +124,8 @@ public:
         auto style = ResizableWindow::getDesktopWindowStyleFlags() | juce::ComponentPeer::windowAppearsOnTaskbar | juce::ComponentPeer::windowHasMinimiseButton;
         return hasOwnBar ? style : style | juce::ComponentPeer::windowHasCloseButton | juce::ComponentPeer::windowHasTitleBar;
     }
+    /** Nothing shows around the page where the window has no edges to pull at. */
+    juce::BorderSize<int> getBorderThickness() const override    { return filled || isFull() ? juce::BorderSize<int>() : ResizableWindow::getBorderThickness(); }
     void resized() override
     {
         ResizableWindow::resized();

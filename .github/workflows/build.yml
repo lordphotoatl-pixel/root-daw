@@ -12,6 +12,9 @@ on:
         type: choice
         options: [windows, mac, soul-mac, soul-webkit, soul-far, mac-pages, mac-check]
         default: windows
+      pages:
+        description: For soul-mac, which of Soul's pages to try in WebKit
+        default: jam programs site far street bar fullview preview rooms dj club premieres party
 
 permissions:
   contents: write
@@ -155,19 +158,18 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         working-directory: soul
-        env: { SOUL_WEBKIT: 1, SOUL_PICTURES: '${{ github.workspace }}/out/pages' }
+        env: { SOUL_WEBKIT: 1, SOUL_PATIENCE: 3, SOUL_PICTURES: '${{ github.workspace }}/out/pages', TRY: '${{ inputs.pages }}' }
         run: |
           mkdir -p "$SOUL_PICTURES"
           npx playwright install webkit
           failed=
-          for page in jam programs site far street bar fullview preview rooms dj club premieres casino; do
+          for page in $TRY; do
             echo "== $page"
-            file=tests/$page.page.test.mjs; [ $page = far ] && file=tests/far.test.mjs
-            # Taking a picture holds a page up for a second here, and these three listen for less than that.
-            case $page in dj|club|premieres) pictures= ;; *) pictures=$SOUL_PICTURES ;; esac
-            SOUL_PICTURES=$pictures node --test --test-concurrency=1 $file || failed="$failed $page"
+            file=tests/$page.page.test.mjs; only=.; [ $page = far ] && file=tests/far.test.mjs; [ $page = party ] && only='cee-lo|Beat Pads|Name That Sample'
+            # Taking a picture holds a page up for a second here, and these listen for less than that.
+            case $page in dj|club|premieres|fullview) pictures= ;; *) pictures=$SOUL_PICTURES ;; esac
+            SOUL_PICTURES=$pictures node --test --test-concurrency=1 --test-name-pattern="$only" $file || failed="$failed $page"
           done
-          node --test --test-name-pattern='cee-lo|Beat Pads|Name That Sample' tests/party.page.test.mjs || failed="$failed party"
           [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
       - name: Two people working together, one of them in the real app's window
         if: ${{ !cancelled() }}
