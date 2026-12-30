@@ -243,6 +243,15 @@ private:
         if (isFull() == on || ! isOnDesktop())
             return;
         juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
+       #if JUCE_MAC
+        // While the menu bar is still going away, a Mac keeps the window below where it was.
+        for (const int soon : { 150, 600, 1500 })
+            juce::Timer::callAfterDelay (soon, [safe = juce::Component::SafePointer<Window> (this)]
+            {
+                if (safe != nullptr && safe->isFull())
+                    safe->setBounds (juce::Desktop::getInstance().getDisplays().getDisplayForRect (safe->getBounds())->logicalBounds.getSmallestIntegerContainer());
+            });
+       #endif
        #if JUCE_WINDOWS
         const int corners = on ? 1 : 2;
         DwmSetWindowAttribute ((HWND) getWindowHandle(), 33, &corners, sizeof (corners));
